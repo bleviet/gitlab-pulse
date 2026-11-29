@@ -54,6 +54,7 @@ interface IssuePanelProps {
   onChangeFacets: (next: IssueFacets) => void;
   onRemoveSidebarFilter: (key: string) => void;
   onClearAll: () => void;
+  onShowIssue: (issueId: number) => void;
   editMode?: boolean;
   stagesPopoverOpen?: boolean;
   onEditStages?: (anchor: HTMLElement | null) => void;
@@ -81,6 +82,7 @@ export function IssuePanel({
   onChangeFacets,
   onRemoveSidebarFilter,
   onClearAll,
+  onShowIssue,
   editMode = false,
   stagesPopoverOpen = false,
   onEditStages,
@@ -432,6 +434,7 @@ export function IssuePanel({
             coveredIds={coveredSet}
             activeIssueId={standupState.activeId}
             onOpenIssue={handleOpenIssue}
+            onShowIssue={onShowIssue}
             onToggleCovered={handleToggleCovered}
           />
         ) : (
@@ -451,6 +454,7 @@ export function IssuePanel({
             activeIssueId={standupState.activeId}
             onToggleLanePill={handleToggleLanePill}
             onOpenIssue={handleOpenIssue}
+            onShowIssue={onShowIssue}
             onToggleCovered={handleToggleCovered}
           />
         )}

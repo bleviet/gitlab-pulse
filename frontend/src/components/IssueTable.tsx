@@ -10,6 +10,7 @@ import {
 } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ArrowUpDown, Check, ListTree } from "lucide-react";
 import { sortIssuesDefault, sortIssuesHierarchy, type HierarchyRow } from "../lib/board";
+import { isPlainLeftClick } from "../lib/clicks";
 import { getPriorityColor, hexWithAlpha } from "../lib/colors";
 import type { IssueFacets, IssueItem, LabelStyle, ThemeMode } from "../lib/types";
 
@@ -25,6 +26,7 @@ interface IssueTableProps {
   coveredIds: ReadonlySet<number>;
   activeIssueId: number | null;
   onOpenIssue: (issueId: number) => void;
+  onShowIssue: (issueId: number) => void;
   onToggleCovered: (issueId: number) => void;
 }
 
@@ -42,6 +44,7 @@ export function IssueTable({
   coveredIds,
   activeIssueId,
   onOpenIssue,
+  onShowIssue,
   onToggleCovered,
 }: IssueTableProps) {
   const [sorting, setSorting] = useState<SortingState>([]);
@@ -122,7 +125,13 @@ export function IssueTable({
                   target="_blank"
                   rel="noopener noreferrer"
                   className="issue-link"
-                  onClick={() => onOpenIssue(issue.id)}
+                  onClick={(e) => {
+                    onOpenIssue(issue.id);
+                    if (isPlainLeftClick(e)) {
+                      e.preventDefault();
+                      onShowIssue(issue.id);
+                    }
+                  }}
                   onAuxClick={(e) => {
                     if (e.button === 1) onOpenIssue(issue.id);
                   }}
@@ -133,7 +142,10 @@ export function IssueTable({
                 <span
                   className="issue-link"
                   style={{ cursor: "pointer" }}
-                  onClick={() => onOpenIssue(issue.id)}
+                  onClick={() => {
+                    onOpenIssue(issue.id);
+                    onShowIssue(issue.id);
+                  }}
                 >
                   {innerContent}
                 </span>
@@ -293,6 +305,7 @@ export function IssueTable({
     hasAnyContexts,
     labelStyles,
     onOpenIssue,
+    onShowIssue,
     onToggleCovered,
     palette,
     priorityOrder,

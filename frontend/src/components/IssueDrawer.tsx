@@ -1,0 +1,995 @@
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type MouseEvent,
+} from "react";
+import { createPortal } from "react-dom";
+import { ExternalLink, Tag, X } from "lucide-react";
+import {
+  ApiError,
+  fetchGitLabUser,
+  fetchIssueDetail,
+  fetchIssueUpload,
+  fetchProjectLabels,
+  IS_DEMO,
+  postIssueNote,
+  syncProject,
+  updateIssueLabels,
+} from "../lib/api";
+import { isPlainLeftClick } from "../lib/clicks";
+import { hexWithAlpha } from "../lib/colors";
+import { clearGitLabToken, getGitLabToken, setGitLabToken } from "../lib/gitlabToken";
+import { sanitizeGitLabHtml } from "../lib/gitlabHtml";
+import type {
+  GitLabUser,
+  IssueDetail,
+  IssueItem,
+  IssueLabel,
+  IssueNote,
+  LabelStyle,
+} from "../lib/types";
+
+interface IssueDrawerProps {
+  issue: IssueItem;
+  issues: IssueItem[];
+  labelStyles: Record<string, LabelStyle>;
+  palette: Record<string, string>;
+  onClose: () => void;
+  onShowIssue: (issueId: number) => void;
+  onDataChanged: () => void;
+}
+
+const TEXT_ENTRY_SELECTOR = 'input:not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable]:not([contenteditable="false"])';
+// Other popovers, dialogs and menus close on Escape themselves without calling preventDefault.
+const OVERLAY_SELECTOR = '[role="dialog"], [role="menu"], [role="listbox"]';
+
+interface GitLabAccount {
+  token: string | null;
+  user: GitLabUser | null;
+  connect: (token: string) => Promise<void>;
+  disconnect: () => void;
+}
+
+function errorMessage(err: unknown, fallback: string): string {
+  return err instanceof Error ? err.message : fallback;
+}
+
+function formatDate(iso: string, withTime = false): string {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return iso;
+  return parsed.toLocaleString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    // Date-only values (milestone due dates) are UTC midnight; keep the calendar day.
+    ...(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? { timeZone: "UTC" } : {}),
+    ...(withTime ? { hour: "2-digit", minute: "2-digit" } : {}),
+  });
+}
+
+function useGitLabAccount(): GitLabAccount {
+  const [token, setToken] = useState<string | null>(getGitLabToken);
+  const [user, setUser] = useState<GitLabUser | null>(null);
+
+  useEffect(() => {
+    const stored = getGitLabToken();
+    if (!stored) return;
+    let cancelled = false;
+    fetchGitLabUser(stored)
+      .then((profile) => {
+        if (!cancelled && getGitLabToken() === stored) setUser(profile);
+      })
+      .catch((err: unknown) => {
+        if (
+          !cancelled &&
+          err instanceof ApiError &&
+          err.status === 401 &&
+          getGitLabToken() === stored
+        ) {
+          clearGitLabToken();
+          setToken(null);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const connect = useCallback(async (nextToken: string) => {
+    const profile = await fetchGitLabUser(nextToken);
+    setGitLabToken(nextToken);
+    setToken(nextToken);
+    setUser(profile);
+  }, []);
+
+  const disconnect = useCallback(() => {
+    clearGitLabToken();
+    setToken(null);
+    setUser(null);
+  }, []);
+
+  return { token, user, connect, disconnect };
+}
+
+function PulseSection({
+  issue,
+  issues,
+  labelStyles,
+  palette,
+  compact,
+  onShowIssue,
+}: Pick<IssueDrawerProps, "issue" | "issues" | "labelStyles" | "palette" | "onShowIssue"> & {
+  compact: boolean;
+}) {
+  const parent =
+    issue.parent_id === null
+      ? null
+      : issues.find((i) => i.project_id === issue.project_id && i.iid === issue.parent_id);
+  const childIds = issue.child_ids;
+  const children = issues.filter(
+    (i) => i.project_id === issue.project_id && childIds.includes(i.iid),
+  );
+  const priorityColor = palette[issue.priority.trim().toLowerCase()];
+
+  if (compact) {
+    return (
+      <section className="issue-drawer-strip" aria-label="Pulse summary">
+        <p className="issue-drawer-strip-line">
+          <strong>{issue.stage}</strong>
+          <span>{issue.days_in_stage}d in stage</span>
+          <span>{issue.age_days}d old</span>
+          {issue.is_stale && <span className="issue-drawer-stale">stale</span>}
+        </p>
+        {issue.quality_hints.length > 0 && (
+          <p className="issue-drawer-strip-hints">
+            {issue.quality_hints.map((hint) => (
+              <span key={hint}>{hint}</span>
+            ))}
+          </p>
+        )}
+        {issue.parent_id !== null && (
+          <p className="issue-drawer-strip-links">
+            <span className="issue-drawer-dim">Parent</span>
+            {parent ? (
+              <button type="button" className="issue-drawer-link" onClick={() => onShowIssue(parent.id)}>
+                #{parent.iid} {parent.title}
+              </button>
+            ) : (
+              <span>#{issue.parent_id}</span>
+            )}
+          </p>
+        )}
+        {childIds.length > 0 && (
+          <p className="issue-drawer-strip-links">
+            <span className="issue-drawer-dim">Children</span>
+            {children.map((child) => (
+              <button
+                key={child.id}
+                type="button"
+                className="issue-drawer-link"
+                onClick={() => onShowIssue(child.id)}
+              >
+                #{child.iid} {child.title}
+              </button>
+            ))}
+            {childIds.length > children.length && (
+              <span className="issue-drawer-dim">
+                {children.length > 0 ? "+ " : ""}
+                {childIds.length - children.length} not in the current dataset
+              </span>
+            )}
+          </p>
+        )}
+      </section>
+    );
+  }
+
+  return (
+    <section className="issue-drawer-section" aria-label="Pulse">
+      <h3 className="issue-drawer-label">Pulse</h3>
+      <dl className="issue-drawer-facts">
+        <dt>Stage</dt>
+        <dd>
+          {issue.stage}
+          <span className="issue-drawer-dim"> · {issue.days_in_stage}d in stage</span>
+        </dd>
+        <dt>Age</dt>
+        <dd>
+          {issue.age_days}d{issue.is_stale && <span className="issue-drawer-stale"> · stale</span>}
+        </dd>
+        <dt>Priority</dt>
+        <dd>
+          {priorityColor ? (
+            <span
+              className="prio-badge"
+              style={{ backgroundColor: hexWithAlpha(priorityColor, 0.16), color: priorityColor }}
+            >
+              {issue.priority}
+            </span>
+          ) : (
+            issue.priority
+          )}
+        </dd>
+        <dt>Assignee</dt>
+        <dd>{issue.assignee}</dd>
+        <dt>Milestone</dt>
+        <dd>{issue.milestone ?? "None"}</dd>
+        <dt>Team</dt>
+        <dd>{issue.team ?? "None"}</dd>
+        {issue.labels.length > 0 && (
+          <>
+            <dt>Labels</dt>
+            <dd>
+              {issue.labels.map((name) => {
+                const style = labelStyles[name];
+                return (
+                  <span
+                    key={name}
+                    className="issue-drawer-chip"
+                    style={style ? { backgroundColor: style.color, color: style.text_color } : undefined}
+                  >
+                    {name}
+                  </span>
+                );
+              })}
+            </dd>
+          </>
+        )}
+        {issue.quality_hints.length > 0 && (
+          <>
+            <dt>Quality</dt>
+            <dd className="issue-drawer-hints">
+              {issue.quality_hints.map((hint) => (
+                <span key={hint}>{hint}</span>
+              ))}
+            </dd>
+          </>
+        )}
+        {issue.parent_id !== null && (
+          <>
+            <dt>Parent</dt>
+            <dd>
+              {parent ? (
+                <button type="button" className="issue-drawer-link" onClick={() => onShowIssue(parent.id)}>
+                  #{parent.iid} {parent.title}
+                </button>
+              ) : (
+                `#${issue.parent_id}`
+              )}
+            </dd>
+          </>
+        )}
+        {childIds.length > 0 && (
+          <>
+            <dt>Children</dt>
+            <dd className="issue-drawer-children">
+              {children.map((child) => (
+                <button
+                  key={child.id}
+                  type="button"
+                  className="issue-drawer-link"
+                  onClick={() => onShowIssue(child.id)}
+                >
+                  #{child.iid} {child.title}
+                </button>
+              ))}
+              {childIds.length > children.length && (
+                <span className="issue-drawer-dim">
+                  {children.length > 0 ? "+ " : ""}
+                  {childIds.length - children.length} not in the current dataset
+                </span>
+              )}
+            </dd>
+          </>
+        )}
+      </dl>
+    </section>
+  );
+}
+
+interface ImagePreviewState {
+  src: string;
+  alt: string;
+  href: string | null;
+  opener: HTMLElement;
+}
+
+function ImagePreview({ preview, onClose }: { preview: ImagePreviewState; onClose: () => void }) {
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    closeRef.current?.focus();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
+  return createPortal(
+    <div
+      className="modal-backdrop image-preview-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Image preview"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="image-preview-bar">
+        {preview.href && (
+          <a
+            href={preview.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="issue-drawer-link"
+          >
+            Open original in GitLab <ExternalLink size={12} aria-hidden="true" />
+          </a>
+        )}
+        <button
+          ref={closeRef}
+          type="button"
+          className="pulse-icon-btn"
+          aria-label="Close image preview"
+          onClick={onClose}
+        >
+          <X size={15} />
+        </button>
+      </div>
+      <img className="image-preview-img" src={preview.src} alt={preview.alt} />
+    </div>,
+    document.body,
+  );
+}
+
+interface GitLabHtmlProps {
+  html: string;
+  baseUrl: string;
+  projectId: number;
+  token: string | null;
+  as?: "div" | "span";
+  className?: string;
+  ariaLabel?: string;
+}
+
+function GitLabHtml({
+  html,
+  baseUrl,
+  projectId,
+  token,
+  as: Tag = "div",
+  className,
+  ariaLabel,
+}: GitLabHtmlProps) {
+  const ref = useRef<HTMLDivElement & HTMLSpanElement>(null);
+  const sanitized = useMemo(() => sanitizeGitLabHtml(html, baseUrl), [html, baseUrl]);
+  const [preview, setPreview] = useState<ImagePreviewState | null>(null);
+
+  const handleClick = (e: MouseEvent<HTMLElement>) => {
+    if (!isPlainLeftClick(e)) return;
+    const target = e.target;
+    let img: HTMLImageElement | null = null;
+    if (target instanceof HTMLImageElement) {
+      img = target;
+    } else if (
+      target instanceof HTMLAnchorElement &&
+      target.children.length === 1 &&
+      target.children[0] instanceof HTMLImageElement
+    ) {
+      img = target.children[0];
+    }
+    if (!img?.getAttribute("src")) return;
+    e.preventDefault();
+    const link = img.closest("a");
+    setPreview({
+      src: img.src,
+      alt: img.alt,
+      href: link?.getAttribute("href") ?? null,
+      opener: link ?? img,
+    });
+  };
+
+  const previewRef = useRef<ImagePreviewState | null>(null);
+  previewRef.current = preview;
+
+  const closePreview = useCallback(() => {
+    const opener = previewRef.current?.opener;
+    setPreview(null);
+    if (opener?.isConnected) opener.focus();
+  }, []);
+
+  useEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    const controller = new AbortController();
+    const objectUrls: string[] = [];
+    root.querySelectorAll<HTMLImageElement>("img[data-upload-secret]").forEach((img) => {
+      const { uploadSecret, uploadFilename, fallbackSrc } = img.dataset;
+      if (!uploadSecret || !uploadFilename) return;
+      fetchIssueUpload(projectId, uploadSecret, uploadFilename, controller.signal)
+        .then((blob) => {
+          if (controller.signal.aborted) return;
+          const objectUrl = URL.createObjectURL(blob);
+          objectUrls.push(objectUrl);
+          img.src = objectUrl;
+        })
+        .catch(() => {
+          if (!controller.signal.aborted && fallbackSrc) img.src = fallbackSrc;
+        });
+    });
+    return () => {
+      controller.abort();
+      objectUrls.forEach((objectUrl) => URL.revokeObjectURL(objectUrl));
+      setPreview(null);
+    };
+  }, [sanitized, projectId, token]);
+
+  return (
+    <>
+      <Tag
+        ref={ref}
+        className={className}
+        aria-label={ariaLabel}
+        onClick={handleClick}
+        dangerouslySetInnerHTML={{ __html: sanitized }}
+      />
+      {preview && <ImagePreview preview={preview} onClose={closePreview} />}
+    </>
+  );
+}
+
+interface NoteItemProps {
+  note: IssueNote;
+  baseUrl: string;
+  projectId: number;
+  token: string | null;
+}
+
+function NoteItem({ note, baseUrl, projectId, token }: NoteItemProps) {
+  const author = note.author?.name ?? "Unknown";
+  if (note.system) {
+    return (
+      <li className="issue-note issue-note-system">
+        <span className="issue-note-author">{author}</span>
+        <GitLabHtml
+          as="span"
+          className="issue-note-system-body"
+          html={note.body_html}
+          baseUrl={baseUrl}
+          projectId={projectId}
+          token={token}
+        />
+        <time className="issue-drawer-dim" dateTime={note.created_at}>
+          {formatDate(note.created_at)}
+        </time>
+      </li>
+    );
+  }
+  return (
+    <li className="issue-note">
+      <div className="issue-note-head">
+        <span className="issue-note-author">{author}</span>
+        <time className="issue-drawer-dim" dateTime={note.created_at}>
+          {formatDate(note.created_at, true)}
+        </time>
+      </div>
+      <GitLabHtml
+        className="gitlab-html"
+        html={note.body_html}
+        baseUrl={baseUrl}
+        projectId={projectId}
+        token={token}
+      />
+    </li>
+  );
+}
+
+function ConnectForm({ account }: { account: GitLabAccount }) {
+  const [value, setValue] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = value.trim();
+    if (!trimmed) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await account.connect(trimmed);
+      setValue("");
+    } catch (err) {
+      setError(errorMessage(err, "Could not connect to GitLab"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form className="issue-drawer-connect" onSubmit={(e) => void handleSubmit(e)}>
+      <label htmlFor="issue-drawer-token">Connect GitLab account</label>
+      <p className="issue-drawer-dim">
+        Comment and change labels as yourself with a personal access token that has the{" "}
+        <code>api</code> scope. It stays in this browser.
+      </p>
+      <div className="issue-drawer-row">
+        <input
+          id="issue-drawer-token"
+          type="password"
+          className="issue-drawer-input"
+          autoComplete="off"
+          placeholder="Personal access token"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+        />
+        <button type="submit" className="pulse-btn-secondary" disabled={busy || !value.trim()}>
+          {busy ? "Connecting..." : "Connect"}
+        </button>
+      </div>
+      {error && (
+        <span className="issue-drawer-error" role="alert">
+          {error}
+        </span>
+      )}
+    </form>
+  );
+}
+
+interface LabelPickerProps {
+  current: IssueLabel[];
+  projectId: number;
+  onApply: (add: string[], remove: string[]) => Promise<void>;
+  onCancel: () => void;
+}
+
+function LabelPicker({ current, projectId, onApply, onCancel }: LabelPickerProps) {
+  const currentNames = useMemo(() => current.map((l) => l.name), [current]);
+  const [available, setAvailable] = useState<IssueLabel[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [filter, setFilter] = useState("");
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(currentNames));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchProjectLabels(projectId)
+      .then((labels) => {
+        if (!cancelled) setAvailable(labels);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setLoadError(errorMessage(err, "Could not load labels"));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId]);
+
+  const options = useMemo(() => {
+    const byName = new Map<string, IssueLabel>();
+    for (const label of current) byName.set(label.name, label);
+    for (const label of available ?? []) byName.set(label.name, label);
+    return Array.from(byName.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [available, current]);
+
+  const visible = options.filter((l) => l.name.toLowerCase().includes(filter.trim().toLowerCase()));
+  const add = Array.from(selected).filter((name) => !currentNames.includes(name));
+  const remove = currentNames.filter((name) => !selected.has(name));
+  const unchanged = add.length === 0 && remove.length === 0;
+
+  const toggle = (name: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+  };
+
+  const handleApply = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await onApply(add, remove);
+    } catch (err) {
+      setError(errorMessage(err, "Could not update labels"));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="issue-label-picker">
+      <input
+        type="text"
+        className="issue-drawer-input"
+        placeholder="Filter labels"
+        aria-label="Filter labels"
+        value={filter}
+        onChange={(e) => setFilter(e.target.value)}
+      />
+      {loadError && (
+        <span className="issue-drawer-error" role="alert">
+          {loadError}
+        </span>
+      )}
+      {available === null && !loadError && <span className="issue-drawer-dim">Loading labels...</span>}
+      <ul className="issue-label-options">
+        {visible.map((label) => (
+          <li key={label.name}>
+            <label className="settings-check">
+              <input
+                type="checkbox"
+                checked={selected.has(label.name)}
+                onChange={() => toggle(label.name)}
+              />
+              <span
+                className="issue-drawer-chip"
+                style={{ backgroundColor: label.color, color: label.text_color }}
+              >
+                {label.name}
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      {error && (
+        <span className="issue-drawer-error" role="alert">
+          {error}
+        </span>
+      )}
+      <div className="issue-drawer-row">
+        <button type="button" className="pulse-btn-secondary" onClick={onCancel} disabled={busy}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="pulse-btn-primary"
+          disabled={busy || unchanged}
+          onClick={() => void handleApply()}
+        >
+          {busy ? "Applying..." : "Apply"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface IssueGitLabProps {
+  issue: IssueItem;
+  account: GitLabAccount;
+  onDataChanged: () => void;
+  onLoadedChange: (loaded: boolean) => void;
+}
+
+type DetailState =
+  | { status: "loading" }
+  | { status: "error"; message: string }
+  | { status: "loaded"; detail: IssueDetail };
+
+function IssueGitLab({ issue, account, onDataChanged, onLoadedChange }: IssueGitLabProps) {
+  const [state, setState] = useState<DetailState>({ status: "loading" });
+  const [comment, setComment] = useState("");
+  const [commenting, setCommenting] = useState(false);
+  const [commentError, setCommentError] = useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [syncFailed, setSyncFailed] = useState(false);
+  const activeRef = useRef(true);
+  const { token } = account;
+
+  useEffect(() => {
+    activeRef.current = true;
+    return () => {
+      activeRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setState({ status: "loading" });
+    fetchIssueDetail(issue.project_id, issue.iid, controller.signal)
+      .then((detail) => {
+        if (controller.signal.aborted) return;
+        setState({ status: "loaded", detail });
+      })
+      .catch((err: unknown) => {
+        if (controller.signal.aborted) return;
+        setState({ status: "error", message: errorMessage(err, "Could not load issue") });
+      });
+    return () => controller.abort();
+  }, [issue.project_id, issue.iid, token]);
+
+  const afterWrite = (detail: IssueDetail) => {
+    if (activeRef.current) {
+      setState({ status: "loaded", detail });
+      setSyncFailed(false);
+    }
+    syncProject(issue.project_id)
+      .then((res) => {
+        if (res.success) onDataChanged();
+        else if (activeRef.current) setSyncFailed(true);
+      })
+      .catch(() => {
+        if (activeRef.current) setSyncFailed(true);
+      });
+  };
+
+  const handleComment = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!comment.trim()) return;
+    setCommenting(true);
+    setCommentError(null);
+    try {
+      const detail = await postIssueNote(issue.project_id, issue.iid, comment);
+      if (activeRef.current) setComment("");
+      afterWrite(detail);
+    } catch (err) {
+      if (activeRef.current) setCommentError(errorMessage(err, "Could not post comment"));
+    } finally {
+      if (activeRef.current) setCommenting(false);
+    }
+  };
+
+  const handleApplyLabels = async (add: string[], remove: string[]) => {
+    const detail = await updateIssueLabels(issue.project_id, issue.iid, add, remove);
+    if (activeRef.current) setPickerOpen(false);
+    afterWrite(detail);
+  };
+
+  const detail = state.status === "loaded" ? state.detail : null;
+  const baseUrl = detail?.web_url ?? issue.web_url ?? "";
+  const loaded = state.status === "loaded";
+
+  useLayoutEffect(() => {
+    onLoadedChange(loaded);
+    return () => onLoadedChange(false);
+  }, [loaded, onLoadedChange]);
+
+  return (
+    <>
+      <section className="issue-drawer-section" aria-label="GitLab">
+        <h3 className="issue-drawer-label">GitLab</h3>
+        {state.status === "loading" && <p className="issue-drawer-dim">Loading from GitLab...</p>}
+        {state.status === "error" && (
+          <div className="issue-drawer-unavailable" role="alert">
+            <span>{state.message}</span>
+            <span className="issue-drawer-dim">
+              Live GitLab details are unavailable for this issue. The Pulse data above is still
+              current.
+            </span>
+          </div>
+        )}
+        {detail && (
+          <>
+            <dl className="issue-drawer-facts">
+              <dt>Author</dt>
+              <dd>{detail.author ? `${detail.author.name} (@${detail.author.username})` : "Unknown"}</dd>
+              <dt>Created</dt>
+              <dd>{formatDate(detail.created_at, true)}</dd>
+              {detail.milestone && (
+                <>
+                  <dt>Milestone</dt>
+                  <dd>
+                    {detail.milestone}
+                    {detail.milestone_due_date && (
+                      <span className="issue-drawer-dim">
+                        {" "}
+                        · due {formatDate(detail.milestone_due_date)}
+                      </span>
+                    )}
+                  </dd>
+                </>
+              )}
+              <dt>Assignees</dt>
+              <dd>
+                {detail.assignees.length > 0
+                  ? detail.assignees.map((a) => `@${a.username}`).join(", ")
+                  : "Unassigned"}
+              </dd>
+              <dt>Labels</dt>
+              <dd>
+                <span className="issue-drawer-chips">
+                  {detail.labels.map((label) => (
+                    <span
+                      key={label.name}
+                      className="issue-drawer-chip"
+                      style={{ backgroundColor: label.color, color: label.text_color }}
+                    >
+                      {label.name}
+                    </span>
+                  ))}
+                  {detail.labels.length === 0 && <span className="issue-drawer-dim">None</span>}
+                </span>
+                {account.token && !pickerOpen && (
+                  <button
+                    type="button"
+                    className="issue-drawer-link"
+                    onClick={() => setPickerOpen(true)}
+                  >
+                    <Tag size={12} aria-hidden="true" /> Edit labels
+                  </button>
+                )}
+              </dd>
+            </dl>
+            {pickerOpen && (
+              <LabelPicker
+                current={detail.labels}
+                projectId={issue.project_id}
+                onApply={handleApplyLabels}
+                onCancel={() => setPickerOpen(false)}
+              />
+            )}
+            <GitLabHtml
+              className="gitlab-html"
+              ariaLabel="Description"
+              html={detail.description_html}
+              baseUrl={baseUrl}
+              projectId={issue.project_id}
+              token={token}
+            />
+          </>
+        )}
+      </section>
+
+      {detail && (
+        <section className="issue-drawer-section" aria-label="Activity">
+          <h3 className="issue-drawer-label">Activity</h3>
+          {detail.notes.length === 0 && <p className="issue-drawer-dim">No activity yet.</p>}
+          <ul className="issue-notes">
+            {detail.notes.map((note) => (
+              <NoteItem
+                key={note.id}
+                note={note}
+                baseUrl={baseUrl}
+                projectId={issue.project_id}
+                token={token}
+              />
+            ))}
+          </ul>
+          {detail.notes_truncated && (
+            <p className="issue-drawer-dim">Earlier activity continues in GitLab.</p>
+          )}
+        </section>
+      )}
+
+      <section className="issue-drawer-section" aria-label="Account">
+        {account.token ? (
+          <>
+            <div className="issue-drawer-row issue-drawer-account">
+              <span>
+                Connected{account.user ? ` as @${account.user.username}` : ""}
+              </span>
+              <button type="button" className="issue-drawer-link" onClick={account.disconnect}>
+                Disconnect
+              </button>
+            </div>
+            {detail && (
+              <form className="issue-drawer-comment" onSubmit={(e) => void handleComment(e)}>
+                <textarea
+                  className="issue-drawer-input"
+                  rows={3}
+                  aria-label="Comment"
+                  placeholder="Write a comment"
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                />
+                {commentError && (
+                  <span className="issue-drawer-error" role="alert">
+                    {commentError}
+                  </span>
+                )}
+                <div className="issue-drawer-row">
+                  <button
+                    type="submit"
+                    className="pulse-btn-primary"
+                    disabled={commenting || !comment.trim()}
+                  >
+                    {commenting ? "Posting..." : "Comment"}
+                  </button>
+                </div>
+              </form>
+            )}
+            {syncFailed && (
+              <p className="issue-drawer-dim">The board will update on the next sync.</p>
+            )}
+          </>
+        ) : (
+          <ConnectForm account={account} />
+        )}
+      </section>
+    </>
+  );
+}
+
+function GitLabSection({
+  issue,
+  onDataChanged,
+  onLoadedChange,
+}: Pick<IssueDrawerProps, "issue" | "onDataChanged"> & {
+  onLoadedChange: (loaded: boolean) => void;
+}) {
+  const account = useGitLabAccount();
+  return (
+    <IssueGitLab
+      key={`${issue.project_id}:${issue.iid}`}
+      issue={issue}
+      account={account}
+      onDataChanged={onDataChanged}
+      onLoadedChange={onLoadedChange}
+    />
+  );
+}
+
+export function IssueDrawer({
+  issue,
+  issues,
+  labelStyles,
+  palette,
+  onClose,
+  onShowIssue,
+  onDataChanged,
+}: IssueDrawerProps) {
+  const [detailLoaded, setDetailLoaded] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const target = e.target;
+      if (target instanceof HTMLElement && target.closest(TEXT_ENTRY_SELECTOR)) return;
+      if (document.querySelector(OVERLAY_SELECTOR)) return;
+      onClose();
+    };
+    // Capture phase: run before other Escape handlers unmount their overlay.
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [onClose]);
+
+  return (
+    <aside className="issue-drawer" role="complementary" aria-label={`Issue #${issue.iid} details`}>
+      <header className="issue-drawer-head">
+        <div className="issue-drawer-head-main">
+          <div className="issue-drawer-meta">
+            <span className="issue-drawer-iid">#{issue.iid}</span>
+            <span className={`issue-drawer-state ${issue.state}`}>{issue.state}</span>
+            {issue.web_url && (
+              <a
+                href={issue.web_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="issue-drawer-link"
+              >
+                Open in GitLab <ExternalLink size={12} aria-hidden="true" />
+              </a>
+            )}
+          </div>
+          <h2 className="issue-drawer-title">{issue.title}</h2>
+        </div>
+        <button type="button" className="pulse-icon-btn" aria-label="Close issue details" onClick={onClose}>
+          <X size={15} />
+        </button>
+      </header>
+      <div className="issue-drawer-body">
+        <PulseSection
+          issue={issue}
+          issues={issues}
+          labelStyles={labelStyles}
+          palette={palette}
+          compact={detailLoaded}
+          onShowIssue={onShowIssue}
+        />
+        {!IS_DEMO && (
+          <GitLabSection
+            issue={issue}
+            onDataChanged={onDataChanged}
+            onLoadedChange={setDetailLoaded}
+          />
+        )}
+      </div>
+    </aside>
+  );
+}

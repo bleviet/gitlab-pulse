@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AdminModal } from "./components/AdminModal";
+import { IssueDrawer } from "./components/IssueDrawer";
 import { IssuePanel } from "./components/IssuePanel";
 import { OverviewWorkspace } from "./components/OverviewWorkspace";
 import { ScopeBar } from "./components/ScopeBar";
@@ -91,6 +92,7 @@ export function App() {
   const [summaryId, setSummaryId] = useState<string | null>(initialUrl.summaryId);
   const [facets, setFacets] = useState<IssueFacets>(initialUrl.facets);
   const [activeChart, setActiveChart] = useState<ActiveChartId>(null);
+  const [openIssueId, setOpenIssueId] = useState<number | null>(initialUrl.issueId);
 
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -197,12 +199,24 @@ export function App() {
 
   useEffect(() => {
     if (!payload) return;
-    const nextSearch = buildUrlSearch(chartsVisible, summaryId, facets, globalFilters);
+    const nextSearch = buildUrlSearch(
+      chartsVisible,
+      summaryId,
+      facets,
+      globalFilters,
+      openIssueId,
+    );
     if (window.location.search !== nextSearch) {
       const nextUrl = `${window.location.pathname}${nextSearch}${window.location.hash}`;
-      window.history.replaceState(null, "", nextUrl);
+      const isOpening =
+        openIssueId !== null && parseUrlState(window.location.search).issueId === null;
+      if (isOpening) {
+        window.history.pushState(null, "", nextUrl);
+      } else {
+        window.history.replaceState(null, "", nextUrl);
+      }
     }
-  }, [payload, chartsVisible, summaryId, facets, globalFilters]);
+  }, [payload, chartsVisible, summaryId, facets, globalFilters, openIssueId]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -222,6 +236,7 @@ export function App() {
       setChartsVisible(parsed.chartsVisible);
       setSummaryId(parsed.summaryId);
       setFacets(parsed.facets);
+      setOpenIssueId(parsed.issueId);
       setGlobalFilters({
         team: parsedGlobal.team ?? "All",
         context: parsedGlobal.context ?? "All",
@@ -359,6 +374,9 @@ export function App() {
     });
   };
 
+  const handleCloseIssue = useCallback(() => setOpenIssueId(null), []);
+  const handleReloadData = useCallback(() => void loadData(true), [loadData]);
+
   const handleAdminLogin = async (password: string) => {
     const res = await adminLogin(password);
     setIsAdmin(res.authenticated);
@@ -384,6 +402,16 @@ export function App() {
       ? null
       : `${loadErrorNames.length} rule ${loadErrorNames.length === 1 ? "file" : "files"} could not be read and ${loadErrorNames.length === 1 ? "is" : "are"} ignored: ${loadErrorNames.join(", ")}`;
 
+  const openIssue = useMemo(
+    () =>
+      openIssueId === null ? null : (payload?.issues.find((i) => i.id === openIssueId) ?? null),
+    [payload, openIssueId],
+  );
+
+  useEffect(() => {
+    if (payload && openIssueId !== null && !openIssue) setOpenIssueId(null);
+  }, [payload, openIssueId, openIssue]);
+
   const activeMilestone = globalFilters.milestone !== "All" ? globalFilters.milestone : null;
   const hasCockpit =
     !loading &&
@@ -391,7 +419,9 @@ export function App() {
     Boolean(payload && payload.issues.length > 0 && scopedIssues.length > 0);
 
   return (
-    <div className={`pulse-app${ruleEditor.editMode ? " is-editing-rules" : ""}`}>
+    <div
+      className={`pulse-app${ruleEditor.editMode ? " is-editing-rules" : ""}${openIssue ? " has-issue-drawer" : ""}`}
+    >
       <TopBar
         chartsVisible={chartsVisible}
         theme={theme}
@@ -627,6 +657,7 @@ export function App() {
                 onChangeFacets={handleFacetsChange}
                 onRemoveSidebarFilter={handleRemoveSidebarFilter}
                 onClearAll={handleClearAll}
+                onShowIssue={setOpenIssueId}
                 editMode={ruleEditor.editMode}
                 stagesPopoverOpen={ruleEditor.activePopover?.id === "stages"}
                 onEditStages={(anchor) => ruleEditor.openPopover("stages", anchor, "bottom")}
@@ -635,6 +666,18 @@ export function App() {
           />
         )}
       </main>
+
+      {openIssue && payload && (
+        <IssueDrawer
+          issue={openIssue}
+          issues={payload.issues}
+          labelStyles={payload.label_styles}
+          palette={activePalette}
+          onClose={handleCloseIssue}
+          onShowIssue={setOpenIssueId}
+          onDataChanged={handleReloadData}
+        />
+      )}
     </div>
   );
 }

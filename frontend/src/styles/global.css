@@ -3051,3 +3051,515 @@ select {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Issue Drawer (live GitLab details, right side, non-modal) */
+.issue-drawer {
+  position: fixed;
+  top: var(--nav-height);
+  right: 0;
+  bottom: 0;
+  z-index: 95;
+  width: min(560px, 100vw);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-card);
+  border-left: 1px solid var(--line-strong);
+  box-shadow: var(--shadow);
+  animation: issue-drawer-in 0.28s var(--ease);
+}
+
+@keyframes issue-drawer-in {
+  from {
+    transform: translateX(24px);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@media (min-width: 1280px) {
+  .pulse-app.has-issue-drawer .pulse-main {
+    width: auto;
+    margin-right: min(560px, 100vw);
+  }
+}
+
+.issue-drawer-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.9rem 1.1rem 0.8rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.issue-drawer-head-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.issue-drawer-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.78rem;
+}
+
+.issue-drawer-iid {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.issue-drawer-state {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.issue-drawer-state.opened {
+  border-color: var(--chart-7);
+  color: var(--chart-7);
+}
+
+.issue-drawer-title {
+  font-size: 1.12rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.issue-drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 1.1rem 1.5rem;
+}
+
+.issue-drawer-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.82rem;
+}
+
+.issue-drawer-strip p {
+  margin: 0;
+}
+
+.issue-drawer-strip-line,
+.issue-drawer-strip-hints,
+.issue-drawer-strip-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.6rem;
+}
+
+.issue-drawer-strip-line strong {
+  color: var(--heading);
+}
+
+.issue-drawer-strip-line span:not(:last-child)::after,
+.issue-drawer-strip-line strong::after {
+  content: "·";
+  margin-left: 0.6rem;
+  color: var(--muted);
+}
+
+.issue-drawer-strip-line span {
+  color: var(--muted);
+}
+
+.issue-drawer-strip-line .issue-drawer-stale {
+  color: var(--node-pink);
+}
+
+.issue-drawer-strip-hints {
+  color: var(--gold);
+}
+
+.issue-drawer-section {
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.issue-drawer-section:last-child {
+  border-bottom: none;
+}
+
+.issue-drawer-label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.issue-drawer-label::before {
+  content: "";
+  width: 22px;
+  height: 1px;
+  background: currentColor;
+}
+
+.issue-drawer-facts {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  gap: 0.45rem 0.75rem;
+  margin: 0;
+  font-size: 0.84rem;
+}
+
+.issue-drawer-facts dt {
+  color: var(--muted);
+}
+
+.issue-drawer-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.6rem;
+}
+
+.issue-drawer-dim {
+  color: var(--muted);
+  font-size: 0.8rem;
+  margin: 0;
+}
+
+.issue-drawer-stale {
+  color: var(--node-pink);
+  font-weight: 700;
+}
+
+.issue-drawer-hints {
+  flex-direction: column;
+  align-items: flex-start;
+  color: var(--gold);
+}
+
+.issue-drawer-children {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.issue-drawer-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.issue-drawer-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.issue-drawer-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.issue-drawer-link:hover {
+  text-decoration: underline;
+}
+
+.issue-drawer-unavailable {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-left: 2px solid var(--node-pink);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  font-size: 0.84rem;
+}
+
+.issue-drawer-error {
+  color: var(--node-pink);
+  font-size: 0.82rem;
+}
+
+.issue-drawer-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.issue-drawer-account {
+  justify-content: space-between;
+  font-size: 0.84rem;
+}
+
+.issue-drawer-connect,
+.issue-drawer-comment,
+.issue-label-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.issue-drawer-connect label {
+  font-weight: 700;
+  font-size: 0.84rem;
+  color: var(--heading);
+}
+
+.issue-drawer-connect code {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+}
+
+.issue-drawer-comment .issue-drawer-row {
+  justify-content: flex-end;
+}
+
+.issue-drawer-input {
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-raise);
+  color: var(--text);
+  font-size: 0.84rem;
+}
+
+textarea.issue-drawer-input {
+  resize: vertical;
+  min-height: 4.5rem;
+}
+
+.issue-drawer-input:focus {
+  outline: none;
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+.issue-label-picker {
+  padding: 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-raise);
+}
+
+.issue-label-picker .issue-drawer-row {
+  justify-content: flex-end;
+}
+
+.issue-label-options {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 180px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.issue-notes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.issue-note {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--bg-raise);
+}
+
+.issue-note-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+}
+
+.issue-note-author {
+  font-weight: 700;
+  color: var(--heading);
+}
+
+.issue-note-system {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+  padding: 0 0 0 0.75rem;
+  border: none;
+  border-left: 2px solid var(--line-strong);
+  border-radius: 0;
+  background: none;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.issue-note-system .issue-note-author {
+  color: var(--muted);
+}
+
+.issue-note-system-body p {
+  display: inline;
+  margin: 0;
+}
+
+/* Rendered GitLab HTML (description and comments) */
+.gitlab-html {
+  font-size: 0.86rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.gitlab-html > :first-child {
+  margin-top: 0;
+}
+
+.gitlab-html > :last-child {
+  margin-bottom: 0;
+}
+
+.gitlab-html a {
+  color: var(--accent);
+}
+
+.gitlab-html img,
+.gitlab-html video {
+  max-width: 100%;
+  height: auto;
+}
+
+.gitlab-html img {
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}
+
+.gitlab-html img[src] {
+  cursor: zoom-in;
+}
+
+.gitlab-html img[data-upload-secret]:not([src]) {
+  display: block;
+  width: 100%;
+  min-height: 96px;
+  background: var(--surface);
+}
+
+.gitlab-html code,
+.gitlab-html pre {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  background: var(--surface);
+  border-radius: 6px;
+}
+
+.gitlab-html code {
+  padding: 1px 5px;
+}
+
+.gitlab-html pre {
+  padding: 0.6rem 0.75rem;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+}
+
+.gitlab-html pre code {
+  padding: 0;
+  background: none;
+}
+
+.gitlab-html table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.gitlab-html th,
+.gitlab-html td {
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--line-strong);
+}
+
+.gitlab-html blockquote {
+  margin: 0.6rem 0;
+  padding: 0 0 0 0.75rem;
+  border-left: 3px solid var(--line-strong);
+  color: var(--muted);
+}
+
+/* Image preview (click-to-enlarge in rendered GitLab HTML) */
+.image-preview-backdrop {
+  flex-direction: column;
+  padding: 0;
+}
+
+.image-preview-bar {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.3rem 0.5rem 0.3rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--bg-card);
+  font-size: 0.8rem;
+}
+
+.image-preview-img {
+  max-width: 95vw;
+  max-height: 90vh;
+  object-fit: contain;
+  border-radius: 6px;
+  box-shadow: var(--shadow);
+}

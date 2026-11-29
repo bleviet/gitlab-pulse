@@ -6,6 +6,7 @@ import {
   getChildTaskCount,
   sortIssuesDefault,
 } from "../lib/board";
+import { isPlainLeftClick } from "../lib/clicks";
 import { getPriorityColor, hexWithAlpha } from "../lib/colors";
 import { formatShare } from "../lib/analytics";
 import type { IssueFacets, IssueItem, ThemeMode, ValueMode } from "../lib/types";
@@ -26,6 +27,7 @@ interface IssueBoardProps {
   activeIssueId: number | null;
   onToggleLanePill: (stage: string, priority: string) => void;
   onOpenIssue: (issueId: number) => void;
+  onShowIssue: (issueId: number) => void;
   onToggleCovered: (issueId: number) => void;
 }
 
@@ -45,6 +47,7 @@ export function IssueBoard({
   activeIssueId,
   onToggleLanePill,
   onOpenIssue,
+  onShowIssue,
   onToggleCovered,
 }: IssueBoardProps) {
   const headScrollRef = useRef<HTMLDivElement | null>(null);
@@ -260,7 +263,13 @@ export function IssueBoard({
                             target="_blank"
                             rel="noopener noreferrer"
                             className="board-card-title"
-                            onClick={() => onOpenIssue(card.id)}
+                            onClick={(e) => {
+                              onOpenIssue(card.id);
+                              if (isPlainLeftClick(e)) {
+                                e.preventDefault();
+                                onShowIssue(card.id);
+                              }
+                            }}
                             onAuxClick={(e) => {
                               if (e.button === 1) onOpenIssue(card.id);
                             }}
@@ -271,7 +280,10 @@ export function IssueBoard({
                           <span
                             className="board-card-title"
                             style={{ cursor: "pointer" }}
-                            onClick={() => onOpenIssue(card.id)}
+                            onClick={() => {
+                              onOpenIssue(card.id);
+                              onShowIssue(card.id);
+                            }}
                           >
                             {card.title}
                           </span>

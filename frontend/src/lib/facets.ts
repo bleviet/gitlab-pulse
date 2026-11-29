@@ -11,6 +11,7 @@ export const RECENT_DAYS = 7;
 export const FACET_QUERY_PREFIX = "f_";
 const SUMMARY_QUERY_KEY = "summary";
 const VIEW_QUERY_KEY = "view";
+const ISSUE_QUERY_KEY = "issue";
 
 const FACET_KEYS: Array<keyof IssueFacets> = [
   "stage",
@@ -389,6 +390,7 @@ export function parseUrlState(search: string): {
   chartsVisible: boolean;
   summaryId: string | null;
   facets: IssueFacets;
+  issueId: number | null;
 } {
   const params = new URLSearchParams(search);
   const viewRaw = (params.get(VIEW_QUERY_KEY) ?? "").trim().toLowerCase();
@@ -403,7 +405,9 @@ export function parseUrlState(search: string): {
       rawFacets[key] = val;
     }
   }
-  return { chartsVisible, summaryId, facets: cleanFacets(rawFacets) };
+  const issueRaw = (params.get(ISSUE_QUERY_KEY) ?? "").trim();
+  const issueId = /^[1-9]\d*$/.test(issueRaw) ? Number(issueRaw) : null;
+  return { chartsVisible, summaryId, facets: cleanFacets(rawFacets), issueId };
 }
 
 export function buildUrlSearch(
@@ -411,6 +415,7 @@ export function buildUrlSearch(
   summaryId: string | null,
   facets: IssueFacets,
   globalFilters?: Partial<GlobalFilters>,
+  issueId?: number | null,
 ): string {
   const params = new URLSearchParams();
   if (!chartsVisible) {
@@ -446,6 +451,9 @@ export function buildUrlSearch(
         }
       }
     }
+  }
+  if (issueId) {
+    params.set(ISSUE_QUERY_KEY, String(issueId));
   }
   const encoded = params.toString();
   return encoded ? `?${encoded}` : "";

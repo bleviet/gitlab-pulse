@@ -101,6 +101,7 @@ describe("facets", () => {
         recent: "closed",
         query: "login",
       },
+      issueId: null,
     });
 
     const defaultSearch = buildUrlSearch(true, null, { stage: "Review" });
@@ -109,16 +110,37 @@ describe("facets", () => {
       chartsVisible: true,
       summaryId: null,
       facets: { stage: "Review" },
+      issueId: null,
     });
 
     expect(parseUrlState("?view=analytics&f_stage=Review")).toEqual({
       chartsVisible: true,
       summaryId: null,
       facets: { stage: "Review" },
+      issueId: null,
     });
 
     const dirty = parseUrlState("?view=other&f_state=deleted&f_day=bad&f_day_kind=created");
-    expect(dirty).toEqual({ chartsVisible: true, summaryId: null, facets: {} });
+    expect(dirty).toEqual({
+      chartsVisible: true,
+      summaryId: null,
+      facets: {},
+      issueId: null,
+    });
+  });
+
+  it("round-trips the open issue id and ignores invalid values", () => {
+    const search = buildUrlSearch(true, null, { stage: "Review" }, undefined, 42);
+    expect(search).toContain("issue=42");
+    expect(parseUrlState(search).issueId).toBe(42);
+    expect(parseUrlState(search).facets).toEqual({ stage: "Review" });
+
+    expect(buildUrlSearch(true, null, {}, undefined, null)).toBe("");
+    expect(buildUrlSearch(true, null, {})).toBe("");
+
+    for (const bad of ["abc", "0", "-3", "1.5", "", "12abc"]) {
+      expect(parseUrlState(`?issue=${bad}`).issueId).toBeNull();
+    }
   });
 
   it("removes day_kind when removing day facet and emits sidebar chips", () => {

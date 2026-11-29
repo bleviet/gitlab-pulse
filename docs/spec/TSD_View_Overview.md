@@ -105,6 +105,8 @@ While the board is filtered, a row under the toolbar shows one removable chip pe
 
 The facets, the picked summary pill, and active global scope filters are mirrored into query parameters (`summary`, `f_stage`, `f_state`, `f_priority`, `f_issue_type`, `f_signal`, `f_recent`, `f_day`, `f_day_kind`, `f_query`, `g_team`, `g_context`, `g_milestone`, `g_preset`, `g_start`, `g_end`; the layout uses `view`), so a refresh or a shared link restores the same workspace view. Malformed values are ignored.
 
+The open issue drawer (4.3) adds `issue=<issue id>`. It follows the same rule: a value that is not a positive integer is ignored. Opening a drawer pushes a history entry; changes to the other parameters replace the current entry. Filter changes made while the drawer is open therefore share the drawer's history entry, so Back closes the drawer and restores the filters from before it was opened.
+
 ### 4.2 Milestone synchronization
 
 The release timeline and milestone scope filter are synchronized bidirectionally through session and URL state. Selecting a milestone from the timeline updates the milestone token in `ScopeBar` (`g_milestone`), and clearing it via the token/toolbar chip resets timeline selection state.
@@ -119,6 +121,8 @@ Fit measures the available viewport height below the panel head via a `ResizeObs
 
 - **Table** (`IssueTable.tsx`, `@tanstack/react-table`): sticky column headers with client-side sorting and hierarchical parent-before-child ordering by default.
 - **Board** (`IssueBoard.tsx`): lanes aligned to workflow stages with horizontal scroll syncing between lane headers and lanes.
+
+**Opening an issue.** A plain left click on a row title or a card title opens the issue in the issue drawer (`IssueDrawer.tsx`) instead of leaving Pulse. Ctrl/Cmd/Shift/Alt+click and middle-click keep the link behavior and open the issue in GitLab in a new tab; the link keeps its GitLab `href`, so "copy link" still copies the GitLab URL. Either way the click still marks the issue as the current one for the standup walk-through. The drawer shows the live GitLab details with a compact Pulse strip above them (stage and days in stage, age, stale marker, quality hints, parent and children as links to other issues). While the details load, when GitLab is unavailable, and in the demo, the strip is replaced by the full Pulse fact list (stage, age, priority, assignee, milestone, team, labels, hints, parent and children). Images attached in GitLab are shown through an authenticated proxy (GitLab 17.4 or later; otherwise they fall back to the direct GitLab URL). A plain click on an image in a description or comment opens a modal preview (`role="dialog"`, focus on its close button, "Open original in GitLab" when the image is linked); the close button, a click on the backdrop, or `Escape` closes only the preview and returns focus to the image's link. Modified and middle clicks keep opening the link in GitLab, and an upload image that has not loaded yet does nothing when clicked. The drawer also lets a connected user comment and edit labels. Clicking another title while the drawer is open swaps the issue; `Escape` or the close button closes it; `Escape` is ignored while focus is in a text field or while another popover, dialog or menu is open, so it never discards a comment draft. See `TSD_Layer3_PresentationLayer.md` for the endpoints.
 
 ### 4.5 Search field (Ctrl/Cmd+K)
 

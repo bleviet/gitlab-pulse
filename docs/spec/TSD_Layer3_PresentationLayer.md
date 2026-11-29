@@ -22,6 +22,8 @@ The legacy Streamlit UI, Plotly wrapper layer, and experimental Custom View buil
 | `palettes.py` | Theme-aware light/dark semantic color maps merged with YAML rule overrides. The overrides and the leading stage order come from the default rule set, identified by its empty `project_ids` list (falling back to `team: default`), because the team name is editable |
 | `service.py` | `DashboardService` with mtime-keyed payload caching and thread-safe invalidation |
 | `admin.py` | Cookie-authenticated `/api/admin/*` endpoints running Layer 1/2 pipeline scripts; `AdminSessions` token store shared with the rules router |
+| `issues_api.py` | `/api/gitlab/*` endpoints for the issue drawer: live issue details, project labels, comments, label changes, and a single-project sync. Reads use the user's token or the server token; writes require the user's token |
+| `gitlab_client.py` | `GitLabIssueClient` (`httpx`, GraphQL for issue details, REST for the user, labels, notes and label updates) and `GitLabApiError` |
 | `rules_api.py` | Rule editor endpoints: converts between `DomainRule` and the list-based API model, validates, saves through `RuleStore`, and re-runs the processor |
 | `server.py` | FastAPI app factory with GZip compression, CORS for Vite dev, and SPA fallback serving |
 | `__main__.py` | Uvicorn CLI entry point (`uv run python -m app.dashboard`, default port `8501`) |
@@ -45,6 +47,22 @@ The legacy Streamlit UI, Plotly wrapper layer, and experimental Custom View buil
 - `GET /api/rules/{name}/text` -> `{path, text}`: the stored YAML file of one rule set. No authentication, like `GET /api/rules`.
 - `PUT /api/admin/rules/{name}/text` -> parses and validates raw `{revision, text}` YAML (`422` on syntax, schema, or rule problems; `409` on stale revision; `401` without admin session), writes it via `RuleStore.write_text()` preserving comments and formatting, runs `app/processor/main.py`, and invalidates the payload cache.
 
+#### GitLab issue endpoints (`/api/gitlab/*`)
+
+The user's personal access token arrives in the `X-GitLab-Token` request header. It is used for that request only and is never logged or stored. The GitLab base URL is `GITLAB_URL` (default `https://gitlab.com`) and the server token is `GITLAB_TOKEN`, both read at request time.
+
+- Read endpoints use the user token when the header is present and non-empty. Otherwise they use the server token, but only for projects Pulse tracks (`issues_<project_id>.parquet` exists in the processed directory); for other projects the response is `401 "A personal GitLab access token is required for this project."`, and with no server token it is `401 "No GitLab token available."`. Internal notes are included, and confidential issues are served, only when the user token is used; a confidential issue read with the server token returns `403 "Connect your GitLab account to view this confidential issue."`.
+- Write endpoints (and `GET /api/gitlab/user`) require the header: `401 "A personal GitLab access token is required for this action."` otherwise. The server token is never used for writes.
+- GitLab `401`, `403` and `404` responses are passed through with a short message (`"GitLab rejected the access token."`, `"GitLab denied this action for your account."`, `"Not found in GitLab."`); any other failure, including network errors and GraphQL `errors`, becomes `502 "GitLab request failed."`.
+
+- `GET /api/gitlab/user` -> `GitLabUser` of the token's owner; used to validate a token.
+- `GET /api/gitlab/projects/{project_id}/issues/{iid}` -> `IssueDetailResponse` (description HTML, author, assignees, labels with colors, milestone, timestamps, the newest 100 notes sorted oldest first, `notes_truncated` when earlier notes exist). One GraphQL request.
+- `GET /api/gitlab/projects/{project_id}/labels` -> `list[IssueLabel]`, including group labels; follows GitLab's `X-Next-Page` pagination.
+- `GET /api/gitlab/projects/{project_id}/uploads/{secret}/{filename}` -> the bytes of a project upload, read with the read-token rule (`GET /api/v4/projects/{id}/uploads/{secret}/{filename}`, GitLab 17.4 or later). `secret` must be 32 lowercase hex characters (`422` otherwise). Only `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `image/avif` and `image/bmp` are served (media type compared without parameters); anything else, including SVG and HTML, returns `415 "Only image uploads can be shown in GitLab Pulse."`. The response carries the upstream media type, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox; default-src 'none'` and `Cache-Control: private, max-age=300`. The restriction exists because the response comes from the Pulse origin, where the user's token is stored.
+- `POST /api/gitlab/projects/{project_id}/issues/{iid}/notes` with `{body}` (non-blank, else `422`) -> adds the comment and returns the refreshed `IssueDetailResponse`.
+- `PUT /api/gitlab/projects/{project_id}/issues/{iid}/labels` with `{add, remove}` (at least one entry, else `422`) -> updates labels and returns the refreshed `IssueDetailResponse`.
+- `POST /api/gitlab/projects/{project_id}/sync` -> `404 "Project is not tracked by GitLab Pulse."` unless `issues_{project_id}.parquet` exists; then checks that the user token can read the project (`GET /api/v4/projects/{id}`, GitLab `401`/`403`/`404` are passed through), runs the collector with `--project-ids {project_id}` and then, only if that succeeded, the processor, both through `run_pipeline_step` (pipeline lock, cache cleared). Returns `{"success": bool}`.
+
 `GET /api/rules` also returns `palette_defaults` (the built-in light and dark colours from `palettes.py`), so the colours editor shows the effective colour and can reset an override without keeping a second copy of the brand palette in the frontend.
 
 Problems on `project_ids` and on `colors` are reported only when that part of the rule set changed in the request. Both can be wrong in hand-written files without being editable on the screen the user is on (colours are edited only in the default rule set), and an unrelated edit must not be blocked by them.
@@ -62,14 +80,22 @@ Pipeline runs triggered through the admin endpoints and through a rule save are 
 | `styles/` | Self-hosted fonts (`fonts.css`), dark/light CSS variables and per-user `[data-color-theme]` palettes (`tokens.css`), layout and component styles (`global.css`) |
 | `lib/` | Pure TypeScript domain logic (`types.ts`, `colors.ts`, `uiThemes.ts`, `search.ts`, `scopeSearch.ts`, `facets.ts`, `summary.ts`, `timeline.ts`, `board.ts`, `analytics.ts`, `api.ts`), plus the rule editor helpers (`rulePatterns.ts`, `labelInventory.ts`, `projectInventory.ts`, `ruleDraft.ts`, `ruleImpact.ts`, `ruleColors.ts`, `ruleSuggestions.ts`) |
 | `components/charts/` | Responsive SVG charts (`ReleaseTimeline`, `PriorityDonut`, `QualitySignalsChart`, `UnscheduledMilestonesChart`, `DailyVelocityChart`, `WorkflowStateRow`) |
-| `components/` | `TopBar`, `ThemePicker`, `ScopeBar`, `OverviewWorkspace`, `SummaryBar`, `IssueSearchInput`, `IssuePanel`, `IssueTable`, `IssueBoard`, `AdminModal` |
+| `components/` | `TopBar`, `ThemePicker`, `ScopeBar`, `OverviewWorkspace`, `SummaryBar`, `IssueSearchInput`, `IssuePanel`, `IssueTable`, `IssueBoard`, `IssueDrawer`, `AdminModal` |
 | `components/settings/` | `useRuleEditor` (Lock/Unlock edit mode state), `EditModeBar` (slim edit bar), `RulePopover` & `RuleEditorPopover` (anchored panel popovers), `MatcherInput` (label picker + inline `/regex/`), `InlineColorDot`, `ClassificationEditor`, `StagesEditor`, `ContextsEditor`, `QualityEditor`, `ProjectsEditor`, `ColorsEditor`, `HistoryPanel`, `TextView` (direct YAML editor), `NewRuleSetDialog` |
 
 ### 3.1 Rationale for Client-Side Filtering & SVG Charts
 
 Because GitLab Pulse typically operates on thousands of issues per workspace, shipping the collapsed issue payload once (~100 KB gzipped) lets every summary pill click, chart slice selection, search keystroke, column sort, and page switch complete in a few milliseconds on the client without network round-trips or server re-execution.
 
-### 3.2 Demo mode
+### 3.2 Issue drawer
+
+`IssueDrawer` (`frontend/src/components/IssueDrawer.tsx`) is a non-modal right-side panel (`min(560px, 100vw)`). From `1280px` the main content reserves its width; below that it overlays. Its open state is the URL parameter `issue=<issue id>` (a positive integer; other values are ignored). Opening an issue pushes a history entry so Back closes the drawer; every other URL update replaces the current entry. The issue is looked up in the unfiltered payload, so a shared link works regardless of filters, and when the id is not in the loaded payload the drawer is not rendered and the parameter is dropped from the URL.
+
+The Pulse section is rendered from the `IssueItem` without a request. The GitLab section calls `GET /api/gitlab/projects/{project_id}/issues/{iid}` and sanitizes the returned HTML with DOMPurify (`lib/gitlabHtml.ts`): lazy `data-src` images get their real `src`, relative links and images are resolved against the issue's `web_url` (so `#anchor` links stay on the issue page), inline `style` attributes are removed, and links open in a new tab with `rel="noopener noreferrer"`. The token is kept in `localStorage` under `pulse_gitlab_token` (`lib/gitlabToken.ts`); a stored token is validated once with `GET /api/gitlab/user` and cleared on `401`. After a successful comment or label change the drawer calls `POST /api/gitlab/projects/{project_id}/sync` in the background and reloads the dashboard payload when it succeeds. In demo mode only the header and the Pulse section are rendered and nothing is fetched.
+
+Once the detail has loaded, the Pulse section collapses to a compact strip under the header (stage, `{n}d in stage`, `{n}d old`, stale marker, quality hints, parent and child links); the milestone title and due date appear in the GitLab facts. While loading, on error, and in demo mode the full Pulse fact list is shown instead. Rendered GitLab HTML goes through one component (`GitLabHtml`): `sanitizeGitLabHtml` rewrites same-origin upload images (`.../uploads/<32 hex>/<file>`, recognised by `parseUploadPath`) to `data-upload-*` attributes without `src`, and the component fetches each through `fetchIssueUpload` (the upload endpoint above, with `X-GitLab-Token`), sets the image to an object URL, falls back to the direct GitLab URL on failure, and revokes the object URLs on cleanup. The wrapping link still points at GitLab.
+
+### 3.3 Demo mode
 
 `npm run build:demo` runs Vite with `--mode demo`, `--base /gitlab-pulse/demo/` and `--outDir dist-demo`. `IS_DEMO` (`frontend/src/lib/api.ts`, `import.meta.env.MODE === "demo"`) changes the following:
 

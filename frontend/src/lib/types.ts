@@ -75,6 +75,50 @@ export interface DashboardPayload {
   generated_at: string;
 }
 
+export interface GitLabUser {
+  name: string;
+  username: string;
+  avatar_url: string | null;
+  web_url: string | null;
+}
+
+export interface IssueLabel {
+  name: string;
+  color: string;
+  text_color: string;
+}
+
+export interface IssueNote {
+  id: string;
+  author: GitLabUser | null;
+  body_html: string;
+  system: boolean;
+  created_at: string;
+}
+
+export interface IssueDetail {
+  project_id: number;
+  iid: number;
+  title: string;
+  state: string;
+  web_url: string | null;
+  description_html: string;
+  author: GitLabUser | null;
+  assignees: GitLabUser[];
+  labels: IssueLabel[];
+  milestone: string | null;
+  milestone_due_date: string | null;
+  created_at: string;
+  updated_at: string;
+  closed_at: string | null;
+  notes: IssueNote[];
+  notes_truncated: boolean;
+}
+
+export interface ProjectSyncResponse {
+  success: boolean;
+}
+
 export interface AdminStatusResponse {
   authenticated: boolean;
 }

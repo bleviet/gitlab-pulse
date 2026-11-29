@@ -6,6 +6,7 @@ import os
 import secrets
 import subprocess
 import sys
+from collections.abc import Sequence
 
 from fastapi import APIRouter, Cookie, HTTPException, Response, status
 
@@ -23,10 +24,12 @@ def _expected_admin_password() -> str:
     return os.environ.get("ADMIN_PASSWORD", "admin")
 
 
-async def _run_script(script_path: str, step: str) -> AdminJobResponse:
+async def _run_script(
+    script_path: str, step: str, args: Sequence[str] = ()
+) -> AdminJobResponse:
     def _execute() -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            [sys.executable, script_path],
+            [sys.executable, script_path, *args],
             capture_output=True,
             text=True,
             check=False,
@@ -46,7 +49,10 @@ _pipeline_lock = asyncio.Lock()
 
 
 async def run_pipeline_step(
-    script_path: str, step: str, service: DashboardService
+    script_path: str,
+    step: str,
+    service: DashboardService,
+    args: Sequence[str] = (),
 ) -> AdminJobResponse:
     """Run a pipeline script exclusively and clear the dashboard cache on success.
 
@@ -54,12 +60,13 @@ async def run_pipeline_step(
         script_path: Path of the Python script to run
         step: Human-readable step name reported in the response
         service: Dashboard service whose cache is cleared after a successful run
+        args: Extra command-line arguments appended to the script invocation
 
     Returns:
         The job result, including captured output
     """
     async with _pipeline_lock:
-        job = await _run_script(script_path, step)
+        job = await _run_script(script_path, step, args)
         if job.success:
             service.clear_cache()
         return job

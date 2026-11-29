@@ -29,7 +29,7 @@ GitLab Pulse renders a single-viewport Overview workspace with a persistent Rele
 </picture>
 
 ### Board and table
-Each board lane shows its stage's priority mix; pick a priority there, or a pill in the summary line above the board, to filter the board. The toolbar, the page bar and the lane headers stay pinned while you scroll. The issue list opens as a table with as many rows as fit in the window (Fit, or 10, 20 or 30 per page); the board shows 10, 20 or 30 cards per lane. A card's title or a row's title opens the issue in GitLab in a new tab.
+Each board lane shows its stage's priority mix; pick a priority there, or a pill in the summary line above the board, to filter the board. The toolbar, the page bar and the lane headers stay pinned while you scroll. The issue list opens as a table with as many rows as fit in the window (Fit, or 10, 20 or 30 per page); the board shows 10, 20 or 30 cards per lane. Clicking a card's or a row's title opens the issue in a side drawer (see below); Ctrl/Cmd+click or middle-click still opens it in GitLab in a new tab.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots/hp_board_dark.png">
@@ -56,6 +56,11 @@ With Charts on, clicking a donut slice or legend item, a workflow-state bar segm
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots/hp_chart_filter_dark.png">
   <img alt="A workflow-state bar selected as a filter" src="docs/images/screenshots/hp_chart_filter.png">
 </picture>
+
+### Issue drawer and GitLab account
+A plain click on an issue title opens a drawer on the right with the issue's live GitLab details (description, labels, milestone, comments and system notes), fetched from GitLab when the drawer opens. Under the header a one-line Pulse strip shows the stage, days in stage, age, a stale marker, quality hints, and parent and children links. While the details load, when GitLab cannot be reached, and in the static demo, the strip is replaced by the full Pulse fact list (stage, age, priority, assignee, milestone, team, labels, hints, hierarchy). Local synthetic data has no live counterpart, so the drawer then shows an "unavailable" note and the full Pulse list. Images attached in GitLab are loaded through a Pulse proxy so they also show for private projects (GitLab 17.4 or later; otherwise the image falls back to its direct GitLab URL). Clicking an image in a description or comment enlarges it in a preview (close with the button, a click outside the image, or Escape; Ctrl/Cmd+click still opens the original in GitLab). The drawer has its own URL parameter (`issue=<id>`), so a link to it can be shared.
+
+To comment or change labels, enter a GitLab personal access token with the `api` scope under **Connect GitLab account** in the drawer. The token is stored in your browser's `localStorage` and sent to the Pulse backend in an `X-GitLab-Token` header on each request; the backend uses it for that request only and never persists or logs it. Writes are made with your own token, so GitLab attributes them to you. Without a token, the drawer is read-only and, for projects Pulse already tracks, uses the server's `GITLAB_TOKEN` (internal notes are hidden, and confidential issues ask you to connect your account). For other projects a token is required. After a write, Pulse checks that your token can read the project and re-syncs that one (tracked) project in the background so the board and the stale flag follow. **Disconnect** removes the token from the browser.
 
 ### Personal light & dark themes
 Every user can open the top-bar **Appearance** picker (no admin access needed) to switch between Dark and Light mode and choose among **Bahonavi Pulse**, **Catppuccin** (Mocha/Latte), **Dracula** (Dark/Alucard), **GitHub**, **Nord**, **Tokyo Night** (Night/Day), and **Gruvbox**. Selections stay in each user's browser (`localStorage`).
@@ -214,7 +219,7 @@ This CLI allows you to reseed specific projects, clear data lakes, and adjust th
 
 ## Security & Deployment
 
-- **Least Privilege**: The `GITLAB_TOKEN` only requires `read_api`. The collector never requests write permissions.
+- **Least Privilege**: The `GITLAB_TOKEN` only requires `read_api`. The collector never requests write permissions. Writes from the issue drawer use each user's own personal access token (`api` scope), which the server never stores or logs; the server token is never used for writes. Run Pulse behind HTTPS or a trusted network, because the token travels in a request header.
 - **Persistent Storage**: If deploying via Docker, ensure the `./data` directory is mapped to a persistent volume. This holds your compiled Parquet data and sync state.
 - **Intranet Ready**: The FastAPI + React dashboard is designed for internal team use or corporate VPNs. It contains an optional `ADMIN_PASSWORD` (set in `.env`) for administrative actions like manually extracting data from GitLab API and transforming it into Parquet analytics.
 

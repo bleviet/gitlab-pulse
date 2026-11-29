@@ -1,8 +1,9 @@
 """Pydantic v2 response and request schemas for the dashboard API."""
 
+from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.processor.preview import ImpactSummary
 
@@ -337,3 +338,95 @@ class RuleTextSaveRequest(BaseModel):
 
     revision: str
     text: str
+
+
+class GitLabUser(BaseModel):
+    """GitLab user profile as shown in the issue drawer."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    username: str
+    avatar_url: str | None = None
+    web_url: str | None = None
+
+
+class IssueLabel(BaseModel):
+    """GitLab label with its display colors."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    color: str
+    text_color: str
+
+
+class IssueNote(BaseModel):
+    """Comment or system note on a GitLab issue."""
+
+    model_config = ConfigDict(frozen=True)
+
+    id: str
+    author: GitLabUser | None = None
+    body_html: str
+    system: bool
+    created_at: datetime
+
+
+class IssueDetailResponse(BaseModel):
+    """Live GitLab issue details and activity for the issue drawer."""
+
+    model_config = ConfigDict(frozen=True)
+
+    project_id: int
+    iid: int
+    title: str
+    state: str
+    web_url: str | None = None
+    description_html: str
+    author: GitLabUser | None = None
+    assignees: list[GitLabUser] = Field(default_factory=list)
+    labels: list[IssueLabel] = Field(default_factory=list)
+    milestone: str | None = None
+    milestone_due_date: str | None = None
+    created_at: datetime
+    updated_at: datetime
+    closed_at: datetime | None = None
+    notes: list[IssueNote] = Field(default_factory=list)
+    notes_truncated: bool = False
+
+
+class IssueNoteRequest(BaseModel):
+    """Comment to add to a GitLab issue."""
+
+    body: str
+
+    @field_validator("body")
+    @classmethod
+    def body_not_blank(cls, value: str) -> str:
+        """Reject comments that are empty after stripping whitespace."""
+        if not value.strip():
+            raise ValueError("Comment body must not be blank.")
+        return value
+
+
+class IssueLabelsRequest(BaseModel):
+    """Label names to add to and remove from a GitLab issue."""
+
+    add: list[str] = Field(default_factory=list)
+    remove: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def require_change(self) -> "IssueLabelsRequest":
+        """Require at least one label to add or remove."""
+        if not self.add and not self.remove:
+            raise ValueError("Provide at least one label to add or remove.")
+        return self
+
+
+class ProjectSyncResponse(BaseModel):
+    """Result of a single-project collector and processor run."""
+
+    model_config = ConfigDict(frozen=True)
+
+    success: bool

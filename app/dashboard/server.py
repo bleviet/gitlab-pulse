@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.dashboard.admin import AdminSessions, create_admin_router
+from app.dashboard.issues_api import create_issues_router
 from app.dashboard.rules_api import create_rules_router
 from app.dashboard.schemas import DashboardPayload, HealthResponse
 from app.dashboard.service import DashboardService
@@ -57,6 +58,7 @@ def create_app(
     application.include_router(
         create_rules_router(dashboard_service, rule_store or RuleStore(), sessions)
     )
+    application.include_router(create_issues_router(dashboard_service))
 
     index_file = dist_dir / "index.html"
     if index_file.exists():

@@ -2,6 +2,10 @@ import type {
   AdminJobResponse,
   AdminStatusResponse,
   DashboardPayload,
+  GitLabUser,
+  IssueDetail,
+  IssueLabel,
+  ProjectSyncResponse,
   RuleDeleteResponse,
   RuleProblem,
   RulePreviewResponse,
@@ -12,6 +16,7 @@ import type {
   RuleVersionResponse,
   RuleVersionsResponse,
 } from "./types";
+import { getGitLabToken } from "./gitlabToken";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -27,12 +32,12 @@ export class ApiError extends Error {
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
+    ...init,
     credentials: "include",
     headers: {
       "Content-Type": "application/json",
       ...(init?.headers ?? {}),
     },
-    ...init,
   });
   if (!response.ok) {
     let message = `Request failed (${response.status})`;
@@ -163,5 +168,82 @@ export function saveRuleText(
   return requestJson<RuleSaveResponse>(`/api/admin/rules/${encodeURIComponent(name)}/text`, {
     method: "PUT",
     body: JSON.stringify({ revision, text }),
+  });
+}
+
+function gitLabHeaders(token: string | null = getGitLabToken()): Record<string, string> {
+  return token ? { "X-GitLab-Token": token } : {};
+}
+
+function issuePath(projectId: number, iid: number): string {
+  return `/api/gitlab/projects/${projectId}/issues/${iid}`;
+}
+
+export function fetchGitLabUser(token: string): Promise<GitLabUser> {
+  return requestJson<GitLabUser>("/api/gitlab/user", { headers: gitLabHeaders(token) });
+}
+
+export function fetchIssueDetail(
+  projectId: number,
+  iid: number,
+  signal?: AbortSignal,
+): Promise<IssueDetail> {
+  return requestJson<IssueDetail>(issuePath(projectId, iid), {
+    headers: gitLabHeaders(),
+    signal,
+  });
+}
+
+export async function fetchIssueUpload(
+  projectId: number,
+  secret: string,
+  filename: string,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  const response = await fetch(
+    `/api/gitlab/projects/${projectId}/uploads/${secret}/${encodeURIComponent(filename)}`,
+    { headers: gitLabHeaders(), signal },
+  );
+  if (!response.ok) {
+    throw new ApiError(`Request failed (${response.status})`, response.status);
+  }
+  return response.blob();
+}
+
+export function fetchProjectLabels(projectId: number): Promise<IssueLabel[]> {
+  return requestJson<IssueLabel[]>(`/api/gitlab/projects/${projectId}/labels`, {
+    headers: gitLabHeaders(),
+  });
+}
+
+export function postIssueNote(
+  projectId: number,
+  iid: number,
+  body: string,
+): Promise<IssueDetail> {
+  return requestJson<IssueDetail>(`${issuePath(projectId, iid)}/notes`, {
+    method: "POST",
+    headers: gitLabHeaders(),
+    body: JSON.stringify({ body }),
+  });
+}
+
+export function updateIssueLabels(
+  projectId: number,
+  iid: number,
+  add: string[],
+  remove: string[],
+): Promise<IssueDetail> {
+  return requestJson<IssueDetail>(`${issuePath(projectId, iid)}/labels`, {
+    method: "PUT",
+    headers: gitLabHeaders(),
+    body: JSON.stringify({ add, remove }),
+  });
+}
+
+export function syncProject(projectId: number): Promise<ProjectSyncResponse> {
+  return requestJson<ProjectSyncResponse>(`/api/gitlab/projects/${projectId}/sync`, {
+    method: "POST",
+    headers: gitLabHeaders(),
   });
 }

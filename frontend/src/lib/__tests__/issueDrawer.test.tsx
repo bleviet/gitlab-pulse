@@ -1,0 +1,564 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { IssueDrawer } from "../../components/IssueDrawer";
+import type { IssueDetail, IssueItem } from "../types";
+
+const issue: IssueItem = {
+  id: 101,
+  iid: 7,
+  project_id: 3,
+  title: "Login fails on Safari",
+  state: "opened",
+  created_at: "2026-01-01T00:00:00Z",
+  updated_at: "2026-01-02T00:00:00Z",
+  closed_at: null,
+  labels: ["bug"],
+  contexts: [],
+  work_item_type: "ISSUE",
+  parent_id: null,
+  child_ids: [],
+  web_url: "https://gitlab.example.com/g/p/-/issues/7",
+  assignee: "Ada",
+  milestone: "M1",
+  milestone_id: 1,
+  milestone_due_date: null,
+  milestone_start_date: null,
+  age_days: 12,
+  cycle_time: null,
+  is_stale: false,
+  issue_type: "Bug",
+  impact: null,
+  priority: "High",
+  priority_rank: 1,
+  team: "Core",
+  stage: "In Review",
+  stage_type: "active",
+  stage_order: 2,
+  days_in_stage: 4,
+  quality_signals: [],
+  quality_hints: ["Missing estimate"],
+};
+
+function makeDetail(overrides: Partial<IssueDetail> = {}): IssueDetail {
+  return {
+    project_id: 3,
+    iid: 7,
+    title: issue.title,
+    state: "opened",
+    web_url: issue.web_url,
+    description_html: "<p>Steps to reproduce</p>",
+    author: { name: "Ada Lovelace", username: "ada", avatar_url: null, web_url: null },
+    assignees: [],
+    labels: [{ name: "bug", color: "#d9534f", text_color: "#ffffff" }],
+    milestone: "M1",
+    milestone_due_date: null,
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-02T00:00:00Z",
+    closed_at: null,
+    notes: [],
+    notes_truncated: false,
+    ...overrides,
+  };
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+type Handler = (init: RequestInit | undefined) => Response | Promise<Response>;
+
+function mockFetch(routes: Record<string, Handler>) {
+  const fn = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const key = `${init?.method ?? "GET"} ${String(input)}`;
+    const handler = routes[key];
+    if (!handler) throw new Error(`Unexpected request: ${key}`);
+    return handler(init);
+  });
+  vi.stubGlobal("fetch", fn);
+  return fn;
+}
+
+function renderDrawer(overrides: Partial<Parameters<typeof IssueDrawer>[0]> = {}) {
+  const props = {
+    issue,
+    issues: [issue],
+    labelStyles: {},
+    palette: {},
+    onClose: vi.fn(),
+    onShowIssue: vi.fn(),
+    onDataChanged: vi.fn(),
+    ...overrides,
+  };
+  const { unmount } = render(<IssueDrawer {...props} />);
+  return { ...props, unmount };
+}
+
+const DETAIL_ROUTE = "GET /api/gitlab/projects/3/issues/7";
+
+describe("IssueDrawer", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("renders the Pulse fields while the GitLab detail is loading", () => {
+    mockFetch({ [DETAIL_ROUTE]: () => new Promise<Response>(() => {}) });
+    renderDrawer();
+
+    expect(screen.getByRole("complementary", { name: /issue #7/i })).toBeInTheDocument();
+    expect(screen.getByText("Login fails on Safari")).toBeInTheDocument();
+    expect(screen.getByText(/In Review/)).toBeInTheDocument();
+    expect(screen.getByText(/4d in stage/)).toBeInTheDocument();
+    expect(screen.getByText("Missing estimate")).toBeInTheDocument();
+    expect(screen.getByText("Core")).toBeInTheDocument();
+    expect(screen.getByText(/Loading from GitLab/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /open in gitlab/i })).toHaveAttribute(
+      "href",
+      issue.web_url,
+    );
+  });
+
+  it("replaces the Pulse fact list with a compact strip once the detail loaded", async () => {
+    const parent: IssueItem = { ...issue, id: 201, iid: 5, title: "Epic login", parent_id: null };
+    const child: IssueItem = { ...issue, id: 202, iid: 9, title: "Fix cookie", parent_id: 7 };
+    const withLinks: IssueItem = { ...issue, parent_id: 5, child_ids: [9, 11] };
+    mockFetch({ [DETAIL_ROUTE]: () => jsonResponse(makeDetail()) });
+    const props = renderDrawer({ issue: withLinks, issues: [withLinks, parent, child] });
+
+    expect(await screen.findByText("Steps to reproduce")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Pulse" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Assignee")).not.toBeInTheDocument();
+    expect(screen.queryByText("Team")).not.toBeInTheDocument();
+    expect(screen.queryByText("Core")).not.toBeInTheDocument();
+
+    const strip = screen.getByRole("region", { name: "Pulse summary" });
+    expect(strip).toHaveTextContent("In Review");
+    expect(strip).toHaveTextContent("4d in stage");
+    expect(strip).toHaveTextContent("12d old");
+    expect(strip).toHaveTextContent("Missing estimate");
+    expect(strip).toHaveTextContent("1 not in the current dataset");
+
+    fireEvent.click(screen.getByRole("button", { name: "#5 Epic login" }));
+    expect(props.onShowIssue).toHaveBeenCalledWith(201);
+    fireEvent.click(screen.getByRole("button", { name: "#9 Fix cookie" }));
+    expect(props.onShowIssue).toHaveBeenCalledWith(202);
+  });
+
+  it("shows the GitLab milestone with its due date", async () => {
+    mockFetch({
+      [DETAIL_ROUTE]: () => jsonResponse(makeDetail({ milestone_due_date: "2026-03-01" })),
+    });
+    renderDrawer();
+
+    expect(await screen.findByText("Steps to reproduce")).toBeInTheDocument();
+    expect(screen.getByText("Milestone")).toBeInTheDocument();
+    expect(screen.getByText(/due Mar 1, 2026/)).toBeInTheDocument();
+  });
+
+  it("keeps the full Pulse list in the unavailable state", async () => {
+    mockFetch({ [DETAIL_ROUTE]: () => jsonResponse({ detail: "nope" }, 502) });
+    renderDrawer();
+
+    expect(await screen.findByText("nope")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Pulse" })).toBeInTheDocument();
+    expect(screen.getByText("Assignee")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Pulse summary" })).not.toBeInTheDocument();
+  });
+
+  it("shows the unavailable note when the detail request fails", async () => {
+    mockFetch({
+      [DETAIL_ROUTE]: () => jsonResponse({ detail: "GitLab request failed." }, 502),
+    });
+    renderDrawer();
+
+    expect(await screen.findByText("GitLab request failed.")).toBeInTheDocument();
+    expect(screen.getByText(/Live GitLab details are unavailable/)).toBeInTheDocument();
+    expect(screen.getByText("Missing estimate")).toBeInTheDocument();
+  });
+
+  it("offers to connect an account when no token is stored", async () => {
+    mockFetch({ [DETAIL_ROUTE]: () => jsonResponse(makeDetail()) });
+    renderDrawer();
+
+    expect(await screen.findByText("Steps to reproduce")).toBeInTheDocument();
+    expect(screen.getByLabelText("Connect GitLab account")).toHaveAttribute("type", "password");
+    expect(screen.getByRole("button", { name: "Connect" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Comment" })).not.toBeInTheDocument();
+  });
+
+  it("posts a comment with the stored token and renders the returned note", async () => {
+    localStorage.setItem("pulse_gitlab_token", "glpat-secret");
+    const withNote = makeDetail({
+      notes: [
+        {
+          id: "gid://gitlab/Note/1",
+          author: { name: "Ada Lovelace", username: "ada", avatar_url: null, web_url: null },
+          body_html: "<p>Looks good to me</p>",
+          system: false,
+          created_at: "2026-01-03T00:00:00Z",
+        },
+      ],
+    });
+    const fetchMock = mockFetch({
+      "GET /api/gitlab/user": () =>
+        jsonResponse({ name: "Ada Lovelace", username: "ada", avatar_url: null, web_url: null }),
+      [DETAIL_ROUTE]: () => jsonResponse(makeDetail()),
+      "POST /api/gitlab/projects/3/issues/7/notes": () => jsonResponse(withNote),
+      "POST /api/gitlab/projects/3/sync": () => jsonResponse({ success: true }),
+    });
+    const props = renderDrawer();
+
+    expect(await screen.findByText("Connected as @ada")).toBeInTheDocument();
+    const textarea = await screen.findByLabelText("Comment");
+    const submit = screen.getByRole("button", { name: "Comment" });
+    expect(submit).toBeDisabled();
+    fireEvent.change(textarea, { target: { value: "Looks good to me" } });
+    expect(submit).toBeEnabled();
+    fireEvent.click(submit);
+
+    expect(await screen.findByText("Looks good to me", { selector: "p" })).toBeInTheDocument();
+    expect(textarea).toHaveValue("");
+
+    const noteCall = fetchMock.mock.calls.find(
+      ([url, init]) =>
+        String(url).endsWith("/notes") && (init as RequestInit | undefined)?.method === "POST",
+    );
+    const init = noteCall?.[1] as RequestInit;
+    const headers = init.headers as Record<string, string>;
+    expect(headers["X-GitLab-Token"]).toBe("glpat-secret");
+    expect(headers["Content-Type"]).toBe("application/json");
+    expect(JSON.parse(String(init.body))).toEqual({ body: "Looks good to me" });
+
+    await waitFor(() => expect(props.onDataChanged).toHaveBeenCalledTimes(1));
+  });
+
+  it("clears a stored token that GitLab rejects and shows the connect form", async () => {
+    localStorage.setItem("pulse_gitlab_token", "expired");
+    mockFetch({
+      "GET /api/gitlab/user": () =>
+        jsonResponse({ detail: "GitLab rejected the access token." }, 401),
+      [DETAIL_ROUTE]: () => jsonResponse(makeDetail()),
+    });
+    renderDrawer();
+
+    expect(await screen.findByLabelText("Connect GitLab account")).toBeInTheDocument();
+    expect(localStorage.getItem("pulse_gitlab_token")).toBeNull();
+  });
+
+  it("does not render scripts from the description", async () => {
+    mockFetch({
+      [DETAIL_ROUTE]: () =>
+        jsonResponse(
+          makeDetail({ description_html: "<p>safe text</p><script>window.__pwned = 1</script>" }),
+        ),
+    });
+    renderDrawer();
+
+    expect(await screen.findByText("safe text")).toBeInTheDocument();
+    expect(document.body.querySelector("script")).toBeNull();
+  });
+
+  it("keeps the drawer open when Escape is pressed in a text field", async () => {
+    localStorage.setItem("pulse_gitlab_token", "glpat-secret");
+    mockFetch({
+      "GET /api/gitlab/user": () =>
+        jsonResponse({ name: "Ada Lovelace", username: "ada", avatar_url: null, web_url: null }),
+      [DETAIL_ROUTE]: () => jsonResponse(makeDetail()),
+    });
+    const props = renderDrawer();
+
+    const textarea = await screen.findByLabelText("Comment");
+    fireEvent.change(textarea, { target: { value: "draft" } });
+    fireEvent.keyDown(textarea, { key: "Escape" });
+
+    expect(props.onClose).not.toHaveBeenCalled();
+    expect(textarea).toHaveValue("draft");
+  });
+
+  it("ignores Escape that another handler already consumed", () => {
+    mockFetch({ [DETAIL_ROUTE]: () => new Promise<Response>(() => {}) });
+    const props = renderDrawer();
+
+    const event = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
+    event.preventDefault();
+    window.dispatchEvent(event);
+
+    expect(props.onClose).not.toHaveBeenCalled();
+  });
+
+  it("ignores Escape while another dialog is open", () => {
+    mockFetch({ [DETAIL_ROUTE]: () => new Promise<Response>(() => {}) });
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    document.body.appendChild(dialog);
+    const props = renderDrawer();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    dialog.remove();
+
+    expect(props.onClose).not.toHaveBeenCalled();
+  });
+
+  it("sends only the label diff and disables Apply without a change", async () => {
+    localStorage.setItem("pulse_gitlab_token", "glpat-secret");
+    const labels = [
+      { name: "bug", color: "#d9534f", text_color: "#ffffff" },
+      { name: "triage", color: "#428bca", text_color: "#ffffff" },
+    ];
+    const updated = makeDetail({
+      labels: [labels[0], { name: "p1", color: "#5cb85c", text_color: "#ffffff" }],
+    });
+    const fetchMock = mockFetch({
+      "GET /api/gitlab/user": () =>
+        jsonResponse({ name: "Ada Lovelace", username: "ada", avatar_url: null, web_url: null }),
+      [DETAIL_ROUTE]: () => jsonResponse(makeDetail({ labels })),
+      "GET /api/gitlab/projects/3/labels": () =>
+        jsonResponse([...labels, { name: "p1", color: "#5cb85c", text_color: "#ffffff" }]),
+      "PUT /api/gitlab/projects/3/issues/7/labels": () => jsonResponse(updated),
+      "POST /api/gitlab/projects/3/sync": () => jsonResponse({ success: true }),
+    });
+    renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: /edit labels/i }));
+    const apply = screen.getByRole("button", { name: "Apply" });
+    expect(apply).toBeDisabled();
+    const p1 = await screen.findByRole("checkbox", { name: "p1" });
+    expect(screen.getByRole("checkbox", { name: "bug" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "triage" })).toBeChecked();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "triage" }));
+    fireEvent.click(p1);
+    expect(apply).toBeEnabled();
+    fireEvent.click(apply);
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Apply" })).toBeNull());
+    const putCall = fetchMock.mock.calls.find(
+      ([, init]) => (init as RequestInit | undefined)?.method === "PUT",
+    );
+    const init = putCall?.[1] as RequestInit;
+    expect(JSON.parse(String(init.body))).toEqual({ add: ["p1"], remove: ["triage"] });
+    expect((init.headers as Record<string, string>)["X-GitLab-Token"]).toBe("glpat-secret");
+  });
+
+  it("tells the user the board updates on the next sync when the sync fails", async () => {
+    localStorage.setItem("pulse_gitlab_token", "glpat-secret");
+    mockFetch({
+      "GET /api/gitlab/user": () =>
+        jsonResponse({ name: "Ada Lovelace", username: "ada", avatar_url: null, web_url: null }),
+      [DETAIL_ROUTE]: () => jsonResponse(makeDetail()),
+      "POST /api/gitlab/projects/3/issues/7/notes": () => jsonResponse(makeDetail()),
+      "POST /api/gitlab/projects/3/sync": () => jsonResponse({ success: false }),
+    });
+    const props = renderDrawer();
+
+    fireEvent.change(await screen.findByLabelText("Comment"), { target: { value: "hello" } });
+    fireEvent.click(screen.getByRole("button", { name: "Comment" }));
+
+    expect(await screen.findByText(/board will update on the next sync/i)).toBeInTheDocument();
+    expect(props.onDataChanged).not.toHaveBeenCalled();
+  });
+
+  it("refetches the detail with the token after connecting", async () => {
+    const detailHeaders: Array<Record<string, string>> = [];
+    mockFetch({
+      "GET /api/gitlab/user": () =>
+        jsonResponse({ name: "Ada Lovelace", username: "ada", avatar_url: null, web_url: null }),
+      [DETAIL_ROUTE]: (init) => {
+        detailHeaders.push({ ...(init?.headers as Record<string, string>) });
+        return jsonResponse(makeDetail());
+      },
+    });
+    renderDrawer();
+
+    const input = await screen.findByLabelText("Connect GitLab account");
+    fireEvent.change(input, { target: { value: "glpat-new" } });
+    fireEvent.click(screen.getByRole("button", { name: "Connect" }));
+
+    expect(await screen.findByText("Connected as @ada")).toBeInTheDocument();
+    await waitFor(() => expect(detailHeaders).toHaveLength(2));
+    expect(detailHeaders[0]["X-GitLab-Token"]).toBeUndefined();
+    expect(detailHeaders[1]["X-GitLab-Token"]).toBe("glpat-new");
+    expect(localStorage.getItem("pulse_gitlab_token")).toBe("glpat-new");
+  });
+
+  describe("image preview", () => {
+    const FULL = "https://gitlab.example.com/g/p/full.png";
+    const THUMB = "https://gitlab.example.com/g/p/thumb.png";
+
+    async function renderWithImage() {
+      mockFetch({
+        [DETAIL_ROUTE]: () =>
+          jsonResponse(
+            makeDetail({
+              description_html: `<a href="${FULL}"><img src="${THUMB}" alt="shot"></a>`,
+            }),
+          ),
+      });
+      const props = renderDrawer();
+      await screen.findByAltText("shot");
+      const img = document.querySelector<HTMLImageElement>(".gitlab-html img");
+      if (!img) throw new Error("image missing");
+      return { props, img };
+    }
+
+    it("opens a preview of the clicked image without navigating", async () => {
+      const { img } = await renderWithImage();
+
+      const notPrevented = fireEvent.click(img);
+
+      expect(notPrevented).toBe(false);
+      const dialog = screen.getByRole("dialog", { name: "Image preview" });
+      expect(dialog).toHaveAttribute("aria-modal", "true");
+      const shown = within(dialog).getByAltText("shot");
+      expect(shown).toHaveAttribute("src", THUMB);
+      expect(within(dialog).getByRole("button", { name: "Close image preview" })).toHaveFocus();
+      expect(within(dialog).getByRole("link", { name: /open original in gitlab/i })).toHaveAttribute(
+        "href",
+        FULL,
+      );
+    });
+
+    it("opens the preview when the wrapping link is activated", async () => {
+      await renderWithImage();
+      const link = document.querySelector<HTMLAnchorElement>(".gitlab-html a");
+      if (!link) throw new Error("link missing");
+
+      expect(fireEvent.click(link)).toBe(false);
+      expect(screen.getByRole("dialog", { name: "Image preview" })).toBeInTheDocument();
+    });
+
+    it("keeps modified clicks as plain link behavior", async () => {
+      const { img } = await renderWithImage();
+
+      fireEvent.click(img, { ctrlKey: true });
+
+      expect(screen.queryByRole("dialog", { name: "Image preview" })).not.toBeInTheDocument();
+    });
+
+    it("closes on Escape without closing the drawer", async () => {
+      const { props, img } = await renderWithImage();
+      fireEvent.click(img);
+
+      fireEvent.keyDown(screen.getByRole("button", { name: "Close image preview" }), {
+        key: "Escape",
+      });
+
+      expect(screen.queryByRole("dialog", { name: "Image preview" })).not.toBeInTheDocument();
+      expect(props.onClose).not.toHaveBeenCalled();
+    });
+
+    it("closes on a backdrop click but not on a click on the image", async () => {
+      const { img } = await renderWithImage();
+      fireEvent.click(img);
+      const dialog = screen.getByRole("dialog", { name: "Image preview" });
+
+      fireEvent.click(within(dialog).getByAltText("shot"));
+      expect(screen.getByRole("dialog", { name: "Image preview" })).toBeInTheDocument();
+
+      fireEvent.click(dialog);
+      expect(screen.queryByRole("dialog", { name: "Image preview" })).not.toBeInTheDocument();
+    });
+
+    it("closes with the close button", async () => {
+      const { img } = await renderWithImage();
+      fireEvent.click(img);
+
+      fireEvent.click(screen.getByRole("button", { name: "Close image preview" }));
+
+      expect(screen.queryByRole("dialog", { name: "Image preview" })).not.toBeInTheDocument();
+    });
+  });
+
+  describe("uploaded images", () => {
+    const SECRET = "0123456789abcdef0123456789abcdef";
+    const UPLOAD_URL = `https://gitlab.example.com/g/p/uploads/${SECRET}/my%20shot.png`;
+    const UPLOAD_ROUTE = `GET /api/gitlab/projects/3/uploads/${SECRET}/my%20shot.png`;
+    const withImage = () =>
+      makeDetail({
+        description_html: `<a href="${UPLOAD_URL}"><img class="lazy" data-src="${UPLOAD_URL}"></a>`,
+      });
+    const createObjectURL = vi.fn(() => "blob:pulse-image");
+    const revokeObjectURL = vi.fn();
+
+    const originalCreate = URL.createObjectURL;
+    const originalRevoke = URL.revokeObjectURL;
+
+    beforeEach(() => {
+      createObjectURL.mockClear();
+      revokeObjectURL.mockClear();
+      URL.createObjectURL = createObjectURL;
+      URL.revokeObjectURL = revokeObjectURL;
+    });
+
+    afterEach(() => {
+      URL.createObjectURL = originalCreate;
+      URL.revokeObjectURL = originalRevoke;
+    });
+
+    it("loads uploads through the proxy with the token and revokes the object URL", async () => {
+      localStorage.setItem("pulse_gitlab_token", "glpat-secret");
+      let uploadHeaders: Record<string, string> = {};
+      mockFetch({
+        "GET /api/gitlab/user": () =>
+          jsonResponse({ name: "Ada", username: "ada", avatar_url: null, web_url: null }),
+        [DETAIL_ROUTE]: () => jsonResponse(withImage()),
+        [UPLOAD_ROUTE]: (init) => {
+          uploadHeaders = { ...(init?.headers as Record<string, string>) };
+          return new Response("png", { headers: { "Content-Type": "image/png" } });
+        },
+      });
+      const { unmount } = renderDrawer();
+
+      await waitFor(() =>
+        expect(document.querySelector("img")?.getAttribute("src")).toBe("blob:pulse-image"),
+      );
+      expect(uploadHeaders["X-GitLab-Token"]).toBe("glpat-secret");
+      expect(document.querySelector(".gitlab-html a")?.getAttribute("href")).toBe(UPLOAD_URL);
+
+      unmount();
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:pulse-image");
+    });
+
+    it("does not open a preview for an upload that has no image yet", async () => {
+      mockFetch({
+        [DETAIL_ROUTE]: () => jsonResponse(withImage()),
+        [UPLOAD_ROUTE]: () => new Promise<Response>(() => {}),
+      });
+      renderDrawer();
+      await waitFor(() => expect(document.querySelector(".gitlab-html img")).not.toBeNull());
+      const img = document.querySelector<HTMLImageElement>(".gitlab-html img");
+      if (!img) throw new Error("image missing");
+      expect(img.hasAttribute("src")).toBe(false);
+
+      fireEvent.click(img);
+
+      expect(screen.queryByRole("dialog", { name: "Image preview" })).not.toBeInTheDocument();
+    });
+
+    it("falls back to the GitLab URL when the proxy request fails", async () => {
+      mockFetch({
+        [DETAIL_ROUTE]: () => jsonResponse(withImage()),
+        [UPLOAD_ROUTE]: () => jsonResponse({ detail: "Not found in GitLab." }, 404),
+      });
+      renderDrawer();
+
+      await waitFor(() =>
+        expect(document.querySelector("img")?.getAttribute("src")).toBe(UPLOAD_URL),
+      );
+      expect(createObjectURL).not.toHaveBeenCalled();
+    });
+  });
+
+  it("closes on Escape", () => {
+    mockFetch({ [DETAIL_ROUTE]: () => new Promise<Response>(() => {}) });
+    const props = renderDrawer();
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+});
