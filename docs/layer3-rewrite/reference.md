@@ -44,23 +44,23 @@ Heavy raw columns (`description`, `notes`) are omitted from `IssueItem` in `Dash
 | `POST` | `/api/admin/rules`, `/api/admin/rules/{name}/preview` | Cookie required (`401`) | `RuleCreateRequest` / `RulePreviewRequest` | Creates team rule set or returns dry-run `ImpactSummary` |
 | `DELETE` | `/api/admin/rules/{name}?revision=...` | Cookie required (`401`) | — | Archives and deletes non-default team rule set, runs Processor (L2) |
 | `GET` | `/api/admin/rules/{name}/versions[/{id}]` | Cookie required (`401`) | — | Lists or fetches earlier rule versions (`history` / `template`) |
-| `GET` | `/`, `/{full_path:path}` | None | — | Serves `frontend/dist/index.html` (or static file); returns `404` JSON for unknown `/api/*` paths |
+| `GET` | `/`, `/{full_path:path}` | None | — | Serves `packages/ui/dist/index.html` (or static file); returns `404` JSON for unknown `/api/*` paths |
 
-## 3. Frontend Modules (`frontend/`)
+## 3. Frontend Modules (`packages/ui/`)
 
 ### 3.1 Configuration & Assets
-- `frontend/package.json`: React 19, TypeScript 5.8, Vite 7, Vitest 3, `@tanstack/react-table` 8, `lucide-react`.
-- `frontend/vite.config.ts`: dev server on `:5173` proxying `/api` to `http://127.0.0.1:8501`, Vitest `jsdom` environment.
-- `frontend/tsconfig.json`: `strict: true`, `noUnusedLocals: true`, `noUnusedParameters: true`.
-- `frontend/index.html`: sets initial `document.documentElement.dataset.theme` (`pulse_theme`, default `"dark"`) and `dataset.colorTheme` (`pulse_color_theme`, default `"bahonavi"`) synchronously from `localStorage`.
-- `frontend/public/static/`: self-hosted fonts (`Manrope-VariableFont.woff2`, `SpaceGrotesk-VariableFont_wght.ttf`, `SpaceMono-Regular.ttf`, `SpaceMono-Bold.ttf`, license files), `logo.svg`, and `favicon.png`.
+- `packages/ui/package.json`: React 19, TypeScript 5.8, Vite 7, Vitest 3, `@tanstack/react-table` 8, `lucide-react`.
+- `packages/ui/vite.config.ts`: dev server on `:5173` proxying `/api` to `http://127.0.0.1:8501`, Vitest `jsdom` environment.
+- `packages/ui/tsconfig.json`: `strict: true`, `noUnusedLocals: true`, `noUnusedParameters: true`.
+- `packages/ui/index.html`: sets initial `document.documentElement.dataset.theme` (`pulse_theme`, default `"dark"`) and `dataset.colorTheme` (`pulse_color_theme`, default `"bahonavi"`) synchronously from `localStorage`.
+- `packages/ui/public/static/`: self-hosted fonts (`Manrope-VariableFont.woff2`, `SpaceGrotesk-VariableFont_wght.ttf`, `SpaceMono-Regular.ttf`, `SpaceMono-Bold.ttf`, license files), `logo.svg`, and `favicon.png`.
 
-### 3.2 Styles (`frontend/src/styles/`)
+### 3.2 Styles (`packages/ui/src/styles/`)
 - `fonts.css`: `@font-face` declarations for `"Manrope"`, `"Space Grotesk"`, and `"Space Mono"` served from `/static/`.
 - `tokens.css`: `:root` (dark default), `[data-theme="light"]`, and per-user `[data-color-theme="<id>"]` (`catppuccin`, `dracula`, `github`, `nord`, `tokyo-night`, `gruvbox`) CSS custom properties (`--bg`, `--bg-card`, `--bg-raise`, `--surface`, `--line`, `--line-strong`, `--text`, `--heading`, `--muted`, `--accent`, `--brand`, `--brand-2`, `--grad`, `--chart-1..8`, `--chart-bg`, `--chart-grid`, `--chart-axis`, `--chart-label`, `--chart-tooltip-bg`).
 - `global.css`: bahonavi corner-glow and 72px blueprint-grid background, sticky topbar/panel/lane-header rules, scope/popover/modal styles, table/board card styling, `:focus-visible` outlines, and `prefers-reduced-motion` guards.
 
-### 3.3 Pure Domain Modules (`frontend/src/lib/`)
+### 3.3 Pure Domain Modules (`packages/ui/src/lib/`)
 
 | File | Responsibility | Key Exports |
 |---|---|---|
@@ -76,7 +76,7 @@ Heavy raw columns (`description`, `notes`) are omitted from `IssueItem` in `Dash
 | `analytics.ts` | Client-side aggregations for Analytics charts | `buildPriorityDonutData`, `buildIssueTypeDonutData`, `buildQualitySignalsData`, `buildDailyVelocityData`, `buildStagePriorityBars` |
 | `api.ts` | Typed `fetch` wrappers with `credentials: "include"` | `fetchDashboard`, `fetchAdminStatus`, `adminLogin`, `adminLogout`, `runCollector`, `runProcessor`, `clearDashboardCache` |
 
-### 3.4 React Components (`frontend/src/components/`)
+### 3.4 React Components (`packages/ui/src/components/`)
 
 | File | Responsibility |
 |---|---|
@@ -141,4 +141,4 @@ Heavy raw columns (`description`, `notes`) are omitted from `IssueItem` in `Dash
 - **Updated build/deploy files:** `pyproject.toml`, `uv.lock`, `.gitignore`, `Dockerfile` (two-stage Node 22 + Python 3.11), `scripts/docker-entrypoint.sh`, `setup.sh`.
 - **New/updated test suites:**
   - `tests/test_dashboard_service.py` and `tests/test_dashboard_api.py` (alongside updated `tests/test_validator.py` and `tests/test_local_data_tools.py`).
-  - `frontend/src/lib/__tests__/{facets,search,timeline,board}.test.ts`.
+  - `packages/ui/src/lib/__tests__/{facets,search,timeline,board}.test.ts`.

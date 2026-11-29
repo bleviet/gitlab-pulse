@@ -46,7 +46,7 @@ How to dispatch a role depends on the tool:
      YAML, not speculative guards).
    - Exact verification commands: targeted `uv run pytest ...`,
      `uv run pytest`, `uv run ruff check <files>`, `uv run mypy <files>`, and
-     for frontend changes `cd frontend && npm run typecheck && npm test && npm run build`.
+     for frontend changes `npm run typecheck -w @gitlab-pulse/ui && npm test -w @gitlab-pulse/ui && npm run build:ui`.
      For dashboard changes, add a visual check against seeded data
      (`uv run python tools/local_data_manager.py`, then
      `uv run python -m app.dashboard`) in light and dark mode.

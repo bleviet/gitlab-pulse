@@ -1,6 +1,6 @@
 # Layer 3 Rewrite Documentation (FastAPI + React/TypeScript)
 
-This directory documents the `feat/fastapi-react-dashboard` branch, which replaces the Streamlit presentation layer (`app/dashboard/`) with a FastAPI API server and a React/TypeScript single-page application (`frontend/`).
+This directory documents the `feat/fastapi-react-dashboard` branch, which replaces the Streamlit presentation layer (`app/dashboard/`) with a FastAPI API server and a React/TypeScript single-page application (`packages/ui/`).
 
 The documentation is organized using the **Diataxis** framework so each document serves one clear purpose:
 

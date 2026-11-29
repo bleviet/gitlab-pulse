@@ -125,7 +125,7 @@ The dashboard process can fetch and process data on its own. Set these variables
 | `SYNC_INTERVAL_MINUTES` | unset (scheduler disabled) | Minutes to wait between the end of one run and the start of the next. Unset, empty, or `<= 0` disables the scheduler. |
 | `FULL_SYNC_INTERVAL_HOURS` | `24` | Hours between full syncs. `<= 0` disables periodic full syncs. |
 
-Each run executes the Collector, then the Processor only if the Collector succeeded. The first run after startup is a full sync (`--full-sync`); later runs are incremental until `FULL_SYNC_INTERVAL_HOURS` has passed since the last successful full sync. The delay is measured after a run finishes, so runs never pile up. Scheduled runs share the lock used by the admin buttons and the per-project sync, so they never overlap with them. Failed steps are logged with the tail of their stderr and retried on the next interval.
+Each run executes the Collector, then the Processor only if the Collector succeeded. The first run after startup is a full sync (`--full-sync`) only if `last_full_sync_at` in `data/state/sync_state.json` is missing or older than `FULL_SYNC_INTERVAL_HOURS`; otherwise it is incremental, so a restart does not force a full sync. Later runs are incremental until that interval has passed since the last full sync. The delay is measured after a run finishes, so runs never pile up. Scheduled runs share the lock used by the admin buttons and the per-project sync, so they never overlap with them. Failed steps are logged with the tail of their stderr and retried on the next interval.
 
 `GET /api/sync/status` reports the scheduler state (`enabled`, `running`, `last_started_at`, `last_finished_at`, `last_success`, `last_full_sync_at`, `next_run_at`). It is read-only and unauthenticated.
 
@@ -139,3 +139,45 @@ As an alternative, to automate this daily at 2 AM:
 0 2 * * * cd /path/to/repo && uv run python app/collector/orchestrator.py --full-sync >> logs/cron.log 2>&1
 30 2 * * * cd /path/to/repo && uv run python app/processor/main.py >> logs/cron.log 2>&1
 ```
+
+## **7. Docker Deployment**
+
+Two images are built from this repository. The default `Dockerfile` runs the Node server (`apps/server` on `node:22-alpine`, about 176 MB); `Dockerfile.python` is the previous FastAPI image (about 497 MB), kept for rollback until the cutover checklist in `docs/plan/unified-multi-variant.md` is complete.
+
+### **7.1. Node image (default)**
+
+```bash
+docker build -t gitlab-pulse:node .
+docker run -d --name gitlab-pulse -p 8501:8501 --env-file .env -v "$PWD/data:/app/data" gitlab-pulse:node
+```
+
+The image sets these variables; override them with `-e` or `.env` only when you need to:
+
+| Variable | Image default | Meaning |
+|---|---|---|
+| `HOST` | `0.0.0.0` | Bind address inside the container |
+| `PORT` | `8501` | Listen port (also used by the `HEALTHCHECK` on `/api/health`) |
+| `DATA_DIR` | `/app/data` | Volume with `pulse.db` and `rules/`; mount a persistent volume here |
+| `PULSE_UI_DIST` | `/app/packages/ui/dist` | Built SPA |
+| `PULSE_RULES_TEMPLATE` | `/app/app/config/rules` | Template rules used until `DATA_DIR/rules` holds a `*.yaml` |
+
+All other variables (`GITLAB_URL`, `GITLAB_TOKEN`, `PROJECT_IDS`, `ADMIN_PASSWORD`, `SYNC_INTERVAL_MINUTES`, `FULL_SYNC_INTERVAL_HOURS`, `GITLAB_DEFAULT_USER_TOKEN`, `SEED_LOCAL_DATA`) behave as described in `apps/server/README.md`.
+
+Because `HOST` is `0.0.0.0`, the server refuses to start with the default `ADMIN_PASSWORD` (`admin`, empty, or unset). Set a secret value. `PULSE_ALLOW_DEFAULT_ADMIN_PASSWORD=1` bypasses the check for a local evaluation only.
+
+The container runs as the non-root `node` user (uid 1000). A bind-mounted data directory must be writable by it (`chown 1000:1000 data`).
+
+**Migrating an existing data directory.** `data/rules/*.yaml` is used as is. `data/pulse.db` is created on first start. The Python server's Parquet files and `data/state/sync_state.json` are ignored and left on disk. The first start does not sync by itself: it syncs from GitLab when `SYNC_INTERVAL_MINUTES` is set (the scheduler runs immediately) or when an admin runs the collector. For a cutover from the Python server, keep `SEED_LOCAL_DATA` unset in `.env`: the existing `data/` has Parquet but no `pulse.db`, and seeding is skipped there when `data/processed/issues_*.parquet` exists or `GITLAB_TOKEN`/`PROJECT_IDS` is set, but an unset flag is the safe default. Rule files are not rewritten by the migration.
+
+**PWA.** The UI registers a service worker (`/sw.js`) only in the hosted build, over HTTPS or on `localhost`. It precaches the app shell (`index.html`, the entry script and stylesheet, icons, the main font) and serves `index.html` network-first, so a new deployment is picked up on the next load. Requests to `/api/*` are never cached. Put the container behind an HTTPS reverse proxy to make the instance installable.
+
+### **7.2. Python image (rollback)**
+
+```bash
+docker build -f Dockerfile.python -t gitlab-pulse:python .
+docker run -d --name gitlab-pulse -p 8501:8501 --env-file .env -v "$PWD/data:/app/data" gitlab-pulse:python
+```
+
+It uses `scripts/docker-entrypoint.sh`, reads and writes the Parquet layout (`data/processed`, `data/analytics`, `data/state`) and `data/rules/`, and ignores `pulse.db`. To roll back, stop the Node container and start this one on the same `./data`; the Parquet data is still there. Data synced only by the Node server is not visible to the Python image until its next sync.
+
+With `docker compose`, set `dockerfile: Dockerfile.python` in `docker-compose.yml` (a commented line is there).

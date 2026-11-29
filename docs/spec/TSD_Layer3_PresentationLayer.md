@@ -8,9 +8,11 @@
 Layer 3 provides a fast, client-reactive presentation architecture split into two cleanly bounded parts:
 
 - **Backend API (`app/dashboard/`)**: A thin FastAPI server that reads Layer 2 Parquet datasets, collapses context rows, resolves YAML theme palettes and stage metadata, and exposes compressed JSON endpoints plus static SPA serving.
-- **Frontend SPA (`frontend/`)**: A React + TypeScript application bundled with Vite that performs filtering, fuzzy search, chart aggregation, table/board paging, and SVG chart rendering directly in browser memory.
+- **Frontend SPA (`packages/ui/`)**: A React + TypeScript application bundled with Vite that performs filtering, fuzzy search, chart aggregation, table/board paging, and SVG chart rendering directly in browser memory.
 
 The legacy Streamlit UI, Plotly wrapper layer, and experimental Custom View builder have been removed.
+
+The same HTTP API is also implemented by the TypeScript server `apps/server` (`TSD_Server_Node.md`), which serves this SPA from SQLite data, and the SPA runs unchanged inside the VS Code extension and the desktop app through the host seam (`TSD_Hosts.md`). Both servers are checked by one contract suite (`packages/contract`) until the Python backend is retired. Everything below describes the Python server unless noted.
 
 ## 2. Backend Architecture (`app/dashboard/`)
 
@@ -31,7 +33,8 @@ The legacy Streamlit UI, Plotly wrapper layer, and experimental Custom View buil
 ### 2.1 HTTP API Surface
 
 - `GET /api/health` -> `{"status": "ok"}`
-- `GET /api/dashboard` -> `DashboardPayload` (issues with collapsed `contexts`, `filter_options`, `label_styles`, `stages`, `palettes`, `sync_status`, `version`, `generated_at`)
+- `GET /api/sync/status` -> `SyncSchedulerStatus` (`enabled`, `interval_minutes`, `full_sync_interval_hours`, `running`, `last_started_at`, `last_finished_at`, `last_success`, `last_full_sync_at`, `next_run_at`). `last_full_sync_at` is read from `sync_state.json`, so it survives a restart. The TypeScript server adds `version` and `api_version` to `/api/health` and `GET /api/sync/events` (`TSD_Server_Node.md`).
+- `GET /api/dashboard` -> `DashboardPayload` (issues with collapsed `contexts`, `filter_options`, `label_styles`, `stages`, `palettes`, `sync_status`, `version`, `generated_at`). `sync_status` keeps the display strings `status` and `last_sync` and adds `last_sync_at` (latest project sync time), `last_full_sync_at`, and `projects` (per project: `project_id`, `last_updated_at`, `last_sync_at`, `issue_count`, `last_error`, sorted by `project_id`), all read from `sync_state.json`
 - `GET /api/admin/status` -> `{"authenticated": bool}`
 - `POST /api/admin/login` -> verifies `ADMIN_PASSWORD` and sets an `HttpOnly`, `SameSite=lax` cookie (`pulse_admin_session`)
 - `POST /api/admin/logout` -> revokes session token and clears cookie
@@ -45,6 +48,8 @@ The legacy Streamlit UI, Plotly wrapper layer, and experimental Custom View buil
 - `DELETE /api/admin/rules/{name}?revision=...` -> archives and removes a rule set and runs the processor. The effective default rule set cannot be deleted (`422`), because projects without their own rule set would lose their rules, and neither can the last remaining rule set, because an empty `data/rules/` would hand control back to the shipped template without telling anyone.
 - `GET /api/admin/rules/{name}/versions` and `GET /api/admin/rules/{name}/versions/{id}` -> earlier versions of a rule set (history copies and the shipped template) and the content of one. There is no restore endpoint; the UI saves a loaded version through `PUT`.
 - `GET /api/rules/{name}/text` -> `{path, text}`: the stored YAML file of one rule set. No authentication, like `GET /api/rules`.
+- `POST /api/admin/rules/{name}/import` with `{text}` -> creates or replaces a rule set from YAML text (rule import from another instance). The name must be a safe file stem (`422` otherwise); the text goes through the same parse and validation as a text save (`422`), a replaced file is archived to `.history/`, then the processor runs. Returns the same body as a save. `401` without an admin session.
+- `POST /api/admin/rules/{name}/import/preview` with `{text}` -> `{problems, impact}` like `/preview`, for a rule set that may not exist yet (`409` when the saved rule files claim the same project twice). Writes nothing.
 - `PUT /api/admin/rules/{name}/text` -> parses and validates raw `{revision, text}` YAML (`422` on syntax, schema, or rule problems; `409` on stale revision; `401` without admin session), writes it via `RuleStore.write_text()` preserving comments and formatting, runs `app/processor/main.py`, and invalidates the payload cache.
 
 #### GitLab issue endpoints (`/api/gitlab/*`)
@@ -58,7 +63,7 @@ The user's personal access token arrives in the `X-GitLab-Token` request header.
 - `GET /api/gitlab/user` -> `GitLabUser` of the token's owner; used to validate a token.
 - `GET /api/gitlab/projects/{project_id}/issues/{iid}` -> `IssueDetailResponse` (description HTML, author, assignees, labels with colors, milestone, timestamps, the newest 100 notes sorted oldest first, `notes_truncated` when earlier notes exist). One GraphQL request.
 - `GET /api/gitlab/projects/{project_id}/labels` -> `list[IssueLabel]`, including group labels; follows GitLab's `X-Next-Page` pagination.
-- `GET /api/gitlab/projects/{project_id}/uploads/{secret}/{filename}` -> the bytes of a project upload, read with the read-token rule (`GET /api/v4/projects/{id}/uploads/{secret}/{filename}`, GitLab 17.4 or later). `secret` must be 32 lowercase hex characters (`422` otherwise). Only `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `image/avif` and `image/bmp` are served (media type compared without parameters); anything else, including SVG and HTML, returns `415 "Only image uploads can be shown in GitLab Pulse."`. The response carries the upstream media type, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox; default-src 'none'` and `Cache-Control: private, max-age=300`. The restriction exists because the response comes from the Pulse origin, where the user's token is stored.
+- `GET /api/gitlab/projects/{project_id}/uploads/{secret}/{filename}` -> the bytes of a project upload, read with the read-token rule (`GET /api/v4/projects/{id}/uploads/{secret}/{filename}`, GitLab 17.4 or later). `secret` must be 32 lowercase hex characters (`422` otherwise). Only `image/png`, `image/jpeg`, `image/gif`, `image/webp`, `image/avif`, `image/bmp` and `image/svg+xml` are served; the type comes from the upstream header or, for generic types (`application/octet-stream`, or `text/plain` for `.svg`), from magic bytes or the SVG root element (a `.svg` name is required for SVG). Anything else, including HTML, returns `415 "Only image uploads can be shown in GitLab Pulse."`. The response carries the resolved media type, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox; default-src 'none'` and `Cache-Control: private, max-age=300`, plus `Content-Disposition: attachment` for SVG. The restrictions exist because the response comes from the Pulse origin, where the user's token is stored.
 - `POST /api/gitlab/projects/{project_id}/issues/{iid}/notes` with `{body}` (non-blank, else `422`) -> adds the comment and returns the refreshed `IssueDetailResponse`.
 - `PUT /api/gitlab/projects/{project_id}/issues/{iid}/labels` with `{add, remove}` (at least one entry, else `422`) -> updates labels and returns the refreshed `IssueDetailResponse`.
 - `POST /api/gitlab/projects/{project_id}/sync` -> `404 "Project is not tracked by GitLab Pulse."` unless `issues_{project_id}.parquet` exists; then checks that the user token can read the project (`GET /api/v4/projects/{id}`, GitLab `401`/`403`/`404` are passed through), runs the collector with `--project-ids {project_id}` and then, only if that succeeded, the processor, both through `run_pipeline_step` (pipeline lock, cache cleared). Returns `{"success": bool}`.
@@ -73,7 +78,7 @@ Two checks live in `rules_api.py` rather than in `validate_rule_set()`. Duplicat
 
 Pipeline runs triggered through the admin endpoints and through a rule save are serialised with one lock so two processor runs cannot write the analytics files at the same time.
 
-## 3. Frontend Architecture (`frontend/src/`)
+## 3. Frontend Architecture (`packages/ui/src/`)
 
 | Area | Modules |
 |---|---|
@@ -89,7 +94,7 @@ Because GitLab Pulse typically operates on thousands of issues per workspace, sh
 
 ### 3.2 Issue drawer
 
-`IssueDrawer` (`frontend/src/components/IssueDrawer.tsx`) is a non-modal right-side panel (`min(560px, 100vw)`). From `1280px` the main content reserves its width; below that it overlays. Its open state is the URL parameter `issue=<issue id>` (a positive integer; other values are ignored). Opening an issue pushes a history entry so Back closes the drawer; every other URL update replaces the current entry. The issue is looked up in the unfiltered payload, so a shared link works regardless of filters, and when the id is not in the loaded payload the drawer is not rendered and the parameter is dropped from the URL.
+`IssueDrawer` (`packages/ui/src/components/IssueDrawer.tsx`) is a non-modal right-side panel (`min(560px, 100vw)`). From `1280px` the main content reserves its width; below that it overlays. Its open state is the URL parameter `issue=<issue id>` (a positive integer; other values are ignored). Opening an issue pushes a history entry so Back closes the drawer; every other URL update replaces the current entry. The issue is looked up in the unfiltered payload, so a shared link works regardless of filters, and when the id is not in the loaded payload the drawer is not rendered and the parameter is dropped from the URL.
 
 The Pulse section is rendered from the `IssueItem` without a request. The GitLab section calls `GET /api/gitlab/projects/{project_id}/issues/{iid}` and sanitizes the returned HTML with DOMPurify (`lib/gitlabHtml.ts`): lazy `data-src` images get their real `src`, relative links and images are resolved against the issue's `web_url` (so `#anchor` links stay on the issue page), inline `style` attributes are removed, and links open in a new tab with `rel="noopener noreferrer"`. The token is kept in `localStorage` under `pulse_gitlab_token` (`lib/gitlabToken.ts`); a stored token is validated once with `GET /api/gitlab/user` and cleared on `401`. After a successful comment or label change the drawer calls `POST /api/gitlab/projects/{project_id}/sync` in the background and reloads the dashboard payload when it succeeds. In demo mode only the header and the Pulse section are rendered and nothing is fetched.
 
@@ -97,7 +102,7 @@ Once the detail has loaded, the Pulse section collapses to a compact strip under
 
 ### 3.3 Demo mode
 
-`npm run build:demo` runs Vite with `--mode demo`, `--base /gitlab-pulse/demo/` and `--outDir dist-demo`. `IS_DEMO` (`frontend/src/lib/api.ts`, `import.meta.env.MODE === "demo"`) changes the following:
+`npm run build:demo` runs Vite with `--mode demo`, `--base /gitlab-pulse/demo/` and `--outDir dist-demo`. `IS_DEMO` (`packages/ui/src/lib/api.ts`, `import.meta.env.MODE === "demo"`) changes the following:
 
 - `fetchDashboard()` reads `${import.meta.env.BASE_URL}demo-data/dashboard.json` instead of `/api/dashboard`.
 - `App` does not call `fetchAdminStatus` and does not render `AdminModal`, `EditModeBar`, or `RuleEditorPopover`.
@@ -105,3 +110,7 @@ Once the detail has loaded, the Pulse section collapses to a compact strip under
 - Public assets use the Vite base: the logo path uses `BASE_URL`, and Vite rewrites the favicon links in `index.html` and the font URLs in `fonts.css`.
 
 The normal build (base `/`) is unaffected. The snapshot is produced by `tools/export_demo_payload.py`.
+
+### 3.4 PWA (hosted build only)
+
+The hosted build ships `public/manifest.webmanifest` (name "GitLab Pulse", `display: standalone`, dark `tokens.css` colours `#050811`, icons from `public/static/`) and an app-shell service worker (`src/sw.ts`). `vite.config.ts` builds `sw.ts` as its own entry to `dist/sw.js` and the `pulsePwa` plugin writes the precache list (`index.html`, the files `index.html` loads, the manifest, PNG/SVG icons, the woff2 font) and a content-hash version into it, so `sw.js` changes with every build. `src/lib/swCache.ts` holds the routing and cache-naming rules: navigations are network-first with the cached `index.html` as fallback, `assets/` and `static/` are cache-first, `/api/*` is never handled, and caches named `pulse-shell-<version>` from older builds are deleted on activate. `src/lib/registerSw.ts` registers it only in production mode, outside demo mode and the VS Code webview, over HTTPS or on `localhost`. The demo and VS Code builds drop the manifest link from `index.html`.

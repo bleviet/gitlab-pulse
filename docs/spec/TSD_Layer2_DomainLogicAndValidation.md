@@ -1,7 +1,7 @@
 # Technical Specification: Layer 2 - Domain Logic & Validation
 
 **Status:** Implemented  
-**Scope:** Current processor behavior for enrichment, context mapping, and quality output.
+**Scope:** Current processor behavior for enrichment, context mapping, and quality output. The TypeScript port (`packages/core/src/rules/`) follows the same rules and is checked against this implementation with golden fixtures; see `TSD_Core_TypeScript.md`, sections 5 and 7.
 
 ## 1. Configuration Engine
 
@@ -18,6 +18,7 @@
 - `RuleStore.list_rule_sets()` returns every rule file of the active directory with a revision (SHA-256 of the file content).
 - `RuleStore.write()` rejects names that are not a plain file stem, rejects a stale revision, seeds `data/rules/` from the template directory on the first write, copies the replaced file to `data/rules/.history/` (newest 20 kept per file), and writes atomically (`*.tmp` then `os.replace`). Seeding is atomic per file, not as a set: if the process is interrupted between two template files, `data/rules/` becomes active with only part of the template, and the missing files have to be copied by hand.
 - `parse_rule_yaml()` and `RuleStore.write_text()` parse, validate, and atomically save raw user-edited YAML text with the same revision check, template seeding, and `.history/` archiving as `write()`, while preserving user comments and formatting.
+- `RuleStore.import_text()` creates or replaces a rule set from raw YAML text that the caller has already validated, archiving a replaced file to `.history/`; it backs rule import from another instance (`POST /api/admin/rules/{name}/import`). `check_name()` validates a file stem without requiring the file to exist.
 - `RuleStore.create()` writes a new rule file; its name comes from `unique_name()`, a slug of the team name made unique with a numeric suffix, so users never choose file names.
 - `RuleStore.delete()` archives the file to `.history/` and removes it. The history copies of a deleted rule set stay on disk; a rule set created later under the same derived name lists them as its earlier versions, which is the way to get a deleted rule set's content back.
 - The effective default is the rule set with an empty `project_ids` list whose file name sorts first, the one `RuleLoader` registers as the fallback. The store exposes its name so the API, the dry run, and the UI agree on which rule set that is when hand-edited files contain more than one.
@@ -58,7 +59,11 @@ Metrics are calculated with Pandas operations rather than row-by-row loops. This
 
 If a single issue matches multiple configured contexts, Layer 2 emits one logical analytics row per matched context. This keeps Layer 3 filtering simple and explicit.
 
-### 3.3 Orphan context handling
+### 3.3 Orphan tasks
+
+`validate_issues()` flags an open `TASK` whose `parent_id` does not refer to an existing issue as `ORPHAN_TASK`. `parent_id` is the parent's project-scoped IID (as stored by the collector from GraphQL), so it is resolved against the `(project_id, iid)` pairs of all issues, open and closed. It was previously compared with global issue ids, which flagged tasks whose parents existed and missed some that did not.
+
+### 3.4 Orphan context handling
 
 Issues that do not match any configured context are not dropped. Instead:
 
@@ -67,7 +72,7 @@ Issues that do not match any configured context are not dropped. Instead:
 
 This preserves reporting completeness while still surfacing the data quality problem.
 
-### 3.4 Quality output lifecycle
+### 3.5 Quality output lifecycle
 
 `data_quality.parquet` is always rewritten, even when there are zero current quality hints. This clears stale quality output from earlier runs.
 

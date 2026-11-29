@@ -13,7 +13,7 @@ From the repository root, install Python dependencies, build the React/TypeScrip
 
 ```bash
 uv sync
-cd frontend && npm ci && npm run build && cd ..
+npm ci && npm run build:ui
 ```
 
 ## 2. Generate and Process Synthetic Data

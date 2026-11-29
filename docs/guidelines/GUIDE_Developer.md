@@ -149,15 +149,15 @@ By default, `uv run python -m app.dashboard` binds to `127.0.0.1:8501`. When exp
 uv run python -m app.dashboard --host 0.0.0.0 --port 8501
 ```
 
-For hot-reload frontend development, run `uv run python -m app.dashboard --reload` on `:8501` alongside `cd frontend && npm run dev` on `:5173` (which proxies `/api/*` to `http://127.0.0.1:8501`). Put TLS termination and access controls in a reverse proxy (nginx, Caddy, Traefik) for shared deployments.
+For hot-reload frontend development, run `uv run python -m app.dashboard --reload` on `:8501` alongside `npm run dev:ui` on `:5173` (which proxies `/api/*` to `http://127.0.0.1:8501`). Put TLS termination and access controls in a reverse proxy (nginx, Caddy, Traefik) for shared deployments.
 
 ### **9.2. CSS Tokens & Semantic Colors (Required)**
 
 UI chrome and data colors follow the `brand-guidelines` and `frontend-design` skills:
 
-* **UI Chrome Tokens:** Declared in `frontend/src/styles/tokens.css` under `:root` (dark default), `[data-theme="light"]`, and per-user `[data-color-theme="<id>"]` overrides paired with `frontend/src/lib/uiThemes.ts`. Do not hardcode hex values for backgrounds, text, borders, or surfaces inside components.
-* **Semantic Data Palettes:** Defined in `app/dashboard/palettes.py` (`_SEMANTIC_DARK` / `_SEMANTIC_LIGHT`), merged with `colors.light` / `colors.dark` overrides from the team rule YAML, and resolved on the client via `frontend/src/lib/colors.ts` (with per-user overlays when a non-default personal theme is active).
-* **Self-Hosted Fonts:** `Manrope`, `Space Grotesk`, and `Space Mono` are stored in `frontend/public/static/` and loaded via `frontend/src/styles/fonts.css` with zero external requests.
+* **UI Chrome Tokens:** Declared in `packages/ui/src/styles/tokens.css` under `:root` (dark default), `[data-theme="light"]`, and per-user `[data-color-theme="<id>"]` overrides paired with `packages/ui/src/lib/uiThemes.ts`. Do not hardcode hex values for backgrounds, text, borders, or surfaces inside components.
+* **Semantic Data Palettes:** Defined in `app/dashboard/palettes.py` (`_SEMANTIC_DARK` / `_SEMANTIC_LIGHT`), merged with `colors.light` / `colors.dark` overrides from the team rule YAML, and resolved on the client via `packages/ui/src/lib/colors.ts` (with per-user overlays when a non-default personal theme is active).
+* **Self-Hosted Fonts:** `Manrope`, `Space Grotesk`, and `Space Mono` are stored in `packages/ui/public/static/` and loaded via `packages/ui/src/styles/fonts.css` with zero external requests.
 
 ### **9.3. Timezone-Aware Date Arithmetic**
 

@@ -1,7 +1,7 @@
 # Technical Specification: Overview View
 
 **Status:** Implemented  
-**Scope:** Current behavior of the primary dashboard view in `frontend/src/App.tsx`, `frontend/src/components/OverviewWorkspace.tsx`, `frontend/src/components/ScopeBar.tsx`, and `frontend/src/components/IssuePanel.tsx`.
+**Scope:** Current behavior of the primary dashboard view in `packages/ui/src/App.tsx`, `packages/ui/src/components/OverviewWorkspace.tsx`, `packages/ui/src/components/ScopeBar.tsx`, and `packages/ui/src/components/IssuePanel.tsx`.
 
 ## 1. Purpose
 
@@ -19,7 +19,7 @@ It also accepts:
 
 ## 3. Unified Workspace Modes
 
-The Overview uses one `100vh` workspace (`OverviewWorkspace` in `frontend/src/components/OverviewWorkspace.tsx`) controlled by a **Charts** toggle in the top-right navigation bar. Active facets and global scope filters persist across toggles and in URL query parameters (`?view=compact` when charts are hidden, plus `g_*` and `f_*`) for shareability and backwards compatibility.
+The Overview uses one `100vh` workspace (`OverviewWorkspace` in `packages/ui/src/components/OverviewWorkspace.tsx`) controlled by a **Charts** toggle in the top-right navigation bar. Active facets and global scope filters persist across toggles and in URL query parameters (`?view=compact` when charts are hidden, plus `g_*` and `f_*`) for shareability and backwards compatibility.
 
 | State | Purpose | Above / Beside the Issue Panel |
 |---|---|---|
@@ -32,11 +32,11 @@ The Overview uses one `100vh` workspace (`OverviewWorkspace` in `frontend/src/co
 
 ### 3.1 Release rail
 
-`ReleaseTimeline` (`frontend/src/components/charts/ReleaseTimeline.tsx`) with `variant="compact"`: a soft band with a centre rail, round markers coloured by status (complete, incomplete, on track, overdue) that alternate above and below the rail in date order, their names next to them, and a pink line labelled "NOW" for today. The rail shows only milestones with a due date (a milestone counts as dated when any of its issues carries one); hover shows "Due:" with the ISO date. Month ticks sit on UTC month starts and step every k months so they fit the width. By default the date scale covers a one-year window, today − 182 days to today + 183 days. Centring the window keeps the next planned release visible even when it is months away, and a placeholder due date far in the future (for example `2100-01-01`) no longer compresses the scale. Dated milestones outside the window are left off the scale and counted instead: "‹ N earlier" sits at the left end of the tick row and "N later ›" at the right end, each shown only when N is non-zero. Clicking either switches to show-all, which fits the scale to every dated milestone; in that mode "1 year ›" at the right end switches back. The controls are keyboard accessible (`role="button"`, Enter/Space), and tick labels that would collide with a control are hidden. A milestone selected in the milestone filter stays on the rail even when it falls outside the window, and the window widens to include it. The show-all choice is local component state; it is not persisted and resets on reload. Milestones without a due date are not placed on the date scale. When any exist, a tray at the right end of the rail, outside the date scale, shows "{N} unscheduled" and "{M} open issues" (`120 px`; below `520 px` chart width a compact `56 px` tray shows only the ring and N). The tray is a button whenever unscheduled milestones exist, with Charts on or off. In the wide split it scrolls the Unscheduled Milestones panel (3.4) into view and briefly highlights it. In the top strip and with Charts off it toggles a popover under the rail with the same panel content; the popover closes on Escape (focus returns to the tray), on a click outside it, or with its close button, and row clicks keep it open. The tray border turns solid while the popover is open or an unscheduled milestone is the active milestone filter. If no milestone has a due date, the rail shows "No milestones with a due date." next to the tray. Clicking a milestone sets the milestone filter (4.2).
+`ReleaseTimeline` (`packages/ui/src/components/charts/ReleaseTimeline.tsx`) with `variant="compact"`: a soft band with a centre rail, round markers coloured by status (complete, incomplete, on track, overdue) that alternate above and below the rail in date order, their names next to them, and a pink line labelled "NOW" for today. The rail shows only milestones with a due date (a milestone counts as dated when any of its issues carries one); hover shows "Due:" with the ISO date. Month ticks sit on UTC month starts and step every k months so they fit the width. By default the date scale covers a one-year window, today − 182 days to today + 183 days. Centring the window keeps the next planned release visible even when it is months away, and a placeholder due date far in the future (for example `2100-01-01`) no longer compresses the scale. Dated milestones outside the window are left off the scale and counted instead: "‹ N earlier" sits at the left end of the tick row and "N later ›" at the right end, each shown only when N is non-zero. Clicking either switches to show-all, which fits the scale to every dated milestone; in that mode "1 year ›" at the right end switches back. The controls are keyboard accessible (`role="button"`, Enter/Space), and tick labels that would collide with a control are hidden. A milestone selected in the milestone filter stays on the rail even when it falls outside the window, and the window widens to include it. The show-all choice is local component state; it is not persisted and resets on reload. Milestones without a due date are not placed on the date scale. When any exist, a tray at the right end of the rail, outside the date scale, shows "{N} unscheduled" and "{M} open issues" (`120 px`; below `520 px` chart width a compact `56 px` tray shows only the ring and N). The tray is a button whenever unscheduled milestones exist, with Charts on or off. In the wide split it scrolls the Unscheduled Milestones panel (3.4) into view and briefly highlights it. In the top strip and with Charts off it toggles a popover under the rail with the same panel content; the popover closes on Escape (focus returns to the tray), on a click outside it, or with its close button, and row clicks keep it open. The tray border turns solid while the popover is open or an unscheduled milestone is the active milestone filter. If no milestone has a due date, the rail shows "No milestones with a due date." next to the tray. Clicking a milestone sets the milestone filter (4.2).
 
 ### 3.2 Summary pills
 
-`SummaryBar` (`frontend/src/components/SummaryBar.tsx`), rendered in the left part of the board's toolbar row using counts computed by `buildSummaryGroups` (`frontend/src/lib/summary.ts`) from issues after global scope filters, independent of the board's facets.
+`SummaryBar` (`packages/ui/src/components/SummaryBar.tsx`), rendered in the left part of the board's toolbar row using counts computed by `buildSummaryGroups` (`packages/ui/src/lib/summary.ts`) from issues after global scope filters, independent of the board's facets.
 
 | Group | Pill | Count | Board filter |
 |---|---|---|---|
@@ -52,7 +52,7 @@ Picking a pill replaces the board's filter (the search text is kept) and shows t
 
 ### 3.3 Lane headers
 
-Each lane header (`frontend/src/components/IssueBoard.tsx`) renders directly above its lane:
+Each lane header (`packages/ui/src/components/IssueBoard.tsx`) renders directly above its lane:
 
 - the stage name and the number of cards in the lane,
 - a thin stacked bar of the lane's issues by priority,
@@ -62,7 +62,7 @@ The header counts ignore the stage and priority filters, so every lane keeps its
 
 ### 3.4 Responsive Hybrid Charts Layout
 
-When **Charts** is ON, `OverviewWorkspace` (`frontend/src/components/OverviewWorkspace.tsx`) renders a single-viewport (`100vh`) responsive hybrid cockpit:
+When **Charts** is ON, `OverviewWorkspace` (`packages/ui/src/components/OverviewWorkspace.tsx`) renders a single-viewport (`100vh`) responsive hybrid cockpit:
 
 - **Top strip (full width):** `ReleaseTimeline` in compact rail style (`78 px` height, always visible whether Charts is ON or OFF).
 - **Wide desktop (`>= 1360px` in Table view):** two-column split with a `380 px` left analytics rail (`Open Mix` with side-by-side Open Priority and Open Type donuts plus clickable color legends, horizontal stacked `Workflow State` bars across open stages and closed terminal stages with inline priority counts, `Daily New vs. Closed`, and `Issue Quality Signals`, and the `Unscheduled Milestones` panel) beside the full-height `IssuePanel`.
@@ -73,7 +73,7 @@ When **Charts** is ON, `OverviewWorkspace` (`frontend/src/components/OverviewWor
 
 ### 3.5 Count / percent switch
 
-A segmented control next to the Charts toggle in `TopBar` (`#` and `%`, group label "Show numbers as") sets `valueMode` (`"count"` or `"percent"`). It is always visible, because the board lanes use it with Charts off. The choice is kept in `localStorage` (`pulse_value_mode`, default `count`) and is not a URL parameter, so it is not part of the shared-link contract. Percentages are whole numbers from `formatShare` (`frontend/src/lib/analytics.ts`): `<1%` for a nonzero share under 0.5%, `0%` for an empty total.
+A segmented control next to the Charts toggle in `TopBar` (`#` and `%`, group label "Show numbers as") sets `valueMode` (`"count"` or `"percent"`). It is always visible, because the board lanes use it with Charts off. The choice is kept in `localStorage` (`pulse_value_mode`, default `count`) and is not a URL parameter, so it is not part of the shared-link contract. Percentages are whole numbers from `formatShare` (`packages/ui/src/lib/analytics.ts`): `<1%` for a nonzero share under 0.5%, `0%` for an empty total.
 
 | Chart | Percent mode shows |
 |---|---|
@@ -90,7 +90,7 @@ Tooltips show both the count and the share in either mode (the release rail tool
 
 ### 4.1 Board filter
 
-The board is always visible and shows all open issues until something filters it. Its filter is a set of facets (`stage`, `state`, `priority`, `issue_type`, `signal`, `recent`, `day` with `day_kind`, `query`) in `frontend/src/lib/facets.ts`:
+The board is always visible and shows all open issues until something filters it. Its filter is a set of facets (`stage`, `state`, `priority`, `issue_type`, `signal`, `recent`, `day` with `day_kind`, `query`) in `packages/ui/src/lib/facets.ts`:
 
 - a summary pill sets the base facets (3.2),
 - a lane pill adds `stage` and `priority` (3.3),
@@ -113,7 +113,7 @@ The release timeline and milestone scope filter are synchronized bidirectionally
 
 ### 4.3 Issue board and table
 
-The issue panel (`frontend/src/components/IssuePanel.tsx`) opens as the Table; users switch between Table and Board directly in the toolbar.
+The issue panel (`packages/ui/src/components/IssuePanel.tsx`) opens as the Table; users switch between Table and Board directly in the toolbar.
 
 **Paging.** The page bar on the right of the chips row sets how much is shown, with previous/next buttons when there is more than one page. The table's sizes are `Fit` (default), `10`, `20`, and `30`; the board shows `10` (default), `20`, or `30` cards per lane.
 
@@ -126,7 +126,7 @@ Fit measures the available viewport height below the panel head via a `ResizeObs
 
 ### 4.5 Search field (Ctrl/Cmd+K)
 
-`IssueSearchInput` (`frontend/src/components/IssueSearchInput.tsx`) renders directly in the toolbar DOM, widens on focus or non-empty text, focuses on `Ctrl/Cmd+K`, blurs on `Escape`, and filters client-side via `filterIssuesBySearch` (`frontend/src/lib/search.ts`) with exact multi-token matching and typo-tolerant fuzzy fallback.
+`IssueSearchInput` (`packages/ui/src/components/IssueSearchInput.tsx`) renders directly in the toolbar DOM, widens on focus or non-empty text, focuses on `Ctrl/Cmd+K`, blurs on `Escape`, and filters client-side via `filterIssuesBySearch` (`packages/ui/src/lib/search.ts`) with exact multi-token matching and typo-tolerant fuzzy fallback.
 
 ### 4.6 Reactive Execution Model
 

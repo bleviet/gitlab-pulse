@@ -1,6 +1,6 @@
 ---
 name: brand-guidelines
-description: Applies bahonavi's official brand colors, gradients, and typography to any artifact that may benefit from having bahonavi's look-and-feel. Use it when brand colors or style guidelines, visual formatting, or company design standards apply, including the GitLab Pulse React dashboard theme (frontend/src/styles/tokens.css, app/dashboard/palettes.py), SVG charts, docs diagrams, and screenshots.
+description: Applies bahonavi's official brand colors, gradients, and typography to any artifact that may benefit from having bahonavi's look-and-feel. Use it when brand colors or style guidelines, visual formatting, or company design standards apply, including the GitLab Pulse React dashboard theme (packages/ui/src/styles/tokens.css, app/dashboard/palettes.py), SVG charts, docs diagrams, and screenshots.
 ---
 
 # bahonavi Brand Styling
@@ -19,13 +19,13 @@ UI chrome colors and fonts are CSS variables in the React frontend; semantic dat
 
 | Brand token | GitLab Pulse location |
 |---|---|
-| `--bg`, `--bg-card`, `--bg-raise`, `--surface`, `--text`, `--heading`, `--muted`, `--accent`, `--brand`, `--grad` | `frontend/src/styles/tokens.css` under `:root` (dark default) and `[data-theme="light"]` |
-| `--chart-1` ... `--chart-8` | `frontend/src/styles/tokens.css` (`:root` / `[data-theme="light"]`) |
-| Semantic data colors (issue type, priority, severity, stage, milestone), light and dark | `_SEMANTIC_LIGHT` / `_SEMANTIC_DARK` + `resolve_palettes()` in `app/dashboard/palettes.py`, consumed in `frontend/src/lib/colors.ts` |
-| Fonts | Self-hosted in `frontend/public/static/` (`Manrope`, `Space Grotesk`, `Space Mono`) and declared in `frontend/src/styles/fonts.css` |
-| Logo, favicon | `frontend/public/static/logo.svg`, `frontend/public/static/favicon.png`, `docs/images/logo.svg` |
+| `--bg`, `--bg-card`, `--bg-raise`, `--surface`, `--text`, `--heading`, `--muted`, `--accent`, `--brand`, `--grad` | `packages/ui/src/styles/tokens.css` under `:root` (dark default) and `[data-theme="light"]` |
+| `--chart-1` ... `--chart-8` | `packages/ui/src/styles/tokens.css` (`:root` / `[data-theme="light"]`) |
+| Semantic data colors (issue type, priority, severity, stage, milestone), light and dark | `_SEMANTIC_LIGHT` / `_SEMANTIC_DARK` + `resolve_palettes()` in `app/dashboard/palettes.py`, consumed in `packages/ui/src/lib/colors.ts` |
+| Fonts | Self-hosted in `packages/ui/public/static/` (`Manrope`, `Space Grotesk`, `Space Mono`) and declared in `packages/ui/src/styles/fonts.css` |
+| Logo, favicon | `packages/ui/public/static/logo.svg`, `packages/ui/public/static/favicon.png`, `docs/images/logo.svg` |
 
-The dashboard defaults to dark mode in `frontend/src/App.tsx`; both modes must stay usable via the TopBar theme switcher. GitLab Pulse also uses **Space Mono** as the monospace font (`--font-mono`) for tabular counts, dates, and issue IDs.
+The dashboard defaults to dark mode in `packages/ui/src/App.tsx`; both modes must stay usable via the TopBar theme switcher. GitLab Pulse also uses **Space Mono** as the monospace font (`--font-mono`) for tabular counts, dates, and issue IDs.
 
 ---
 

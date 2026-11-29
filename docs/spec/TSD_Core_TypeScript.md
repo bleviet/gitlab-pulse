@@ -1,0 +1,114 @@
+# Technical Specification: Core (TypeScript)
+
+**Status:** Implemented; Python (`app/`) remains until the cutover checklist in `docs/plan/unified-multi-variant.md` is done  
+**Scope:** `packages/core` (`@gitlab-pulse/core`): engine API, store schema, sync semantics, rule engine port, golden parity. Rationale for the major decisions is in `docs/architecture/ARCH_Master.md`, section 8.
+
+## 1. Entry points and adapters
+
+| Import | Content |
+| :---- | :---- |
+| `@gitlab-pulse/core` | Everything browser-safe: types, adapters, schema and store, GitLab client, sync, rules, dashboard, engine, host handlers. A test checks that its import graph has no `node:*` module |
+| `@gitlab-pulse/core/drivers/node-sqlite` | `NodeSqliteDriver` over `node:sqlite` (Node >= 22.5) |
+| `@gitlab-pulse/core/fs/node` | `NodeRuleFileStore` over `node:fs` |
+
+Hosts supply four interfaces (`src/adapters.ts`):
+
+- `HttpFetcher`: `(url, init?) => Promise<Response>`.
+- `SqlDriver`: `exec`, `query`, `run`, `transaction(fn)`. All statements through the `tx` handle run on one connection; the transaction commits when `fn` resolves and rolls back when it throws.
+- `SecretStore`: `get`, `set`, `delete`.
+- `RuleFileStore`: `read`, `write` (atomic), `list`, `delete`, `history`. Names are relative `/` paths: `default.yaml` or `.history/<stem>-<stamp>.yaml`.
+
+Every `SqlDriver` must pass `runSqlDriverConformance` (`packages/core/tests/driverConformance.ts`): commit, rollback on error, upsert semantics, parameter binding.
+
+## 2. Store schema
+
+`src/db/schema.ts` holds the SQL as a constant (`SCHEMA_SQL`) and `migrate(driver)`, which requests WAL, enables foreign keys, creates the tables idempotently, and records `schema_version` (currently 1). All timestamps are UTC ISO 8601 strings.
+
+| Table | Key | Content |
+| :---- | :---- | :---- |
+| `schema_meta` | `key` | Schema version |
+| `projects` | `id` | `path_with_namespace`, `name`, `last_issue_updated_at` (cursor), `last_sync_at`, `last_reconciled_at`, `labels_etag`, `milestones_etag`, `issue_count`, `last_delta_count`, `last_error` |
+| `issues` | `id`; unique `(project_id, iid)` | Issue fields, `labels_json`, `work_item_type`, `parent_id` (parent's project-scoped IID), milestone fields. Indexes on `(project_id, updated_at)`, `state`, `parent_id` |
+| `milestones` | `id` | Per-project milestones |
+| `labels` | `(project_id, name)` | Colors per project |
+| `issue_details_cache` | `(project_id, iid)` | Drawer detail payload and `fetched_at` |
+
+`PulseStore` (`src/db/store.ts`): `upsertIssues`, `deleteIssues`, `listIssues`, `replaceLabels`, `replaceMilestones`, `getProject`, `listProjects`, `upsertProject`, `hasIssues`, `getIssueDetails`, `putIssueDetails`, and `commitIssuePage`, which upserts a page and advances the cursor in one transaction. `issue_count` is maintained from the stored issues and cannot be set. `child_ids` is not stored: it is derived from `parent_id` within the same project on read, so cross-project children are not listed.
+
+## 3. Sync engine semantics
+
+`SmartSyncEngine` (`src/gitlab/sync.ts`) over `GitLabClient` (`src/gitlab/client.ts`). Callers compose `syncDelta(await preflightCheck(projects))`.
+
+- **`preflightCheck` (Tier 0).** One aliased GraphQL query per chunk of 20 projects (`PREFLIGHT_CHUNK_SIZE`) returns each project's newest issue `updatedAt`. A project is returned as changed when it has no cursor, GitLab did not return it, its chunk query failed, or its newest `updatedAt` is later than the cursor at second precision.
+- **`syncDelta` (Tier 1).** Per project: refresh the path over REST, then page through `issues` with `updated_after=<cursor>` (unchanged, inclusive), `order_by=updated_at&sort=asc`, 100 per page. For each page, hierarchy is fetched by GraphQL for that page's IIDs (batches of 100; an HTTP or network error fails the page, GraphQL `errors` mean "no hierarchy"), then `commitIssuePage` stores the page and cursor atomically. After the last page, labels and milestones are fetched with `If-None-Match` and replaced only when GitLab does not answer `304` (a failure there only logs), and `last_sync_at`, `last_delta_count`, and `last_error = null` are stored. A failing project stores `last_error` and does not stop the others. A GitLab `404` for a project with stored issues is skipped as seeded local data. `AbortSignal` stops between pages.
+- **`reconcile` (Tier 2).** Per project: read stored issues, list remote `id iid updatedAt`, refetch (with hierarchy) the issues that are missing locally or newer remotely, then delete stored issues missing remotely after a per-issue REST check. Guards: deletion only on REST `404` or when the issue is returned under another project or id; abort without changes when a project with at least 20 stored issues has more than half of them missing; stored rows are read before the remote listing; `last_reconciled_at` is set only on success. The cursor is not touched.
+- **`syncSingleIssue`.** Fetches one issue with hierarchy and upserts it without moving the cursor, because moving it would skip other issues updated earlier.
+- **Limits.** At most 3 projects in parallel. `429` is retried up to 3 times after `Retry-After` (seconds, capped at 60); live drawer calls do not retry.
+
+## 4. PulseEngine
+
+`PulseEngine` (`src/engine.ts`) is the facade a host calls. Options: `driver`, `ruleFiles`, optional `templateRules`, `fetch`, `gitlab: {baseUrl, token}`, `projectIds`, `version`, optional `now` and `reconcileIntervalMs`.
+
+| Method | Behavior |
+| :---- | :---- |
+| `init()` | Runs `migrate` |
+| `sync({projectIds?, reconcile?, signal?, onProgress?})` | Single-flight: concurrent callers share one run and its `SyncSummary`. A `reconcile: true` call during a run without reconcile triggers exactly one forced run after it. `projectIds` restricts the run (and never reconciles unless forced). Per-project failures are in the summary; the call rejects only when no project is tracked, no token is set, or the store fails |
+| `subscribe(listener)` | Receives `started`, `progress`, `finished` events |
+| `getDashboard()` | `DashboardPayload`, cached until the rule source, rule file contents, or SQLite `PRAGMA data_version` change; the engine's own writes invalidate explicitly. `invalidate()` and `reprocess()` force a rebuild |
+| `rules`, `previewRule(name, draft, {allowNew?})` | The `RuleStore` and the impact preview |
+| `gitlabClient(userToken?)`, `isTracked(projectId)`, `syncSingleIssue(projectId, iid)` | Back the live issue endpoints |
+| `startScheduler({intervalMs, reconcileIntervalMs})`, `stopScheduler()`, `schedulerStatus()` | In-process scheduler; status has the fields of `SyncSchedulerStatus` in `app/dashboard/schemas.py` |
+
+Tracked projects are `projectIds`, else the stored projects with a successful sync. A project is reconciled when forced, when it was never reconciled, or when `reconcileIntervalMs` has elapsed since its `last_reconciled_at`. The payload's `last_full_sync_at` is the oldest `last_reconciled_at` of the tracked projects that have issues.
+
+## 5. Rule engine
+
+Ports of the Python Layer 2 modules to strict TypeScript, in `src/rules/`:
+
+| Module | Python source | Notes |
+| :---- | :---- | :---- |
+| `loader.ts` | `rule_loader.py` | YAML parse with the `yaml` library, legacy `label_mappings`, `title_patterns`, `severity` migration, project scoping, default rule resolution. A bad file is a problem on that file, not a failure of the load |
+| `enricher.ts`, `process.ts` | `enricher.py`, `process_issues` | Metrics, classification (first match wins, insertion order), priority rank, workflow stages, closed-issue `Done` override, context explosion |
+| `validator.ts` | `validator.py` | Quality codes. `ORPHAN_TASK` compares a task's `parent_id` (a project-scoped IID) with the `(project_id, iid)` pairs of all issues, open and closed; this was also fixed in Python (`app/processor/validator.py`), which used to compare it with global ids |
+| `store.ts` | `rule_store.py` | Revisions (SHA-256), `.history/` snapshots (newest 20), template seeding, text save, import, versions. Reads and writes the same files as the Python `RuleStore` |
+| `preview.ts` | `preview.py` | `previewImpact` / `ImpactSummary` |
+| `regex.ts`, `match.ts` | `re` | See below |
+
+Dates are normalized to UTC; `now` is passed in instead of read from the clock.
+
+### 5.1 Python regex translation
+
+Rule files use Python `re` syntax in `regex:` matchers. `translatePythonRegex` (`src/rules/regex.ts`) produces a Unicode-mode `RegExp` with `search` semantics:
+
+- Leading inline flags `(?i)`, `(?m)`, `(?s)` become `RegExp` flags (`(?u)` is accepted and ignored); `(?P<n>...)` becomes `(?<n>...)` and `(?P=n)` becomes `\k<n>`; `(?#...)` comments are dropped.
+- `\d`, `\w`, `\b`, `\B` are rewritten to be Unicode-aware like Python 3 `str` patterns; `.`, `$`, and `(?m)` `^`/`$` follow Python's newline rules.
+- Escapes, lone `{`, `}`, `]`, and `{,n}` quantifiers that Python accepts and a Unicode `RegExp` rejects are rewritten.
+- Rejected with a message: `(?x)` and other unsupported flags, scoped flags `(?i:...)`, flags not at the start, atomic groups, conditional groups, possessive quantifiers, `\N{name}`, `\W` inside a character set, and the other constructs `re` itself rejects. A rejected pattern never matches and is reported as a problem on that pattern, as `re.error` patterns never match in Python.
+
+A few constructs JavaScript accepts and Python rejects (`\b*`, variable-width lookbehind) do match; this is listed under Known Differences in the plan.
+
+## 6. Dashboard payload
+
+`src/dashboard/payload.ts` is the in-memory equivalent of `Processor.process_all` plus `DashboardService._build_payload`: per-project rule resolution and `processIssues`, context collapsing, label styles, stage metadata, palettes (`palettes.ts`, with YAML overrides), and sync status from the `projects` table (`last_sync_at` is the latest project sync; per-project `issue_count` is the stored count, not the last run's). Projects are ordered by id.
+
+## 7. Golden parity
+
+Python is the reference; TypeScript is compared against its output.
+
+| Generator (run from the repository root) | Writes | Checked by |
+| :---- | :---- | :---- |
+| `uv run python packages/core/tests/golden/generate.py` | `golden/fixtures/*.json`, `regex_cases.json`, `rule_dumps.json`: rows from the real `process_issues`, and how `re.search` treats a pattern table | `golden/parity.test.ts`, `rules/regex.test.ts` |
+| `uv run python packages/core/tests/golden/dashboard/generate_dashboard.py` | `golden/dashboard/fixtures/*.json`: the `DashboardPayload` from the real `Processor` and `DashboardService` over multi-project data | `golden/dashboard/parity.test.ts` |
+| `uv run python packages/core/tests/golden/preview/generate.py` | `golden/preview/fixtures/*.json`, `store_compat.json`, `dump_cases.json`, `validate_cases.json`, `parse_cases.json`: `ImpactSummary`, files a Python `RuleStore` leaves on disk, validation results | `rules/preview.test.ts`, `rules/store.test.ts` |
+
+Datasets are hand-written and deterministic; nothing is read from `data/`. Comparison is on normalized values: sorted keys, UTC ISO timestamps, `NaN` and `None` as `null`, floats with a tolerance. Byte equality is not expected (pandas and JavaScript differ in float rounding and datetime formatting). Regenerate the fixtures only when the Python behavior changes on purpose, and review the diff.
+
+## 8. Host handlers
+
+`src/host/` implements the handler map every bridge host and the server share: `createLocalHandlers(engine, {token})`, `createRemoteHandlers({baseUrl, fetch, token})`, argument checks (`checks.ts`: positive integer ids, 32-hex upload secrets, single-segment file names, `http(s)` URLs without credentials, string lists, untrusted rule bodies), and error mapping to the status codes and messages of `rules_api.py` and `issues_api.py` (`errors.ts`). See `TSD_Hosts.md`.
+
+## 9. Not ported
+
+- Layer 0 (`data/raw/*.json`): there is no audit copy of API payloads.
+- Parquet and `sync_state.json` readers: Python data is not migrated; the first sync imports into `pulse.db`.
+- Seeded issues carry no activity notes, because the schema stores none.

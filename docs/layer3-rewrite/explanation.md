@@ -35,7 +35,7 @@ We chose **FastAPI + React/TypeScript** because:
 - **Interactive state belongs in the browser.** Filter facets, `Ctrl/Cmd+K` search, column sorting, pagination, Fit row sizing, theme switching, and chart selection highlighting update synchronously in memory within a few milliseconds without server round-trips.
 - **Native browser layout removes polling scripts.** Standard CSS `position: sticky` keeps headers, toolbars, and Analytics workflow bars pinned; React refs sync board lane headers on `scroll` events directly; and CSS custom properties (`:root` / `[data-theme="light"]`) switch themes instantly with zero page reloads.
 - **Preserves Layers 1 and 2 untouched.** Because `app/collector/` and `app/processor/` write Parquet files and never import Layer 3 (`AGENTS.md` Rule 1), replacing `app/dashboard/` left ingestion, rules, enrichment, and validation intact.
-- **Single-process local deployment remains simple.** FastAPI serves both `/api/*` endpoints and the compiled static bundle (`frontend/dist/`), so users still launch the entire dashboard with one command (`uv run python -m app.dashboard` on port `8501`).
+- **Single-process local deployment remains simple.** FastAPI serves both `/api/*` endpoints and the compiled static bundle (`packages/ui/dist/`), so users still launch the entire dashboard with one command (`uv run python -m app.dashboard` on port `8501`).
 
 ## 3. Rationale for Specific Design Decisions
 
