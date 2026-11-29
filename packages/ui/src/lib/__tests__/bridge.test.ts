@@ -1,0 +1,295 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  BridgeRpc,
+  VsCodeBridgeTransport,
+  createBridgeHost,
+  handleRpcRequest,
+  type PulseHostEvent,
+  type PulseRpcRequest,
+} from "../bridge";
+import { setGitLabToken, clearGitLabToken } from "../gitlabToken";
+import { ApiError } from "../transport";
+
+type Handler = (message: unknown) => void;
+
+/** In-memory loopback: webview posts go to `serve`, replies come back via onMessage. */
+function loopback(serve: (request: PulseRpcRequest) => Promise<unknown>) {
+  const handlers = new Set<Handler>();
+  const requests: PulseRpcRequest[] = [];
+  const deliver = (message: unknown) => handlers.forEach((h) => h(message));
+  const post = (message: PulseRpcRequest) => {
+    requests.push(message);
+    void serve(message).then(deliver);
+  };
+  const onMessage = (handler: Handler) => {
+    handlers.add(handler);
+    return () => handlers.delete(handler);
+  };
+  return { post, onMessage, deliver, requests };
+}
+
+describe("VsCodeBridgeTransport", () => {
+  it("round-trips typed requests through the host handlers", async () => {
+    const fetchRules = vi.fn().mockResolvedValue({ rule_sets: [], default_name: null });
+    const saveRuleText = vi.fn().mockResolvedValue({ ok: true });
+    const bus = loopback((req) => handleRpcRequest({ fetchRules, saveRuleText }, req));
+    const transport = new VsCodeBridgeTransport(bus.post, bus.onMessage);
+
+    await expect(transport.fetchRules()).resolves.toEqual({ rule_sets: [], default_name: null });
+    await transport.saveRuleText("default", "rev1", "team: x\n");
+
+    expect(bus.requests[0]).toMatchObject({ kind: "pulse-rpc", method: "fetchRules", params: [] });
+    expect(bus.requests[1].method).toBe("saveRuleText");
+    expect(bus.requests[1].params).toEqual(["default", "rev1", "team: x\n"]);
+    expect(saveRuleText).toHaveBeenCalledWith("default", "rev1", "team: x\n");
+  });
+
+  it("rebuilds host failures as ApiError with status and problems", async () => {
+    const problems = [{ path: "team", message: "Required" }];
+    const importRuleText = vi
+      .fn()
+      .mockRejectedValue(new ApiError("1 problem needs fixing", 422, problems));
+    const bus = loopback((req) => handleRpcRequest({ importRuleText }, req));
+    const transport = new VsCodeBridgeTransport(bus.post, bus.onMessage);
+
+    const err = await transport.importRuleText("x", "").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ status: 422, message: "1 problem needs fixing", problems });
+  });
+
+  it("reports unknown methods and plain errors as failures", async () => {
+    const fetchRules = vi.fn().mockRejectedValue(new Error("boom"));
+    const bus = loopback((req) => handleRpcRequest({ fetchRules }, req));
+    const transport = new VsCodeBridgeTransport(bus.post, bus.onMessage);
+
+    await expect(transport.fetchRules()).rejects.toMatchObject({ status: 500, message: "boom" });
+    await expect(transport.fetchDashboard()).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("turns base64 upload results back into a Blob", async () => {
+    const fetchIssueUpload = vi.fn().mockResolvedValue({
+      base64: btoa(String.fromCharCode(137, 80, 78, 71)),
+      contentType: "image/png",
+    });
+    const bus = loopback((req) => handleRpcRequest({ fetchIssueUpload }, req));
+    const transport = new VsCodeBridgeTransport(bus.post, bus.onMessage);
+
+    const blob = await transport.fetchIssueUpload(3, "abc", "a.png");
+    expect(blob.type).toBe("image/png");
+    expect(blob.size).toBe(4);
+    const bytes = await new Promise<Uint8Array>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
+      reader.readAsArrayBuffer(blob);
+    });
+    expect(bytes).toEqual(new Uint8Array([137, 80, 78, 71]));
+    expect(bus.requests[0].params).toEqual([3, "abc", "a.png", null]);
+  });
+
+  it("does not post when already aborted and ignores late replies after abort", async () => {
+    const bus = loopback(() => new Promise(() => undefined));
+    const transport = new VsCodeBridgeTransport(bus.post, bus.onMessage);
+
+    const done = new AbortController();
+    done.abort();
+    await expect(transport.fetchIssueDetail(1, 2, done.signal)).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    expect(bus.requests).toHaveLength(0);
+
+    const later = new AbortController();
+    const pending = transport.previewRuleSet("a", { team: "x" } as never, later.signal);
+    later.abort();
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+    expect(bus.requests[0].params).toEqual(["a", { team: "x" }]);
+    bus.deliver({ kind: "pulse-rpc-result", id: bus.requests[0].id, ok: true, result: {} });
+  });
+
+  it("ignores unrelated messages and fans out pulse-event pushes", () => {
+    const bus = loopback(() => new Promise(() => undefined));
+    const transport = new VsCodeBridgeTransport(bus.post, bus.onMessage);
+    const seen: PulseHostEvent[] = [];
+    const unsubscribe = transport.subscribeHostEvents((e) => seen.push(e));
+
+    bus.deliver("noise");
+    bus.deliver({ kind: "something-else" });
+    bus.deliver({ kind: "pulse-event", event: { type: "sync", state: "completed" } });
+    bus.deliver({ kind: "pulse-event", event: { type: "theme", mode: "light" } });
+    unsubscribe();
+    bus.deliver({ kind: "pulse-event", event: { type: "theme", mode: "dark" } });
+
+    expect(seen).toEqual([
+      { type: "sync", state: "completed" },
+      { type: "theme", mode: "light" },
+    ]);
+  });
+});
+
+describe("BridgeRpc lifecycle", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("rejects with ApiError 504 when the host does not answer in time", async () => {
+    vi.useFakeTimers();
+    const bus = loopback(() => new Promise(() => undefined));
+    const transport = new VsCodeBridgeTransport(bus.post, bus.onMessage, { timeoutMs: 5_000 });
+
+    const pending = transport.fetchDashboard().catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    const err = await pending;
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ status: 504 });
+  });
+
+  it("uses a 60 s default timeout and clears the timer once answered", async () => {
+    vi.useFakeTimers();
+    const bus = loopback((req) => handleRpcRequest({ fetchRules: async () => ({}) }, req));
+    const transport = new VsCodeBridgeTransport(bus.post, bus.onMessage);
+
+    await transport.fetchRules();
+    expect(vi.getTimerCount()).toBe(0);
+
+    const silent = loopback(() => new Promise(() => undefined));
+    const slow = new VsCodeBridgeTransport(silent.post, silent.onMessage);
+    const pending = slow.fetchDashboard().catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(vi.getTimerCount()).toBe(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await pending).toMatchObject({ status: 504 });
+  });
+
+  it("removes the abort listener once a call settles", async () => {
+    const bus = loopback((req) => handleRpcRequest({ fetchIssueDetail: async () => ({}) }, req));
+    const transport = new VsCodeBridgeTransport(bus.post, bus.onMessage);
+    const controller = new AbortController();
+    const remove = vi.spyOn(controller.signal, "removeEventListener");
+
+    await transport.fetchIssueDetail(1, 2, controller.signal);
+
+    expect(remove).toHaveBeenCalledWith("abort", expect.any(Function));
+  });
+
+  it("dispose stops listening and fails waiting calls", async () => {
+    const bus = loopback(() => new Promise(() => undefined));
+    const transport = new VsCodeBridgeTransport(bus.post, bus.onMessage);
+    const seen: PulseHostEvent[] = [];
+    transport.subscribeHostEvents((e) => seen.push(e));
+    const pending = transport.fetchDashboard().catch((e: unknown) => e);
+
+    transport.dispose();
+
+    expect(await pending).toMatchObject({ status: 503 });
+    bus.deliver({ kind: "pulse-event", event: { type: "theme", mode: "light" } });
+    expect(seen).toEqual([]);
+  });
+
+  it("does not run inherited object members as RPC methods", async () => {
+    const res = await handleRpcRequest(
+      {},
+      { kind: "pulse-rpc", id: 1, method: "toString", params: [] },
+    );
+    expect(res).toMatchObject({ ok: false, error: { status: 404 } });
+  });
+
+  it("sends previewRuleImport with name and text", async () => {
+    const previewRuleImport = vi.fn().mockResolvedValue({ problems: [], impact: null });
+    const bus = loopback((req) => handleRpcRequest({ previewRuleImport }, req));
+    const transport = new VsCodeBridgeTransport(bus.post, bus.onMessage);
+
+    await transport.previewRuleImport("a", "team: x\n");
+
+    expect(previewRuleImport).toHaveBeenCalledWith("a", "team: x\n");
+  });
+});
+
+describe("createBridgeHost", () => {
+  it("prefixes host methods and exposes createBranch only when offered", async () => {
+    const handlers = {
+      "host.listProfiles": vi.fn().mockResolvedValue([{ id: "a", name: "Work", kind: "local" }]),
+      "host.saveProfile": vi.fn().mockResolvedValue(undefined),
+      "host.createBranch": vi.fn().mockResolvedValue("7-fix-login"),
+    };
+    const bus = loopback((req) => handleRpcRequest(handlers, req));
+    const rpc = new BridgeRpc(bus.post, bus.onMessage);
+
+    const host = createBridgeHost(rpc, { kind: "vscode", createBranch: true });
+    await expect(host.listProfiles()).resolves.toHaveLength(1);
+    await host.saveProfile({ id: "a", name: "Work", kind: "local" }, "glpat-1");
+    expect(handlers["host.saveProfile"]).toHaveBeenCalledWith(
+      { id: "a", name: "Work", kind: "local" },
+      "glpat-1",
+    );
+    await expect(host.capabilities.createBranch?.(3, 7, "Fix login")).resolves.toBe("7-fix-login");
+
+    expect(createBridgeHost(rpc, { kind: "desktop" }).capabilities.createBranch).toBeUndefined();
+  });
+});
+
+describe("GitLab token forwarding", () => {
+  afterEach(() => clearGitLabToken());
+
+  it("appends the webview's token as the last argument of every GitLab call", async () => {
+    const calls: Record<string, unknown[]> = {};
+    const record = (name: string) => async (...params: unknown[]) => {
+      calls[name] = params;
+      return name === "fetchIssueUpload" ? { base64: "", contentType: "image/png" } : {};
+    };
+    const names = [
+      "fetchGitLabUser",
+      "fetchIssueDetail",
+      "fetchIssueUpload",
+      "fetchProjectLabels",
+      "postIssueNote",
+      "updateIssueLabels",
+      "syncProject",
+    ];
+    const bus = loopback((req) =>
+      handleRpcRequest(Object.fromEntries(names.map((n) => [n, record(n)])), req),
+    );
+    const transport = new VsCodeBridgeTransport(bus.post, bus.onMessage);
+    setGitLabToken("glpat-me");
+
+    await transport.fetchGitLabUser();
+    await transport.fetchIssueDetail(1, 2);
+    await transport.fetchIssueUpload(1, "s", "f.png");
+    await transport.fetchProjectLabels(1);
+    await transport.postIssueNote(1, 2, "hi");
+    await transport.updateIssueLabels(1, 2, ["a"], ["b"]);
+    await transport.syncProject(1);
+
+    expect(calls).toEqual({
+      fetchGitLabUser: ["glpat-me"],
+      fetchIssueDetail: [1, 2, "glpat-me"],
+      fetchIssueUpload: [1, "s", "f.png", "glpat-me"],
+      fetchProjectLabels: [1, "glpat-me"],
+      postIssueNote: [1, 2, "hi", "glpat-me"],
+      updateIssueLabels: [1, 2, ["a"], ["b"], "glpat-me"],
+      syncProject: [1, "glpat-me"],
+    });
+  });
+
+  it("sends null when the webview has no token, and an explicit user token wins", async () => {
+    const fetchGitLabUser = vi.fn().mockResolvedValue({});
+    const bus = loopback((req) => handleRpcRequest({ fetchGitLabUser }, req));
+    const transport = new VsCodeBridgeTransport(bus.post, bus.onMessage);
+
+    await transport.fetchGitLabUser();
+    await transport.fetchGitLabUser("typed");
+
+    expect(fetchGitLabUser).toHaveBeenNthCalledWith(1, null);
+    expect(fetchGitLabUser).toHaveBeenNthCalledWith(2, "typed");
+  });
+});
+
+describe("createBridgeHost saveTextFile", () => {
+  it("is offered only when the host provides it", async () => {
+    const saveTextFile = vi.fn().mockResolvedValue(true);
+    const bus = loopback((req) => handleRpcRequest({ "host.saveTextFile": saveTextFile }, req));
+    const rpc = new BridgeRpc(bus.post, bus.onMessage);
+
+    const host = createBridgeHost(rpc, { kind: "vscode", saveTextFile: true });
+    await expect(host.capabilities.saveTextFile?.("default.yaml", "team: x\n")).resolves.toBe(true);
+    expect(saveTextFile).toHaveBeenCalledWith("default.yaml", "team: x\n");
+    expect(createBridgeHost(rpc, { kind: "vscode" }).capabilities.saveTextFile).toBeUndefined();
+  });
+});

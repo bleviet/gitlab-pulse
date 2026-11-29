@@ -1,0 +1,175 @@
+import type {
+  AdminJobResponse,
+  AdminStatusResponse,
+  DashboardPayload,
+  GitLabUser,
+  IssueDetail,
+  IssueLabel,
+  ProjectSyncResponse,
+  RuleDeleteResponse,
+  RulePreviewResponse,
+  RuleSaveResponse,
+  RuleSetBody,
+  RuleSetsResponse,
+  RuleTextResponse,
+  RuleVersionResponse,
+  RuleVersionsResponse,
+  SyncSchedulerStatus,
+} from "./types";
+import { assetUrl } from "./assetUrl";
+import { ApiError, HttpTransport, requestJson, type PulseTransport } from "./transport";
+
+export { ApiError };
+
+let activeTransport: PulseTransport = new HttpTransport();
+
+export function setTransport(transport: PulseTransport): void {
+  activeTransport = transport;
+}
+
+export function getTransport(): PulseTransport {
+  return activeTransport;
+}
+
+export const IS_DEMO = import.meta.env.MODE === "demo";
+
+export function fetchDashboard(): Promise<DashboardPayload> {
+  if (IS_DEMO) {
+    return requestJson<DashboardPayload>(assetUrl("demo-data/dashboard.json"));
+  }
+  return activeTransport.fetchDashboard();
+}
+
+export function fetchSyncSchedulerStatus(): Promise<SyncSchedulerStatus> {
+  return activeTransport.fetchSyncSchedulerStatus();
+}
+
+export function fetchAdminStatus(): Promise<AdminStatusResponse> {
+  return activeTransport.fetchAdminStatus();
+}
+
+export function adminLogin(password: string): Promise<AdminStatusResponse> {
+  return activeTransport.adminLogin(password);
+}
+
+export function adminLogout(): Promise<AdminStatusResponse> {
+  return activeTransport.adminLogout();
+}
+
+export function runCollector(): Promise<AdminJobResponse> {
+  return activeTransport.runCollector();
+}
+
+export function runProcessor(): Promise<AdminJobResponse> {
+  return activeTransport.runProcessor();
+}
+
+export function clearDashboardCache(): Promise<{ ok: boolean }> {
+  return activeTransport.clearDashboardCache();
+}
+
+export function fetchRules(): Promise<RuleSetsResponse> {
+  return activeTransport.fetchRules();
+}
+
+export function saveRuleSet(
+  name: string,
+  revision: string,
+  rule: RuleSetBody,
+): Promise<RuleSaveResponse> {
+  return activeTransport.saveRuleSet(name, revision, rule);
+}
+
+export function previewRuleSet(
+  name: string,
+  rule: RuleSetBody,
+  signal?: AbortSignal,
+): Promise<RulePreviewResponse> {
+  return activeTransport.previewRuleSet(name, rule, signal);
+}
+
+export function createRuleSet(rule: RuleSetBody): Promise<RuleSaveResponse> {
+  return activeTransport.createRuleSet(rule);
+}
+
+export function deleteRuleSet(name: string, revision: string): Promise<RuleDeleteResponse> {
+  return activeTransport.deleteRuleSet(name, revision);
+}
+
+export function fetchRuleVersions(name: string): Promise<RuleVersionsResponse> {
+  return activeTransport.fetchRuleVersions(name);
+}
+
+export function fetchRuleVersion(name: string, id: string): Promise<RuleVersionResponse> {
+  return activeTransport.fetchRuleVersion(name, id);
+}
+
+export function fetchRuleText(name: string): Promise<RuleTextResponse> {
+  return activeTransport.fetchRuleText(name);
+}
+
+export function saveRuleText(
+  name: string,
+  revision: string,
+  text: string,
+): Promise<RuleSaveResponse> {
+  return activeTransport.saveRuleText(name, revision, text);
+}
+
+export function importRuleText(name: string, text: string): Promise<RuleSaveResponse> {
+  return activeTransport.importRuleText(name, text);
+}
+
+export function previewRuleImport(
+  name: string,
+  text: string,
+  signal?: AbortSignal,
+): Promise<RulePreviewResponse> {
+  return activeTransport.previewRuleImport(name, text, signal);
+}
+
+export function fetchGitLabUser(token?: string | null): Promise<GitLabUser> {
+  return activeTransport.fetchGitLabUser(token);
+}
+
+export function fetchIssueDetail(
+  projectId: number,
+  iid: number,
+  signal?: AbortSignal,
+): Promise<IssueDetail> {
+  return activeTransport.fetchIssueDetail(projectId, iid, signal);
+}
+
+export function fetchIssueUpload(
+  projectId: number,
+  secret: string,
+  filename: string,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  return activeTransport.fetchIssueUpload(projectId, secret, filename, signal);
+}
+
+export function fetchProjectLabels(projectId: number): Promise<IssueLabel[]> {
+  return activeTransport.fetchProjectLabels(projectId);
+}
+
+export function postIssueNote(
+  projectId: number,
+  iid: number,
+  body: string,
+): Promise<IssueDetail> {
+  return activeTransport.postIssueNote(projectId, iid, body);
+}
+
+export function updateIssueLabels(
+  projectId: number,
+  iid: number,
+  add: string[],
+  remove: string[],
+): Promise<IssueDetail> {
+  return activeTransport.updateIssueLabels(projectId, iid, add, remove);
+}
+
+export function syncProject(projectId: number): Promise<ProjectSyncResponse> {
+  return activeTransport.syncProject(projectId);
+}

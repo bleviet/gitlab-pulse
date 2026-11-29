@@ -1,0 +1,378 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as api from "../api";
+import { ApiError, HttpTransport, type PulseTransport } from "../transport";
+import type { RuleSetBody } from "../types";
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function stubTransport(overrides: Partial<PulseTransport>): PulseTransport {
+  return overrides as PulseTransport;
+}
+
+describe("api.ts delegation", () => {
+  const original = api.getTransport();
+  afterEach(() => api.setTransport(original));
+
+  it("defaults to an HttpTransport", () => {
+    expect(original).toBeInstanceOf(HttpTransport);
+  });
+
+  it("delegates every call to the transport set with setTransport", async () => {
+    const fetchRules = vi.fn().mockResolvedValue({ rule_sets: [] });
+    const importRuleText = vi.fn().mockResolvedValue({ ok: true });
+    const fetchIssueDetail = vi.fn().mockResolvedValue({});
+    const transport = stubTransport({ fetchRules, importRuleText, fetchIssueDetail });
+    api.setTransport(transport);
+
+    expect(api.getTransport()).toBe(transport);
+    await api.fetchRules();
+    await api.importRuleText("team", "team: x\n");
+    const signal = new AbortController().signal;
+    await api.fetchIssueDetail(3, 7, signal);
+
+    expect(fetchRules).toHaveBeenCalledTimes(1);
+    expect(importRuleText).toHaveBeenCalledWith("team", "team: x\n");
+    expect(fetchIssueDetail).toHaveBeenCalledWith(3, 7, signal);
+  });
+
+  it("re-exports ApiError from the transport module", () => {
+    expect(api.ApiError).toBe(ApiError);
+  });
+});
+
+describe("HttpTransport", () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+    localStorage.clear();
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it("sends JSON requests with credentials to the same-origin API by default", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ authenticated: true }));
+    await new HttpTransport().adminLogin("pw");
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("/api/admin/login");
+    expect(init.method).toBe("POST");
+    expect(init.body).toBe(JSON.stringify({ password: "pw" }));
+    expect(init.credentials).toBe("include");
+    expect(init.headers).toMatchObject({ "Content-Type": "application/json" });
+  });
+
+  it("prefixes the base URL and drops a trailing slash", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ rule_sets: [] }));
+    await new HttpTransport("https://pulse.example.com/").fetchRules();
+    expect(fetchMock.mock.calls[0][0]).toBe("https://pulse.example.com/api/rules");
+  });
+
+  it("adds the GitLab token header from browser storage on issue calls", async () => {
+    localStorage.setItem("pulse_gitlab_token", "glpat-1");
+    fetchMock.mockResolvedValue(jsonResponse({}));
+    await new HttpTransport().postIssueNote(3, 7, "hello");
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("/api/gitlab/projects/3/issues/7/notes");
+    expect(init.method).toBe("POST");
+    expect(init.headers).toMatchObject({ "X-GitLab-Token": "glpat-1" });
+    expect(init.body).toBe(JSON.stringify({ body: "hello" }));
+  });
+
+  it("encodes rule names and posts imports to the import endpoint", async () => {
+    fetchMock.mockResolvedValue(jsonResponse({}));
+    await new HttpTransport().importRuleText("a b", "team: x\n");
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe("/api/admin/rules/a%20b/import");
+    expect(init.method).toBe("POST");
+    expect(init.body).toBe(JSON.stringify({ text: "team: x\n" }));
+  });
+
+  it("turns error bodies into ApiError with status and problems", async () => {
+    const problems = [{ path: "team", message: "Required" }];
+    fetchMock.mockResolvedValue(
+      jsonResponse({ detail: { message: "1 problem needs fixing", problems } }, 422),
+    );
+    const err = await new HttpTransport().importRuleText("x", "").catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).status).toBe(422);
+    expect((err as ApiError).message).toBe("1 problem needs fixing");
+    expect((err as ApiError).problems).toEqual(problems);
+  });
+
+  it("reads the message of a validation list without pydantic's prefix", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({ detail: [{ msg: "Value error, Comment body must not be blank." }] }, 422),
+    );
+    const err = await new HttpTransport().postIssueNote(3, 4, " ").catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ status: 422, message: "Comment body must not be blank." });
+  });
+
+  it("reads the error body of a failed upload", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({ detail: "Only image uploads can be shown in GitLab Pulse." }, 415),
+    );
+    await expect(new HttpTransport().fetchIssueUpload(3, "abc", "x.png")).rejects.toMatchObject({
+      status: 415,
+      message: "Only image uploads can be shown in GitLab Pulse.",
+    });
+  });
+
+  it("returns upload bytes as a Blob and maps failures to ApiError", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(new Uint8Array([1, 2, 3]), { headers: { "Content-Type": "image/png" } }),
+    );
+    const blob = await new HttpTransport().fetchIssueUpload(3, "abc", "a b.png");
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/gitlab/projects/3/uploads/abc/a%20b.png");
+    expect(blob.size).toBe(3);
+
+    fetchMock.mockResolvedValueOnce(new Response("nope", { status: 404 }));
+    await expect(new HttpTransport().fetchIssueUpload(3, "abc", "x.png")).rejects.toMatchObject({
+      status: 404,
+    });
+  });
+});
+
+type Call = {
+  run: (t: HttpTransport) => Promise<unknown>;
+  url: string;
+  init: RequestInit;
+};
+
+const JSON_HEADERS = { "Content-Type": "application/json" };
+const TOKEN_HEADERS = { ...JSON_HEADERS, "X-GitLab-Token": "tok" };
+const ruleBody = { team: "x" } as unknown as RuleSetBody;
+const signal = new AbortController().signal;
+
+/** One entry per PulseTransport method: adding a method without a case fails type-checking. */
+const CALLS: Record<Exclude<keyof PulseTransport, "subscribeHostEvents">, Call> = {
+  fetchDashboard: {
+    run: (t) => t.fetchDashboard(),
+    url: "/api/dashboard",
+    init: { credentials: "include", headers: JSON_HEADERS },
+  },
+  fetchSyncSchedulerStatus: {
+    run: (t) => t.fetchSyncSchedulerStatus(),
+    url: "/api/sync/status",
+    init: { credentials: "include", headers: JSON_HEADERS },
+  },
+  fetchAdminStatus: {
+    run: (t) => t.fetchAdminStatus(),
+    url: "/api/admin/status",
+    init: { credentials: "include", headers: JSON_HEADERS },
+  },
+  adminLogin: {
+    run: (t) => t.adminLogin("pw"),
+    url: "/api/admin/login",
+    init: {
+      method: "POST",
+      body: JSON.stringify({ password: "pw" }),
+      credentials: "include",
+      headers: JSON_HEADERS,
+    },
+  },
+  adminLogout: {
+    run: (t) => t.adminLogout(),
+    url: "/api/admin/logout",
+    init: { method: "POST", credentials: "include", headers: JSON_HEADERS },
+  },
+  runCollector: {
+    run: (t) => t.runCollector(),
+    url: "/api/admin/run/collector",
+    init: { method: "POST", credentials: "include", headers: JSON_HEADERS },
+  },
+  runProcessor: {
+    run: (t) => t.runProcessor(),
+    url: "/api/admin/run/processor",
+    init: { method: "POST", credentials: "include", headers: JSON_HEADERS },
+  },
+  clearDashboardCache: {
+    run: (t) => t.clearDashboardCache(),
+    url: "/api/admin/clear-cache",
+    init: { method: "POST", credentials: "include", headers: JSON_HEADERS },
+  },
+  fetchRules: {
+    run: (t) => t.fetchRules(),
+    url: "/api/rules",
+    init: { credentials: "include", headers: JSON_HEADERS },
+  },
+  saveRuleSet: {
+    run: (t) => t.saveRuleSet("a b", "rev", ruleBody),
+    url: "/api/admin/rules/a%20b",
+    init: {
+      method: "PUT",
+      body: JSON.stringify({ revision: "rev", rule: ruleBody }),
+      credentials: "include",
+      headers: JSON_HEADERS,
+    },
+  },
+  previewRuleSet: {
+    run: (t) => t.previewRuleSet("a", ruleBody, signal),
+    url: "/api/admin/rules/a/preview",
+    init: {
+      method: "POST",
+      body: JSON.stringify({ rule: ruleBody }),
+      signal,
+      credentials: "include",
+      headers: JSON_HEADERS,
+    },
+  },
+  createRuleSet: {
+    run: (t) => t.createRuleSet(ruleBody),
+    url: "/api/admin/rules",
+    init: {
+      method: "POST",
+      body: JSON.stringify({ rule: ruleBody }),
+      credentials: "include",
+      headers: JSON_HEADERS,
+    },
+  },
+  deleteRuleSet: {
+    run: (t) => t.deleteRuleSet("a", "r/1"),
+    url: "/api/admin/rules/a?revision=r%2F1",
+    init: { method: "DELETE", credentials: "include", headers: JSON_HEADERS },
+  },
+  fetchRuleVersions: {
+    run: (t) => t.fetchRuleVersions("a"),
+    url: "/api/admin/rules/a/versions",
+    init: { credentials: "include", headers: JSON_HEADERS },
+  },
+  fetchRuleVersion: {
+    run: (t) => t.fetchRuleVersion("a", "20260101T000000000000Z"),
+    url: "/api/admin/rules/a/versions/20260101T000000000000Z",
+    init: { credentials: "include", headers: JSON_HEADERS },
+  },
+  fetchRuleText: {
+    run: (t) => t.fetchRuleText("a"),
+    url: "/api/rules/a/text",
+    init: { credentials: "include", headers: JSON_HEADERS },
+  },
+  saveRuleText: {
+    run: (t) => t.saveRuleText("a", "rev", "team: x\n"),
+    url: "/api/admin/rules/a/text",
+    init: {
+      method: "PUT",
+      body: JSON.stringify({ revision: "rev", text: "team: x\n" }),
+      credentials: "include",
+      headers: JSON_HEADERS,
+    },
+  },
+  importRuleText: {
+    run: (t) => t.importRuleText("a", "team: x\n"),
+    url: "/api/admin/rules/a/import",
+    init: {
+      method: "POST",
+      body: JSON.stringify({ text: "team: x\n" }),
+      credentials: "include",
+      headers: JSON_HEADERS,
+    },
+  },
+  previewRuleImport: {
+    run: (t) => t.previewRuleImport("a", "team: x\n", signal),
+    url: "/api/admin/rules/a/import/preview",
+    init: {
+      method: "POST",
+      body: JSON.stringify({ text: "team: x\n" }),
+      signal,
+      credentials: "include",
+      headers: JSON_HEADERS,
+    },
+  },
+  fetchGitLabUser: {
+    run: (t) => t.fetchGitLabUser("explicit"),
+    url: "/api/gitlab/user",
+    init: {
+      credentials: "include",
+      headers: { ...JSON_HEADERS, "X-GitLab-Token": "explicit" },
+    },
+  },
+  fetchIssueDetail: {
+    run: (t) => t.fetchIssueDetail(3, 7, signal),
+    url: "/api/gitlab/projects/3/issues/7",
+    init: { signal, credentials: "include", headers: TOKEN_HEADERS },
+  },
+  fetchIssueUpload: {
+    run: (t) => t.fetchIssueUpload(3, "abc", "a b.png", signal),
+    url: "/api/gitlab/projects/3/uploads/abc/a%20b.png",
+    init: { headers: { "X-GitLab-Token": "tok" }, signal },
+  },
+  fetchProjectLabels: {
+    run: (t) => t.fetchProjectLabels(3),
+    url: "/api/gitlab/projects/3/labels",
+    init: { credentials: "include", headers: TOKEN_HEADERS },
+  },
+  postIssueNote: {
+    run: (t) => t.postIssueNote(3, 7, "hi"),
+    url: "/api/gitlab/projects/3/issues/7/notes",
+    init: {
+      method: "POST",
+      body: JSON.stringify({ body: "hi" }),
+      credentials: "include",
+      headers: TOKEN_HEADERS,
+    },
+  },
+  updateIssueLabels: {
+    run: (t) => t.updateIssueLabels(3, 7, ["a"], ["b"]),
+    url: "/api/gitlab/projects/3/issues/7/labels",
+    init: {
+      method: "PUT",
+      body: JSON.stringify({ add: ["a"], remove: ["b"] }),
+      credentials: "include",
+      headers: TOKEN_HEADERS,
+    },
+  },
+  syncProject: {
+    run: (t) => t.syncProject(3),
+    url: "/api/gitlab/projects/3/sync",
+    init: { method: "POST", credentials: "include", headers: TOKEN_HEADERS },
+  },
+};
+
+describe("HttpTransport request shapes", () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(async () => jsonResponse({}));
+    vi.stubGlobal("fetch", fetchMock);
+    localStorage.setItem("pulse_gitlab_token", "tok");
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it.each(Object.entries(CALLS))("%s sends the documented request", async (_name, call) => {
+    await call.run(new HttpTransport());
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0]).toEqual([call.url, call.init]);
+  });
+
+  it("covers every transport method", () => {
+    const methods = Object.getOwnPropertyNames(HttpTransport.prototype).filter(
+      (n) => n !== "constructor" && n !== "request",
+    );
+    expect(Object.keys(CALLS).sort()).toEqual(methods.sort());
+  });
+
+  it("prefixes the base URL on every call", async () => {
+    for (const call of Object.values(CALLS)) {
+      fetchMock.mockClear();
+      await call.run(new HttpTransport("https://pulse.example.com"));
+      expect(fetchMock.mock.calls[0][0]).toBe(`https://pulse.example.com${call.url}`);
+    }
+  });
+});

@@ -1,0 +1,436 @@
+import { getGitLabToken } from "./gitlabToken";
+import { ApiError, type PulseHostEvent, type PulseTransport } from "./transport";
+
+export type { PulseHostEvent };
+import type { DiscoveredProject, PulseHost, Profile } from "./host";
+import type {
+  AdminJobResponse,
+  AdminStatusResponse,
+  DashboardPayload,
+  GitLabUser,
+  IssueDetail,
+  IssueLabel,
+  ProjectSyncResponse,
+  RuleDeleteResponse,
+  RulePreviewResponse,
+  RuleProblem,
+  RuleSaveResponse,
+  RuleSetBody,
+  RuleSetsResponse,
+  RuleTextResponse,
+  RuleVersionResponse,
+  RuleVersionsResponse,
+  SyncSchedulerStatus,
+} from "./types";
+
+/** Webview to host request. `method` is a PulseTransport method or a `host.*` method. */
+export interface PulseRpcRequest {
+  kind: "pulse-rpc";
+  id: number;
+  method: string;
+  params: unknown[];
+}
+
+export interface PulseRpcErrorBody {
+  message: string;
+  status: number;
+  problems?: RuleProblem[];
+}
+
+export type PulseRpcResponse =
+  | { kind: "pulse-rpc-result"; id: number; ok: true; result: unknown }
+  | { kind: "pulse-rpc-result"; id: number; ok: false; error: PulseRpcErrorBody };
+
+/** Binary results (issue uploads) cross the bridge as base64. */
+export interface BinaryPayload {
+  base64: string;
+  contentType: string;
+}
+
+/** Host to webview push message. */
+export interface PulseEventMessage {
+  kind: "pulse-event";
+  event: PulseHostEvent;
+}
+
+export type PulseBridgeMessage = PulseRpcRequest | PulseRpcResponse | PulseEventMessage;
+
+/** The calls that reach GitLab with the user's token. */
+type GitLabCalls =
+  | "fetchGitLabUser"
+  | "fetchIssueDetail"
+  | "fetchIssueUpload"
+  | "fetchProjectLabels"
+  | "postIssueNote"
+  | "updateIssueLabels"
+  | "syncProject";
+
+/**
+ * Host-side handlers for the transport methods. The transport appends the
+ * webview's GitLab token as the last argument of each GitLab call (the host
+ * falls back to the profile's token when it is empty), and uploads are
+ * returned as BinaryPayload.
+ */
+export type PulseTransportHandlers = Omit<PulseTransport, GitLabCalls | "subscribeHostEvents"> & {
+  fetchGitLabUser(userToken?: string | null): Promise<GitLabUser>;
+  fetchIssueDetail(projectId: number, iid: number, userToken?: string | null): Promise<IssueDetail>;
+  fetchIssueUpload(
+    projectId: number,
+    secret: string,
+    filename: string,
+    userToken?: string | null,
+  ): Promise<BinaryPayload>;
+  fetchProjectLabels(projectId: number, userToken?: string | null): Promise<IssueLabel[]>;
+  postIssueNote(
+    projectId: number,
+    iid: number,
+    body: string,
+    userToken?: string | null,
+  ): Promise<IssueDetail>;
+  updateIssueLabels(
+    projectId: number,
+    iid: number,
+    add: string[],
+    remove: string[],
+    userToken?: string | null,
+  ): Promise<IssueDetail>;
+  syncProject(projectId: number, userToken?: string | null): Promise<ProjectSyncResponse>;
+};
+
+/** Host-side handlers for the `host.*` methods, without the prefix. */
+export interface PulseHostHandlers {
+  listProfiles(): Promise<Profile[]>;
+  saveProfile(profile: Profile, token?: string): Promise<void>;
+  deleteProfile(id: string): Promise<void>;
+  activeProfileId(): Promise<string | null>;
+  switchProfile(id: string): Promise<void>;
+  validateGitLab(baseUrl: string, token: string): Promise<GitLabUser>;
+  discoverProjects(baseUrl: string, token: string, search: string): Promise<DiscoveredProject[]>;
+  createBranch?(projectId: number, iid: number, title: string): Promise<string>;
+  saveTextFile?(fileName: string, text: string): Promise<boolean>;
+}
+
+type RpcHandlerMap = Record<string, (...params: never[]) => Promise<unknown>>;
+
+/**
+ * Host-side dispatcher: runs the request against `handlers` and builds the
+ * response message, turning thrown errors into the wire error shape.
+ */
+export async function handleRpcRequest(
+  handlers: RpcHandlerMap,
+  request: PulseRpcRequest,
+): Promise<PulseRpcResponse> {
+  try {
+    if (!Object.hasOwn(handlers, request.method)) {
+      throw new ApiError(`Unknown method ${request.method}`, 404);
+    }
+    const handler = handlers[request.method] as (...params: unknown[]) => Promise<unknown>;
+    const result = await handler(...request.params);
+    return { kind: "pulse-rpc-result", id: request.id, ok: true, result };
+  } catch (err) {
+    const error: PulseRpcErrorBody =
+      err instanceof ApiError
+        ? { message: err.message, status: err.status, problems: err.problems }
+        : { message: err instanceof Error ? err.message : "Request failed", status: 500 };
+    return { kind: "pulse-rpc-result", id: request.id, ok: false, error };
+  }
+}
+
+export function binaryToBlob(payload: BinaryPayload): Blob {
+  const raw = atob(payload.base64);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
+  return new Blob([bytes], { type: payload.contentType });
+}
+
+function abortError(): DOMException {
+  return new DOMException("The request was aborted.", "AbortError");
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+interface Pending {
+  resolve: (value: unknown) => void;
+  reject: (reason: unknown) => void;
+}
+
+export interface BridgeRpcOptions {
+  /** Per-call timeout; a call without a reply rejects with ApiError 504. Default 60 s, 0 disables. */
+  timeoutMs?: number;
+}
+
+const DEFAULT_TIMEOUT_MS = 60_000;
+
+/** Request/response correlation and event fan-out over a message channel. */
+export class BridgeRpc {
+  private nextId = 1;
+  private readonly pending = new Map<number, Pending>();
+  private readonly listeners = new Set<(event: PulseHostEvent) => void>();
+  private readonly timeoutMs: number;
+  private readonly unsubscribe: () => void;
+
+  constructor(
+    private readonly post: (message: PulseRpcRequest) => void,
+    onMessage: (handler: (message: unknown) => void) => () => void,
+    options: BridgeRpcOptions = {},
+  ) {
+    this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    this.unsubscribe = onMessage((message) => this.handle(message));
+  }
+
+  call<T>(method: string, params: unknown[] = [], signal?: AbortSignal): Promise<T> {
+    if (signal?.aborted) return Promise.reject(abortError());
+    const id = this.nextId++;
+    return new Promise<T>((resolve, reject) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const settle = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", onAbort);
+        this.pending.delete(id);
+      };
+      const onAbort = () => {
+        if (!this.pending.has(id)) return;
+        settle();
+        reject(abortError());
+      };
+      this.pending.set(id, {
+        resolve: (value) => {
+          settle();
+          resolve(value as T);
+        },
+        reject: (reason) => {
+          settle();
+          reject(reason);
+        },
+      });
+      if (this.timeoutMs > 0) {
+        timer = setTimeout(() => {
+          if (!this.pending.has(id)) return;
+          settle();
+          reject(new ApiError(`The host did not answer ${method} in time.`, 504));
+        }, this.timeoutMs);
+      }
+      signal?.addEventListener("abort", onAbort, { once: true });
+      try {
+        this.post({ kind: "pulse-rpc", id, method, params });
+      } catch (err) {
+        settle();
+        reject(err);
+      }
+    });
+  }
+
+  subscribe(handler: (event: PulseHostEvent) => void): () => void {
+    this.listeners.add(handler);
+    return () => this.listeners.delete(handler);
+  }
+
+  /** Stop listening and fail every call still waiting for a reply. */
+  dispose(): void {
+    this.unsubscribe();
+    this.listeners.clear();
+    for (const entry of [...this.pending.values()]) {
+      entry.reject(new ApiError("The host connection was closed.", 503));
+    }
+  }
+
+  private handle(message: unknown): void {
+    if (!isRecord(message)) return;
+    if (message.kind === "pulse-event" && isRecord(message.event)) {
+      for (const listener of this.listeners) listener(message.event as PulseHostEvent);
+      return;
+    }
+    if (message.kind !== "pulse-rpc-result" || typeof message.id !== "number") return;
+    const entry = this.pending.get(message.id);
+    if (!entry) return;
+    if (message.ok === true) {
+      entry.resolve(message.result);
+      return;
+    }
+    const error = isRecord(message.error) ? (message.error as unknown as PulseRpcErrorBody) : null;
+    entry.reject(
+      new ApiError(error?.message ?? "Request failed", error?.status ?? 500, error?.problems ?? []),
+    );
+  }
+}
+
+export class VsCodeBridgeTransport implements PulseTransport {
+  readonly rpc: BridgeRpc;
+
+  constructor(
+    post: (message: PulseRpcRequest) => void,
+    onMessage: (handler: (message: unknown) => void) => () => void,
+    options?: BridgeRpcOptions,
+  ) {
+    this.rpc = new BridgeRpc(post, onMessage, options);
+  }
+
+  dispose(): void {
+    this.rpc.dispose();
+  }
+
+  subscribeHostEvents(handler: (event: PulseHostEvent) => void): () => void {
+    return this.rpc.subscribe(handler);
+  }
+
+  fetchDashboard(): Promise<DashboardPayload> {
+    return this.rpc.call("fetchDashboard");
+  }
+
+  fetchSyncSchedulerStatus(): Promise<SyncSchedulerStatus> {
+    return this.rpc.call("fetchSyncSchedulerStatus");
+  }
+
+  fetchAdminStatus(): Promise<AdminStatusResponse> {
+    return this.rpc.call("fetchAdminStatus");
+  }
+
+  adminLogin(password: string): Promise<AdminStatusResponse> {
+    return this.rpc.call("adminLogin", [password]);
+  }
+
+  adminLogout(): Promise<AdminStatusResponse> {
+    return this.rpc.call("adminLogout");
+  }
+
+  runCollector(): Promise<AdminJobResponse> {
+    return this.rpc.call("runCollector");
+  }
+
+  runProcessor(): Promise<AdminJobResponse> {
+    return this.rpc.call("runProcessor");
+  }
+
+  clearDashboardCache(): Promise<{ ok: boolean }> {
+    return this.rpc.call("clearDashboardCache");
+  }
+
+  fetchRules(): Promise<RuleSetsResponse> {
+    return this.rpc.call("fetchRules");
+  }
+
+  saveRuleSet(name: string, revision: string, rule: RuleSetBody): Promise<RuleSaveResponse> {
+    return this.rpc.call("saveRuleSet", [name, revision, rule]);
+  }
+
+  previewRuleSet(
+    name: string,
+    rule: RuleSetBody,
+    signal?: AbortSignal,
+  ): Promise<RulePreviewResponse> {
+    return this.rpc.call("previewRuleSet", [name, rule], signal);
+  }
+
+  createRuleSet(rule: RuleSetBody): Promise<RuleSaveResponse> {
+    return this.rpc.call("createRuleSet", [rule]);
+  }
+
+  deleteRuleSet(name: string, revision: string): Promise<RuleDeleteResponse> {
+    return this.rpc.call("deleteRuleSet", [name, revision]);
+  }
+
+  fetchRuleVersions(name: string): Promise<RuleVersionsResponse> {
+    return this.rpc.call("fetchRuleVersions", [name]);
+  }
+
+  fetchRuleVersion(name: string, id: string): Promise<RuleVersionResponse> {
+    return this.rpc.call("fetchRuleVersion", [name, id]);
+  }
+
+  fetchRuleText(name: string): Promise<RuleTextResponse> {
+    return this.rpc.call("fetchRuleText", [name]);
+  }
+
+  saveRuleText(name: string, revision: string, text: string): Promise<RuleSaveResponse> {
+    return this.rpc.call("saveRuleText", [name, revision, text]);
+  }
+
+  importRuleText(name: string, text: string): Promise<RuleSaveResponse> {
+    return this.rpc.call("importRuleText", [name, text]);
+  }
+
+  previewRuleImport(
+    name: string,
+    text: string,
+    signal?: AbortSignal,
+  ): Promise<RulePreviewResponse> {
+    return this.rpc.call("previewRuleImport", [name, text], signal);
+  }
+
+  fetchGitLabUser(token?: string | null): Promise<GitLabUser> {
+    return this.rpc.call("fetchGitLabUser", [token ?? getGitLabToken()]);
+  }
+
+  fetchIssueDetail(projectId: number, iid: number, signal?: AbortSignal): Promise<IssueDetail> {
+    return this.rpc.call("fetchIssueDetail", [projectId, iid, getGitLabToken()], signal);
+  }
+
+  async fetchIssueUpload(
+    projectId: number,
+    secret: string,
+    filename: string,
+    signal?: AbortSignal,
+  ): Promise<Blob> {
+    const payload = await this.rpc.call<BinaryPayload>(
+      "fetchIssueUpload",
+      [projectId, secret, filename, getGitLabToken()],
+      signal,
+    );
+    return binaryToBlob(payload);
+  }
+
+  fetchProjectLabels(projectId: number): Promise<IssueLabel[]> {
+    return this.rpc.call("fetchProjectLabels", [projectId, getGitLabToken()]);
+  }
+
+  postIssueNote(projectId: number, iid: number, body: string): Promise<IssueDetail> {
+    return this.rpc.call("postIssueNote", [projectId, iid, body, getGitLabToken()]);
+  }
+
+  updateIssueLabels(
+    projectId: number,
+    iid: number,
+    add: string[],
+    remove: string[],
+  ): Promise<IssueDetail> {
+    return this.rpc.call("updateIssueLabels", [projectId, iid, add, remove, getGitLabToken()]);
+  }
+
+  syncProject(projectId: number): Promise<ProjectSyncResponse> {
+    return this.rpc.call("syncProject", [projectId, getGitLabToken()]);
+  }
+}
+
+/** A PulseHost whose operations run in the extension host or desktop shell (`host.*` methods). */
+export function createBridgeHost(
+  rpc: BridgeRpc,
+  options: { kind: PulseHost["kind"]; createBranch?: boolean; saveTextFile?: boolean },
+): PulseHost {
+  return {
+    kind: options.kind,
+    listProfiles: () => rpc.call("host.listProfiles"),
+    saveProfile: (profile, token) => rpc.call("host.saveProfile", [profile, token ?? null]),
+    deleteProfile: (id) => rpc.call("host.deleteProfile", [id]),
+    activeProfileId: () => rpc.call("host.activeProfileId"),
+    switchProfile: (id) => rpc.call("host.switchProfile", [id]),
+    validateGitLab: (baseUrl, token) => rpc.call("host.validateGitLab", [baseUrl, token]),
+    discoverProjects: (baseUrl, token, search) =>
+      rpc.call("host.discoverProjects", [baseUrl, token, search]),
+    capabilities: {
+      ...(options.createBranch
+        ? {
+            createBranch: (projectId: number, iid: number, title: string) =>
+              rpc.call<string>("host.createBranch", [projectId, iid, title]),
+          }
+        : {}),
+      ...(options.saveTextFile
+        ? {
+            saveTextFile: (fileName: string, text: string) =>
+              rpc.call<boolean>("host.saveTextFile", [fileName, text]),
+          }
+        : {}),
+    },
+  };
+}
