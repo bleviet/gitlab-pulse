@@ -8,7 +8,10 @@ This solves: writing label and title matchers with `exact:`, `contains:` and
 
 A **label matcher** is one entry in a rule that says which labels match. A
 **title matcher** does the same for the issue title. Matchers are plain text
-with an optional prefix.
+with an optional prefix. A **regex** (regular expression) is a short pattern
+that describes text, such as `^iteration-\d+$` for `iteration-1`, `iteration-2`
+and so on. A **scoped label** is a GitLab label with `::` in its name, such as
+`type::bug`.
 
 ## The three kinds of matcher
 
@@ -65,43 +68,17 @@ matches no issue at the moment. Check the spelling and the case.
 
 ## What regex Pulse accepts
 
-Write patterns in Python style. Pulse reads them with its own translation and
-rejects what it cannot translate for sure.
+Write patterns in Python style. Pulse translates them and rejects what it cannot
+translate for sure. A rejected pattern never matches, and Pulse stops you from
+saving it. In the editor the message appears under the chip as `This advanced
+pattern is not valid: <reason>.`, and **Save & apply** stays grey until you fix
+it.
 
-**Works:**
-
-- Character classes and the usual escapes: `\d`, `\D`, `\w`, `\W` (outside a
-  `[...]`), `\s`, `\S`, `\b`, `\B`, `\A`, `\Z`, `\n`, `\t`, `\xhh`, `\uhhhh`.
-  `\d`, `\w` and `\b` understand letters and digits of all languages, as in
-  Python.
-- Groups: `(...)`, `(?:...)`, named groups `(?P<name>...)` and `(?P=name)`,
-  look-ahead `(?=...)` and `(?!...)`, look-behind `(?<=...)` and `(?<!...)`,
-  comments `(?#...)`, and numbered back references such as `\1`.
-- Quantifiers `*`, `+`, `?`, `{n}`, `{n,m}`, `{,m}` and the lazy forms `*?`,
-  `+?`, `??`.
-- Flags at the very start of the pattern: `(?i)` for any case, `(?m)` for
-  line mode, `(?s)` so that `.` matches a new line, `(?u)` (accepted, no
-  effect). You can combine them: `(?im)`.
-
-**Rejected** (the pattern never matches, and Pulse stops you from saving it):
-
-| You wrote | Pulse says |
-|---|---|
-| `(?>...)` | `atomic groups (?>...) are not supported` |
-| `a*+`, `a++` | `possessive quantifiers are not supported` |
-| `(?i:...)` | `scoped inline flags (?flags:...) are not supported` |
-| `a(?i)b` | `global inline flags must be at the start of the pattern` |
-| `(?x)`, `(?a)`, `(?L)` | `verbose mode (?x) is not supported`, `inline flag (?a) is not supported` |
-| `(?<name>...)` | `(?<name>...) is not valid Python syntax; use (?P<name>...)` |
-| `(?(1)a\|b)` | `conditional groups (?(id)yes\|no) are not supported` |
-| `\N{name}` | `\N{name} escapes are not supported` |
-| `\p{L}`, `\h`, `\z`, `\e` | `bad escape \p` (and so on) |
-| `[\W]` | `\W inside a character set cannot be translated` |
-| `[abc` | `unterminated character set` |
-| `(abc`, `a)` | the browser's message, such as `Unterminated group` |
-
-In the editor the message appears under the chip as `This advanced pattern is
-not valid: <reason>.` and **Save & apply** stays grey until you fix it.
+Short version: groups, look-ahead, look-behind, named groups, lazy quantifiers
+and the flags `(?i)`, `(?m)`, `(?s)` at the very start of the pattern work. Atomic
+groups, possessive quantifiers, flags in the middle or scoped flags, `(?x)`,
+`\N{...}` and unknown escapes do not. The complete lists, with the message for
+each, are in the [Rules YAML reference](../reference/rules-yaml.md#regex-support).
 
 If you edit a rule file on disk and write a pattern Pulse rejects, Pulse still
 loads the file. Only that one pattern never matches.

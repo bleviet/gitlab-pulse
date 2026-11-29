@@ -97,6 +97,7 @@ the background.
 - [Share rules between instances](how-to/share-rules.md)
 - [Map labels to types, priorities and impact](how-to/map-labels-to-types-priorities-impact.md)
 - [Define workflow stages](how-to/define-workflow-stages.md)
+- [Set the stale limit and quality checks](how-to/set-quality-checks.md)
 - [Group work into contexts](how-to/group-work-into-contexts.md)
 - [Set up rules per team](how-to/set-up-rules-per-team.md)
 - [Match titles and use regex](how-to/match-titles-and-regex.md)
@@ -113,6 +114,7 @@ the background.
 - [Configuration](reference/configuration.md)
 - [Data locations](reference/data-locations.md)
 - [Rules YAML reference](reference/rules-yaml.md)
+- [Label suggestions](reference/label-suggestions.md)
 - [Commands](reference/commands.md)
 - [Freshness indicator](reference/freshness-indicator.md)
 

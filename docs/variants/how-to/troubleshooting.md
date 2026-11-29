@@ -159,11 +159,14 @@ type, no priority and no stage. Check these:
    rule set. You may have saved another rule set. See [Set up rules per
    team](set-up-rules-per-team.md).
 5. Click the dismiss button (its name is `Dismiss`) to hide it. Pulse remembers
-   this in the browser or app, until any rule set is saved.
+   this in the browser or app. The banner can come back after any change to a
+   rule file, because the dismissal belongs to the exact version of the rule
+   files. This includes a change you make on disk.
 
 It **does not show** when editing is unlocked, when every label is used, when no
-unused label can be suggested and most open issues already have a value, or when
-you dismissed it. You can still change rules: click **Edit** in the top bar.
+unused label can be suggested and most open issues already have a value, when
+you dismissed it, or in the demo build of Pulse. You can still change rules:
+click **Edit** in the top bar.
 
 ## A label is not matched
 
@@ -198,21 +201,28 @@ You see one of these:
 ```
 
 This appears in the edit bar while editing is unlocked. The file is not valid
-YAML, or a key has the wrong kind of value. The bar shows only the file name.
-Open the file in a text editor. Common causes are a tab used for indentation, a
-`\d` inside double quotes, and an unquoted `No` or `Yes` where text belongs. The
-[Rules YAML reference](../reference/rules-yaml.md#messages) lists the messages.
-To replace a broken file from inside the app, use **More**, then **Import YAML**
-with the same rule set name. The broken file is kept in `.history`.
-The file must also end in `.yaml`. A `.yml` file is not read.
+YAML, or a key has the wrong kind of value. The bar shows only the file name, not
+the reason, and the file is not in the rule-set dropdown. **Edit YAML** cannot
+open it. Open the file in a text editor. Common causes are a tab used for
+indentation, a `\d` inside double quotes, and an unquoted `No` or `Yes` where text
+belongs. The reason shows only when you import the file with **More**, then
+**Import YAML**: the dialog says `Invalid rule structure (<path>: <message>).` or
+`YAML syntax error: <detail>`. The [Rules YAML
+reference](../reference/rules-yaml.md#messages) lists the messages. To replace a
+broken file from inside the app, import a good file with the same rule set name.
+The broken file is kept in `.history`. The file must also end in `.yaml`. A
+`.yml` file is not read.
 
 ```text
 Two rule files claim the same project, so the effect cannot be calculated. Ask the person who maintains the rule files to fix this.
 ```
 
-Two files list the same project in `project_ids`. Pulse ignores the one that
-comes later in the alphabet. Find the project ID in both files and remove it from
-one. Also check that only one file has an empty `project_ids` list.
+Two files list the same project in `project_ids`, or one file lists the same
+project twice. Pulse ignores the whole file that comes later in the alphabet
+(or the file with the repeated project). Find the project ID and remove it from
+one place. A second file with an empty `project_ids` list is not a conflict when
+Pulse reads the files. It is silently not used, because only the first one by
+file name is the default rule set. The app refuses to save a second one.
 
 ```text
 Project 12 is already used by the rule set 'web'.
@@ -231,7 +241,7 @@ the rules folder to go back to the template.
 |---|---|
 | `N problems need fixing before these rules can be saved.` with a list | Fix each line. The path tells you where, for example `workflow.stages.2.type`. The edit bar shows `N problems`, and the problem text is under the row. |
 | `These rules were changed by someone else. Reload to see the latest version.` | Someone saved the same rule set after you opened it. Click **Reload latest**, and make your change again. |
-| `Your session has ended. Unlock editing to save.` | The admin login ran out. Click **Edit** and enter the admin password again. Your draft is still there. |
+| `Your session has ended. Unlock editing to save.` | The admin login ran out. The unlock box opens by itself. Enter the admin password again. Your draft is still there. |
 | `Your rules were saved, but recalculating the dashboard failed.` | The file is saved. Open the log lines below the notice, and see [Data looks stale](#data-looks-stale). |
 | `Saved and recalculated, but the dashboard could not be refreshed. Use the refresh button in the top bar.` | Click the refresh button. |
 
@@ -253,8 +263,8 @@ This advanced pattern is not valid: atomic groups (?>...) are not supported.
 ```
 
 The text after the colon is the reason. The list of forms that work and the
-forms that are rejected is in [Match titles and use
-regex](match-titles-and-regex.md#what-regex-pulse-accepts). The most common
+forms that are rejected is in the [Rules YAML
+reference](../reference/rules-yaml.md#regex-support). The most common
 causes are `(?i)` in the middle of a pattern (move it to the start), `(?<name>`
 instead of `(?P<name>`, and an escape such as `\p{L}` or `\h` that Python does
 not know.

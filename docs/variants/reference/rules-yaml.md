@@ -52,14 +52,58 @@ Used in `labels` and `title` lists. One entry is one matcher.
 
 All forms are case sensitive. A matcher that is empty or only spaces after the
 prefix is refused when you save in the app. A `regex:` pattern is Python style,
-and some forms are rejected. See [Match titles and use
-regex](../how-to/match-titles-and-regex.md#what-regex-pulse-accepts). A pattern
-that is rejected never matches. A `label` matcher is compared with each label of
-the issue. A `title` matcher is compared with the title. A list matches when any
-entry matches.
+and some forms are rejected. See [Regex support](#regex-support). A pattern that
+is rejected never matches. A `label` matcher is compared with each label of the
+issue. A `title` matcher is compared with the title. A list matches when any
+entry matches. For examples and steps, see [Match titles and use
+regex](../how-to/match-titles-and-regex.md).
 
 Inside YAML strings, `\d` needs single quotes (`'regex:\d+'`) or a doubled
 backslash in double quotes (`"regex:\\d+"`).
+
+## Regex support
+
+A **regex** (regular expression) is a short pattern that describes text. Write
+patterns in Python style. Pulse reads them with its own translation and rejects
+what it cannot translate for sure. A pattern is matched as a search: it matches
+when it is found anywhere in the text.
+
+**Works:**
+
+- Character classes and the usual escapes: `\d`, `\D`, `\w`, `\W` (outside a
+  `[...]`), `\s`, `\S`, `\b`, `\B`, `\A`, `\Z`, `\n`, `\t`, `\xhh`, `\uhhhh`.
+  `\d`, `\w` and `\b` understand letters and digits of all languages, as in
+  Python.
+- Groups: `(...)`, `(?:...)`, named groups `(?P<name>...)` and `(?P=name)`,
+  look-ahead `(?=...)` and `(?!...)`, look-behind `(?<=...)` and `(?<!...)`,
+  comments `(?#...)`, and numbered back references such as `\1`.
+- Quantifiers `*`, `+`, `?`, `{n}`, `{n,m}`, `{,m}` and the lazy forms `*?`,
+  `+?`, `??`.
+- Flags at the very start of the pattern: `(?i)` for any case, `(?m)` for
+  line mode, `(?s)` so that `.` matches a new line, `(?u)` (accepted, no
+  effect). You can combine them: `(?im)`.
+
+**Rejected** (the pattern never matches, and Pulse stops you from saving it):
+
+| You wrote | Pulse says |
+|---|---|
+| `(?>...)` | `atomic groups (?>...) are not supported` |
+| `a*+`, `a++` | `possessive quantifiers are not supported` |
+| `(?i:...)` | `scoped inline flags (?flags:...) are not supported` |
+| `a(?i)b` | `global inline flags must be at the start of the pattern` |
+| `(?x)`, `(?a)`, `(?L)` | `verbose mode (?x) is not supported`, `inline flag (?a) is not supported` |
+| `(?<name>...)` | `(?<name>...) is not valid Python syntax; use (?P<name>...)` |
+| `(?(1)a\|b)` | `conditional groups (?(id)yes\|no) are not supported` |
+| `\N{name}` | `\N{name} escapes are not supported` |
+| `\p{L}`, `\h`, `\z`, `\e` | `bad escape \p` (and so on) |
+| `[\W]` | `\W inside a character set cannot be translated` |
+| `[abc` | `unterminated character set` |
+| `(abc`, `a)` | the browser's message, such as `Unterminated group` |
+
+In the editor the message appears under the chip as `This advanced pattern is
+not valid: <reason>.` and **Save & apply** stays grey until you fix it. If you
+edit a rule file on disk and write a pattern Pulse rejects, Pulse still loads the
+file. Only that one pattern never matches.
 
 ## `project_ids` and `team`
 
@@ -181,25 +225,28 @@ validation:
 | `required_fields` | mapping, type name to list of field names | `{}` | Open issues of this type need these fields filled. Finding: `MISSING_FIELD`. The form offers `assignee`, `milestone`, `description`, `impact`, `priority`. A name that is not a field of the issue is skipped. |
 
 The type names in `required_labels` and `required_fields` are the value names of
-`classification.type`. Both keys need a `type` category. Without one, Pulse
-cannot process the open issues of that project, and it skips the project.
+`classification.type`. Both keys need a `type` category in the same rule set. If
+the rule set has `required_labels` or `required_fields` but no `type` category,
+and the project has at least one open issue, the whole project disappears from
+the dashboard, closed issues included, and Pulse shows no message. Add a `type`
+category or remove the two keys.
 
 Other findings Pulse makes for open issues, without a key to set:
 `CONFLICTING_LABELS` (more than one label that starts with `type::bug`,
 `type::feature` or `type::task`), `ORPHAN_TASK` (a task whose parent does not
 exist in the data), and `MISSING_CONTEXT` (see `require_assignment`).
 
-`max_cycle_time_days`: in the current code the check looks at open issues only,
-and an open issue has no cycle time. So this key is accepted and shown in the
-editor, but it flags no issue.
+`max_cycle_time_days`: the check looks at open issues only, and an open issue has
+no cycle time. So this key is accepted and shown in the editor, but it flags no
+issue.
 
-The **Quality** editor shows a count next to the stale limit and next to the
-cycle time limit. The import preview lists every finding under `Issues flagged`.
-We found no other place in the dashboard that lists the findings of
-`required_labels` and `required_fields`. The stale flag is the part you see on
-board cards, in the table and in the issue drawer. The panel **Issue Quality
-Signals** uses its own fixed checks (mixed classification, no assignee, no
-milestone), not these keys.
+The findings of `required_labels`, `required_fields`, `CONFLICTING_LABELS`,
+`ORPHAN_TASK` and `MISSING_CONTEXT` show in only two places: the effect preview
+of the **Quality** editor, and the import preview, under `Issues flagged`. They
+do not show on cards, in the table or in the issue drawer. The stale flag does
+show there. The panel **Issue Quality Signals** uses its own fixed checks (mixed
+classification, no assignee, no milestone), not these keys. See [Set the stale
+limit and quality checks](../how-to/set-quality-checks.md).
 
 ## `colors`
 
@@ -216,13 +263,17 @@ colors:
 - Three shapes. A section `light` or `dark` colours one theme. A section `global`
   colours both. A key directly under `colors` also colours both.
 - Order of precedence, strongest first: the theme section, then `global` or the
-  direct key, then the built-in colour.
+  direct key, then the built-in colour. If `global` and a direct key set the same
+  colour, the one that comes later in the file wins.
 - Keys are compared in lower case and without spaces at the ends. The key of a
   value is its name in lower case: `Bug` is `bug`.
 - A colour is `#` and 3 or 6 hex digits: `#1a7` or `#1a7a62`. Names such as
   `red` are refused on save.
-- Only the default rule set's `colors` are used. Other rule sets may have the
-  key, but it has no effect on the dashboard.
+- Only the default rule set's `colors` are used. That is the rule set with an
+  empty `project_ids` (the first by file name, if there are several). If there is
+  none, it is the rule set with the team `default`, and if there is none, the
+  first rule set by file name. Other rule sets may have the key, but it has no
+  effect on the dashboard.
 - Built-in keys: `bug`, `feature`, `task`, `epic`, `active`, `waiting`,
   `completed`, `stale`, `opened`, `closed`, `primary`, `accent`, `neutral`,
   `critical`, `high`, `medium`, `low`, `unset`, `p1`, `p2`, `p3`,
@@ -250,13 +301,15 @@ The first two apply only when the file has no `classification`.
 
 1. The rule set that lists the project in `project_ids`.
 2. Otherwise the default rule set: the one with an empty `project_ids`. If several
-   files have an empty list, the one whose file name comes first wins.
+   files have an empty list, the one whose file name comes first is used. The
+   others are silently not used. This is not reported as a conflict when Pulse
+   reads the files, but saving in the app refuses a second default.
 3. Otherwise a built-in empty rule set: no types, no impact, no priority, and
    all issues in `Backlog`.
 
 Files are read in file name order. If a file lists a project that an earlier file
-already has, the whole later file is ignored, and the effect preview refuses to
-run with `Two rule files claim the same project, so the effect cannot be
+already has, or lists the same project twice, the whole file is ignored, and the
+effect preview refuses to run with `Two rule files claim the same project, so the effect cannot be
 calculated. Ask the person who maintains the rule files to fix this.`
 
 Until the rules folder has a `*.yaml` file, Pulse uses the template
@@ -277,8 +330,13 @@ cycle limit is 90.
 
 ### When a file cannot be loaded
 
-The file is ignored. The edit bar names it. These come from the YAML parser or
-from the type check:
+The file is ignored. While editing is unlocked, the edit bar shows only the file
+name, for example `1 rule file could not be read and is ignored: web.yaml`. It
+shows no reason. The ignored file is not in the rule-set dropdown, and **Edit
+YAML** cannot open it. You see the reason only when you import the file with
+**More**, then **Import YAML** (the dialog shows the message), or when you save
+YAML text that has the same error. The message then reads `Invalid rule structure
+(<path>: <message>).` or `YAML syntax error: <detail>`. The messages come from the YAML parser or from the type check:
 
 | Message | Cause |
 |---|---|
@@ -301,7 +359,7 @@ The form also checks while you type, with shorter texts (shown second).
 | Empty matcher | `This match text is empty. Enter text or remove it.` | `Enter a value to match.` |
 | Regex rejected | `This advanced pattern is not valid: <reason>.` | shown by the preview |
 | Empty value, stage or context name | `Every value needs a name.`, `Every stage needs a name.`, `Every context needs a name.` | `Give this a name.`, `Give this stage a name.` |
-| Duplicate name | `There is more than one stage named 'X'.`, `There is more than one context named 'X'.` | `"X" is already used. Names must be unique.` |
+| Duplicate name | `There is more than one stage named 'X'.`, `There is more than one context named 'X'.`, `There is more than one value named 'X' in 'type'.` | Stages: `"X" is already used. Stage names must be unique.` Values and contexts: `"X" is already used. Names must be unique.` |
 | Bad stage kind | `Choose one of: active, waiting, completed.` | `Choose Active, Waiting or Completed.` |
 | Day count below 1 | `Enter at least 1 day.` | `Enter a whole number of days, 1 or more.` |
 | Project in two rule sets | `Project 12 is already used by the rule set 'web'.` | `Project 12 already belongs to Web.` |
@@ -329,6 +387,8 @@ Other messages:
 
 ## Related pages
 
+- [Label suggestions](label-suggestions.md)
+- [Set the stale limit and quality checks](../how-to/set-quality-checks.md)
 - [Edit the YAML directly](../how-to/edit-the-yaml-directly.md)
 - [Match titles and use regex](../how-to/match-titles-and-regex.md)
 - [Data locations](data-locations.md)

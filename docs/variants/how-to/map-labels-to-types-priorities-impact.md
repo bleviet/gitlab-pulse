@@ -21,7 +21,7 @@ Unlock editing. Click **Edit** in the top bar.
 - On a Local profile in VS Code or the desktop app, there is no login.
 
 If the instance has more than one rule set, choose the one you want to change
-in the **Rule set** list of the edit bar. See [Set up rules per
+in the rule-set dropdown of the edit bar. See [Set up rules per
 team](set-up-rules-per-team.md).
 
 ## Open the editor
@@ -47,7 +47,7 @@ Besides your labels, the list can offer other choices:
 |---|---|
 | A label from your issues | The label, matched exactly. |
 | `Label containing "x" (N)` | Every label that contains the text `x`. `N` is how many labels match now. |
-| `Regex pattern …` | A pattern. It appears when you type `regex:` or put the text between slashes, such as `/^P[12]$/`. See [Match titles and use regex](match-titles-and-regex.md). |
+| `Regex pattern …` | A regex, which is a short pattern that describes text. It appears when you type `regex:` or put the text between slashes, such as `/^P[12]$/`. See [Match titles and use regex](match-titles-and-regex.md). |
 | `Use "x" as label` | The text `x` as an exact label, even when no issue has it yet. |
 
 A chip is one label matcher. Click the small **x** on a chip to remove it. If you
@@ -63,23 +63,10 @@ Click **Suggest (n)** next to **Add type**, **Add priority** or **Add impact**.
 Pulse looks at the labels no rule uses and proposes rows for the ones it
 recognises. Tick the ones you want and click **Add selected**.
 
-What Pulse recognises:
-
-- Scoped labels whose scope fits the list. For types the scope is `type` or
-  `kind`, for impact `impact`, `severity` or `sev`, for priority `priority` or
-  `prio`. The label `type::incident` becomes the row `Incident`. The label
-  `priority::2` becomes the row `P2`.
-- Plain words. For types: `bug`, `defect`, `fault`, `feature`, `enhancement`,
-  `story`, `user story`, `task`, `chore`, `maintenance`, `epic`, `incident`.
-  For priority: `P1` to `P4` (also `prio 1`, `priority 2`), `urgent` and
-  `critical` as `P1`, `high priority` as `P2`, `medium priority` as `P3`,
-  `low priority` as `P4`. For impact: the plain words `blocker`, `major`,
-  `minor` and `trivial`. The words `critical`, `high`, `medium`, `low` and
-  `normal` count as impact only with a prefix, such as `severity high` or
-  `impact critical`, because alone they could also mean a priority. A number
-  works too: `severity 2` is `High`.
-  Dashes, underscores, colons and spaces in the label count as the same thing,
-  and upper and lower case do not matter for recognising a word.
+Pulse recognises scoped labels such as `type::incident` or `priority::2`, and
+plain words such as `bug`, `P1` or `blocker`. A **scoped label** is a GitLab
+label with `::` in its name. The full lists are in [Label
+suggestions](../reference/label-suggestions.md).
 
 A suggested row gets the label as an exact matcher. If a row with the same name
 exists, the label is added to it. The line then says `added to the existing
@@ -129,8 +116,13 @@ matches them.
 - An issue gets a value from each list on its own. It can be `Bug`, `P1` and
   `High` at the same time.
 - An issue that matches no row is `Unset` in that list.
-- Types can also match words in the issue title. See [Match titles and use
-  regex](match-titles-and-regex.md).
+- A row matches an issue by its labels **or** by words in its title, and the
+  first row that matches wins. The template rows have title words too. `Bug` has
+  `contains:bug`, `contains:fix`, `contains:error` and `contains:crash`. `Feature`
+  and `Task` have words such as `contains:add` and `contains:update`, which also
+  match inside words like `padding`. So an issue with the label `feature` and the
+  title `Fix login` stays `Bug` when `Bug` is higher in the list. Remove the title
+  words you do not want. See [Match titles and use regex](match-titles-and-regex.md).
 - The YAML key for impact is `classification.impact`. An older key
   `severity` is read as impact if the file has no `impact`. See the [Rules YAML
   reference](../reference/rules-yaml.md#classification).

@@ -15,8 +15,8 @@ Remote profile, because it shows the server's rules.
    - On a server (browser) or a Remote profile, enter the admin password and click
      **Authenticate**.
    - On a Local profile there is no login.
-2. If the instance has more than one rule set, choose one in the **Rule set**
-   list of the edit bar.
+2. If the instance has more than one rule set, choose one in the rule-set
+   dropdown of the edit bar.
 3. Click **More**, then **Export YAML**.
 4. Save the file.
    - In a browser, the file downloads as `<rule set name>.yaml`.

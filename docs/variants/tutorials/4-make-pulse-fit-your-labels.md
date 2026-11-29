@@ -38,6 +38,8 @@ steps with your own labels.
 - **Label matcher.** The part of a row that says which labels belong to it. A
   row can have several matchers. The row `Bug` can match the labels `bug` and
   `defect`.
+- **Scoped label.** A GitLab label with `::` in its name, such as `type::bug`.
+  The text before `::` is the scope. The whole text is the label.
 - **Stage.** One step of your workflow, for example `In Progress`. Stages are
   the columns of the board.
 - **First match wins.** Pulse checks the rows of a list from top to bottom. An
@@ -63,7 +65,7 @@ Write down the numbers you see now. You will compare them in step 6.
 
 Why does this happen? A new rule set starts from the template that ships with
 Pulse. The template looks for labels such as `type::bug`, `priority::1` and
-`workflow::review`. Your labels have other names, so nothing matches. Types can
+`workflow::review` (scoped labels, see the words above). Your labels have other names, so nothing matches. Types can
 still match in part, because the template also looks for words such as `bug`
 and `fix` in the issue title.
 
@@ -105,14 +107,17 @@ Each line shows a row name, the label it comes from, and how many issues carry
 the label. In the example:
 
 ```text
-Bug ← bug · 14 issues
-Feature ← feature · 10 issues
+Bug ← bug · 14 issues · added to the existing row
+Feature ← feature · 10 issues · added to the existing row
 ```
 
 Pulse recognises plain labels from a list of common words. For types the words
 are, among others, `bug`, `defect`, `feature`, `enhancement`, `story`, `task`,
-`chore` and `epic`. A line that ends with `added to the existing row` means the
-template already has a row with that name, and Pulse only adds your label to it.
+`chore` and `epic`. The full list is in [Label
+suggestions](../reference/label-suggestions.md). The template already has rows
+named `Bug` and `Feature`, so each line ends with `added to the existing row`.
+Pulse only adds your label to the row. If a row of that name did not exist,
+Pulse would make a new one.
 
 All lines are ticked. Untick what you do not want. Click **Add selected**.
 
@@ -128,18 +133,28 @@ If an issue has both `bug` and `feature`, it gets the row that is higher in the
 list, because the first match wins. Use the arrow buttons of a row to change
 the order.
 
+A row matches an issue by its labels or by words in its title. The template rows
+have title words too. `Bug` has `contains:bug`, `contains:fix`, `contains:error`
+and `contains:crash`. `Feature` and `Task` have words such as `contains:add` and
+`contains:update`, which also match inside words like `padding`. So an issue
+with the label `feature` and the title `Fix login` stays `Bug`, because `Bug` is
+higher and its title word `fix` matches. To avoid this, remove the title words
+you do not want. They are listed under **Title words** below the labels of each
+row. Remove a word with the **x** on its chip.
+
 ## 4. Set the priorities
 
 In the same window, click **Priority** at the top (next to **Types**). Click
 **Suggest (2)**. The list shows:
 
 ```text
-P1 ← P1 · 6 issues
-P2 ← P2 · 9 issues
+P1 ← P1 · 6 issues · added to the existing row
+P2 ← P2 · 9 issues · added to the existing row
 ```
 
 Pulse reads `P1` to `P4`, `prio 1`, `priority 2` and similar names as
-priorities. Click **Add selected**.
+priorities. The template already has the rows `P1`, `P2` and `P3`, so the lines
+end with `added to the existing row`. Click **Add selected**.
 
 The order of the priority rows is also the ranking order on the dashboard. The
 top row is the most urgent. Check that `P1` is above `P2`.
@@ -180,10 +195,11 @@ order. Unmatched open issues land in Backlog.`
    Click the bin icon of each to remove them. Closed issues always show as
    `Done`, so you do not need a `Done` stage of your own.
 6. Use the arrow buttons so that the order is `To Do`, `In Progress`, `Review`.
-   The stages are the board columns, in this order.
+   The stages are the board columns, in this order. The board shows a column
+   only when it has issues.
 
 Issues with none of these labels stay in `Backlog`. You do not add `Backlog`
-yourself. It is always there.
+yourself. Pulse adds it for you.
 
 ## 6. Check the effect before you save
 
@@ -217,13 +233,14 @@ Close the window and look at the dashboard again:
   `Unset` slice.
 - **Workflow State** shows `To Do`, `In Progress` and `Review`, and `Backlog`
   has fewer issues.
-- Switch to the board view. The columns are your stages.
-- The banner is gone. In the example every label is now used by a rule.
+- Switch to the board view. The columns are your stages that have issues.
+
+Click **Lock** in the edit bar to leave edit mode. The banner never shows while
+editing is unlocked. Look at the top of the page after you lock: in the example
+every label is now used by a rule, so the banner is gone.
 
 If the banner is still there, or the numbers do not move, see
 [Troubleshooting](../how-to/troubleshooting.md).
-
-Click **Lock** in the edit bar to leave edit mode.
 
 ## What next
 

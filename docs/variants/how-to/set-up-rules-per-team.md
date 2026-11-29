@@ -18,7 +18,7 @@ app does not. See the [tutorial](../tutorials/4-make-pulse-fit-your-labels.md#2-
 ## See which rule set applies
 
 1. Click **Edit** and open the edit bar.
-2. If there is more than one rule set, the bar has a list called **Rule set**.
+2. If there is more than one rule set, the bar has a rule-set dropdown (it has no caption).
    Each entry reads in one of these ways:
    - `Platform (default)`: the default rule set.
    - `Web (3 projects)`: a rule set for three projects.
@@ -56,7 +56,7 @@ stages](define-workflow-stages.md).
 
 ## Move projects between rule sets
 
-1. Select the rule set you want to change in the **Rule set** list.
+1. Select the rule set you want to change in the rule-set dropdown.
 2. Click **Projects**.
 3. Tick or untick projects in **Projects**. A project that another rule set
    uses is grey. Untick it there first.

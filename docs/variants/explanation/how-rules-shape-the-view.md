@@ -22,6 +22,7 @@ This page explains the reasoning. It gives few steps. For steps, start with the
 ## From labels to charts
 
 GitLab itself has no idea what a "bug" or "priority 1" is. It only has labels
+(some of them scoped labels, which have `::` in their name, such as `type::bug`)
 and a title. Pulse needs the meaning, and you give it with rules. The path is:
 
 1. **Sync** copies the issues from GitLab into Pulse, with their labels and
@@ -40,9 +41,10 @@ and a title. Pulse needs the meaning, and you give it with rules. The path is:
 Pulse does not store the result of steps 2 to 5. It calculates them from the
 stored issues and the current rules each time it builds the dashboard. That has
 two effects. A change in the rules applies to all issues, old and new, at once,
-and you do not need a new sync. And the rules and the issues are the only two
-inputs, so two instances with the same issues and the same rules show the same
-numbers.
+and you do not need a new sync. Besides the issues and the rules, the only other
+input is the time: age, stale flags and days in stage depend on the current
+date. So two instances with the same issues and the same rules show the same
+numbers at the same moment, and the numbers move a little as days pass.
 
 ## First match wins, and why order matters
 
@@ -83,7 +85,8 @@ exact matching, the usual failure is one you can see: a label that no row uses.
 Pulse can count those labels and show them in the **Set up your view** banner.
 
 When you want more, you say so in the matcher. `contains:` matches part of a
-text, and `regex:` matches a pattern. Both are case sensitive too. For a match
+text, and `regex:` matches a regex. A **regex** (regular expression) is a short
+pattern that describes text, such as `^iteration-\d+$`. Both are case sensitive too. For a match
 that ignores case you write a regex with the flag `(?i)`.
 
 Title words follow the same rules. A title matcher with no prefix must equal the
@@ -102,8 +105,8 @@ least one label is unused and either Pulse can suggest a row for one of the
 unused labels, or more than half of the open issues have no type, no priority
 and no stage. The second test catches the case where your labels are unusual
 and Pulse cannot guess a name, but the view is clearly empty. The banner is a
-nudge. You can dismiss it. It comes back after any rule set is saved, if the
-conditions still hold.
+nudge. You can dismiss it. It comes back after any change to a rule file, if the
+conditions still hold. It never shows in the demo build.
 
 ## Stages, closed issues and stale issues
 

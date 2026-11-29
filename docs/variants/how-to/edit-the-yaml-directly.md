@@ -30,7 +30,7 @@ in a rule file, change it in the YAML editor and not in the forms.
    - On a server, or on a Remote profile, enter the admin password and click
      **Authenticate**.
    - On a Local profile in VS Code or the desktop app there is no login.
-2. If there is more than one rule set, choose one in the **Rule set** list.
+2. If there is more than one rule set, choose one in the rule-set dropdown of the edit bar.
 3. Click **YAML** in the edit bar, or **More** and then **Edit YAML**. The window
    **Edit YAML** shows the path of the file and the text.
 4. Change the text. The **Tab** key inserts two spaces.
@@ -106,7 +106,8 @@ What Pulse does with a file that has a problem:
 | Problem | What happens |
 |---|---|
 | The YAML cannot be read, or a key has the wrong kind of value | The file is ignored. In edit mode, the edit bar says `1 rule file could not be read and is ignored: <file>`. |
-| Two files list the same project in `project_ids` | The file that comes later in the alphabet is ignored. |
+| Two files list the same project in `project_ids`, or one file lists a project twice | The whole file that comes later in the alphabet (or has the repeated project) is ignored. |
+| Two files have an empty `project_ids` | Only the first by file name is the default rule set. The other is silently not used. |
 | A regex that Pulse cannot translate | The file loads. Only that pattern never matches. |
 | A stage `type` that is not `active`, `waiting` or `completed`, or an empty matcher | The file loads. The app refuses to save such a file until you fix it. |
 
