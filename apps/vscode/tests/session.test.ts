@@ -253,6 +253,8 @@ describe("no-token window", () => {
     gitlab.projects.get(1)?.issues.push(restIssue(1, 3, "2025-02-01T10:00:00.000Z"));
     await writer.sync();
     await vi.advanceTimersByTimeAsync(30_000);
+    // The poll's database read is real I/O, so it can finish after the timers advance.
+    await until(() => events.length > 0);
 
     expect(events).toEqual([{ type: "sync", state: "completed" }]);
     expect((await reader.getDashboard()).issues).toHaveLength(3);
