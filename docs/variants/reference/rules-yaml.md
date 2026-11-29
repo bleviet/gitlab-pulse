@@ -276,12 +276,13 @@ the hint `Mixed type labels` already covers it.
 - **Effect preview.** The **Quality** editor and the import preview list the
   findings under `Issues flagged`.
 
-An issue can show two hints for one cause. If `required_fields` asks for
-`milestone` or `assignee` and an open issue has none, the issue gets
-`Missing milestone (required for Bug)` and also the hint `Missing milestone`
-that Pulse always shows for an open issue without a milestone. The same holds
-for `assignee` and the hint `Unassigned owner`. The two checks are separate, and
-the chart has a bar for each.
+If `required_fields` asks for `milestone` or `assignee` and an open issue has
+none, the issue gets `Missing milestone (required for Bug)` or `Missing assignee
+(required for Bug)`. This replaces the hint that Pulse otherwise shows for an
+open issue without a milestone (`Missing milestone`) or without an assignee
+(`Unassigned owner`), so the issue shows one hint and the chart has one bar for
+the cause. An open issue of a type that the rule does not cover keeps the
+built-in hint.
 
 The stale flag shows on cards, in the table and in the drawer. See [Set the stale
 limit and quality checks](../how-to/set-quality-checks.md).

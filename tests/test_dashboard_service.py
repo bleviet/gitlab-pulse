@@ -187,11 +187,10 @@ def test_dashboard_service_surfaces_rule_findings_as_hints(tmp_path: Path) -> No
     assert first.quality_signals == [
         "MIXED_CLASSIFICATION",
         "UNASSIGNED_OWNER",
-        "MISSING_MILESTONE",
         "MISSING_LABEL",
         "MISSING_FIELD",
     ]
-    assert first.quality_hints[3:] == [
+    assert first.quality_hints[2:] == [
         "Missing required label: priority",
         "Missing milestone (required for Bug)",
     ]

@@ -119,6 +119,42 @@ describe("quality hints", () => {
     });
   });
 
+  it("replaces the built-in hint when a rule finding covers the same field", () => {
+    const findings = [
+      { code: "MISSING_FIELD", message: "Missing milestone (required for Bug)" },
+      { code: "MISSING_FIELD", message: "Missing assignee (required for Bug)" },
+    ];
+    expect(
+      computeIssueSignalsAndHints("opened", ["type::bug", "type::feature"], "Unassigned", null, findings),
+    ).toEqual({
+      signals: [SIGNAL_MIXED_CLASSIFICATION, "MISSING_FIELD"],
+      hints: [
+        "Mixed type labels: type::bug + type::feature",
+        "Missing milestone (required for Bug)",
+        "Missing assignee (required for Bug)",
+      ],
+    });
+  });
+
+  it("keeps the built-in hint for fields without a rule finding", () => {
+    expect(
+      computeIssueSignalsAndHints("opened", [], "Unassigned", null, [
+        { code: "MISSING_FIELD", message: "Missing impact (required for Bug)" },
+      ]),
+    ).toEqual({
+      signals: [SIGNAL_UNASSIGNED_OWNER, SIGNAL_MISSING_MILESTONE, "MISSING_FIELD"],
+      hints: ["Unassigned owner", "Missing milestone", "Missing impact (required for Bug)"],
+    });
+    expect(
+      computeIssueSignalsAndHints("opened", [], "Unassigned", null, [
+        { code: "MISSING_FIELD", message: "Missing milestone (required for Bug)" },
+      ]),
+    ).toEqual({
+      signals: [SIGNAL_UNASSIGNED_OWNER, "MISSING_FIELD"],
+      hints: ["Unassigned owner", "Missing milestone (required for Bug)"],
+    });
+  });
+
   it("treats none-like milestones as missing", () => {
     expect(computeIssueSignalsAndHints("opened", [], "a", "None").signals).toEqual([
       SIGNAL_MISSING_MILESTONE,

@@ -48,12 +48,10 @@
     "priority_rank": null,
     "project_id": 505,
     "quality_hints": [
-     "Missing milestone",
      "Missing required label: contains:impact::",
      "Missing milestone (required for Bug)"
     ],
     "quality_signals": [
-     "MISSING_MILESTONE",
      "MISSING_LABEL",
      "MISSING_FIELD"
     ],

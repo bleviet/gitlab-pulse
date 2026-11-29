@@ -257,6 +257,61 @@ def test_compute_issue_signals_and_hints_repeats_code_once() -> None:
     assert len(hints) == 2
 
 
+def test_compute_issue_signals_and_hints_rule_finding_replaces_builtin_hint() -> None:
+    """A MISSING_FIELD finding for milestone or assignee replaces the built-in hint."""
+    findings = [
+        ("MISSING_FIELD", "Missing milestone (required for Bug)"),
+        ("MISSING_FIELD", "Missing assignee (required for Bug)"),
+    ]
+    signals, hints = compute_issue_signals_and_hints(
+        state="opened",
+        labels=["type::bug", "type::feature"],
+        assignee="Unassigned",
+        milestone=None,
+        findings=findings,
+    )
+    assert signals == [SIGNAL_MIXED_CLASSIFICATION, "MISSING_FIELD"]
+    assert hints == [
+        "Mixed type labels: type::bug + type::feature",
+        "Missing milestone (required for Bug)",
+        "Missing assignee (required for Bug)",
+    ]
+
+
+def test_compute_issue_signals_and_hints_keeps_builtin_hint_for_other_fields() -> None:
+    """A finding for another field leaves the built-in milestone and owner hints."""
+    signals, hints = compute_issue_signals_and_hints(
+        state="opened",
+        labels=[],
+        assignee="Unassigned",
+        milestone=None,
+        findings=[("MISSING_FIELD", "Missing impact (required for Bug)")],
+    )
+    assert signals == [
+        SIGNAL_UNASSIGNED_OWNER,
+        SIGNAL_MISSING_MILESTONE,
+        "MISSING_FIELD",
+    ]
+    assert hints == [
+        "Unassigned owner",
+        "Missing milestone",
+        "Missing impact (required for Bug)",
+    ]
+
+    only_milestone, only_milestone_hints = compute_issue_signals_and_hints(
+        state="opened",
+        labels=[],
+        assignee="Unassigned",
+        milestone=None,
+        findings=[("MISSING_FIELD", "Missing milestone (required for Bug)")],
+    )
+    assert only_milestone == [SIGNAL_UNASSIGNED_OWNER, "MISSING_FIELD"]
+    assert only_milestone_hints == [
+        "Unassigned owner",
+        "Missing milestone (required for Bug)",
+    ]
+
+
 def test_discover_local_projects_reads_seeded_summaries(tmp_path: Path) -> None:
     """Local data manager should detect and summarize seeded projects."""
     seed_data(

@@ -22,6 +22,14 @@ SURFACED_FINDING_CODES: tuple[str, ...] = (
     "MISSING_CONTEXT",
 )
 
+# Built-in hints that a rule-based MISSING_FIELD finding for the same field
+# replaces, keyed by the field name in the finding message.
+_BUILTIN_FIELD_SIGNALS: dict[str, str] = {
+    "assignee": SIGNAL_UNASSIGNED_OWNER,
+    "milestone": SIGNAL_MISSING_MILESTONE,
+}
+_MISSING_FIELD_MESSAGE = re.compile(r"^Missing (\w+) \(required for ")
+
 _CLASSIFICATION_GROUPS: tuple[tuple[str, str], ...] = (
     ("type::", "Mixed type labels"),
     ("impact::", "Mixed impact labels"),
@@ -124,7 +132,8 @@ def compute_issue_signals_and_hints(
         assignee: Normalized assignee label.
         milestone: Milestone value, possibly missing.
         findings: Validator findings of the issue as (error code, message)
-            pairs, shown whatever the state.
+            pairs, shown whatever the state. A MISSING_FIELD finding for
+            ``assignee`` or ``milestone`` replaces the built-in hint for it.
 
     Returns:
         Tuple of (signal codes, hint strings).
@@ -132,16 +141,24 @@ def compute_issue_signals_and_hints(
     signals: list[str] = []
     hints: list[str] = []
 
+    covered = {
+        _BUILTIN_FIELD_SIGNALS[match.group(1)]
+        for code, message in findings
+        if code == "MISSING_FIELD"
+        and (match := _MISSING_FIELD_MESSAGE.match(message))
+        and match.group(1) in _BUILTIN_FIELD_SIGNALS
+    }
+
     if state == "opened":
         hints = mixed_classification_hints(labels)
         if hints:
             signals.append(SIGNAL_MIXED_CLASSIFICATION)
 
-        if assignee == "Unassigned":
+        if assignee == "Unassigned" and SIGNAL_UNASSIGNED_OWNER not in covered:
             signals.append(SIGNAL_UNASSIGNED_OWNER)
             hints.append("Unassigned owner")
 
-        if is_missing_milestone(milestone):
+        if is_missing_milestone(milestone) and SIGNAL_MISSING_MILESTONE not in covered:
             signals.append(SIGNAL_MISSING_MILESTONE)
             hints.append("Missing milestone")
 

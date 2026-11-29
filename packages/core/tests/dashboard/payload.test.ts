@@ -140,11 +140,10 @@ validation:
     expect(first?.quality_signals).toEqual([
       "MIXED_CLASSIFICATION",
       "UNASSIGNED_OWNER",
-      "MISSING_MILESTONE",
       "MISSING_LABEL",
       "MISSING_FIELD",
     ]);
-    expect(first?.quality_hints.slice(3)).toEqual([
+    expect(first?.quality_hints.slice(2)).toEqual([
       "Missing required label: contains:impact::",
       "Missing milestone (required for Bug)",
     ]);

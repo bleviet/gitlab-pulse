@@ -30,6 +30,16 @@ export interface IssueFinding {
   message: string;
 }
 
+/**
+ * Built-in signals that a rule-based `MISSING_FIELD` finding for the same field
+ * replaces, keyed by the field name in the finding message.
+ */
+const BUILTIN_FIELD_SIGNALS: Readonly<Record<string, string>> = {
+  assignee: SIGNAL_UNASSIGNED_OWNER,
+  milestone: SIGNAL_MISSING_MILESTONE,
+};
+const MISSING_FIELD_MESSAGE = /^Missing (\w+) \(required for /;
+
 const CLASSIFICATION_GROUPS: readonly (readonly [string, string])[] = [
   ["type::", "Mixed type labels"],
   ["impact::", "Mixed impact labels"],
@@ -200,7 +210,8 @@ export function isMissingMilestone(value: unknown): boolean {
 /**
  * Quality signal codes and human-readable hints for an issue. The built-in
  * hygiene hints apply to opened issues; validator `findings` are shown
- * whatever the state.
+ * whatever the state. A `MISSING_FIELD` finding for `assignee` or `milestone`
+ * replaces the built-in hint for that field.
  */
 export function computeIssueSignalsAndHints(
   state: string,
@@ -212,16 +223,24 @@ export function computeIssueSignalsAndHints(
   const signals: string[] = [];
   let hints: string[] = [];
 
+  const covered = new Set<string>();
+  for (const { code, message } of findings) {
+    const field = code === "MISSING_FIELD" ? MISSING_FIELD_MESSAGE.exec(message)?.[1] : undefined;
+    if (field !== undefined && Object.hasOwn(BUILTIN_FIELD_SIGNALS, field)) {
+      covered.add(BUILTIN_FIELD_SIGNALS[field] as string);
+    }
+  }
+
   if (state === "opened") {
     hints = mixedClassificationHints(labels);
     if (hints.length > 0) {
       signals.push(SIGNAL_MIXED_CLASSIFICATION);
     }
-    if (assignee === "Unassigned") {
+    if (assignee === "Unassigned" && !covered.has(SIGNAL_UNASSIGNED_OWNER)) {
       signals.push(SIGNAL_UNASSIGNED_OWNER);
       hints.push("Unassigned owner");
     }
-    if (isMissingMilestone(milestone)) {
+    if (isMissingMilestone(milestone) && !covered.has(SIGNAL_MISSING_MILESTONE)) {
       signals.push(SIGNAL_MISSING_MILESTONE);
       hints.push("Missing milestone");
     }

@@ -81,10 +81,11 @@ The same applies to the other findings that Pulse makes: `ORPHAN_TASK` (pill
 `Orphan task`) and `MISSING_CONTEXT` (pill `No context`). The mixed type labels
 check has the hint `Mixed type labels`, as before.
 
-If you require `milestone` or `assignee`, an open issue without it gets two
-hints for one cause: `Missing milestone (required for Bug)` and the hint
-`Missing milestone` that Pulse always shows. For `assignee` the second hint is
-`Unassigned owner`. This is expected. The two checks are separate.
+If you require `milestone` or `assignee`, an open issue without it gets
+`Missing milestone (required for Bug)` or `Missing assignee (required for Bug)`
+in place of the hint that Pulse otherwise shows (`Missing milestone` or
+`Unassigned owner`). An open issue of a type that the rule does not cover keeps
+the built-in hint.
 
 If a rule set has required labels or fields but no `type` category, Pulse cannot
 apply the rules. The project is left out of the dashboard, and a banner below the
