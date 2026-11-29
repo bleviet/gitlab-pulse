@@ -3472,9 +3472,25 @@ textarea.issue-drawer-input {
 }
 
 .gitlab-html img,
-.gitlab-html video {
+.gitlab-html video,
+.gitlab-html svg {
   max-width: 100%;
   height: auto;
+}
+
+.gitlab-mermaid {
+  margin: 0.75rem 0;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  overflow-x: auto;
+  cursor: zoom-in;
+}
+
+.gitlab-mermaid svg {
+  display: block;
+  margin: 0 auto;
 }
 
 .gitlab-html img {
@@ -3562,4 +3578,23 @@ textarea.issue-drawer-input {
   object-fit: contain;
   border-radius: 6px;
   box-shadow: var(--shadow);
+}
+
+.image-preview-svg {
+  max-width: 95vw;
+  max-height: 90vh;
+  overflow: auto;
+  padding: 1.25rem;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-card);
+  box-shadow: var(--shadow);
+}
+
+.image-preview-svg svg {
+  display: block;
+  max-width: 90vw;
+  max-height: 82vh;
+  width: auto;
+  height: auto;
 }

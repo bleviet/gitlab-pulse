@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+import re
 
 from fastapi import APIRouter, Header, HTTPException, Path, Response, status
 
@@ -30,6 +31,7 @@ _IMAGE_MEDIA_TYPES = frozenset(
         "image/webp",
         "image/avif",
         "image/bmp",
+        "image/svg+xml",
     }
 )
 _PASSTHROUGH_MESSAGES = {
@@ -37,6 +39,56 @@ _PASSTHROUGH_MESSAGES = {
     403: "GitLab denied this action for your account.",
     404: "Not found in GitLab.",
 }
+_GENERIC_UPLOAD_TYPES = frozenset({"", "application/octet-stream", "binary/octet-stream"})
+_SVG_PREFIX_RE = re.compile(
+    rb"^(?:\xef\xbb\xbf)?\s*(?:<\?xml[^>]*\?>\s*)?(?:<!--.*?-->\s*)*(?:<!DOCTYPE\s+svg[^>]*>\s*)?<svg[\s>]",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def _sniff_image_media_type(content: bytes, filename: str) -> str | None:
+    """Identify supported image types by magic bytes (or SVG root element)."""
+    if content.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if content.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if content.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    if len(content) >= 12 and content[:4] == b"RIFF" and content[8:12] == b"WEBP":
+        return "image/webp"
+    if (
+        len(content) >= 12
+        and content[4:8] == b"ftyp"
+        and content[8:12] in {b"avif", b"avis"}
+    ):
+        return "image/avif"
+    if content.startswith(b"BM"):
+        return "image/bmp"
+    if filename.lower().endswith(".svg") and _SVG_PREFIX_RE.match(content[:4096]):
+        return "image/svg+xml"
+    return None
+
+
+def _resolve_image_media_type(
+    content: bytes, content_type: str, filename: str
+) -> str | None:
+    """Return an allowed image media type from header or magic bytes.
+
+    GitLab's ``GET /projects/:id/uploads/:secret/:filename`` endpoint serves
+    disk-backed uploads as ``application/octet-stream`` (and sometimes serves
+    SVG as ``text/plain``), so fall back to magic-byte sniffing for generic
+    upstream content types while refusing non-image payloads.
+    """
+    upstream = content_type.split(";", 1)[0].strip().lower()
+    if upstream in _IMAGE_MEDIA_TYPES:
+        return upstream
+    if upstream in _GENERIC_UPLOAD_TYPES:
+        return _sniff_image_media_type(content, filename)
+    if upstream == "text/plain" and filename.lower().endswith(".svg"):
+        return (
+            "image/svg+xml" if _SVG_PREFIX_RE.match(content[:4096]) else None
+        )
+    return None
 
 
 def _gitlab_url() -> str:
@@ -165,13 +217,15 @@ def create_issues_router(service: DashboardService) -> APIRouter:
         filename: str = Path(),
         x_gitlab_token: str | None = Header(default=None, alias=_TOKEN_HEADER),
     ) -> Response:
-        """Proxy a raster image upload from a GitLab project.
+        """Proxy an image upload (raster or SVG) from a GitLab project.
 
         Browsers request images from other sites without the user's GitLab
         session, so uploads of private projects would not load. The response is
-        served from the Pulse origin, where the user's token lives in
-        localStorage, so only raster image types are passed through; SVG, HTML
-        and every other type are refused so that no active content is served.
+        served from the Pulse origin with ``Content-Security-Policy: sandbox;
+        default-src 'none'`` and ``X-Content-Type-Options: nosniff``; SVG
+        uploads also carry ``Content-Disposition: attachment`` so direct
+        navigation downloads instead of rendering active content, while the UI
+        sanitizes SVG blobs before displaying them inside ``<img>``.
         """
         if filename in {".", ".."}:
             raise HTTPException(
@@ -183,20 +237,23 @@ def create_issues_router(service: DashboardService) -> APIRouter:
             content, content_type = client.download_upload(project_id, secret, filename)
         except GitLabApiError as exc:
             raise _http_error(exc) from exc
-        media_type = content_type.split(";", 1)[0].strip().lower()
-        if media_type not in _IMAGE_MEDIA_TYPES:
+        media_type = _resolve_image_media_type(content, content_type, filename)
+        if media_type is None:
             raise HTTPException(
                 status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
                 detail="Only image uploads can be shown in GitLab Pulse.",
             )
+        headers = {
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox; default-src 'none'",
+            "Cache-Control": "private, max-age=300",
+        }
+        if media_type == "image/svg+xml":
+            headers["Content-Disposition"] = "attachment"
         return Response(
             content=content,
             media_type=media_type,
-            headers={
-                "X-Content-Type-Options": "nosniff",
-                "Content-Security-Policy": "sandbox; default-src 'none'",
-                "Cache-Control": "private, max-age=300",
-            },
+            headers=headers,
         )
 
     @router.post(

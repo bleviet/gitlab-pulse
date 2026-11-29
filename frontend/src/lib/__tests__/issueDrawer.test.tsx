@@ -3,6 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IssueDrawer } from "../../components/IssueDrawer";
 import type { IssueDetail, IssueItem } from "../types";
 
+const mermaidInitialize = vi.fn();
+const mermaidRender = vi.fn();
+
+vi.mock("mermaid", () => ({
+  default: {
+    initialize: (...args: unknown[]) => mermaidInitialize(...args),
+    render: (...args: unknown[]) => mermaidRender(...args),
+  },
+}));
+
 const issue: IssueItem = {
   id: 101,
   iid: 7,
@@ -482,7 +492,7 @@ describe("IssueDrawer", () => {
       makeDetail({
         description_html: `<a href="${UPLOAD_URL}"><img class="lazy" data-src="${UPLOAD_URL}"></a>`,
       });
-    const createObjectURL = vi.fn(() => "blob:pulse-image");
+    const createObjectURL = vi.fn((_blob: Blob) => "blob:pulse-image");
     const revokeObjectURL = vi.fn();
 
     const originalCreate = URL.createObjectURL;
@@ -551,6 +561,106 @@ describe("IssueDrawer", () => {
         expect(document.querySelector("img")?.getAttribute("src")).toBe(UPLOAD_URL),
       );
       expect(createObjectURL).not.toHaveBeenCalled();
+    });
+
+    it("sanitizes uploaded SVG images before creating an object URL", async () => {
+      const svgUrl = `https://gitlab.example.com/g/p/uploads/${SECRET}/arch.svg`;
+      const svgRoute = `GET /api/gitlab/projects/3/uploads/${SECRET}/arch.svg`;
+      let capturedBlob: Blob | null = null;
+      createObjectURL.mockImplementation((blob: Blob) => {
+        capturedBlob = blob;
+        return "blob:pulse-svg";
+      });
+      mockFetch({
+        [DETAIL_ROUTE]: () =>
+          jsonResponse(
+            makeDetail({
+              description_html: `<a href="${svgUrl}"><img class="lazy" data-src="${svgUrl}" alt="architecture"></a>`,
+            }),
+          ),
+        [svgRoute]: () =>
+          new Response(
+            '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(2)</script><rect width="20" height="20"/></svg>',
+            { headers: { "Content-Type": "image/svg+xml" } },
+          ),
+      });
+      const { unmount } = renderDrawer();
+
+      await waitFor(() =>
+        expect(document.querySelector("img")?.getAttribute("src")).toBe("blob:pulse-svg"),
+      );
+      expect(capturedBlob).not.toBeNull();
+      const sanitizedText = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result ?? ""));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsText(capturedBlob as Blob);
+      });
+      expect(sanitizedText).toContain("<rect");
+      expect(sanitizedText).not.toContain("<script");
+      expect(sanitizedText).not.toContain("onload");
+      unmount();
+    });
+  });
+
+  describe("mermaid diagrams", () => {
+    beforeEach(() => {
+      mermaidInitialize.mockReset();
+      mermaidRender.mockReset();
+    });
+
+    it("renders GitLab mermaid code blocks as sanitized diagrams and opens preview on click", async () => {
+      mermaidRender.mockResolvedValue({
+        svg: '<svg xmlns="http://www.w3.org/2000/svg"><text>Pipeline Flow</text><script>alert(1)</script></svg>',
+      });
+      mockFetch({
+        [DETAIL_ROUTE]: () =>
+          jsonResponse(
+            makeDetail({
+              description_html:
+                '<pre data-canonical-lang="mermaid" class="code highlight"><code class="js-render-mermaid"><span class="line">graph LR</span>\n<span class="line">A --&gt; B</span></code></pre>',
+            }),
+          ),
+      });
+      renderDrawer();
+
+      const figure = await screen.findByRole("button", { name: "Enlarge Mermaid diagram" });
+      expect(mermaidInitialize).toHaveBeenCalledWith(
+        expect.objectContaining({ startOnLoad: false, securityLevel: "strict" }),
+      );
+      expect(mermaidRender).toHaveBeenCalledWith(expect.any(String), "graph LR\nA --> B");
+      expect(figure.innerHTML).toContain("Pipeline Flow");
+      expect(figure.innerHTML).not.toContain("<script");
+      expect(document.querySelector("pre[data-canonical-lang='mermaid']")).toHaveAttribute(
+        "hidden",
+      );
+
+      fireEvent.click(figure);
+      const dialog = screen.getByRole("dialog", { name: "Image preview" });
+      expect(within(dialog).getByRole("img", { name: "Mermaid diagram" }).innerHTML).toContain(
+        "Pipeline Flow",
+      );
+    });
+
+    it("keeps the original code block visible when Mermaid rendering fails", async () => {
+      mermaidRender.mockRejectedValue(new Error("Parse error"));
+      mockFetch({
+        [DETAIL_ROUTE]: () =>
+          jsonResponse(
+            makeDetail({
+              description_html:
+                '<pre data-canonical-lang="mermaid"><code class="js-render-mermaid">not valid mermaid</code></pre>',
+            }),
+          ),
+      });
+      renderDrawer();
+
+      await screen.findByText("not valid mermaid");
+      await waitFor(() => expect(mermaidRender).toHaveBeenCalled());
+      expect(screen.queryByRole("button", { name: "Enlarge Mermaid diagram" })).toBeNull();
+      expect(document.querySelector("pre[data-canonical-lang='mermaid']")).not.toHaveAttribute(
+        "hidden",
+      );
     });
   });
 

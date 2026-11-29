@@ -35,6 +35,13 @@ function isSameOrigin(url: string, baseUrl: string): boolean {
   }
 }
 
+export function sanitizeSvg(svg: string): string {
+  return DOMPurify.sanitize(svg, {
+    USE_PROFILES: { svg: true, svgFilters: true },
+    FORBID_TAGS: ["foreignObject", "script", "iframe", "object", "embed"],
+  });
+}
+
 export function sanitizeGitLabHtml(html: string, baseUrl: string): string {
   const body = DOMPurify.sanitize(html, { RETURN_DOM: true, FORBID_ATTR: ["style", ...UPLOAD_ATTRS] });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseUploadPath, sanitizeGitLabHtml } from "../gitlabHtml";
+import { parseUploadPath, sanitizeGitLabHtml, sanitizeSvg } from "../gitlabHtml";
 
 const ORIGIN = "https://gitlab.example.com";
 const BASE = `${ORIGIN}/g/p/-/issues/2`;
@@ -116,5 +116,36 @@ describe("sanitizeGitLabHtml uploads", () => {
     const img = render(`<img src="${url}">`).querySelector("img");
     expect(img?.getAttribute("src")).toBe(url);
     expect(img?.hasAttribute("data-upload-secret")).toBe(false);
+  });
+
+  it("rewrites same-origin SVG upload images for the authenticated proxy", () => {
+    const root = render(
+      `<a href="/g/p/uploads/${SECRET}/arch.svg"><img class="lazy" data-src="/g/p/uploads/${SECRET}/arch.svg"></a>`,
+    );
+    const img = root.querySelector("img");
+    expect(img?.getAttribute("data-upload-secret")).toBe(SECRET);
+    expect(img?.getAttribute("data-upload-filename")).toBe("arch.svg");
+  });
+});
+
+describe("SVG sanitization", () => {
+  it("strips scripts, event handlers, and foreignObject from uploaded SVGs", () => {
+    const dirty =
+      '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(2)</script><foreignObject><div>x</div></foreignObject><rect width="10" height="10"/></svg>';
+    const clean = sanitizeSvg(dirty);
+    expect(clean).toContain("<rect");
+    expect(clean).not.toContain("<script");
+    expect(clean).not.toContain("onload");
+    expect(clean).not.toContain("foreignObject");
+  });
+
+  it("keeps SVG styles and text while stripping scripts and event handlers", () => {
+    const dirty =
+      '<svg xmlns="http://www.w3.org/2000/svg"><style>.n{fill:#eee}</style><g><text>Node A</text><script>alert(1)</script><rect onclick="alert(2)" width="10" height="10"/></g></svg>';
+    const clean = sanitizeSvg(dirty);
+    expect(clean).toContain("<style>.n{fill:#eee}</style>");
+    expect(clean).toContain("Node A");
+    expect(clean).not.toContain("<script");
+    expect(clean).not.toContain("onclick");
   });
 });

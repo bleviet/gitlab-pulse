@@ -710,16 +710,82 @@ def test_upload_proxy_rejects_dot_segment_filename(
     assert not catch_all.called
 
 
+def test_upload_proxy_streams_svg_with_safe_headers(client: TestClient) -> None:
+    svg = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>'
+    with respx.mock:
+        respx.get(_upload_url(7, "diagram.svg")).respond(
+            content=svg, headers={"Content-Type": "image/svg+xml; charset=utf-8"}
+        )
+        res = client.get(
+            f"/api/gitlab/projects/7/uploads/{SECRET}/diagram.svg",
+            headers=USER_HEADERS,
+        )
+
+    assert res.status_code == 200
+    assert res.content == svg
+    assert res.headers["content-type"] == "image/svg+xml"
+    assert res.headers["x-content-type-options"] == "nosniff"
+    assert res.headers["content-security-policy"] == "sandbox; default-src 'none'"
+    assert res.headers["content-disposition"] == "attachment"
+
+
+@pytest.mark.parametrize(
+    ("filename", "payload", "upstream_ct", "expected_ct"),
+    [
+        ("chart.png", PNG_BYTES, "application/octet-stream", "image/png"),
+        (
+            "diagram.svg",
+            b'<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"></svg>',
+            "application/octet-stream",
+            "image/svg+xml",
+        ),
+        (
+            "diagram.svg",
+            b'<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+            "text/plain; charset=utf-8",
+            "image/svg+xml",
+        ),
+    ],
+)
+def test_upload_proxy_sniffs_octet_stream_images(
+    client: TestClient,
+    filename: str,
+    payload: bytes,
+    upstream_ct: str,
+    expected_ct: str,
+) -> None:
+    with respx.mock:
+        respx.get(_upload_url(7, filename)).respond(
+            content=payload, headers={"Content-Type": upstream_ct}
+        )
+        res = client.get(
+            f"/api/gitlab/projects/7/uploads/{SECRET}/{filename}",
+            headers=USER_HEADERS,
+        )
+
+    assert res.status_code == 200
+    assert res.headers["content-type"] == expected_ct
+    assert res.content == payload
+    if expected_ct == "image/svg+xml":
+        assert res.headers["content-disposition"] == "attachment"
+
+
 @pytest.mark.parametrize(
     ("filename", "content_type"),
-    [("a.svg", "image/svg+xml"), ("a.html", "text/html; charset=utf-8"), ("a", "")],
+    [
+        ("a.html", "text/html; charset=utf-8"),
+        ("a.js", "application/javascript"),
+        ("fake.png", "application/octet-stream"),
+        ("fake.svg", "application/octet-stream"),
+        ("a", ""),
+    ],
 )
-def test_upload_proxy_refuses_non_raster_content(
+def test_upload_proxy_refuses_non_image_content(
     client: TestClient, filename: str, content_type: str
 ) -> None:
     with respx.mock:
         respx.get(_upload_url(7, filename)).respond(
-            content=b"<svg/>", headers={"Content-Type": content_type}
+            content=b"<html></html>", headers={"Content-Type": content_type}
         )
         res = client.get(
             f"/api/gitlab/projects/7/uploads/{SECRET}/{filename}", headers=USER_HEADERS

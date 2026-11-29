@@ -24,7 +24,8 @@ import {
 import { isPlainLeftClick } from "../lib/clicks";
 import { hexWithAlpha } from "../lib/colors";
 import { clearGitLabToken, getGitLabToken, setGitLabToken } from "../lib/gitlabToken";
-import { sanitizeGitLabHtml } from "../lib/gitlabHtml";
+import { sanitizeGitLabHtml, sanitizeSvg } from "../lib/gitlabHtml";
+import { findMermaidBlocks, renderMermaidSvg } from "../lib/mermaidRender";
 import type {
   GitLabUser,
   IssueDetail,
@@ -296,12 +297,21 @@ function PulseSection({
   );
 }
 
-interface ImagePreviewState {
-  src: string;
-  alt: string;
-  href: string | null;
-  opener: HTMLElement;
-}
+type ImagePreviewState =
+  | {
+      kind: "img";
+      src: string;
+      alt: string;
+      href: string | null;
+      opener: HTMLElement;
+    }
+  | {
+      kind: "svg";
+      svg: string;
+      alt: string;
+      href: string | null;
+      opener: HTMLElement;
+    };
 
 function ImagePreview({ preview, onClose }: { preview: ImagePreviewState; onClose: () => void }) {
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -346,10 +356,36 @@ function ImagePreview({ preview, onClose }: { preview: ImagePreviewState; onClos
           <X size={15} />
         </button>
       </div>
-      <img className="image-preview-img" src={preview.src} alt={preview.alt} />
+      {preview.kind === "svg" ? (
+        <div
+          className="image-preview-svg"
+          role="img"
+          aria-label={preview.alt}
+          dangerouslySetInnerHTML={{ __html: preview.svg }}
+        />
+      ) : (
+        <img className="image-preview-img" src={preview.src} alt={preview.alt} />
+      )}
     </div>,
     document.body,
   );
+}
+
+function useDocumentTheme(): "default" | "dark" {
+  const read = (): "default" | "dark" =>
+    document.documentElement.dataset.theme === "dark" ? "dark" : "default";
+  const [theme, setTheme] = useState<"default" | "dark">(read);
+
+  useEffect(() => {
+    const observer = new MutationObserver(() => setTheme(read()));
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
+    return () => observer.disconnect();
+  }, []);
+
+  return theme;
 }
 
 interface GitLabHtmlProps {
@@ -374,10 +410,31 @@ function GitLabHtml({
   const ref = useRef<HTMLDivElement & HTMLSpanElement>(null);
   const sanitized = useMemo(() => sanitizeGitLabHtml(html, baseUrl), [html, baseUrl]);
   const [preview, setPreview] = useState<ImagePreviewState | null>(null);
+  const mermaidTheme = useDocumentTheme();
+
+  const openMermaidPreview = useCallback((figure: HTMLElement) => {
+    const svg = figure.innerHTML;
+    if (!svg) return;
+    setPreview({
+      kind: "svg",
+      svg,
+      alt: "Mermaid diagram",
+      href: null,
+      opener: figure,
+    });
+  }, []);
 
   const handleClick = (e: MouseEvent<HTMLElement>) => {
     if (!isPlainLeftClick(e)) return;
     const target = e.target;
+    if (target instanceof Element) {
+      const mermaidFigure = target.closest<HTMLElement>(".gitlab-mermaid");
+      if (mermaidFigure) {
+        e.preventDefault();
+        openMermaidPreview(mermaidFigure);
+        return;
+      }
+    }
     let img: HTMLImageElement | null = null;
     if (target instanceof HTMLImageElement) {
       img = target;
@@ -392,6 +449,7 @@ function GitLabHtml({
     e.preventDefault();
     const link = img.closest("a");
     setPreview({
+      kind: "img",
       src: img.src,
       alt: img.alt,
       href: link?.getAttribute("href") ?? null,
@@ -417,9 +475,18 @@ function GitLabHtml({
       const { uploadSecret, uploadFilename, fallbackSrc } = img.dataset;
       if (!uploadSecret || !uploadFilename) return;
       fetchIssueUpload(projectId, uploadSecret, uploadFilename, controller.signal)
-        .then((blob) => {
+        .then(async (blob) => {
           if (controller.signal.aborted) return;
-          const objectUrl = URL.createObjectURL(blob);
+          const isSvg =
+            blob.type.toLowerCase().startsWith("image/svg+xml") ||
+            uploadFilename.toLowerCase().endsWith(".svg");
+          let safeBlob = blob;
+          if (isSvg) {
+            const cleanSvg = sanitizeSvg(await blob.text());
+            if (controller.signal.aborted) return;
+            safeBlob = new Blob([cleanSvg], { type: "image/svg+xml" });
+          }
+          const objectUrl = URL.createObjectURL(safeBlob);
           objectUrls.push(objectUrl);
           img.src = objectUrl;
         })
@@ -433,6 +500,53 @@ function GitLabHtml({
       setPreview(null);
     };
   }, [sanitized, projectId, token]);
+
+  useEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    const blocks = findMermaidBlocks(root);
+    if (blocks.length === 0) return;
+
+    let cancelled = false;
+    const inserted: HTMLElement[] = [];
+    const hiddenContainers: HTMLElement[] = [];
+
+    void (async () => {
+      for (const { container, source } of blocks) {
+        if (cancelled) return;
+        try {
+          const svg = await renderMermaidSvg(source, mermaidTheme);
+          if (cancelled || !container.parentNode) return;
+          const figure = document.createElement("figure");
+          figure.className = "gitlab-mermaid";
+          figure.setAttribute("role", "button");
+          figure.setAttribute("tabindex", "0");
+          figure.setAttribute("aria-label", "Enlarge Mermaid diagram");
+          figure.innerHTML = svg;
+          figure.addEventListener("keydown", (event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              openMermaidPreview(figure);
+            }
+          });
+          container.parentNode.insertBefore(figure, container);
+          container.hidden = true;
+          inserted.push(figure);
+          hiddenContainers.push(container);
+        } catch {
+          // Leave the original Mermaid source block visible when rendering fails.
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      inserted.forEach((el) => el.remove());
+      hiddenContainers.forEach((el) => {
+        el.hidden = false;
+      });
+    };
+  }, [sanitized, mermaidTheme, openMermaidPreview]);
 
   return (
     <>
