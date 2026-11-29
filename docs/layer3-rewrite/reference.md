@@ -84,7 +84,7 @@ Heavy raw columns (`description`, `notes`) are omitted from `IssueItem` in `Dash
 | `charts/ReleaseTimeline.tsx` | Responsive SVG milestone rail (`compact` and `analytics` variants, `NOW` marker, month ticks on UTC month starts, clickable milestone pins for dated milestones, fixed-width tray with the unscheduled milestone count) |
 | `charts/PriorityDonut.tsx` | Responsive SVG donut with clickable slices, clickable center total, and compact clickable legend (used for Open Priority and Open Issue Type) |
 | `charts/UnscheduledMilestonesChart.tsx` | Horizontal bars of open issues per milestone without a due date (`Total`, `Priority`, or `Type` breakdown, at most 6 rows, hidden-closed footnote); rows set the milestone filter; rendered in the wide rail or in a popover from the release rail tray |
-| `charts/QualitySignalsChart.tsx` | Horizontal bar chart for `MISSING_MILESTONE`, `UNASSIGNED_OWNER`, and `MIXED_CLASSIFICATION` (`Open Hints`) |
+| `charts/QualitySignalsChart.tsx` | Horizontal bar chart with one bar per `quality_signals` code that flags an open issue: `MISSING_MILESTONE`, `UNASSIGNED_OWNER`, `MIXED_CLASSIFICATION`, and the rule findings `MISSING_LABEL`, `MISSING_FIELD`, `ORPHAN_TASK` and `MISSING_CONTEXT` (`Open Hints`) |
 | `charts/DailyVelocityChart.tsx` | 7-day dual-line SVG chart (`New` vs. `Closed`) with historical anchoring and clickable date markers |
 | `charts/WorkflowStateRow.tsx` | Horizontal stacked priority bars with inline counts across open stages and closed terminal stages (`Done`) |
 | `TopBar.tsx` | Sticky frosted navbar: logo, center `ScopeBar`, ambient Sync Status / Refresh button, `Charts` toggle, `#/%` switch, `ThemePicker`, Lock/Unlock `Edit` toggle, Admin Ops trigger |
@@ -112,7 +112,7 @@ Heavy raw columns (`description`, `notes`) are omitted from `IssueItem` in `Dash
 | `f_state` | `opened`, `closed`, `all` | Omitted (defaults to `opened` in filtering) |
 | `f_priority` | Priority label or `Unset` | Omitted |
 | `f_issue_type` | Issue type label or `Unset` | Omitted |
-| `f_signal` | `MISSING_MILESTONE`, `UNASSIGNED_OWNER`, `MIXED_CLASSIFICATION` | Omitted |
+| `f_signal` | A quality signal code: `MISSING_MILESTONE`, `UNASSIGNED_OWNER`, `MIXED_CLASSIFICATION`, `MISSING_LABEL`, `MISSING_FIELD`, `ORPHAN_TASK`, `EXCEEDS_CYCLE_TIME`, `MISSING_CONTEXT` | Omitted |
 | `f_recent` | `created`, `closed` | Omitted |
 | `f_day` | `YYYY-MM-DD` (requires valid `f_day_kind`) | Omitted |
 | `f_day_kind` | `created`, `closed` | Omitted |

@@ -50,6 +50,14 @@ slow down. If one project fails, for example with a permission error, Pulse
 records the error for that project, shows it in the freshness popover, and
 carries on with the others.
 
+A sync error is not the only reason for a project to be missing from the
+dashboard. Sync does not know your rules. If the rules of a project cannot be
+applied when the dashboard is built, for example because `required_labels` has no
+issue type to work with, that project is left out and the issues stay stored. The
+dashboard says so with a banner and a line in the same popover. The next
+dashboard build after you fix the rules brings the project back, without a new
+sync.
+
 ## Why a full check exists
 
 Delta sync asks "what changed since the cursor?" It cannot see an issue that was

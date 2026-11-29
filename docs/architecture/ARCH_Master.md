@@ -64,6 +64,7 @@ If a project returns `404` but a matching `data/processed/issues_{project_id}.pa
 - Write:
   - `data/analytics/issues_valid.parquet`
   - `data/analytics/data_quality.parquet`
+  - `data/analytics/processing_errors.json`
 
 ### 3.3 Current quality model
 
@@ -71,6 +72,10 @@ Issues without matching contexts are handled in two ways:
 
 - they remain in the main analytics dataset so reporting stays complete
 - they also produce `MISSING_CONTEXT` quality hints so the assignment gap is visible
+
+The validator findings (`MISSING_LABEL`, `MISSING_FIELD`, `ORPHAN_TASK`, `EXCEEDS_CYCLE_TIME`, `MISSING_CONTEXT`) reach the dashboard as per-issue signals and hint texts. We chose to show them because a check whose result nobody sees is of little use: before this, only the rule editor preview counted them. `CONFLICTING_LABELS` is not shown separately, because the mixed classification hint already marks the same issues. `max_cycle_time_days` is checked on every row that has a cycle time. Only closed issues have one, so the check applies to closed issues, while the other checks stay on open issues, where the user can still act.
+
+A project whose rules cannot be applied is dropped from the analytics output, as architecture rule 7 requires (fail per unit). The processor records each dropped project with a reason in `processing_errors.json`, so the failure is visible in the dashboard and not only in the log. The TypeScript engine reports the same list as `processing_errors` in the payload.
 
 ## 4. Layer 3: Presentation
 
@@ -91,7 +96,7 @@ The legacy experimental Custom View layout builder has been removed.
 
 ### 4.3 Caching
 
-`DashboardService` caches the prepared `DashboardPayload` in memory keyed on the modification timestamps (`st_mtime_ns`) of `issues_valid.parquet`, `labels_*.parquet`, `sync_state.json`, and the active rule files, and supports explicit invalidation after admin runs.
+`DashboardService` caches the prepared `DashboardPayload` in memory keyed on the modification timestamps (`st_mtime_ns`) of `issues_valid.parquet`, `data_quality.parquet`, `processing_errors.json`, `labels_*.parquet`, `sync_state.json`, and the active rule files, and supports explicit invalidation after admin runs.
 
 ### 4.4 Rule editing
 

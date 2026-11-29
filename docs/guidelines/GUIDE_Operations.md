@@ -43,6 +43,9 @@ The system follows a linear pipeline (Medallion Architecture). Steps must be exe
 ### **Q: I saved a mistake. How do I go back?**
 **A:** While unlocked, open **More -> Earlier versions**, pick the version that was in use before the mistake, and click **Load into editor**. Nothing changes yet: the version appears as unsaved changes, row counts show what it would change, and **Save & apply** makes it current. The list also offers the version shipped with GitLab Pulse. Team name and project assignment are not taken from the old version; everything else, including colours, is.
 
+### **Q: A project is missing from the dashboard, or a rule file does nothing. Why?**
+**A:** If the processor cannot apply a project's rules, it leaves that project out and records it in `data/analytics/processing_errors.json`. The dashboard shows a banner below the top bar with the team and the reason, and the freshness popover shows `Not shown: <reason>` on the project row. A common cause is `required_labels` or `required_fields` in a rule set that has no `classification.type`. A rule file that cannot be read, or that has no effect (a project claimed by an earlier file, or a second file for all other projects), is listed in the edit bar with the reason. **Edit YAML** next to an unreadable file opens it for repair.
+
 ### **Q: How do I change the visual theme or rule colours?**
 **A:** For your own visual theme (no admin required), click the **Appearance** palette button in the top bar to switch between **Dark / Light** and personal themes (*Bahonavi Pulse*, *Catppuccin*, *Dracula*, *GitHub*, *Nord*, *Tokyo Night*, *Gruvbox*) — saved locally in your browser only. For shared default rule colours (visible under the default *Bahonavi Pulse* theme), unlock editing and click the inline colour dot on any Type, Priority, or Impact row, or open **More -> Rule colours**.
 

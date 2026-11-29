@@ -45,6 +45,10 @@ The Overview uses one `100vh` workspace (`OverviewWorkspace` in `packages/ui/src
 | | Closed 7d | issues closed in the last 7 days | closed in the last 7 days |
 | Open by priority | P1, P2, ... Unset | open issues per priority, ordered by `priority_rank`, "Unset" last, each with a coloured dot | open issues of that priority |
 | Hints | No milestone, Unassigned, Mixed | open issues with that quality signal | that quality signal |
+| | Missing label, Missing field, Orphan task, No context | open issues with `MISSING_LABEL`, `MISSING_FIELD`, `ORPHAN_TASK` or `MISSING_CONTEXT`; the pill exists only while the count is above 0 | open issues with that signal |
+| | Over cycle time | closed issues with `EXCEEDS_CYCLE_TIME`; the pill exists only while the count is above 0 | closed issues with that signal |
+
+The first three Hints pills are always shown. The rule findings come from the validator (`quality_signals` and `quality_hints` of the issue, see the Layer 3 spec) and use the `FINDING_ITEMS` list in `summary.ts`; they are added after the first three, in the order above, with an alert icon.
 
 There is no pill for all closed issues; in the Charts layout, clicking a closed stage (such as `Done`) or segment in `Workflow State` selects closed issues.
 
@@ -79,7 +83,7 @@ A segmented control next to the Charts toggle in `TopBar` (`#` and `%`, group la
 |---|---|
 | `Open Mix` donuts | slice labels and legend items as a share of the donut total; the center stays the absolute count |
 | `Workflow State` | segment labels as a share of the stage; the right-hand number as the stage's share of the issues in all rows above the divider (closed-only rows below it: of all closed-only rows); bar geometry is unchanged |
-| `Issue Quality Signals` | the right-hand number as a share of open issues |
+| `Issue Quality Signals` | the right-hand number as a share of open issues. The chart is driven by `quality_signals` of open issues, so it has a bar for every signal that flags an open issue, rule findings included (`Missing Label`, `Missing Field`, `Orphan Task`, `Missing Context`); `EXCEEDS_CYCLE_TIME` applies to closed issues and has no bar |
 | `Unscheduled Milestones` | the right-hand number as a share of all open issues in unscheduled milestones; legend items as the same share |
 | Board lane priority pills | the priority's share of the lane's issues; the lane title keeps the count |
 | `DailyVelocityChart` | unchanged |

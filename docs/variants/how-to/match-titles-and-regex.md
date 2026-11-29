@@ -26,6 +26,11 @@ Rules for all three:
 - Upper and lower case count. `contains:bug` does not match `Bug`. For a match
   that ignores case, use a regex that starts with `(?i)`, such as
   `regex:(?i)bug`.
+- `contains:` also matches inside a longer word: `contains:fix` finds `prefix`.
+  To match a whole word only, use `\b` on both sides of the word in a regex. The
+  shipped template does this for its title words, for example
+  `regex:(?i)\bfix(es|ed)?\b`. It matches `Fix login` and `fixed` but not `prefix`
+  or `fixture`.
 - Text you write without a prefix is an exact match. You need `exact:` only when
   the label itself starts with `regex:`, `contains:` or `exact:`.
 - A matcher cannot be empty. In the form you see `Enter a value to match.` In

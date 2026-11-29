@@ -72,6 +72,10 @@ A suggested row gets the label as an exact matcher. If a row with the same name
 exists, the label is added to it. The line then says `added to the existing
 row`.
 
+Suggestions and their counts use only the issues that this rule set governs: the
+issues of its own projects, or for the default rule set, the projects no other
+rule set lists. The same holds for the list of other labels below.
+
 The **Suggest** button shows only when the list is empty or when Pulse still has
 something to suggest. For a label Pulse does not recognise, use the label field
 of the row.
@@ -117,12 +121,15 @@ matches them.
   `High` at the same time.
 - An issue that matches no row is `Unset` in that list.
 - A row matches an issue by its labels **or** by words in its title, and the
-  first row that matches wins. The template rows have title words too. `Bug` has
-  `contains:bug`, `contains:fix`, `contains:error` and `contains:crash`. `Feature`
-  and `Task` have words such as `contains:add` and `contains:update`, which also
-  match inside words like `padding`. So an issue with the label `feature` and the
-  title `Fix login` stays `Bug` when `Bug` is higher in the list. Remove the title
-  words you do not want. See [Match titles and use regex](match-titles-and-regex.md).
+  first row that matches wins. The template rows have title words too. They are
+  whole words, and upper and lower case do not matter. `Bug` has bug, fix, error
+  and crash. `Feature` has feature and enhancement. `Task` has task and refactor.
+  `Fix login` and `FIX login` match `Bug`, but `Padding in prefix` matches
+  nothing. So an issue with the label `feature` and the title `Fix login` stays
+  `Bug` when `Bug` is higher in the list. Remove the title words you do not want.
+  The exact patterns are in the [Rules YAML
+  reference](../reference/rules-yaml.md#what-the-shipped-template-sets). See also
+  [Match titles and use regex](match-titles-and-regex.md).
 - The YAML key for impact is `classification.impact`. An older key
   `severity` is read as impact if the file has no `impact`. See the [Rules YAML
   reference](../reference/rules-yaml.md#classification).

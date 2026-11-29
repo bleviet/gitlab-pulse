@@ -27,7 +27,7 @@ steps with your own labels.
 |---|---|
 | Issue type | `bug`, `feature` |
 | Priority | `P1`, `P2` |
-| Workflow stage | `To Do`, `In Progress`, `Review` |
+| Workflow stage | `Triage`, `In Progress`, `Review` |
 
 ## Words used on this page
 
@@ -71,7 +71,8 @@ and `fix` in the issue title.
 
 The banner shows only when at least one label is unused and Pulse can either
 suggest a row for one of your labels, or most open issues have no type, no
-priority and no stage. If you do not see it, you can still follow this
+priority and no stage. The labels `To Do`, `todo`, `Backlog` and `open` are not
+counted: an issue without a stage is in `Backlog` already. If you do not see it, you can still follow this
 tutorial: in step 2, click **Edit** in the top bar instead of the banner. If
 you dismissed the banner earlier, see [Troubleshooting](../how-to/troubleshooting.md#the-set-up-your-view-banner-keeps-showing-or-does-not-show).
 
@@ -134,13 +135,15 @@ list, because the first match wins. Use the arrow buttons of a row to change
 the order.
 
 A row matches an issue by its labels or by words in its title. The template rows
-have title words too. `Bug` has `contains:bug`, `contains:fix`, `contains:error`
-and `contains:crash`. `Feature` and `Task` have words such as `contains:add` and
-`contains:update`, which also match inside words like `padding`. So an issue
-with the label `feature` and the title `Fix login` stays `Bug`, because `Bug` is
-higher and its title word `fix` matches. To avoid this, remove the title words
-you do not want. They are listed under **Title words** below the labels of each
-row. Remove a word with the **x** on its chip.
+have title words too. They are whole words, and upper and lower case do not
+matter. `Bug` has the words bug, fix, error and crash, `Feature` has feature and
+enhancement, and `Task` has task and refactor. So `Fix login` and `FIX login`
+match `Bug`, but `Padding in prefix` matches nothing. An issue with the label
+`feature` and the title `Fix login` stays `Bug`, because `Bug` is higher and its
+title word `fix` matches. To avoid this, remove the title words you do not want.
+They are listed under **Title words** below the labels of each row. Remove a word
+with the **x** on its chip. The exact patterns are in the [Rules YAML
+reference](../reference/rules-yaml.md#what-the-shipped-template-sets).
 
 ## 4. Set the priorities
 
@@ -177,9 +180,13 @@ order. Unmatched open issues land in Backlog.`
    note `active stage`, and `Review ← Review` with the notes `waiting stage` and
    `added to the existing row`.
 2. Do not click **Add selected** yet. Look below the list, at **Other labels on
-   your issues not used by any rule.** It shows `To Do`, because Pulse has no
-   suggestion for it. Open the list **Add to…** next to `To Do` and choose
-   **New row**. A stage named `To Do` appears.
+   your issues not used by any rule.** It shows `Triage`, because Pulse has no
+   suggestion for it. Open the list **Add to…** next to `Triage` and choose
+   **New row**. A stage named `Triage` appears.
+
+   If your issues also have a label such as `To Do`, you do not add it. A line
+   says `Backlog is automatic: To Do needs no stage.` An issue without a stage is
+   in `Backlog`, which is the right place for work that has not started.
 
    Do this before **Add selected**. The suggestion panel, with the list of other
    labels, closes after **Add selected**, and the **Suggest** button goes away
@@ -187,14 +194,14 @@ order. Unmatched open issues land in Backlog.`
 3. Click **Add selected**.
 4. Set the kind of each stage with the three buttons **Active**, **Waiting**
    and **Done**:
-   - `To Do`: **Waiting**. The work waits for someone to start it.
+   - `Triage`: **Waiting**. The work waits for someone to look at it.
    - `In Progress`: **Active**. Someone works on it now.
    - `Review`: **Waiting**.
 5. If your rule set started from the template, it also has the stages
    `Architecture`, `Implementation`, `Testing` and `Done`. You do not use them.
    Click the bin icon of each to remove them. Closed issues always show as
    `Done`, so you do not need a `Done` stage of your own.
-6. Use the arrow buttons so that the order is `To Do`, `In Progress`, `Review`.
+6. Use the arrow buttons so that the order is `Triage`, `In Progress`, `Review`.
    The stages are the board columns, in this order. The board shows a column
    only when it has issues.
 
@@ -231,7 +238,7 @@ Close the window and look at the dashboard again:
 
 - The priority part of **Open Mix** shows `P1` and `P2` slices, and a smaller
   `Unset` slice.
-- **Workflow State** shows `To Do`, `In Progress` and `Review`, and `Backlog`
+- **Workflow State** shows `Triage`, `In Progress` and `Review`, and `Backlog`
   has fewer issues.
 - Switch to the board view. The columns are your stages that have issues.
 

@@ -41,10 +41,19 @@ Pulse recognises scoped labels with the scope `workflow`, `status`, `stage` or
 `state`, and a list of plain words. A **scoped label** is a GitLab label with
 `::` in its name, such as `status::in-progress`. The full lists are in [Label
 suggestions](../reference/label-suggestions.md). Labels it does not recognise,
-such as `To Do`, appear under **Other labels on your issues not used by any
+such as `Triage`, appear under **Other labels on your issues not used by any
 rule**. Use **Add to…** and **New row** there. This list is only available while
 the suggestion panel is open, so use it before you click **Add selected**. A
 stage added from that list starts as **Active**.
+
+The suggestions and the counts use only the issues that this rule set governs, so
+the list does not show labels of projects that another rule set handles.
+
+Labels that only mean "not started" need no stage: `To Do`, `todo`, `to-do`,
+`Backlog` and `open`. Pulse does not suggest them and does not list them as other
+labels. If your issues carry them, the panel says `Backlog is automatic: To Do
+needs no stage.` with the names of your labels, so you know why they are missing. An open issue without a stage is in
+`Backlog` already.
 
 ## The three kinds
 

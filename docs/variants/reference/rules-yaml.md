@@ -197,7 +197,7 @@ workflow:
 | `stages` | list | `[]` | The stages in order. |
 | `stages[].name` | string, required | none | Stage name. Must be unique and not empty on save. |
 | `stages[].labels` | list of matchers | `[]` | Labels that put an issue in this stage. Labels only, no title. |
-| `stages[].type` | string | `"waiting"` | The kind: `active`, `waiting` or `completed`. The app refuses any other value on save. In the editor the buttons read **Active**, **Waiting**, **Done**, and a stage you add starts as `active`. |
+| `stages[].type` | string | `"waiting"` | The kind: `active`, `waiting` or `completed`. The app refuses any other value on save. In the editor the buttons read **Active**, **Waiting**, **Done** (`completed` in the file), and a stage you add starts as `active`. |
 | `stages[].description` | string | `""` | A short note. |
 
 An open issue gets the first stage in the list whose labels match. No match:
@@ -220,32 +220,70 @@ validation:
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `stale_threshold_days` | integer | `30` | An open issue is stale when it was last updated more than this many whole days ago. At least 1. |
-| `max_cycle_time_days` | integer | `90` | Limit for the cycle time, which is the whole days from creation to closing. At least 1. See the note below. |
+| `max_cycle_time_days` | integer | `90` | Limit for the cycle time, which is the whole days from creation to closing. At least 1. A closed issue with a longer cycle time is flagged: `EXCEEDS_CYCLE_TIME`. |
 | `required_labels` | mapping, type name to list of matchers | `{}` | Open issues of this type need a label that matches each matcher. Finding: `MISSING_LABEL`. |
 | `required_fields` | mapping, type name to list of field names | `{}` | Open issues of this type need these fields filled. Finding: `MISSING_FIELD`. The form offers `assignee`, `milestone`, `description`, `impact`, `priority`. A name that is not a field of the issue is skipped. |
 
 The type names in `required_labels` and `required_fields` are the value names of
 `classification.type`. Both keys need a `type` category in the same rule set. If
 the rule set has `required_labels` or `required_fields` but no `type` category,
-and the project has at least one open issue, the whole project disappears from
-the dashboard, closed issues included, and Pulse shows no message. Add a `type`
-category or remove the two keys.
+and the project has at least one open issue, Pulse cannot apply the rules. The
+whole project is left out of the dashboard, closed issues included. A banner
+below the top bar names the team and the reason, and the freshness popover shows
+`Not shown: <reason>` on the row of the project. The reason reads `The rules of
+team '<team>' could not be applied: required_labels needs a type classification,
+but the rule set defines none.` (`required_fields` for the other key). Add a
+`type` category or remove the two keys.
 
 Other findings Pulse makes for open issues, without a key to set:
 `CONFLICTING_LABELS` (more than one label that starts with `type::bug`,
 `type::feature` or `type::task`), `ORPHAN_TASK` (a task whose parent does not
 exist in the data), and `MISSING_CONTEXT` (see `require_assignment`).
 
-`max_cycle_time_days`: the check looks at open issues only, and an open issue has
-no cycle time. So this key is accepted and shown in the editor, but it flags no
-issue.
+`max_cycle_time_days`: an open issue has no cycle time, so only a closed issue
+can exceed the limit. The check compares each cycle time with the limit and
+flags the issue when the cycle time is larger. Required labels and fields,
+conflicting labels and orphan tasks are checked for open issues only.
 
-The findings of `required_labels`, `required_fields`, `CONFLICTING_LABELS`,
-`ORPHAN_TASK` and `MISSING_CONTEXT` show in only two places: the effect preview
-of the **Quality** editor, and the import preview, under `Issues flagged`. They
-do not show on cards, in the table or in the issue drawer. The stale flag does
-show there. The panel **Issue Quality Signals** uses its own fixed checks (mixed
-classification, no assignee, no milestone), not these keys. See [Set the stale
+### Where the findings show
+
+The findings `MISSING_LABEL`, `MISSING_FIELD`, `ORPHAN_TASK`,
+`EXCEEDS_CYCLE_TIME` and `MISSING_CONTEXT` show as hints. An issue can have
+several. `CONFLICTING_LABELS` is the exception: it has no hint of its own, because
+the hint `Mixed type labels` already covers it.
+
+| Finding | Hint text | Summary pill |
+|---|---|---|
+| `MISSING_LABEL` | `Missing required label: <matcher>` | `Missing label` |
+| `MISSING_FIELD` | `Missing <field> (required for <type>)` | `Missing field` |
+| `ORPHAN_TASK` | `Task references non-existent parent: <number>` | `Orphan task` |
+| `MISSING_CONTEXT` | `Issue not assigned to any context/project` | `No context` |
+| `EXCEEDS_CYCLE_TIME` | `Cycle time <n> d exceeds <limit> d` | `Over cycle time` |
+
+- **Table and drawer.** The hints show in the column **Quality hints** of the
+  table (the column appears when at least one issue on the page has a hint) and
+  in the issue drawer. Board cards show only the stale mark.
+- **Issue Quality Signals.** The chart has one bar for each finding that flags an
+  open issue, next to the bars for mixed classification, no assignee and no
+  milestone. The bars are named `Missing Label`, `Missing Field`, `Orphan Task`,
+  `Missing Context` and so on. Click a bar to filter the list. The chart counts
+  open issues only, so `EXCEEDS_CYCLE_TIME` does not appear there.
+- **Summary pills.** With the charts hidden, the group **Hints** of the summary
+  bar has a pill for each finding, with the label in the table above. A pill shows only while at least one issue has the
+  finding. The pills for `Missing label`, `Missing field`, `Orphan task` and `No
+  context` count open issues. `Over cycle time` counts closed issues, and
+  clicking it shows closed issues.
+- **Effect preview.** The **Quality** editor and the import preview list the
+  findings under `Issues flagged`.
+
+An issue can show two hints for one cause. If `required_fields` asks for
+`milestone` or `assignee` and an open issue has none, the issue gets
+`Missing milestone (required for Bug)` and also the hint `Missing milestone`
+that Pulse always shows for an open issue without a milestone. The same holds
+for `assignee` and the hint `Unassigned owner`. The two checks are separate, and
+the chart has a bar for each.
+
+The stale flag shows on cards, in the table and in the drawer. See [Set the stale
 limit and quality checks](../how-to/set-quality-checks.md).
 
 ## `colors`
@@ -302,15 +340,16 @@ The first two apply only when the file has no `classification`.
 1. The rule set that lists the project in `project_ids`.
 2. Otherwise the default rule set: the one with an empty `project_ids`. If several
    files have an empty list, the one whose file name comes first is used. The
-   others are silently not used. This is not reported as a conflict when Pulse
-   reads the files, but saving in the app refuses a second default.
+   others are not used. The edit bar lists each of them as a file with no effect,
+   and saving in the app refuses a second default.
 3. Otherwise a built-in empty rule set: no types, no impact, no priority, and
    all issues in `Backlog`.
 
 Files are read in file name order. If a file lists a project that an earlier file
 already has, or lists the same project twice, the whole file is ignored, and the
 effect preview refuses to run with `Two rule files claim the same project, so the effect cannot be
-calculated. Ask the person who maintains the rule files to fix this.`
+calculated. Ask the person who maintains the rule files to fix this.` Both cases
+are shown in the edit bar. See [Files with no effect](#files-with-no-effect).
 
 Until the rules folder has a `*.yaml` file, Pulse uses the template
 `app/config/rules/default.yaml`.
@@ -318,25 +357,58 @@ Until the rules folder has a `*.yaml` file, Pulse uses the template
 ## What the shipped template sets
 
 `default.yaml` has `project_ids: []` and `team: "default"`; types `Bug`,
-`Feature`, `Task`, `Epic` with labels such as `type::bug` and title words such as
-`contains:bug`, `contains:fix`; impact `Critical`, `High`, `Medium`, `Low` from
+`Feature`, `Task`, `Epic` with labels such as `type::bug` and the title words
+listed below; impact `Critical`, `High`, `Medium`, `Low` from
 `impact::*` and `severity::*`; priority `P1`, `P2`, `P3` from `priority::1`,
 `priority::2`, `priority::3`; context rules `ProjectA` and `ProjectB`; stages
 `Architecture`, `Implementation`, `Review`, `Testing`, `Done`; and light and dark
 colours. It has no `validation` section, so the stale limit is 30 days and the
 cycle limit is 90.
 
+The title words of the template are regex matchers. Each one is a whole word and
+ignores upper and lower case: `(?i)` at the start ignores case, and `\b` on
+both sides means the word must stand alone. So `fix` matches `Fix login` but not
+`prefix` or `fixture`.
+
+- `Bug`: `regex:(?i)\bbugs?\b`, `regex:(?i)\bfix(es|ed)?\b`,
+  `regex:(?i)\berrors?\b`, `regex:(?i)\bcrash(es|ed)?\b`
+- `Feature`: `regex:(?i)\bfeatures?\b`, `regex:(?i)\benhancements?\b`
+- `Task`: `regex:(?i)\btasks?\b`, `regex:(?i)\brefactor(s|ed|ing)?\b`
+- `Epic`: none
+
+The words are `bug`, `fix`, `error`, `crash`, `feature`, `enhancement`, `task`
+and `refactor`, with the endings shown. For example, `Crash when
+saving`, `App CRASHES on start` and `Refactoring the cache` match. `Padding in
+prefix` matches none of them. Earlier template versions used `contains:`
+matchers, which are case sensitive and match inside other words. They also had
+the words `add`, `update` and `clean`. These verbs appear in titles of every
+type, so they are removed.
+
+The order still decides. Pulse checks the types from top to bottom, and a row
+matches by label or by title word. An issue with the label `type::feature` and the
+title `Fix login` is a `Bug`, because the `Bug` row comes first and `fix` matches
+its title word. Remove the title words of a row if you want its labels alone to
+decide.
+
+A rule set that you saved earlier keeps its own matchers. Pulse does not change
+saved files. To use the words of the template in a saved rule set, load the
+template entry under **More**, then **Earlier versions**. See [Edit the rules YAML
+directly](../how-to/edit-the-yaml-directly.md#earlier-versions).
+
 ## Messages
 
 ### When a file cannot be loaded
 
-The file is ignored. While editing is unlocked, the edit bar shows only the file
-name, for example `1 rule file could not be read and is ignored: web.yaml`. It
-shows no reason. The ignored file is not in the rule-set dropdown, and **Edit
-YAML** cannot open it. You see the reason only when you import the file with
-**More**, then **Import YAML** (the dialog shows the message), or when you save
-YAML text that has the same error. The message then reads `Invalid rule structure
-(<path>: <message>).` or `YAML syntax error: <detail>`. The messages come from the YAML parser or from the type check:
+The file is ignored. While editing is unlocked, the edit bar shows one line for
+the file: `<file> could not be read and is ignored: <reason>`. The reason is the
+message of the YAML parser or of the type check, with line breaks removed and cut
+after about 240 characters. The ignored file is not in the rule-set dropdown. The
+button **Edit YAML** next to the line opens the text of the file in a window
+titled `Fix <file>`, so you can correct it and save. You can also import a
+corrected file with **More**, then **Import YAML**, or save YAML text that has the
+same error. The message then reads `Invalid rule structure (<path>: <message>).`
+or `YAML syntax error: <detail>`. The messages come from the YAML parser or from
+the type check:
 
 | Message | Cause |
 |---|---|
@@ -347,6 +419,23 @@ YAML text that has the same error. The message then reads `Invalid rule structur
 | `Input should be a valid dictionary or object` | The file is a list or a plain text at the top level. |
 | `Input should be a valid boolean` | `require_assignment` is not true or false. |
 | YAML syntax text, such as `Tabs are not allowed as indentation` or `Invalid escape sequence \d` | The text is not valid YAML. |
+
+### Files with no effect
+
+A file can be valid and still have no effect. The edit bar lists it with the
+reason and no **Edit YAML** button, because the normal editors open it. The same
+text is in `load_errors` of the answer to `GET /api/rules`, under the file name.
+
+| Cause | Message |
+|---|---|
+| A project is also in an earlier file, or twice in the same file | `Project 101 is claimed by both 'ops-team.yaml' and 'zz-clash.yaml'. 'zz-clash.yaml' has no effect until the conflict is resolved.` |
+| A second file with an empty `project_ids` | `'zz-second.yaml' applies to all other projects, like 'default.yaml', which comes first. 'zz-second.yaml' has no effect until it lists project ids or 'default.yaml' does.` |
+
+The file names in the examples change with your files. Files are taken in file
+name order, so the later file is the one without effect. When you save such a file
+in the app, the notice `Saved. The dashboard has been recalculated.` (or `YAML
+saved. ...`) becomes a warning and ends with this reason. The file is saved, but
+it changes nothing until you resolve the conflict.
 
 ### When you save in the app
 
@@ -360,7 +449,7 @@ The form also checks while you type, with shorter texts (shown second).
 | Regex rejected | `This advanced pattern is not valid: <reason>.` | shown by the preview |
 | Empty value, stage or context name | `Every value needs a name.`, `Every stage needs a name.`, `Every context needs a name.` | `Give this a name.`, `Give this stage a name.` |
 | Duplicate name | `There is more than one stage named 'X'.`, `There is more than one context named 'X'.`, `There is more than one value named 'X' in 'type'.` | Stages: `"X" is already used. Stage names must be unique.` Values and contexts: `"X" is already used. Names must be unique.` |
-| Bad stage kind | `Choose one of: active, waiting, completed.` | `Choose Active, Waiting or Completed.` |
+| Bad stage kind | `Choose one of: active, waiting, completed.` | `Choose Active, Waiting or Done.` |
 | Day count below 1 | `Enter at least 1 day.` | `Enter a whole number of days, 1 or more.` |
 | Project in two rule sets | `Project 12 is already used by the rule set 'web'.` | `Project 12 already belongs to Web.` |
 | Two default rule sets | `The rule set 'web' already applies to all other projects. Only one rule set can do that.` | `Choose at least one project. Another rule set already covers all remaining projects.` |
@@ -384,6 +473,7 @@ Other messages:
 | `Rule set 'x' does not exist.` | No file with that name (HTTP 404). |
 | `The rule set that applies to all other projects cannot be deleted.` / `The last rule set cannot be deleted.` | Delete refused (HTTP 422). |
 | `This version does not exist.` | Earlier version not found. |
+| `The rules of team '<team>' could not be applied: <reason>` | The dashboard leaves the project out. A banner and the freshness popover show the text. See [`validation`](#validation). |
 
 ## Related pages
 

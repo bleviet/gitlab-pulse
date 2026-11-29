@@ -37,9 +37,17 @@ since the issue was last updated. The YAML key is
 
 ## Cycle time
 
-The field **Cycle time > … days** sets `validation.max_cycle_time_days`. It is
-accepted and saved, but it flags no issue at the moment: the check looks at open
-issues only, and an open issue has no cycle time.
+The field **Cycle time > … days** sets `validation.max_cycle_time_days`. The
+**cycle time** is the number of whole days from creation to closing, so only a
+closed issue has one. Pulse flags a closed issue whose cycle time is larger than
+the limit with `EXCEEDS_CYCLE_TIME`. The hint reads, for example, `Cycle time 140
+d exceeds 90 d`. To see these issues, hide the charts and click the summary
+pill `Over cycle time` in the group **Hints**. It shows only while at least one
+closed issue is flagged and filters the list to closed issues. The table column
+**Quality hints** and the issue drawer show the hint.
+
+The **Issue Quality Signals** chart counts open issues only, so it has no bar for
+this check.
 
 ## Required fields and labels per type
 
@@ -57,13 +65,32 @@ impact](map-labels-to-types-priorities-impact.md).
 3. Click **Save & apply**.
 
 Pulse flags an open issue that lacks a required field or label with
-`MISSING_FIELD` or `MISSING_LABEL`. These findings show in only two places: the
-import preview, under `Issues flagged`, and the effect preview of this editor.
-They do not show on cards, in the table or in the drawer.
+`MISSING_FIELD` or `MISSING_LABEL`. The hints read `Missing required label:
+<matcher>` and `Missing <field> (required for <type>)`. Where to see them:
 
-If a rule set has required labels or fields but no `type` category, a project
-with open issues disappears from the dashboard with no message. Keep a `type`
-category in the rule set. See the [Rules YAML
+- In the issue table, in the column **Quality hints**, and in the issue drawer.
+  Board cards do not show them.
+- In the chart **Issue Quality Signals**, as the bars `Missing Label` and
+  `Missing Field`. Click a bar to filter the list.
+- With the charts hidden, in the group **Hints** of the summary bar, as the pills
+  `Missing label` and `Missing field`. A pill shows only while at least one open issue is flagged.
+- In the effect preview of this editor and in the import preview, under `Issues
+  flagged`.
+
+The same applies to the other findings that Pulse makes: `ORPHAN_TASK` (pill
+`Orphan task`) and `MISSING_CONTEXT` (pill `No context`). The mixed type labels
+check has the hint `Mixed type labels`, as before.
+
+If you require `milestone` or `assignee`, an open issue without it gets two
+hints for one cause: `Missing milestone (required for Bug)` and the hint
+`Missing milestone` that Pulse always shows. For `assignee` the second hint is
+`Unassigned owner`. This is expected. The two checks are separate.
+
+If a rule set has required labels or fields but no `type` category, Pulse cannot
+apply the rules. The project is left out of the dashboard, and a banner below the
+top bar says so with the reason. See [A project is missing from the
+dashboard](troubleshooting.md#a-project-is-missing-from-the-dashboard). Keep a
+`type` category in the rule set. See the [Rules YAML
 reference](../reference/rules-yaml.md#validation).
 
 ## Related pages

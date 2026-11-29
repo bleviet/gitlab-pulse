@@ -155,6 +155,9 @@ type, no priority and no stage. Check these:
    the banner up. Map it, or dismiss the banner.
 3. Only label matchers count. A label that only appears in a title matcher is
    still unused.
+   The labels `To Do`, `todo`, `to-do`, `Backlog` and `open` never count, in any
+   case of letters. An issue with no stage is in `Backlog` already, so these
+   labels need no stage.
 4. Each issue is judged by the rule set of its own project, or by the default
    rule set. You may have saved another rule set. See [Set up rules per
    team](set-up-rules-per-team.md).
@@ -178,7 +181,11 @@ A label that you mapped still gives `Unset`, or the wrong value.
 2. **Scoped labels.** GitLab shows `type::bug` as `type` and `bug`. The label is
    the whole text `type::bug`.
 3. **A row higher up wins.** Pulse stops at the first row that matches. Move
-   the row you want up.
+   the row you want up. A row matches by labels or by title words, so a title
+   word of a higher row can win over the label of a lower row. In the shipped
+   template, an issue with the label `type::feature` and the title `Fix login` is
+   a `Bug`, because the `Bug` row comes first and `fix` is one of its title
+   words. Remove the title word to let the label decide.
 4. **Another rule set.** The issue's project may use another rule set than the
    one you edited. Open **Projects** and check which projects the rule set
    covers.
@@ -192,37 +199,85 @@ A label that you mapped still gives `Unset`, or the wrong value.
 8. **Old data on screen.** If you edited the file on disk, click the refresh
    button in the top bar.
 
-## A rule file is ignored or two rule sets clash
+## A project is missing from the dashboard
 
-You see one of these:
+You see a banner below the top bar:
 
 ```text
-1 rule file could not be read and is ignored: platform.yaml
+1 project is missing from the dashboard. Its rules could not be applied. Fix the rules in edit mode to bring it back.
+Project #12: The rules of team 'Platform' could not be applied: required_labels needs a type classification, but the rule set defines none.
 ```
 
-This appears in the edit bar while editing is unlocked. The file is not valid
-YAML, or a key has the wrong kind of value. The bar shows only the file name, not
-the reason, and the file is not in the rule-set dropdown. **Edit YAML** cannot
-open it. Open the file in a text editor. Common causes are a tab used for
-indentation, a `\d` inside double quotes, and an unquoted `No` or `Yes` where text
-belongs. The reason shows only when you import the file with **More**, then
-**Import YAML**: the dialog says `Invalid rule structure (<path>: <message>).` or
-`YAML syntax error: <detail>`. The [Rules YAML
-reference](../reference/rules-yaml.md#messages) lists the messages. To replace a
-broken file from inside the app, import a good file with the same rule set name.
-The broken file is kept in `.history`. The file must also end in `.yaml`. A
-`.yml` file is not read.
+The banner lists each missing project with its ID and the reason. The reason
+names the team whose rule set could not be applied. The same text shows in the
+freshness popover, on the row of that project, after `Not shown:`. See
+[Freshness indicator](../reference/freshness-indicator.md#the-popover).
+
+The project has no issues on the dashboard until the rules work again. The
+issues are still stored. Nothing is lost.
+
+The most common cause is in the message: the rule set has `required_labels` or
+`required_fields`, but no `type` category in `classification`. Those two keys
+name issue types, so Pulse needs the types. Add a type, or remove the two keys.
+See [Set the stale limit and quality
+checks](set-quality-checks.md#required-fields-and-labels-per-type). Then click
+**Save & apply** and look again. The banner goes away when the dashboard is
+recalculated without the error.
+
+If the message names another team than you expected, check which rule set the
+project uses. See [A label is not matched](#a-label-is-not-matched), point 4.
+
+## A rule file is ignored or two rule sets clash
+
+While editing is unlocked, the edit bar lists every rule file that has a
+problem, one line per file, with the reason. Two kinds of files appear there.
+
+**A file that cannot be read.** The line reads:
+
+```text
+platform.yaml could not be read and is ignored: <reason>
+```
+
+The file is not valid YAML, or a key has the wrong kind of value. The reason is
+the text from the parser. It is shortened after about 240 characters. The file
+is not in the rule-set dropdown. Next to the line is the button **Edit YAML**.
+Click it. A window titled `Fix platform.yaml` opens with the text of the file.
+Fix the text and click **Save YAML**. After a good save, the file loads again
+and the dashboard is recalculated. Common causes are a tab used for indentation,
+a `\d` inside double quotes, and an unquoted `No` or `Yes` where text belongs.
+The [Rules YAML reference](../reference/rules-yaml.md#messages) lists the
+messages. The file must also end in `.yaml`. A `.yml` file is not read.
+
+**A file that is valid but has no effect.** The line gives the reason and has no
+button, because the file opens in the normal editors. There are two reasons.
+
+```text
+Project 101 is claimed by both 'ops-team.yaml' and 'zz-clash.yaml'. 'zz-clash.yaml' has no effect until the conflict is resolved.
+```
+
+Two files list the same project in `project_ids`, or one file lists the same
+project twice. Files are read in file name order, and the later file is the one
+that has no effect. Find the project ID and remove it from one place.
+
+```text
+'zz-second.yaml' applies to all other projects, like 'default.yaml', which comes first. 'zz-second.yaml' has no effect until it lists project ids or 'default.yaml' does.
+```
+
+Two files have an empty `project_ids` list. Only the first one by file name is
+the default rule set. Give the second file project IDs, or give the first file
+project IDs.
+
+When you save a file that has no effect, the green notice becomes a warning. It
+keeps the usual text and adds the reason, so you see at once that your change
+does nothing yet.
 
 ```text
 Two rule files claim the same project, so the effect cannot be calculated. Ask the person who maintains the rule files to fix this.
 ```
 
-Two files list the same project in `project_ids`, or one file lists the same
-project twice. Pulse ignores the whole file that comes later in the alphabet
-(or the file with the repeated project). Find the project ID and remove it from
-one place. A second file with an empty `project_ids` list is not a conflict when
-Pulse reads the files. It is silently not used, because only the first one by
-file name is the default rule set. The app refuses to save a second one.
+This message appears when you open a preview (the effect counts next to rows, or
+the import preview) while two files claim the same project. Fix the conflict as
+described above.
 
 ```text
 Project 12 is already used by the rule set 'web'.

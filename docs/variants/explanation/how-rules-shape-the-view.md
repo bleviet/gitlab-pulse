@@ -34,7 +34,8 @@ and a title. Pulse needs the meaning, and you give it with rules. The path is:
 3. **Stage** puts each issue in a workflow stage, from its labels.
 4. **Contexts** add the groups the issue belongs to.
 5. **Checks** compute whether the issue is stale, how old it is and how long it
-   took to close.
+   took to close, and flag issues that break your quality rules, such as a missing
+   required label or a cycle time over the limit.
 6. **Charts, board and table** show these values. A chart never reads a label
    itself. It reads the values from steps 2 to 5.
 
@@ -90,7 +91,12 @@ pattern that describes text, such as `^iteration-\d+$`. Both are case sensitive 
 that ignores case you write a regex with the flag `(?i)`.
 
 Title words follow the same rules. A title matcher with no prefix must equal the
-whole title, so the editor always writes `contains:` for title words.
+whole title, so the editor always writes `contains:` for title words. A
+`contains:` word also matches inside longer words, and that is a quiet source of
+wrong matches: `contains:fix` finds `prefix`. The shipped template therefore
+writes its title words as regexes that match a whole word and ignore case, and it
+leaves out common verbs such as `add` or `update` that appear in titles of every
+type.
 
 ## Unset
 
@@ -100,7 +106,9 @@ issue". A view in which most issues are `Unset` almost always means that the
 labels in GitLab and the labels in the rules do not meet. This is the case the
 banner `N of your labels aren't used by any rule yet.` is for.
 
-The banner counts the different labels that no rule uses. It appears when at
+The banner counts the different labels that no rule uses. It does not count `To
+Do`, `todo`, `Backlog` and `open`, because an issue without a stage is in
+`Backlog` already. It appears when at
 least one label is unused and either Pulse can suggest a row for one of the
 unused labels, or more than half of the open issues have no type, no priority
 and no stage. The second test catches the case where your labels are unusual
@@ -147,7 +155,10 @@ What if several rule sets could apply to one project and Pulse merged them? The
 answer to "why is this issue `Unset`?" would then need several files and a merge
 order. With one rule set per project, you open one file and read it from top to
 bottom. Pulse prevents conflicts. It refuses to save a rule set that names a
-project that another one has, and it refuses a second default.
+project that another one has, and it refuses a second default. A file that you
+edit on disk can still break these rules. Pulse then uses the file that comes
+first by name, and the edit bar lists the other file with the reason, so a rule
+set that does nothing does not stay hidden.
 
 The team name belongs to the rule set. It is stored on each issue and feeds the
 team filter. Two rule sets with the same team name look like one team in the

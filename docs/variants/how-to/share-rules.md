@@ -42,7 +42,9 @@ Remote profile, because it shows the server's rules.
 
 After the import, the dashboard is recalculated with the new rules. If you
 replaced a rule set, the old version stays available under **More**, then
-**Earlier versions**.
+**Earlier versions**. The list shows the versions you saved and the version that
+ships with Pulse. A saved copy that is the same as the shipped version is not
+listed twice.
 
 ## Things to know
 

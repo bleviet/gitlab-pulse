@@ -17,6 +17,13 @@ Pulse looks at each label on your issues that no rule uses yet. It does not
 suggest a label when a row already covers it with an exact or `contains:`
 matcher.
 
+Only issues that the edited rule set governs are looked at: the issues of the
+projects in its `project_ids`, or for the default rule set, the issues of the
+projects that no other rule set lists. The counts in the suggestion lines
+(`· 14 issues`) and the list **Other labels on your issues not used by any rule**
+use the same issues. While you change **Projects** in the editor, the lists follow
+your unsaved choice.
+
 1. **A scoped label** (`scope::value`). If the scope belongs to the list, the
    value becomes the row name. Other scoped labels are not suggested.
 2. **A plain label** (no `::`). Pulse changes the label to lower case, treats
@@ -26,8 +33,7 @@ matcher.
 The row name from a scoped label is made from the value: `-` and `_` become
 spaces, and each word gets a capital letter. `type::user-story` gives `User
 Story`. For priorities, a number becomes `P` and the number: `priority::2` gives
-`P2`. The value `backlog` is never suggested as a stage, because `Backlog` is
-built in.
+`P2`. Backlog words are never suggested as a stage. See [Backlog words](#backlog-words).
 
 If a row with the same name exists (upper and lower case do not matter), the
 label is added to that row, and the suggestion line ends with `added to the
@@ -89,16 +95,37 @@ suggested as impact. Alone they could also be priorities.
 | `blocked` | `Blocked` | waiting |
 | `on hold` | `On Hold` | waiting |
 | `waiting` | `Waiting` | waiting |
-| `done`, `closed`, `resolved` | `Done` | completed |
-| `released` | `Released` | completed |
+| `done`, `closed`, `resolved` | `Done` | done |
+| `released` | `Released` | done |
 
-A label such as `To Do` is not on this list. Add it with **Add to…**.
+A label that is not on this list, such as `Triage`, appears under **Other
+labels on your issues not used by any rule**. Add it with **Add to…**.
+
+In the suggestion lines, the kind is written as the buttons of the stage editor
+read: `active stage`, `waiting stage` and `done stage`. The value in the YAML file
+for the last one is `completed`.
 
 For a scoped stage label, Pulse takes the kind from the value. The words `done`,
-`closed`, `released`, `complete` and `completed` give a completed stage. The
-words `review`, `test`, `testing`, `qa`, `verify`, `validation`, `blocked`,
-`waiting`, `ready`, `backlog`, `todo`, `to do` and `open` give a waiting stage.
-Every other value gives an active stage.
+`closed`, `released`, `complete` and `completed` give a done stage. The words
+`review`, `test`, `testing`, `qa`, `verify`, `validation`, `blocked`, `waiting`
+and `ready` give a waiting stage. Every other value gives an active stage.
+
+### Backlog words
+
+A label that only says "not started" needs no stage, because an open issue that
+matches no stage is in `Backlog` already. These labels are never suggested, and
+they are not counted as unused labels. They are also not listed under **Other
+labels on your issues not used by any rule**, and the **Set up your view** banner
+does not count them. The words are `To Do`, `todo`, `to-do`, `to_do`, `Backlog`
+and `open`, in any case of letters. A scoped label counts when its scope is one of
+the stage scopes and its value is one of these words, such as `status::todo` or
+`workflow::backlog`. `type::open` is not a backlog word, because `type` is not a
+stage scope.
+
+When the stage editor has such labels on its issues, the suggestion panel shows a
+note, for example `Backlog is automatic: To Do, todo need no stage.` The note
+lists only labels that no stage of the rule set already matches, and only in the
+stage editor.
 
 ## Order of the suggestions
 

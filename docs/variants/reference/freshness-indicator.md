@@ -45,9 +45,15 @@ The table under the facts has one row per project:
 
 | Column | Meaning |
 |---|---|
-| Project | `#<project id>`, and below it the project's last error, if any. |
+| Project | `#<project id>`, and below it the project's last error, if any. If the dashboard leaves the project out because its rules could not be applied, a second line reads `Not shown: <reason>`. |
 | Issues | Number of issues stored for the project. |
 | Updated | Age of the project's newest update, or `—`. |
+
+The line `Not shown: ...` is different from a sync error. The sync worked and the
+issues are stored, but the rules of the project cannot be applied, so it is
+missing from the dashboard. The pill does not change its state for it. A banner
+below the top bar lists the same projects and reasons. See [A project is missing
+from the dashboard](../how-to/troubleshooting.md#a-project-is-missing-from-the-dashboard).
 
 At the bottom, the version appears as `v<version>`.
 

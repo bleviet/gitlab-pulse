@@ -105,11 +105,17 @@ What Pulse does with a file that has a problem:
 
 | Problem | What happens |
 |---|---|
-| The YAML cannot be read, or a key has the wrong kind of value | The file is ignored. In edit mode, the edit bar says `1 rule file could not be read and is ignored: <file>`. |
-| Two files list the same project in `project_ids`, or one file lists a project twice | The whole file that comes later in the alphabet (or has the repeated project) is ignored. |
-| Two files have an empty `project_ids` | Only the first by file name is the default rule set. The other is silently not used. |
+| The YAML cannot be read, or a key has the wrong kind of value | The file is ignored. In edit mode, the edit bar says `<file> could not be read and is ignored: <reason>` and has the button **Edit YAML**, which opens the file so you can fix it. |
+| Two files list the same project in `project_ids`, or one file lists a project twice | The whole file that comes later in the alphabet (or has the repeated project) is ignored. In edit mode, the edit bar names the project and both files. |
+| Two files have an empty `project_ids` | Only the first by file name is the default rule set. The other has no effect, and in edit mode the edit bar says so. |
 | A regex that Pulse cannot translate | The file loads. Only that pattern never matches. |
 | A stage `type` that is not `active`, `waiting` or `completed`, or an empty matcher | The file loads. The app refuses to save such a file until you fix it. |
+| `required_labels` or `required_fields` without a `type` category | The file loads, but its projects cannot be processed. They are missing from the dashboard, and a banner says why. |
+
+The reasons are listed in [Rules YAML
+reference](../reference/rules-yaml.md#messages). To fix a file that cannot be read
+without leaving Pulse, click **Edit YAML** in the edit bar next to its line, change
+the text and click **Save YAML**.
 
 If every file in the folder is ignored, the shipped template does not come back.
 All projects then have no rules, and every issue shows `Unset` and `Backlog`.
@@ -130,7 +136,10 @@ To go back:
 1. Click **More**, then **Earlier versions**. The window is titled **Earlier
    Versions**.
 2. Find the entry. It reads `Version used until <date and time>`. An entry that
-   reads `Version shipped with GitLab Pulse` is the template.
+   reads `Version shipped with GitLab Pulse` is the template. A saved
+   copy that is the same as the template is not listed, because the template
+   entry already stands for it. This happens after your first save: Pulse copies
+   the template into your rules folder and keeps that copy as the first version.
 3. Click **Load into editor**.
 4. Look at the effect. The version is loaded as an unsaved change. The team name
    and the projects stay as they are now. All the rest, colours included, comes

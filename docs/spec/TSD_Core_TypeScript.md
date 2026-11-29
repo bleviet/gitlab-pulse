@@ -67,10 +67,10 @@ Ports of the Python Layer 2 modules to strict TypeScript, in `src/rules/`:
 
 | Module | Python source | Notes |
 | :---- | :---- | :---- |
-| `loader.ts` | `rule_loader.py` | YAML parse with the `yaml` library, legacy `label_mappings`, `title_patterns`, `severity` migration, project scoping, default rule resolution. A bad file is a problem on that file, not a failure of the load |
+| `loader.ts` | `rule_loader.py` | YAML parse with the `yaml` library, legacy `label_mappings`, `title_patterns`, `severity` migration, project scoping, default rule resolution. A bad file is a problem on that file, not a failure of the load. A file that lists a project an earlier file claims is skipped with a `conflict` problem, where Python raises and fails the whole load. A second file with an empty `project_ids` is skipped as a default with an `unused_default` problem (it never had an effect; Python only keeps the first). Both problems carry the user-facing reason that `RuleStore.listRuleSets()` returns as `load_errors` |
 | `enricher.ts`, `process.ts` | `enricher.py`, `process_issues` | Metrics, classification (first match wins, insertion order), priority rank, workflow stages, closed-issue `Done` override, context explosion |
-| `validator.ts` | `validator.py` | Quality codes. `ORPHAN_TASK` compares a task's `parent_id` (a project-scoped IID) with the `(project_id, iid)` pairs of all issues, open and closed; this was also fixed in Python (`app/processor/validator.py`), which used to compare it with global ids |
-| `store.ts` | `rule_store.py` | Revisions (SHA-256), `.history/` snapshots (newest 20), template seeding, text save, import, versions. Reads and writes the same files as the Python `RuleStore` |
+| `validator.ts` | `validator.py` | Quality codes, with the same hint texts as Python (for example `Missing <field> (required for <type>)`, `Cycle time <n> d exceeds <limit> d`). Hygiene checks run for open issues; `EXCEEDS_CYCLE_TIME` runs for every row with a cycle time, so it flags closed issues. `required_labels` or `required_fields` without an `issue_type` column throws `<setting> needs a type classification, but the rule set defines none.` `ORPHAN_TASK` compares a task's `parent_id` (a project-scoped IID) with the `(project_id, iid)` pairs of all issues, open and closed; this was also fixed in Python (`app/processor/validator.py`), which used to compare it with global ids |
+| `store.ts` | `rule_store.py` | Revisions (SHA-256), `.history/` snapshots (newest 20), template seeding, text save, import, versions. Reads and writes the same files as the Python `RuleStore`. `listRuleSets()` adds files with no effect to its errors; `readText()` returns the revision; `listVersions()` hides history copies equal to the template file |
 | `preview.ts` | `preview.py` | `previewImpact` / `ImpactSummary` |
 | `regex.ts`, `match.ts` | `re` | See below |
 
@@ -89,7 +89,7 @@ A few constructs JavaScript accepts and Python rejects (`\b*`, variable-width lo
 
 ## 6. Dashboard payload
 
-`src/dashboard/payload.ts` is the in-memory equivalent of `Processor.process_all` plus `DashboardService._build_payload`: per-project rule resolution and `processIssues`, context collapsing, label styles, stage metadata, palettes (`palettes.ts`, with YAML overrides), and sync status from the `projects` table (`last_sync_at` is the latest project sync; per-project `issue_count` is the stored count, not the last run's). Projects are ordered by id.
+`src/dashboard/payload.ts` is the in-memory equivalent of `Processor.process_all` plus `DashboardService._build_payload`: per-project rule resolution and `processIssues`, context collapsing, label styles, stage metadata, palettes (`palettes.ts`, with YAML overrides), and sync status from the `projects` table (`last_sync_at` is the latest project sync; per-project `issue_count` is the stored count, not the last run's). Projects are ordered by id. A project whose `processIssues` throws is left out of the rows and reported in `processing_errors` as `{project_id, message}` with the message `The rules of team '<team>' could not be applied: <cause>`, which Python writes to `processing_errors.json`. Validator findings other than `CONFLICTING_LABELS` are kept from the quality rows and turned into `quality_signals` and `quality_hints` by `computeIssueSignalsAndHints()` (`dashboard/utils.ts`), like `DashboardService` does with `data_quality.parquet`.
 
 ## 7. Golden parity
 
