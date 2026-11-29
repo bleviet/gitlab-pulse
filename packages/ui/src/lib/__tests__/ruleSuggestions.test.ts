@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applySuggestions, otherUnmappedLabels, suggestRows } from "../ruleSuggestions";
+import { applySuggestions, isBacklogWord, otherUnmappedLabels, suggestRows } from "../ruleSuggestions";
 import type { LabelInventoryItem } from "../labelInventory";
 import type { RuleSetBody } from "../types";
 
@@ -78,7 +78,7 @@ describe("suggestRows", () => {
       rule(),
       inv(["workflow::done", 1], ["workflow::review", 1], ["status::in-progress", 1], ["stage::todo", 1]),
     );
-    expect(stages.map((s) => s.name)).toEqual(["Todo", "In Progress", "Review", "Done"]);
+    expect(stages.map((s) => s.name)).toEqual(["In Progress", "Review", "Done"]);
   });
 
   it("proposes stage kinds", () => {
@@ -203,6 +203,25 @@ describe("suggestRows vocabulary for unscoped labels", () => {
     expect(suggestRows("type", r, inv(["bug", 2], ["Defect", 1])).map((s) => s.label)).toEqual(["Defect"]);
     const next = applySuggestions("type", r, suggestRows("type", r, inv(["Defect", 1])));
     expect(next.classification[0].values[0]).toMatchObject({ name: "Bug", labels: ["bug", "Defect"] });
+  });
+});
+
+describe("backlog words", () => {
+  it("proposes no stage for them", () => {
+    const labels = ["To Do", "todo", "backlog", "open", "status::todo", "workflow::backlog", "stage::to-do"];
+    expect(suggestRows("stages", rule(), inv(...labels.map((l): [string, number] => [l, 2])))).toEqual([]);
+  });
+
+  it("are left out of the other labels", () => {
+    const items = inv(["To Do", 4], ["todo", 3], ["backlog", 2], ["open", 2], ["status::todo", 1], ["security", 1]);
+    expect(otherUnmappedLabels(rule(), items, []).map((i) => i.name)).toEqual(["security"]);
+  });
+
+  it("only count under a stage scope", () => {
+    expect(isBacklogWord("type::open")).toBe(false);
+    expect(isBacklogWord("Open")).toBe(true);
+    expect(isBacklogWord("to_do")).toBe(true);
+    expect(isBacklogWord("ready")).toBe(false);
   });
 });
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fetchRuleText } from "../../lib/api";
 import { buildLabelInventory } from "../../lib/labelInventory";
 import { buildProjectInventory } from "../../lib/projectInventory";
+import { issuesGovernedBy } from "../../lib/setupNudge";
 import { validateRuleSet } from "../../lib/ruleDraft";
 import { downloadTextFile } from "../../lib/ruleFile";
 import { mergeProblems } from "../../lib/ruleImpact";
@@ -116,6 +117,19 @@ export function useRuleEditor({
   const otherTeamNames = ruleSets
     .filter((r) => r.name !== selectedName)
     .map((r) => r.rule.team);
+
+  const draftProjectIds = draft?.project_ids;
+  const suggestInventory = useMemo(() => {
+    if (!response || selectedName === null || !draftProjectIds) return inventory;
+    const governed = issuesGovernedBy(
+      issues,
+      response.rule_sets,
+      response.default_name,
+      selectedName,
+      draftProjectIds,
+    );
+    return buildLabelInventory(governed, labelStyles);
+  }, [response, selectedName, draftProjectIds, issues, labelStyles, inventory]);
 
   const clientProblems = useMemo(
     () => (draft ? validateRuleSet(draft, ruleContext) : []),
@@ -455,6 +469,7 @@ export function useRuleEditor({
     notice,
     setNotice,
     inventory,
+    suggestInventory,
     projectInventory,
     claimedBy,
     teamNames,

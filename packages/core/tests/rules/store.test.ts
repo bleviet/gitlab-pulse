@@ -479,10 +479,9 @@ describe("RuleStore", () => {
     const store = makeStore();
     await twoSaves(store);
     const versions = await store.listVersions("default");
-    expect(versions.map((v) => v.kind)).toEqual(["history", "history", "template"]);
-    expect((versions[0]?.id ?? "") > (versions[1]?.id ?? "")).toBe(true);
+    expect(versions.map((v) => v.kind)).toEqual(["history", "template"]);
     expect(versions[0]?.savedAt).toMatch(/^2026-01-02T03:04:\d{2}\.\d{6}\+00:00$/);
-    expect(versions[2]).toEqual({ id: "template", kind: "template", savedAt: null });
+    expect(versions[1]).toEqual({ id: "template", kind: "template", savedAt: null });
     expect((await store.listVersions("other")).map((v) => v.kind)).toEqual(["template"]);
   });
 
@@ -490,7 +489,8 @@ describe("RuleStore", () => {
     writeFileSync(join(template, "a.yaml"), "team: a\n");
     writeFileSync(join(template, "a-b.yaml"), "team: ab\n");
     const store = makeStore();
-    await store.write("a-b", rule({ team: "ab2" }), await revisionOf(store, "a-b"));
+    const first = await store.write("a-b", rule({ team: "ab2" }), await revisionOf(store, "a-b"));
+    await store.write("a-b", rule({ team: "ab3" }), first.revision);
     rmSync(join(template, "a.yaml"));
     expect(await store.listVersions("a")).toEqual([]);
     expect((await store.listVersions("a-b")).map((v) => v.kind)).toEqual(["history", "template"]);
@@ -512,6 +512,16 @@ describe("RuleStore", () => {
       );
     });
   }
+
+  it("lists a later save once, newest first, and hides copies equal to the template", async () => {
+    const store = makeStore();
+    await twoSaves(store);
+    expect(files(join(user, ".history")).filter((f) => f.startsWith("default-"))).toHaveLength(2);
+    const versions = await store.listVersions("default");
+    expect(versions.filter((v) => v.kind === "template")).toHaveLength(1);
+    expect((await store.readVersion("default", versions[0]?.id ?? "")).team).toBe("v1");
+    expect(versions).toHaveLength(2);
+  });
 
   it("serializes concurrent saves: one wins, one conflicts, one snapshot", async () => {
     const store = makeStore();
@@ -623,7 +633,7 @@ classification:
     expect(result.replaced).toBe(true);
     expect(readFileSync(join(user, "other.yaml"), "utf8")).toBe("project_ids: [5]\nteam: replaced\n");
     const versions = await store.listVersions("other");
-    expect(versions.map((v) => v.kind)).toEqual(["history", "template"]);
+    expect(versions.map((v) => v.kind)).toEqual(["template"]);
     const snapshot = files(join(user, ".history")).find((f) => f.startsWith("other-")) ?? "";
     expect(readFileSync(join(user, ".history", snapshot), "utf8")).toBe(before);
   });
@@ -784,7 +794,7 @@ describe("compatibility with the Python store", () => {
     const versions = await store.listVersions("default");
     expect(python.versions.default?.map((v) => v.id)).toEqual(versions.map((v) => v.id));
     expect(python.versions.default?.map((v) => v.saved_at)).toEqual(versions.map((v) => v.savedAt));
-    expect(python.versions.default?.map((v) => v.team)).toEqual(["ts-1 é", "default", "default"]);
+    expect(python.versions.default?.map((v) => v.team)).toEqual(["ts-1 é", "default"]);
     expect(python.teams.fresh).toBe("Fresh: team");
   });
 });

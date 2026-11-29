@@ -1,6 +1,6 @@
 import { buildLabelInventory } from "./labelInventory";
 import { matchesPattern, ruleLabelPatterns } from "./rulePatterns";
-import { SUGGEST_SCOPES, suggestRows, type SuggestSection } from "./ruleSuggestions";
+import { isBacklogWord, SUGGEST_SCOPES, suggestRows, type SuggestSection } from "./ruleSuggestions";
 import type { IssueItem, RuleSetBody, RuleSetItem, UnmappedLabel } from "./types";
 
 export interface SetupNudge {
@@ -14,16 +14,57 @@ const DISMISS_PREFIX = "pulse_setup_banner_dismissed:";
 const SECTIONS = Object.keys(SUGGEST_SCOPES) as SuggestSection[];
 const SECTION_ORDER: SuggestSection[] = ["type", "priority", "stages", "impact"];
 
-/** Labels on `issues` that no classification, stage or context pattern of `rule` matches. */
+/**
+ * Labels on `issues` that no classification, stage or context pattern of `rule`
+ * matches, except the words Backlog already covers (To Do, open, ...).
+ */
 export function unmappedLabels(issues: IssueItem[], rule: RuleSetBody): UnmappedLabel[] {
   const patterns = ruleLabelPatterns(rule);
   return buildLabelInventory(issues, {})
-    .filter((item) => !patterns.some((pattern) => matchesPattern(pattern, item.name)))
+    .filter(
+      (item) =>
+        !isBacklogWord(item.name) && !patterns.some((pattern) => matchesPattern(pattern, item.name)),
+    )
     .map(({ name, count }) => ({ name, count }));
 }
 
 function isUnclassified(issue: IssueItem): boolean {
   return !issue.issue_type && issue.priority === "Unset" && issue.stage === "Backlog";
+}
+
+/** The rule set that judges issues of each project: the one claiming it, else the default. */
+function ruleSetResolver(
+  ruleSets: RuleSetItem[],
+  defaultName: string | null,
+): (projectId: number) => RuleSetItem | undefined {
+  const byProject = new Map<number, RuleSetItem>();
+  for (const set of ruleSets) {
+    for (const id of set.rule.project_ids) byProject.set(id, set);
+  }
+  const fallback = ruleSets.find((set) => set.name === defaultName);
+  return (projectId) => byProject.get(projectId) ?? fallback;
+}
+
+/**
+ * The issues the rule set `name` judges. `projectIds` are the projects it
+ * claims while being edited, replacing the saved ones; they win over the
+ * claims of other rule sets.
+ */
+export function issuesGovernedBy(
+  issues: IssueItem[],
+  ruleSets: RuleSetItem[],
+  defaultName: string | null,
+  name: string,
+  projectIds: number[],
+): IssueItem[] {
+  const current = ruleSets.find((set) => set.name === name);
+  if (!current) return [];
+  const edited = { ...current, rule: { ...current.rule, project_ids: projectIds } };
+  const resolve = ruleSetResolver(
+    [...ruleSets.filter((set) => set !== current), edited],
+    defaultName,
+  );
+  return issues.filter((issue) => resolve(issue.project_id)?.name === name);
 }
 
 /**
@@ -37,14 +78,10 @@ export function computeSetupNudge(
   ruleSets: RuleSetItem[],
   defaultName: string | null,
 ): SetupNudge | null {
-  const byProject = new Map<number, RuleSetItem>();
-  for (const set of ruleSets) {
-    for (const id of set.rule.project_ids) byProject.set(id, set);
-  }
-  const fallback = ruleSets.find((set) => set.name === defaultName);
+  const resolve = ruleSetResolver(ruleSets, defaultName);
   const governed = new Map<RuleSetItem, IssueItem[]>();
   for (const issue of issues) {
-    const set = byProject.get(issue.project_id) ?? fallback;
+    const set = resolve(issue.project_id);
     if (set) governed.set(set, [...(governed.get(set) ?? []), issue]);
   }
 

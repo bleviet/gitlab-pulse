@@ -359,10 +359,9 @@ def test_list_versions_newest_first_then_template(tmp_path: Path) -> None:
 
     versions = store.list_versions("default")
 
-    assert [v.kind for v in versions] == ["history", "history", "template"]
-    assert versions[0].id > versions[1].id
+    assert [v.kind for v in versions] == ["history", "template"]
     assert versions[0].saved_at is not None and versions[0].saved_at.tzinfo is not None
-    assert versions[2].id == "template" and versions[2].saved_at is None
+    assert versions[1].id == "template" and versions[1].saved_at is None
     assert [v.kind for v in store.list_versions("other")] == ["template"]
 
 
@@ -371,7 +370,8 @@ def test_list_versions_without_template_entry_and_no_name_bleed(tmp_path: Path) 
     template.joinpath("a.yaml").write_text("team: a\n", encoding="utf-8")
     template.joinpath("a-b.yaml").write_text("team: ab\n", encoding="utf-8")
     sets = {s.name: s for s in store.list_rule_sets()[0]}
-    store.write("a-b", DomainRule(team="ab2"), sets["a-b"].revision)
+    stored = store.write("a-b", DomainRule(team="ab2"), sets["a-b"].revision)
+    store.write("a-b", DomainRule(team="ab3"), stored.revision)
     template.joinpath("a.yaml").unlink()
 
     versions = store.list_versions("a")
@@ -388,6 +388,18 @@ def test_read_version(tmp_path: Path) -> None:
     assert store.read_version("default", versions[0].id).team == "v1"
     assert store.read_version("default", versions[1].id).team == "default"
     assert store.read_version("default", "template").team == "default"
+
+def test_list_versions_hides_history_copies_equal_to_the_template(
+    tmp_path: Path,
+) -> None:
+    store, user, _ = _make_store(tmp_path)
+    _two_saves(store)
+
+    assert len(list((user / ".history").glob("default-*.yaml"))) == 2
+    versions = store.list_versions("default")
+    assert [v.kind for v in versions] == ["history", "template"]
+    assert store.read_version("default", versions[0].id).team == "v1"
+
 
 
 @pytest.mark.parametrize(

@@ -660,7 +660,7 @@ class RuleStore:
             versions.append(
                 RuleVersion(id=version_id, kind="history", saved_at=saved_at)
             )
-        if (self.template_path / f"{name}.yaml").is_file():
+        if template_bytes is not None:
             versions.append(
                 RuleVersion(id=TEMPLATE_VERSION_ID, kind="template", saved_at=None)
             )
@@ -701,8 +701,14 @@ class RuleStore:
                 self.user_path / template_file.name, template_file.read_bytes()
             )
 
+        template_file = self.template_path / f"{name}.yaml"
+        template_bytes = template_file.read_bytes() if template_file.is_file() else None
     @staticmethod
     def _history_glob(name: str) -> str:
+            # The first save snapshots the template copy it just seeded; the
+            # template entry covers it.
+            if template_bytes is not None and path.read_bytes() == template_bytes:
+                continue
         return f"{name}-????????T????????????Z.yaml"
 
     def _archive(self, target: Path, name: str) -> None:

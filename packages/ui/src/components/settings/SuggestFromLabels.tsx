@@ -1,23 +1,26 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Wand2 } from "lucide-react";
 import type { LabelInventoryItem } from "../../lib/labelInventory";
+import { matchesPattern, ruleLabelPatterns } from "../../lib/rulePatterns";
 import {
   applySuggestions,
+  isBacklogWord,
   otherUnmappedLabels,
   SUGGEST_SCOPES,
   suggestRows,
   type StageKind,
   type SuggestSection,
 } from "../../lib/ruleSuggestions";
+import { STAGE_KIND_LABELS } from "../../lib/ruleDraft";
 import type { RuleSetBody } from "../../lib/types";
 import { rowNamesForSection } from "./sections";
 
 const OTHER_LIMIT = 20;
 
 const KIND_WORDS: Record<StageKind, string> = {
-  active: "active stage",
-  waiting: "waiting stage",
-  completed: "completed stage",
+  active: `${STAGE_KIND_LABELS.active.toLowerCase()} stage`,
+  waiting: `${STAGE_KIND_LABELS.waiting.toLowerCase()} stage`,
+  completed: `${STAGE_KIND_LABELS.completed.toLowerCase()} stage`,
 };
 
 const NOUNS: Record<SuggestSection, string> = {
@@ -55,6 +58,16 @@ export function SuggestFromLabels({
       ),
     [rule, inventory, suggestions],
   );
+  const backlogLabels = useMemo(() => {
+    if (section !== "stages") return [];
+    const patterns = ruleLabelPatterns(rule);
+    return inventory.filter(
+      (item) =>
+        item.count > 0 &&
+        isBacklogWord(item.name) &&
+        !patterns.some((pattern) => matchesPattern(pattern, item.name)),
+    );
+  }, [section, rule, inventory]);
   const [showAll, setShowAll] = useState(false);
   const [open, setOpen] = useState(autoOpen);
   const [chosen, setChosen] = useState<Set<string>>(
@@ -157,6 +170,12 @@ export function SuggestFromLabels({
                 ))}
               </ul>
             </>
+          )}
+          {backlogLabels.length > 0 && (
+            <p className="settings-hint">
+              Backlog is automatic: {backlogLabels.map((item) => item.name).join(", ")} need
+              {backlogLabels.length === 1 ? "s" : ""} no stage.
+            </p>
           )}
           {others.length > 0 && (
             <div

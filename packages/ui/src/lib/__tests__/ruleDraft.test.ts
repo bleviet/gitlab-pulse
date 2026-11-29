@@ -8,6 +8,7 @@ import {
   problemsWithPrefix,
   removeAt,
   setCategoryValues,
+  STAGE_KIND_LABELS,
   teamNameInUse,
   updateAt,
   validateRuleSet,
@@ -120,6 +121,15 @@ describe("validateRuleSet", () => {
       "workflow.stages.1.type",
       "workflow.stages.2.name",
     ]);
+  });
+
+  it("names the stage kinds as the buttons do", () => {
+    const rule = makeRule();
+    rule.workflow.stages = [{ name: "A", labels: [], type: "bogus", description: "" }];
+    const [problem] = validateRuleSet(rule);
+    expect(problem.message).toBe("Choose Active, Waiting or Done.");
+    for (const label of Object.values(STAGE_KIND_LABELS)) expect(problem.message).toContain(label);
+    expect(problem.message).not.toContain("Completed");
   });
 
   it("flags context problems and empty patterns in title and required labels", () => {

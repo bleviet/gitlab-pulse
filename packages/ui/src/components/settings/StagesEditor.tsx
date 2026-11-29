@@ -1,16 +1,19 @@
 import { useState, type ReactNode } from "react";
 import { Plus } from "lucide-react";
 import type { LabelInventoryItem } from "../../lib/labelInventory";
-import { moveItem, problemsWithPrefix, removeAt, STAGE_TYPES, updateAt } from "../../lib/ruleDraft";
+import {
+  moveItem,
+  problemsWithPrefix,
+  removeAt,
+  STAGE_KIND_LABELS,
+  STAGE_TYPES,
+  updateAt,
+} from "../../lib/ruleDraft";
 import type { CountChange, WorkflowStage } from "../../lib/types";
 import { MatcherInput } from "./MatcherInput";
 import { RowControls } from "./RowControls";
 
-const STAGE_KINDS: Array<{ value: (typeof STAGE_TYPES)[number]; label: string }> = [
-  { value: "active", label: "Active" },
-  { value: "waiting", label: "Waiting" },
-  { value: "completed", label: "Done" },
-];
+const STAGE_KINDS = STAGE_TYPES.map((value) => ({ value, label: STAGE_KIND_LABELS[value] }));
 
 interface StagesEditorProps {
   stages: WorkflowStage[];

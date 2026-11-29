@@ -118,6 +118,20 @@ interface Proposal {
   kind?: StageKind;
 }
 
+const BACKLOG_WORDS = ["backlog", "todo", "to do", "open"];
+
+/**
+ * Whether a label only says "not started": issues without a stage are in
+ * Backlog already, so such a label needs no row. A `scope::` counts only when
+ * the scope names a stage (`status::todo`).
+ */
+export function isBacklogWord(label: string): boolean {
+  const at = label.indexOf("::");
+  const value = at > 0 ? label.slice(at + 2) : label;
+  if (at > 0 && !SUGGEST_SCOPES.stages.includes(label.slice(0, at).toLowerCase())) return false;
+  return BACKLOG_WORDS.includes(value.toLowerCase().replace(/[-_:\s]+/g, " ").trim());
+}
+
 function lookup(table: Record<string, string>, word: string): string | undefined {
   return Object.hasOwn(table, word) ? table[word] : undefined;
 }
@@ -156,7 +170,7 @@ function scoped(section: SuggestSection, label: string): Proposal | null {
   const value = label.slice(at + 2);
   if (!SUGGEST_SCOPES[section].includes(label.slice(0, at).toLowerCase()) || value === "") return null;
   const name = displayName(section, value);
-  if (name === "" || (section === "stages" && name.toLowerCase() === "backlog")) return null;
+  if (name === "" || (section === "stages" && isBacklogWord(label))) return null;
   return section === "stages" ? { name, kind: stageKind(value) } : { name };
 }
 
@@ -255,7 +269,10 @@ export function suggestRows(
   return suggestions.sort((a, b) => compare(section, a, b));
 }
 
-/** Labels used on issues that no rule of `rule` matches, except `exclude`, most used first. */
+/**
+ * Labels used on issues that no rule of `rule` matches, except `exclude` and
+ * the words Backlog already covers, most used first.
+ */
 export function otherUnmappedLabels(
   rule: RuleSetBody,
   inventory: LabelInventoryItem[],
@@ -268,6 +285,7 @@ export function otherUnmappedLabels(
       (item) =>
         item.count > 0 &&
         !skipped.has(item.name) &&
+        !isBacklogWord(item.name) &&
         !patterns.some((pattern) => matchesPattern(pattern, item.name)),
     )
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));

@@ -132,10 +132,11 @@ describe("rule editing", () => {
       "/api/admin/rules/default/versions",
       true,
     );
-    expect(versions.body.versions.map((v) => v.kind)).toEqual(["history", "template"]);
-    const first = versions.body.versions[0];
-    expect(first?.saved_at).toMatch(/^\d{4}-\d\d-\d\dT/);
-    const old = await get<{ rule: Record<string, unknown> }>(`/api/admin/rules/default/versions/${first?.id}`, true);
+    // The snapshot is a copy of the seeded template, which the template entry already lists.
+    expect(versions.body.versions.map((v) => v.kind)).toEqual(["template"]);
+    const [snapshot] = readdirSync(join(h.rulesDir, ".history"));
+    const id = /-(\d{8}T\d{12}Z)\.yaml$/.exec(snapshot ?? "")?.[1];
+    const old = await get<{ rule: Record<string, unknown> }>(`/api/admin/rules/default/versions/${id}`, true);
     expect(old.status).toBe(200);
     expect(JSON.stringify(old.body.rule)).not.toContain("urgent");
     const template = await get<{ rule: unknown }>("/api/admin/rules/default/versions/template", true);

@@ -1219,9 +1219,14 @@ export class RuleStore {
     const versions: RuleVersion[] = [];
     for (const id of await this.historyIds(name)) {
       const savedAt = stampToIso(id);
-      if (savedAt !== null) versions.push({ id, kind: "history", savedAt });
+      if (savedAt === null) continue;
+      // The first save snapshots the template copy it just seeded; the template entry covers it.
+      if (templateText !== null && (await this.files.read(snapshotName(name, id))) === templateText) {
+        continue;
+      }
+      versions.push({ id, kind: "history", savedAt });
     }
-    if ((await this.template?.read(`${name}.yaml`)) != null) {
+    if (templateText !== null) {
       versions.push({ id: TEMPLATE_VERSION_ID, kind: "template", savedAt: null });
     }
     return versions;
@@ -1233,6 +1238,7 @@ export class RuleStore {
    * @throws InvalidRuleSetNameError, RuleSetNotFoundError,
    *   RuleVersionNotFoundError, RuleYamlParseError (the snapshot is unreadable)
    */
+    const templateText = (await this.template?.read(`${name}.yaml`)) ?? null;
   async readVersion(name: string, versionId: string): Promise<DomainRule> {
     const text = await this.readVersionText(name, versionId);
     const parsed = parseRuleFile(`${name}.yaml`, text);

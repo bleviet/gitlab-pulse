@@ -36,6 +36,8 @@ interface RuleEditorPopoverProps {
   saving: boolean;
   deleting: boolean;
   inventory: LabelInventoryItem[];
+  /** Labels of the issues this rule set judges, for the suggestions. */
+  suggestInventory: LabelInventoryItem[];
   projectInventory: ProjectInfo[];
   claimedBy: Record<number, string>;
   problems: Record<string, string>;
@@ -84,6 +86,7 @@ export function RuleEditorPopover({
   saving,
   deleting,
   inventory,
+  suggestInventory,
   projectInventory,
   claimedBy,
   problems,
@@ -104,7 +107,7 @@ export function RuleEditorPopover({
     <SuggestFromLabels
       section={target}
       rule={draft}
-      inventory={inventory}
+      inventory={suggestInventory}
       canEdit={canEdit}
       autoOpen={active.suggest}
       onChange={onChange}

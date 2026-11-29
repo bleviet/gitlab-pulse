@@ -562,6 +562,7 @@ export function App() {
             saving={ruleEditor.saving}
             deleting={ruleEditor.actions.busy}
             inventory={ruleEditor.inventory}
+            suggestInventory={ruleEditor.suggestInventory}
             projectInventory={ruleEditor.projectInventory}
             claimedBy={ruleEditor.claimedBy}
             problems={ruleEditor.problems}

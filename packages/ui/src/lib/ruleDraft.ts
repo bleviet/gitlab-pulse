@@ -8,6 +8,13 @@ import { parsePattern } from "./rulePatterns";
 
 export const STAGE_TYPES = ["active", "waiting", "completed"] as const;
 
+/** What the stage kind buttons read; problem messages use the same words. */
+export const STAGE_KIND_LABELS: Record<(typeof STAGE_TYPES)[number], string> = {
+  active: "Active",
+  waiting: "Waiting",
+  completed: "Done",
+};
+
 export function moveItem<T>(list: T[], index: number, delta: number): T[] {
   const target = index + delta;
   if (index < 0 || index >= list.length || target < 0 || target >= list.length) {
@@ -168,7 +175,9 @@ export function validateRuleSet(rule: RuleSetBody, context?: RuleSetContext): Ru
     if (!(STAGE_TYPES as readonly string[]).includes(stage.type)) {
       problems.push({
         path: `workflow.stages.${i}.type`,
-        message: "Choose Active, Waiting or Completed.",
+        message: `Choose ${STAGE_TYPES.slice(0, -1)
+          .map((type) => STAGE_KIND_LABELS[type])
+          .join(", ")} or ${STAGE_KIND_LABELS[STAGE_TYPES[STAGE_TYPES.length - 1]]}.`,
       });
     }
     checkPatterns(stage.labels, `workflow.stages.${i}.labels`, problems);

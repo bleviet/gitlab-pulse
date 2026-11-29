@@ -103,6 +103,48 @@ describe("SuggestFromLabels other labels", () => {
     ]);
   });
 
+  it("names stage kinds as the stage buttons do", () => {
+    render(
+      <SuggestFromLabels
+        section="stages"
+        rule={rule()}
+        inventory={inv(["doing", 2], ["review", 2], ["done", 2])}
+        canEdit
+        autoOpen
+        onChange={vi.fn()}
+      />,
+    );
+    const suggestions = screen.getByRole("group", { name: "Suggestions from your labels" });
+    expect(suggestions).toHaveTextContent("← doing · 2 issues · active stage");
+    expect(suggestions).toHaveTextContent("← review · 2 issues · waiting stage");
+    expect(suggestions).toHaveTextContent("← done · 2 issues · done stage");
+  });
+
+  it("explains that To Do and Backlog labels need no stage, without listing them as unmapped", () => {
+    render(
+      <SuggestFromLabels
+        section="stages"
+        rule={rule()}
+        inventory={inv(["To Do", 6], ["backlog", 2], ["Spike", 1])}
+        canEdit
+        autoOpen
+        onChange={vi.fn()}
+      />,
+    );
+    const other = screen.getByRole("group", { name: OTHER });
+    expect(within(other).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(other).queryByText(/To Do/)).toBeNull();
+    expect(screen.getByText(/Backlog is automatic/)).toHaveTextContent("To Do");
+    expect(screen.getByText(/Backlog is automatic/)).toHaveTextContent("backlog");
+  });
+
+  it("does not mention the backlog note for other sections", () => {
+    render(
+      <SuggestFromLabels section="type" rule={rule()} inventory={inv(["To Do", 6], ["Spike", 1])} canEdit autoOpen onChange={vi.fn()} />,
+    );
+    expect(screen.queryByText(/Backlog is automatic/)).toBeNull();
+  });
+
   it("is hidden when every label is used", () => {
     render(
       <SuggestFromLabels section="type" rule={rule()} inventory={inv(["type::bug", 3])} canEdit autoOpen onChange={vi.fn()} />,

@@ -665,15 +665,12 @@ def test_rule_versions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         item = res.json()["rule_set"]
 
     versions = client.get("/api/admin/rules/default/versions").json()["versions"]
-    assert [v["kind"] for v in versions] == ["history", "history", "template"]
-    assert versions[0]["id"] > versions[1]["id"]
-    assert versions[0]["saved_at"].endswith("+00:00") and versions[2]["saved_at"] is None
+    assert [v["kind"] for v in versions] == ["history", "template"]
+    assert versions[0]["saved_at"].endswith("+00:00") and versions[1]["saved_at"] is None
     assert client.get("/api/admin/rules/nope/versions").status_code == 404
 
     newest = client.get(f"/api/admin/rules/default/versions/{versions[0]['id']}")
     assert newest.json()["rule"]["team"] == "one"
-    oldest = client.get(f"/api/admin/rules/default/versions/{versions[1]['id']}")
-    assert oldest.json()["rule"]["team"] == "shipped"
     shipped = client.get("/api/admin/rules/default/versions/template")
     assert shipped.json()["rule"]["team"] == "shipped"
     assert client.get("/api/admin/rules/default/versions/not-an-id").status_code == 404

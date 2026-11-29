@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   computeSetupNudge,
   dismissSetup,
+  issuesGovernedBy,
   isSetupDismissed,
   setupDismissKey,
   unmappedLabels,
@@ -113,8 +114,48 @@ describe("unmappedLabels", () => {
   });
 });
 
+describe("unmappedLabels backlog words", () => {
+  it("does not count the words Backlog already covers", () => {
+    const issues = [
+      issue(["To Do", "todo", "to-do", "Backlog", "open", "status::todo", "workflow::backlog", "type::open"]),
+    ];
+    expect(unmappedLabels(issues, shipped)).toEqual([{ name: "type::open", count: 1 }]);
+  });
+});
+
+describe("issuesGovernedBy", () => {
+  const team = ruleSet("team", rule({ project_ids: [2, 3] }));
+  const sets = [ruleSet("default", shipped), team, ruleSet("solo", rule({ project_ids: [4] }))];
+  const issues = [1, 2, 3, 4, 5].map((id) => issue([`p${id}`], { project_id: id }));
+  const ids = (list: IssueItem[]) => list.map((i) => i.project_id);
+
+  it("returns the issues of the projects a rule set claims", () => {
+    expect(ids(issuesGovernedBy(issues, sets, "default", "team", [2, 3]))).toEqual([2, 3]);
+    expect(ids(issuesGovernedBy(issues, sets, "default", "solo", [4]))).toEqual([4]);
+  });
+
+  it("gives the default rule set the projects no other set claims", () => {
+    expect(ids(issuesGovernedBy(issues, sets, "default", "default", []))).toEqual([1, 5]);
+  });
+
+  it("follows the project ids being edited instead of the saved ones", () => {
+    expect(ids(issuesGovernedBy(issues, sets, "default", "team", [2]))).toEqual([2]);
+    expect(ids(issuesGovernedBy(issues, sets, "default", "default", []))).toEqual([1, 5]);
+    expect(ids(issuesGovernedBy(issues, sets, "default", "default", [3]))).toEqual([1, 3, 5]);
+  });
+
+  it("is empty for a rule set that does not exist", () => {
+    expect(issuesGovernedBy(issues, sets, "default", "missing", [1])).toEqual([]);
+  });
+});
+
 describe("computeSetupNudge", () => {
   const sets = [ruleSet("default", shipped)];
+
+  it("ignores To Do and Backlog labels even when most issues are unclassified", () => {
+    const issues = [issue(["To Do"]), issue(["todo"]), issue(["open", "Backlog"])];
+    expect(computeSetupNudge(issues, sets, "default")).toBeNull();
+  });
 
   it("is null without issues", () => {
     expect(computeSetupNudge([], sets, "default")).toBeNull();
