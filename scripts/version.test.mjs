@@ -70,6 +70,16 @@ describe("set and check", () => {
     assert.deepEqual(findMismatches(work, parseTag("v2032.01")), ["pyproject.toml: has 2031.12.0, expected 2032.1.0"]);
   });
 
+  it("handles files checked out with CRLF line endings (Windows)", () => {
+    for (const target of targets(work)) {
+      const path = join(work, target.file);
+      writeFileSync(path, readFileSync(path, "utf8").replace(/\r?\n/g, "\r\n"));
+    }
+    assert.equal(main(["set", "2033.03"], work, quiet), 0);
+    assert.equal(main(["check", "v2033.03"], work, quiet), 0);
+    assert.match(readFileSync(join(work, "pyproject.toml"), "utf8"), /version = "2033\.3\.0"\r\n/);
+  });
+
   it("rejects an invalid tag and unknown commands", () => {
     assert.equal(main(["check", "v2032.1"], work, quiet), 1);
     assert.equal(main(["set", "nonsense"], work, quiet), 1);

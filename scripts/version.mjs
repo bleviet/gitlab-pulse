@@ -71,9 +71,9 @@ export function targets(root) {
       file: "package-lock.json",
       rules: [
         { pattern: VERSION_LINE, value: "version" },
-        { pattern: /("": \{\n\s+"name": "[^"]+",\n\s+"version": ")([^"]*)(")/, value: "version" },
+        { pattern: /("": \{\r?\n\s+"name": "[^"]+",\r?\n\s+"version": ")([^"]*)(")/, value: "version" },
         {
-          pattern: /("(?:apps|packages)\/[\w-]+": \{\n\s+"name": "@gitlab-pulse\/[\w-]+",\n\s+"version": ")([^"]*)(")/g,
+          pattern: /("(?:apps|packages)\/[\w-]+": \{\r?\n\s+"name": "@gitlab-pulse\/[\w-]+",\r?\n\s+"version": ")([^"]*)(")/g,
           value: "version",
           min: dirs.length,
         },
@@ -87,11 +87,11 @@ export function targets(root) {
         { pattern: /("wix": \{\s*"version": ")([^"]*)(")/, value: "msiVersion" },
       ],
     },
-    { file: "apps/desktop/src-tauri/Cargo.toml", rules: [{ pattern: /(\[package\]\n(?:(?!\[).*\n)*?version = ")([^"]*)(")/, value: "version" }] },
-    { file: "apps/desktop/src-tauri/Cargo.lock", rules: [{ pattern: /(name = "gitlab-pulse-desktop"\nversion = ")([^"]*)(")/, value: "version" }] },
-    { file: "pyproject.toml", rules: [{ pattern: /(\[project\]\n(?:(?!\[).*\n)*?version = ")([^"]*)(")/, value: "version" }] },
-    { file: "uv.lock", rules: [{ pattern: /(name = "gitlab-pulse"\nversion = ")([^"]*)(")/, value: "version" }] },
-    { file: "app/dashboard/service.py", rules: [{ pattern: /(except PackageNotFoundError:\n        return ")([^"]*)(")/, value: "version" }] },
+    { file: "apps/desktop/src-tauri/Cargo.toml", rules: [{ pattern: /(\[package\]\r?\n(?:(?!\[)[^\n]*\n)*?version = ")([^"]*)(")/, value: "version" }] },
+    { file: "apps/desktop/src-tauri/Cargo.lock", rules: [{ pattern: /(name = "gitlab-pulse-desktop"\r?\nversion = ")([^"]*)(")/, value: "version" }] },
+    { file: "pyproject.toml", rules: [{ pattern: /(\[project\]\r?\n(?:(?!\[)[^\n]*\n)*?version = ")([^"]*)(")/, value: "version" }] },
+    { file: "uv.lock", rules: [{ pattern: /(name = "gitlab-pulse"\r?\nversion = ")([^"]*)(")/, value: "version" }] },
+    { file: "app/dashboard/service.py", rules: [{ pattern: /(except PackageNotFoundError:\r?\n        return ")([^"]*)(")/, value: "version" }] },
     { file: "app/dashboard/schemas.py", rules: [{ pattern: /(    version: str = ")([^"]*)(")/, value: "version" }] },
     { file: "app/dashboard/server.py", rules: [{ pattern: /(FastAPI\(\s*title="GitLab Pulse API",\s*version=")([^"]*)(")/, value: "version" }] },
   ];
