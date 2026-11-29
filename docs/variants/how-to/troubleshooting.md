@@ -139,3 +139,141 @@ database, the folder is not writable by the container user (ID 1000). Run
 
 A value like `1,abc` stops the server at startup. Use only whole numbers
 separated by commas.
+
+## The Set up your view banner keeps showing or does not show
+
+The banner reads `N of your labels aren't used by any rule yet.` and has the
+buttons **Set up your view** and a dismiss button.
+
+It **keeps showing** when there is still at least one label that no rule uses,
+and Pulse can suggest a row for some unused label or most open issues have no
+type, no priority and no stage. Check these:
+
+1. Click **Set up your view** and look at the lists **Other labels on your issues
+   not used by any rule**. Those are the labels that count.
+2. Labels on closed issues count too. An old label on a few closed issues keeps
+   the banner up. Map it, or dismiss the banner.
+3. Only label matchers count. A label that only appears in a title matcher is
+   still unused.
+4. Each issue is judged by the rule set of its own project, or by the default
+   rule set. You may have saved another rule set. See [Set up rules per
+   team](set-up-rules-per-team.md).
+5. Click the dismiss button (its name is `Dismiss`) to hide it. Pulse remembers
+   this in the browser or app, until any rule set is saved.
+
+It **does not show** when editing is unlocked, when every label is used, when no
+unused label can be suggested and most open issues already have a value, or when
+you dismissed it. You can still change rules: click **Edit** in the top bar.
+
+## A label is not matched
+
+A label that you mapped still gives `Unset`, or the wrong value.
+
+1. **Case and spelling.** A plain matcher equals the whole label, with upper and
+   lower case. `Bug` is not `bug`. Point at the chip. If it says `No issue
+   matches this right now`, no issue has that label.
+2. **Scoped labels.** GitLab shows `type::bug` as `type` and `bug`. The label is
+   the whole text `type::bug`.
+3. **A row higher up wins.** Pulse stops at the first row that matches. Move
+   the row you want up.
+4. **Another rule set.** The issue's project may use another rule set than the
+   one you edited. Open **Projects** and check which projects the rule set
+   covers.
+5. **Closed issues.** Closed issues are always in the stage `Done`, whatever
+   their labels.
+6. **YAML quotes.** In a file, `No`, `Yes`, `On`, `Off` and bare numbers are not
+   text. Write `"No"`. See [Match titles and use
+   regex](match-titles-and-regex.md#write-patterns-in-yaml).
+7. **You did not apply the change.** Click **Save & apply**. The notice must say
+   `Saved. The dashboard has been recalculated.`
+8. **Old data on screen.** If you edited the file on disk, click the refresh
+   button in the top bar.
+
+## A rule file is ignored or two rule sets clash
+
+You see one of these:
+
+```text
+1 rule file could not be read and is ignored: platform.yaml
+```
+
+This appears in the edit bar while editing is unlocked. The file is not valid
+YAML, or a key has the wrong kind of value. The bar shows only the file name.
+Open the file in a text editor. Common causes are a tab used for indentation, a
+`\d` inside double quotes, and an unquoted `No` or `Yes` where text belongs. The
+[Rules YAML reference](../reference/rules-yaml.md#messages) lists the messages.
+To replace a broken file from inside the app, use **More**, then **Import YAML**
+with the same rule set name. The broken file is kept in `.history`.
+The file must also end in `.yaml`. A `.yml` file is not read.
+
+```text
+Two rule files claim the same project, so the effect cannot be calculated. Ask the person who maintains the rule files to fix this.
+```
+
+Two files list the same project in `project_ids`. Pulse ignores the one that
+comes later in the alphabet. Find the project ID in both files and remove it from
+one. Also check that only one file has an empty `project_ids` list.
+
+```text
+Project 12 is already used by the rule set 'web'.
+```
+
+You tried to save a rule set that lists a project that another rule set has.
+Remove the project in the other rule set first, or choose another project.
+
+If all your rule files are ignored, the shipped template does not take over.
+Every issue then shows `Unset` and `Backlog`. Fix the files, or move them out of
+the rules folder to go back to the template.
+
+## Saving fails
+
+| You see | What to do |
+|---|---|
+| `N problems need fixing before these rules can be saved.` with a list | Fix each line. The path tells you where, for example `workflow.stages.2.type`. The edit bar shows `N problems`, and the problem text is under the row. |
+| `These rules were changed by someone else. Reload to see the latest version.` | Someone saved the same rule set after you opened it. Click **Reload latest**, and make your change again. |
+| `Your session has ended. Unlock editing to save.` | The admin login ran out. Click **Edit** and enter the admin password again. Your draft is still there. |
+| `Your rules were saved, but recalculating the dashboard failed.` | The file is saved. Open the log lines below the notice, and see [Data looks stale](#data-looks-stale). |
+| `Saved and recalculated, but the dashboard could not be refreshed. Use the refresh button in the top bar.` | Click the refresh button. |
+
+**Save & apply** is grey when you have no changes, when there are problems, or
+while it saves. **Import YAML** and **New team rule set** are grey while you
+have unsaved changes. Save or discard first.
+
+If the **Edit** button asks for a password and you do not know it: on a server
+and on a Remote profile, the password is the one the server admin set with
+`ADMIN_PASSWORD`. A Local profile asks for no password. See
+[Configuration](../reference/configuration.md).
+
+## A regex is rejected
+
+You see, under a matcher in the editor:
+
+```text
+This advanced pattern is not valid: atomic groups (?>...) are not supported.
+```
+
+The text after the colon is the reason. The list of forms that work and the
+forms that are rejected is in [Match titles and use
+regex](match-titles-and-regex.md#what-regex-pulse-accepts). The most common
+causes are `(?i)` in the middle of a pattern (move it to the start), `(?<name>`
+instead of `(?P<name>`, and an escape such as `\p{L}` or `\h` that Python does
+not know.
+
+If you edit a file by hand and the whole file does not load with `Invalid escape
+sequence \d`, you used `\d` inside double quotes. Use single quotes, or write
+`\\d`.
+
+## My colour changes do not show
+
+1. You changed a rule set that is not the default one. Only the default rule set
+   sets colours.
+2. You chose another colour theme than `Bahonavi Pulse` in **Appearance**. Such a
+   theme puts its own colours on top for you. Switch back to see the rule
+   colours.
+3. You changed the colour for the light theme and look at the dark theme, or the
+   other way. Each theme has its own value.
+4. You did not click **Save & apply**.
+5. The key does not match the name. The key is the row name in lower case, so the
+   row `Urgent` uses the key `urgent`.
+
+See [Change colours](change-colours.md).

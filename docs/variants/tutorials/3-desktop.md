@@ -120,3 +120,5 @@ to show tray icons.
 - Look at a team server: [Connect to a remote
   server](../how-to/connect-to-remote-server.md).
 - Where your data is stored: [Data locations](../reference/data-locations.md).
+- Customize your view, so it matches your labels: [Make Pulse fit your
+  labels](4-make-pulse-fit-your-labels.md).

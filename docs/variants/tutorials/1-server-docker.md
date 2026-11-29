@@ -117,3 +117,5 @@ docker volume rm pulse-demo-data
   GitLab](../how-to/connect-server-to-gitlab.md).
 - Run it for a team: [Deploy, update and roll back](../how-to/deploy-update-rollback.md).
 - Compare with the other variants: [Which variant should I use?](../README.md).
+- Customize your view, once you use your own GitLab: [Make Pulse fit your
+  labels](4-make-pulse-fit-your-labels.md).

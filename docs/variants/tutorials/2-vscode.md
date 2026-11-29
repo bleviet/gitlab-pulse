@@ -130,3 +130,5 @@ issue](../how-to/create-branch-from-issue.md).
 - Look at your team's server too: [Connect to a remote
   server](../how-to/connect-to-remote-server.md).
 - Understand the timing: [How sync works](../explanation/how-sync-works.md).
+- Customize your view, so it matches your labels: [Make Pulse fit your
+  labels](4-make-pulse-fit-your-labels.md).

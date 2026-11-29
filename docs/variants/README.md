@@ -54,6 +54,14 @@ can also add a Local profile for their own projects.
 Each profile and each server is its own instance. Instances share nothing, not
 even rules. See [Instances and data](explanation/instances-and-data.md).
 
+## Customize your view
+
+The view follows rules that map your GitLab labels to issue types, priorities and
+workflow stages. If you run Pulse on your own GitLab and most issues show `Unset`
+or `Backlog`, start with the tutorial [Make Pulse fit your
+labels](tutorials/4-make-pulse-fit-your-labels.md). The how-to guides next to it
+cover single tasks, such as [Set up rules per team](how-to/set-up-rules-per-team.md).
+
 ## Status of each variant
 
 - Web server: the Docker image is the default build of this repository. It has
@@ -78,6 +86,7 @@ the background.
 1. [Run Pulse in Docker with demo data](tutorials/1-server-docker.md)
 2. [Use Pulse in VS Code](tutorials/2-vscode.md)
 3. [Install the desktop app](tutorials/3-desktop.md)
+4. [Make Pulse fit your labels](tutorials/4-make-pulse-fit-your-labels.md)
 
 ### How-to guides (solve one task)
 
@@ -86,6 +95,13 @@ the background.
 - [Connect to a remote server](how-to/connect-to-remote-server.md)
 - [Manage profiles](how-to/manage-profiles.md)
 - [Share rules between instances](how-to/share-rules.md)
+- [Map labels to types, priorities and impact](how-to/map-labels-to-types-priorities-impact.md)
+- [Define workflow stages](how-to/define-workflow-stages.md)
+- [Group work into contexts](how-to/group-work-into-contexts.md)
+- [Set up rules per team](how-to/set-up-rules-per-team.md)
+- [Match titles and use regex](how-to/match-titles-and-regex.md)
+- [Change colours](how-to/change-colours.md)
+- [Edit the rules YAML directly](how-to/edit-the-yaml-directly.md)
 - [Sync and run a full check](how-to/sync-and-full-check.md)
 - [Create a branch from an issue](how-to/create-branch-from-issue.md)
 - [Build from source](how-to/build-from-source.md)
@@ -96,6 +112,7 @@ the background.
 - [Variants at a glance](reference/variants-at-a-glance.md)
 - [Configuration](reference/configuration.md)
 - [Data locations](reference/data-locations.md)
+- [Rules YAML reference](reference/rules-yaml.md)
 - [Commands](reference/commands.md)
 - [Freshness indicator](reference/freshness-indicator.md)
 
@@ -103,6 +120,7 @@ the background.
 
 - [How the variants fit together](explanation/how-the-variants-fit.md)
 - [Instances and data](explanation/instances-and-data.md)
+- [How rules shape the view](explanation/how-rules-shape-the-view.md)
 - [How sync works](explanation/how-sync-works.md)
 - [Security in plain words](explanation/security-in-plain-words.md)
 

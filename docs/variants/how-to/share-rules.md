@@ -56,4 +56,5 @@ replaced a rule set, the old version stays available under **More**, then
   the way to start it from your team's rules instead.
 
 For the reasons behind the copy model, see [Instances and
-data](../explanation/instances-and-data.md).
+data](../explanation/instances-and-data.md). To change a rule set before or after
+a copy, see [Edit the rules YAML directly](edit-the-yaml-directly.md).

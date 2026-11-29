@@ -73,3 +73,4 @@ see.
 - [How the variants fit together](how-the-variants-fit.md)
 - [Data locations](../reference/data-locations.md)
 - [Manage profiles](../how-to/manage-profiles.md)
+- [How rules shape the view](how-rules-shape-the-view.md)
