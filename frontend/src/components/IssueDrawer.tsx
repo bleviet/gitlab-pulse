@@ -25,7 +25,7 @@ import { isPlainLeftClick } from "../lib/clicks";
 import { hexWithAlpha } from "../lib/colors";
 import { clearGitLabToken, getGitLabToken, setGitLabToken } from "../lib/gitlabToken";
 import { sanitizeGitLabHtml, sanitizeSvg } from "../lib/gitlabHtml";
-import { findMermaidBlocks, renderMermaidSvg } from "../lib/mermaidRender";
+import { buildMermaidPreviewSvg, findMermaidBlocks, renderMermaidSvg } from "../lib/mermaidRender";
 import type {
   GitLabUser,
   IssueDetail,
@@ -413,7 +413,7 @@ function GitLabHtml({
   const mermaidTheme = useDocumentTheme();
 
   const openMermaidPreview = useCallback((figure: HTMLElement) => {
-    const svg = figure.innerHTML;
+    const svg = buildMermaidPreviewSvg(figure);
     if (!svg) return;
     setPreview({
       kind: "svg",

@@ -3581,6 +3581,9 @@ textarea.issue-drawer-input {
 }
 
 .image-preview-svg {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   max-width: 95vw;
   max-height: 90vh;
   overflow: auto;
@@ -3593,8 +3596,5 @@ textarea.issue-drawer-input {
 
 .image-preview-svg svg {
   display: block;
-  max-width: 90vw;
-  max-height: 82vh;
-  width: auto;
-  height: auto;
+  flex-shrink: 0;
 }

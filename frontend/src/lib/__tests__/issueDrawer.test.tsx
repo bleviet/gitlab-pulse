@@ -611,7 +611,7 @@ describe("IssueDrawer", () => {
 
     it("renders GitLab mermaid code blocks as sanitized diagrams and opens preview on click", async () => {
       mermaidRender.mockResolvedValue({
-        svg: '<svg xmlns="http://www.w3.org/2000/svg"><text>Pipeline Flow</text><script>alert(1)</script></svg>',
+        svg: '<svg id="pulse-mermaid-1" xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 600 200" style="max-width: 600px;"><style>#pulse-mermaid-1 text{fill:#333}</style><text>Pipeline Flow</text><script>alert(1)</script></svg>',
       });
       mockFetch({
         [DETAIL_ROUTE]: () =>
@@ -637,9 +637,13 @@ describe("IssueDrawer", () => {
 
       fireEvent.click(figure);
       const dialog = screen.getByRole("dialog", { name: "Image preview" });
-      expect(within(dialog).getByRole("img", { name: "Mermaid diagram" }).innerHTML).toContain(
-        "Pipeline Flow",
-      );
+      const previewContainer = within(dialog).getByRole("img", { name: "Mermaid diagram" });
+      expect(previewContainer.innerHTML).toContain("Pipeline Flow");
+      const previewSvg = previewContainer.querySelector("svg");
+      expect(previewSvg?.getAttribute("id")).toBe("pulse-mermaid-1-preview");
+      expect(Number(previewSvg?.getAttribute("width"))).toBeGreaterThan(0);
+      expect(Number(previewSvg?.getAttribute("height"))).toBeGreaterThan(0);
+      expect(previewContainer.innerHTML).toContain("#pulse-mermaid-1-preview");
     });
 
     it("keeps the original code block visible when Mermaid rendering fails", async () => {
