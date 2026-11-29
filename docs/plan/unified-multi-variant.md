@@ -427,7 +427,7 @@ Built in Phase 5 (see `apps/desktop/README.md` for the details and what is not v
 - Superseded: `.github/workflows/release.yml` now builds the desktop app and the VS Code extension on one `vYYYY.NN` tag (see `docs/variants/how-to/build-from-source.md`). The tag pattern below is the original plan.
 - Matrix build via `tauri-apps/tauri-action` on git tags `desktop-v*`:
   - `windows-latest` -> `.msi` & `.exe` (NSIS)
-  - `macos-latest` -> universal `.dmg`
+  - `macos-latest` -> `.dmg` (Apple silicon only; originally planned as universal)
   - `ubuntu-22.04` -> `.AppImage` & `.deb`
 - Publishes a draft release. Updater artifacts and `latest.json` (`tauri-plugin-updater`) are produced only when `TAURI_SIGNING_PRIVATE_KEY` and `PULSE_UPDATER_PUBKEY` exist.
 

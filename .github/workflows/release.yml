@@ -5,7 +5,7 @@ name: Release
 # version file; the check job fails when the tag and the files disagree.
 #
 # Result: one draft GitHub release named after the tag, with the desktop
-# installers (Windows .msi and NSIS .exe, macOS universal .dmg, Linux
+# installers (Windows .msi and NSIS .exe, macOS Apple silicon .dmg, Linux
 # .AppImage and .deb) and the VS Code extension .vsix. The server is released
 # as the tag itself (build the Docker image from it).
 #
@@ -135,7 +135,7 @@ jobs:
           - platform: windows-latest
             args: "--bundles msi,nsis"
           - platform: macos-latest
-            args: "--target universal-apple-darwin --bundles dmg"
+            args: "--target aarch64-apple-darwin --bundles dmg"
           - platform: ubuntu-22.04
             args: "--bundles appimage,deb"
     runs-on: ${{ matrix.platform }}
@@ -155,7 +155,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin' || '' }}
 
       - uses: swatinem/rust-cache@v2
         with:
@@ -169,6 +169,12 @@ jobs:
             librsvg2-dev libssl-dev libdbus-1-dev patchelf
 
       - run: npm ci
+
+      # Typecheck and tests run once in the check job. Windows runs the tests again:
+      # they have caught path-separator bugs the Linux run cannot see.
+      - name: Run the tests (Windows)
+        if: matrix.platform == 'windows-latest'
+        run: npm test
 
       # The UI is built by `beforeBuildCommand` in tauri.conf.json (npm run build).
 

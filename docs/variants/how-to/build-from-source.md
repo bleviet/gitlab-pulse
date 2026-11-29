@@ -150,7 +150,7 @@ runs the type check and the tests, creates one draft GitHub release named after
 the tag, and attaches:
 
 - Windows: an NSIS `.exe` and an `.msi`.
-- macOS: a universal `.dmg`.
+- macOS: a `.dmg` for Apple silicon (M1 or later). There is no Intel build.
 - Linux: an `.AppImage` and a `.deb`.
 - The `.vsix` of the VS Code extension.
 

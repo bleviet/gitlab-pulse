@@ -38,3 +38,21 @@ export function countMatchingLabels(raw: string, labelNames: string[]): number |
   if (mode === "exact") return labelNames.filter((name) => name === value).length;
   return labelNames.filter((name) => name.includes(value)).length;
 }
+
+/**
+ * Whether a label matches a rule pattern, as the processor matches it:
+ * `contains:` and `exact:` are case-sensitive, `regex:` is a search. Python's
+ * leading `(?i)` flag is honoured; a regex the browser cannot compile matches
+ * nothing.
+ */
+export function matchesPattern(raw: string, label: string): boolean {
+  const { mode, value } = parsePattern(raw);
+  if (mode === "exact") return label === value;
+  if (mode === "contains") return label.includes(value);
+  const insensitive = value.startsWith("(?i)");
+  try {
+    return new RegExp(insensitive ? value.slice(4) : value, insensitive ? "i" : "").test(label);
+  } catch {
+    return false;
+  }
+}

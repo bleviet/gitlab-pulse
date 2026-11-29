@@ -33,7 +33,7 @@ Open the releases page of the repository
 |---|---|
 | Windows (installer) | `GitLab.Pulse_2026.1.0_x64-setup.exe` |
 | Windows (MSI package) | `GitLab.Pulse_2026.1.0_x64_en-US.msi` |
-| macOS (Intel and Apple silicon) | `GitLab.Pulse_2026.1.0_universal.dmg` |
+| macOS (Apple silicon, M1 or later; no Intel build) | `GitLab.Pulse_2026.1.0_aarch64.dmg` |
 | Linux (portable) | `GitLab.Pulse_2026.1.0_amd64.AppImage` |
 | Linux (Debian and Ubuntu) | `GitLab.Pulse_2026.1.0_amd64.deb` |
 

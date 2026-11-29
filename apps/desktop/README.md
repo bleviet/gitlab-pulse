@@ -61,8 +61,8 @@ Linux needs `libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev
 librsvg2-dev libssl-dev libdbus-1-dev pkg-config`; macOS needs the Xcode
 command line tools; Windows needs the MSVC build tools and WebView2.
 Installers are built by `.github/workflows/release.yml` on tags `vYYYY.NN`
-(Windows `.msi` and NSIS `.exe`, macOS universal `.dmg`, Linux `.AppImage` and
-`.deb`); the same workflow releases the VS Code extension. The app version is
+(Windows `.msi` and NSIS `.exe`, macOS `.dmg` for Apple silicon only (M1 or
+later, no Intel build), Linux `.AppImage` and `.deb`); the same workflow releases the VS Code extension. The app version is
 `YYYY.N.0` (`2026.1.0` for `v2026.01`). The Windows MSI format limits its major
 version to 255, so `bundle.windows.wix.version` in `tauri.conf.json` holds the
 MSI version `YY.N.0` (`26.1.0`). `node scripts/version.mjs set 2026.01` keeps

@@ -37,7 +37,7 @@ has run it on that system yet.
 |---|---|
 | Web server | Docker, or Node.js 22 to run from source |
 | VS Code extension | VS Code 1.101 or later. Local profiles also need Node.js 22.13 or later in the editor, which VS Code 1.101 has. |
-| Desktop app | Windows (MSI or NSIS), macOS (universal DMG) or Linux (AppImage or DEB). Linux needs a Secret Service for the token. |
+| Desktop app | Windows (MSI or NSIS), macOS (DMG, Apple silicon M1 or later only) or Linux (AppImage or DEB). Linux needs a Secret Service for the token. |
 
 ## How much was tested
 
