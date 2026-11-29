@@ -701,4 +701,53 @@ describe("IssueDrawer", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(props.onClose).toHaveBeenCalledTimes(1);
   });
+
+  describe("resizing", () => {
+    beforeEach(() => {
+      document.documentElement.style.removeProperty("--issue-drawer-width");
+      Object.defineProperty(window, "innerWidth", { value: 1440, configurable: true });
+    });
+
+    it("resizes by dragging the left handle, persists width, and resets on double-click", () => {
+      mockFetch({ [DETAIL_ROUTE]: () => new Promise<Response>(() => {}) });
+      renderDrawer();
+
+      const handle = screen.getByRole("separator", { name: "Resize issue panel" });
+      expect(handle).toHaveAttribute("aria-valuenow", "560");
+      expect(document.documentElement.style.getPropertyValue("--issue-drawer-width")).toBe("560px");
+
+      fireEvent(handle, new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 880 }));
+      fireEvent(window, new MouseEvent("pointermove", { clientX: 700 }));
+      fireEvent(window, new MouseEvent("pointerup"));
+
+      expect(handle).toHaveAttribute("aria-valuenow", "740");
+      expect(document.documentElement.style.getPropertyValue("--issue-drawer-width")).toBe("740px");
+      expect(localStorage.getItem("pulse_issue_drawer_width")).toBe("740");
+
+      fireEvent.doubleClick(handle);
+      expect(handle).toHaveAttribute("aria-valuenow", "560");
+      expect(localStorage.getItem("pulse_issue_drawer_width")).toBe("560");
+    });
+
+    it("supports keyboard resizing and clamps within bounds", () => {
+      mockFetch({ [DETAIL_ROUTE]: () => new Promise<Response>(() => {}) });
+      localStorage.setItem("pulse_issue_drawer_width", "600");
+      renderDrawer();
+
+      const handle = screen.getByRole("separator", { name: "Resize issue panel" });
+      expect(handle).toHaveAttribute("aria-valuenow", "600");
+
+      fireEvent.keyDown(handle, { key: "ArrowLeft" });
+      expect(handle).toHaveAttribute("aria-valuenow", "624");
+
+      fireEvent.keyDown(handle, { key: "ArrowRight", shiftKey: true });
+      expect(handle).toHaveAttribute("aria-valuenow", "560");
+
+      fireEvent.keyDown(handle, { key: "ArrowLeft", shiftKey: true });
+      expect(handle).toHaveAttribute("aria-valuenow", "624");
+
+      fireEvent.keyDown(handle, { key: "Home" });
+      expect(handle).toHaveAttribute("aria-valuenow", "560");
+    });
+  });
 });

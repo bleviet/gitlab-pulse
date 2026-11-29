@@ -3059,13 +3059,52 @@ select {
   right: 0;
   bottom: 0;
   z-index: 95;
-  width: min(560px, 100vw);
+  width: min(var(--issue-drawer-width, 560px), 100vw);
   display: flex;
   flex-direction: column;
   background: var(--bg-card);
   border-left: 1px solid var(--line-strong);
   box-shadow: var(--shadow);
   animation: issue-drawer-in 0.28s var(--ease);
+}
+
+.issue-drawer-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -5px;
+  width: 10px;
+  cursor: col-resize;
+  z-index: 2;
+  touch-action: none;
+}
+
+.issue-drawer-resizer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 3px;
+  border-radius: 2px;
+  background: transparent;
+  transition: background-color 0.15s ease;
+}
+
+.issue-drawer-resizer:hover::after,
+.issue-drawer-resizer:focus-visible::after,
+.issue-drawer-resizer.is-resizing::after {
+  background: var(--accent);
+}
+
+.issue-drawer-resizer:focus-visible {
+  outline: none;
+}
+
+@media (max-width: 640px) {
+  .issue-drawer-resizer {
+    display: none;
+  }
 }
 
 @keyframes issue-drawer-in {
@@ -3080,7 +3119,7 @@ select {
 @media (min-width: 1280px) {
   .pulse-app.has-issue-drawer .pulse-main {
     width: auto;
-    margin-right: min(560px, 100vw);
+    margin-right: min(var(--issue-drawer-width, 560px), 100vw);
   }
 }
 

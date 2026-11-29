@@ -6,7 +6,9 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
+  type PointerEvent as ReactPointerEvent,
 } from "react";
 import { createPortal } from "react-dom";
 import { ExternalLink, Tag, X } from "lucide-react";
@@ -48,6 +50,38 @@ interface IssueDrawerProps {
 const TEXT_ENTRY_SELECTOR = 'input:not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable]:not([contenteditable="false"])';
 // Other popovers, dialogs and menus close on Escape themselves without calling preventDefault.
 const OVERLAY_SELECTOR = '[role="dialog"], [role="menu"], [role="listbox"]';
+const DRAWER_WIDTH_KEY = "pulse_issue_drawer_width";
+const DEFAULT_DRAWER_WIDTH = 560;
+const MIN_DRAWER_WIDTH = 360;
+const MAX_DRAWER_WIDTH_CAP = 1280;
+
+function maxDrawerWidth(): number {
+  const viewport = typeof window === "undefined" ? 1440 : window.innerWidth || 1440;
+  return Math.max(MIN_DRAWER_WIDTH, Math.min(MAX_DRAWER_WIDTH_CAP, Math.floor(viewport * 0.85)));
+}
+
+function clampDrawerWidth(width: number): number {
+  return Math.min(maxDrawerWidth(), Math.max(MIN_DRAWER_WIDTH, Math.round(width)));
+}
+
+function readStoredDrawerWidth(): number {
+  try {
+    const raw = localStorage.getItem(DRAWER_WIDTH_KEY);
+    if (!raw) return clampDrawerWidth(DEFAULT_DRAWER_WIDTH);
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? clampDrawerWidth(parsed) : clampDrawerWidth(DEFAULT_DRAWER_WIDTH);
+  } catch {
+    return clampDrawerWidth(DEFAULT_DRAWER_WIDTH);
+  }
+}
+
+function saveDrawerWidth(width: number): void {
+  try {
+    localStorage.setItem(DRAWER_WIDTH_KEY, String(width));
+  } catch {
+    // Ignore storage errors (private browsing / quota).
+  }
+}
 
 interface GitLabAccount {
   token: string | null;
@@ -1084,6 +1118,92 @@ export function IssueDrawer({
   onDataChanged,
 }: IssueDrawerProps) {
   const [detailLoaded, setDetailLoaded] = useState(false);
+  const [width, setWidth] = useState<number>(readStoredDrawerWidth);
+  const [resizing, setResizing] = useState(false);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+
+  useLayoutEffect(() => {
+    document.documentElement.style.setProperty("--issue-drawer-width", `${width}px`);
+  }, [width]);
+
+  useEffect(() => {
+    const onResize = () => {
+      setWidth((current) => clampDrawerWidth(current));
+    };
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      dragCleanupRef.current?.();
+    };
+  }, []);
+
+  const updateWidth = useCallback((next: number) => {
+    const clamped = clampDrawerWidth(next);
+    setWidth(clamped);
+    saveDrawerWidth(clamped);
+  }, []);
+
+  const handleResizeStart = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      dragCleanupRef.current?.();
+      const startX = e.clientX;
+      const startWidth = width;
+      const prevUserSelect = document.body.style.userSelect;
+      const prevCursor = document.body.style.cursor;
+      document.body.style.userSelect = "none";
+      document.body.style.cursor = "col-resize";
+      setResizing(true);
+
+      let latest = startWidth;
+      const onMove = (moveEvent: PointerEvent) => {
+        if (!Number.isFinite(moveEvent.clientX)) return;
+        latest = clampDrawerWidth(startWidth + (startX - moveEvent.clientX));
+        setWidth(latest);
+      };
+      const cleanup = () => {
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", finish);
+        window.removeEventListener("pointercancel", finish);
+        document.body.style.userSelect = prevUserSelect;
+        document.body.style.cursor = prevCursor;
+        dragCleanupRef.current = null;
+      };
+      const finish = () => {
+        cleanup();
+        setResizing(false);
+        saveDrawerWidth(latest);
+      };
+
+      dragCleanupRef.current = cleanup;
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", finish);
+      window.addEventListener("pointercancel", finish);
+    },
+    [width],
+  );
+
+  const handleResetWidth = useCallback(() => {
+    updateWidth(DEFAULT_DRAWER_WIDTH);
+  }, [updateWidth]);
+
+  const handleResizeKeyDown = useCallback(
+    (e: ReactKeyboardEvent<HTMLDivElement>) => {
+      const step = e.shiftKey ? 64 : 24;
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        updateWidth(width + step);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        updateWidth(width - step);
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        updateWidth(DEFAULT_DRAWER_WIDTH);
+      }
+    },
+    [width, updateWidth],
+  );
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -1099,7 +1219,25 @@ export function IssueDrawer({
   }, [onClose]);
 
   return (
-    <aside className="issue-drawer" role="complementary" aria-label={`Issue #${issue.iid} details`}>
+    <aside
+      className={`issue-drawer${resizing ? " is-resizing" : ""}`}
+      role="complementary"
+      aria-label={`Issue #${issue.iid} details`}
+    >
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize issue panel"
+        aria-valuemin={MIN_DRAWER_WIDTH}
+        aria-valuemax={maxDrawerWidth()}
+        aria-valuenow={width}
+        tabIndex={0}
+        className={`issue-drawer-resizer${resizing ? " is-resizing" : ""}`}
+        title="Drag to resize · Double-click to reset width"
+        onPointerDown={handleResizeStart}
+        onDoubleClick={handleResetWidth}
+        onKeyDown={handleResizeKeyDown}
+      />
       <header className="issue-drawer-head">
         <div className="issue-drawer-head-main">
           <div className="issue-drawer-meta">
