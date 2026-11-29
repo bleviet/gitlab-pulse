@@ -21,7 +21,7 @@ yet. You install it from a `.vsix` file.
 
 **Desktop app.** A normal program for Windows, macOS and Linux. It lives in
 the system tray, so it keeps the data fresh after you close the window. The
-installers are only in a draft GitHub release (`desktop-v0.1.0`) for now, so
+installers are only in a draft GitHub release (tag `v2026.01`) for now, so
 treat the app as a first test version.
 
 ## Local and Remote profiles

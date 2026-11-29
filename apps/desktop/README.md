@@ -60,9 +60,13 @@ cd apps/desktop && npm run tauri build          # installers for the current OS
 Linux needs `libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev
 librsvg2-dev libssl-dev libdbus-1-dev pkg-config`; macOS needs the Xcode
 command line tools; Windows needs the MSVC build tools and WebView2.
-Installers are built by `.github/workflows/release-desktop.yml` on tags
-`desktop-v<version>` (Windows `.msi` and NSIS `.exe`, macOS universal `.dmg`,
-Linux `.AppImage` and `.deb`).
+Installers are built by `.github/workflows/release.yml` on tags `vYYYY.NN`
+(Windows `.msi` and NSIS `.exe`, macOS universal `.dmg`, Linux `.AppImage` and
+`.deb`); the same workflow releases the VS Code extension. The app version is
+`YYYY.N.0` (`2026.1.0` for `v2026.01`). The Windows MSI format limits its major
+version to 255, so `bundle.windows.wix.version` in `tauri.conf.json` holds the
+MSI version `YY.N.0` (`26.1.0`). `node scripts/version.mjs set 2026.01` keeps
+both in sync.
 
 Rust unit tests and a compile check without installing the toolchain:
 
@@ -294,9 +298,10 @@ it only when the secrets `TAURI_SIGNING_PRIVATE_KEY` and
 variable `PULSE_UPDATER_ENDPOINT`) and builds with `--features updater`;
 `tauri-action` then uploads the signatures and `latest.json`. The release fails
 when the secrets exist but the variable does not: there is no default, because
-GitHub's `latest` release is the newest release of any tag, so a newer
-`vscode-v*` release would hide `latest.json`. Use a URL that stays stable for
-this app, for example a fixed release tag that the workflow keeps updated. At run time the app asks `app_info.updater` and, only if true,
+GitHub's `latest` release is the newest release, so a later release without
+`latest.json` (for example one built without the signing secrets) would hide it.
+Use a URL that stays stable for this app, for example a fixed release tag that
+the workflow keeps updated. At run time the app asks `app_info.updater` and, only if true,
 checks once per start and asks before installing and restarting.
 
 ### Content security policy

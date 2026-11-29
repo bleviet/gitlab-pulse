@@ -135,7 +135,7 @@ From the repository root, with Node 22 (`.nvmrc`):
 npm ci
 npm run build -w @gitlab-pulse/vscode      # core, ui dist-vscode, esbuild bundle, asset copy
 npm run package -w @gitlab-pulse/vscode    # apps/vscode/gitlab-pulse-<version>.vsix
-code --install-extension apps/vscode/gitlab-pulse-0.1.0.vsix
+code --install-extension apps/vscode/gitlab-pulse-2026.1.0.vsix
 ```
 
 The build produces `dist/extension.cjs` (esbuild; `vscode` and `node:sqlite`
@@ -150,12 +150,14 @@ Tests and type check: `npm test -w @gitlab-pulse/vscode` and
 `vscode` module (`tests/vscodeMock.ts`); the handler tests (real `PulseEngine`,
 mocked GitLab) are in `packages/core/tests/host/`.
 
-Releases: pushing a `vscode-v<version>` tag runs
-`.github/workflows/release-vscode.yml`, which runs the tests, attaches the
-`.vsix` to the GitHub release, and publishes to the Visual Studio Marketplace and
-Open VSX when the `VSCE_PAT` and `OVSX_PAT` secrets exist (`vsce` and `ovsx`
-read them from the environment). The tag must match the version in
-`apps/vscode/package.json`.
+Releases: pushing a `vYYYY.NN` tag (for example `v2026.01`) runs
+`.github/workflows/release.yml`, which releases all variants together. For the
+extension it runs the tests, attaches the `.vsix` to the draft GitHub release,
+and publishes to the Visual Studio Marketplace and Open VSX when the `VSCE_PAT`
+and `OVSX_PAT` secrets exist (`vsce` and `ovsx` read them from the
+environment). The extension version is `YYYY.N.0` (`2026.1.0` for `v2026.01`);
+set it with `node scripts/version.mjs set 2026.01`, which also updates the other
+variants. Details are in `docs/variants/how-to/build-from-source.md`.
 
 ## Known limits
 

@@ -67,7 +67,9 @@ def create_app(
                 with contextlib.suppress(asyncio.CancelledError):
                     await task
 
-    application = FastAPI(title="GitLab Pulse API", version="0.1.0", lifespan=lifespan)
+    application = FastAPI(
+        title="GitLab Pulse API", version="2026.1.0", lifespan=lifespan
+    )
     application.add_middleware(GZipMiddleware, minimum_size=1000)
     application.add_middleware(
         CORSMiddleware,

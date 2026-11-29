@@ -59,7 +59,7 @@ const engine = new PulseEngine({
   fetch: globalThis.fetch,
   gitlab: { baseUrl: "https://gitlab.example.com", token: process.env.GITLAB_TOKEN ?? null },
   projectIds: [101, 102],      // empty: use projects that already synced
-  version: "0.1.0",
+  version: "2026.1.0",
   reconcileIntervalMs: 24 * 3_600_000,
 });
 await engine.init();

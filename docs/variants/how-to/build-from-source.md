@@ -65,21 +65,19 @@ gitlab-pulse:python .`.
 npm ci
 npm run build -w @gitlab-pulse/vscode      # core, web page, bundle, assets
 npm run package -w @gitlab-pulse/vscode    # writes apps/vscode/gitlab-pulse-<version>.vsix
-code --install-extension apps/vscode/gitlab-pulse-0.1.0.vsix
+code --install-extension apps/vscode/gitlab-pulse-2026.1.0.vsix
 ```
 
 The version in the file name comes from `apps/vscode/package.json`. Replace
-`0.1.0` if it differs.
+`2026.1.0` if it differs.
 
 To test the extension in a real VS Code, run `npm run test:integration -w
 @gitlab-pulse/vscode`. It downloads VS Code, installs the `.vsix` into a
 temporary profile, and runs the tests. On a machine without a screen, start it
 with `xvfb-run -a`, as the CI job does.
 
-Releases: pushing a tag `vscode-v<version>` (matching the version in
-`apps/vscode/package.json`) makes CI build the `.vsix`, attach it to the GitHub
-release, and publish it to the Marketplace and Open VSX if the publishing
-secrets exist.
+Releases are described in [Releases](#releases) below: one tag releases the
+`.vsix` and the desktop installers together.
 
 ## Desktop app
 
@@ -114,24 +112,58 @@ npm run tauri build                        # build installers for this system
 `apps/desktop/src-tauri/resources/rules/`.
 
 `tauri build` builds installers for the system you run it on only. The
-release pipeline `.github/workflows/release-desktop.yml` builds all three
-systems. It starts when you push a tag `desktop-v<version>` that matches the
-version in `apps/desktop/package.json` and `tauri.conf.json`. It creates a draft
-release with these files:
-
-- Windows: an NSIS `.exe` and an `.msi`.
-- macOS: a universal `.dmg`.
-- Linux: an `.AppImage` and a `.deb`.
-
-In-app updates are built only when the signing secrets and the repository
-variable `PULSE_UPDATER_ENDPOINT` exist. Without them, the installers contain
-no updater.
+release pipeline builds all three systems (see [Releases](#releases)).
 
 To run the desktop end-to-end test on Linux in Docker:
 
 ```bash
 apps/desktop/e2e/run-in-docker.sh
 ```
+
+## Releases
+
+All variants share one version. A release tag has the form `vYYYY.NN`, for
+example `v2026.01`; `NN` has two digits and starts at `01` each year. The
+version in the package files is `YYYY.N.0`, so `v2026.01` is `2026.1.0` and
+`v2026.12` is `2026.12.0`. We use a year-based scheme because the variants
+(server, VS Code extension, desktop app) are released together and the date
+tells users how old an installation is. The Windows MSI format limits its major
+version to 255, so the MSI gets `YY.N.0` instead (`26.1.0` for `v2026.01`,
+set in `bundle.windows.wix.version` in `tauri.conf.json`). The MSI file name and
+every other file keep the full version.
+
+To prepare a release:
+
+```bash
+node scripts/version.mjs set 2026.02     # updates every package.json, the lock files,
+                                         # tauri.conf.json, Cargo.toml, pyproject.toml, ...
+git commit -am "chore: release v2026.02"
+git tag v2026.02
+git push origin v2026.02
+```
+
+`node scripts/version.mjs check v2026.02` verifies that the tag and all files
+agree; CI runs it first and fails on a mismatch.
+
+Pushing the tag starts `.github/workflows/release.yml`. It checks the version,
+runs the type check and the tests, creates one draft GitHub release named after
+the tag, and attaches:
+
+- Windows: an NSIS `.exe` and an `.msi`.
+- macOS: a universal `.dmg`.
+- Linux: an `.AppImage` and a `.deb`.
+- The `.vsix` of the VS Code extension.
+
+The server has no release asset; build the Docker image from the tag. The
+extension is published to the Visual Studio Marketplace and Open VSX only when
+the `VSCE_PAT` and `OVSX_PAT` secrets exist. In-app updates are built only when
+the signing secrets and the repository variable `PULSE_UPDATER_ENDPOINT` exist;
+without them the installers contain no updater.
+
+To try the pipeline without releasing, run the workflow manually from the
+Actions tab (or `gh workflow run release.yml -f tag=v2026.01 -f dry_run=true`).
+A dry run builds everything and keeps the files as workflow artifacts. It
+creates no release and publishes nothing.
 
 ## Tests for the contract between server and clients
 

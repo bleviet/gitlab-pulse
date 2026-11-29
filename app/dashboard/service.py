@@ -41,7 +41,7 @@ def _app_version() -> str:
     try:
         return pkg_version("gitlab-pulse")
     except PackageNotFoundError:
-        return "0.1.0"
+        return "2026.1.0"
 
 
 def _is_missing(value: object) -> bool:

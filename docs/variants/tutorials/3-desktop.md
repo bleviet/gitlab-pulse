@@ -7,7 +7,7 @@ At the end you will have: the desktop app installed, a Local profile that syncs
 your GitLab projects, a first sync done, and a feel for how the app behaves
 when you close the window.
 
-Status: the installers exist only in a draft GitHub release, `desktop-v0.1.0`,
+Status: the installers exist only in a draft GitHub release, `v2026.01`,
 and the released installers themselves are untested. An automated test runs a
 debug build on Linux. The tray, close-to-tray, and background sync while the
 window is hidden are not tested on any system. The keychain and the updater are
@@ -27,15 +27,15 @@ You need:
 
 Open the releases page of the repository
 (<https://github.com/bleviet/gitlab-pulse/releases>) and find
-`GitLab Pulse desktop desktop-v0.1.0`. Download the file for your system (or use the file you built yourself):
+`GitLab Pulse v2026.01`. Download the file for your system (or use the file you built yourself). In the file names below, `2026.1.0` is the version of release `v2026.01`; a later release has a different version:
 
 | System | File |
 |---|---|
-| Windows (installer) | `GitLab.Pulse_0.1.0_x64-setup.exe` |
-| Windows (MSI package) | `GitLab.Pulse_0.1.0_x64_en-US.msi` |
-| macOS (Intel and Apple silicon) | `GitLab.Pulse_0.1.0_universal.dmg` |
-| Linux (portable) | `GitLab.Pulse_0.1.0_amd64.AppImage` |
-| Linux (Debian and Ubuntu) | `GitLab.Pulse_0.1.0_amd64.deb` |
+| Windows (installer) | `GitLab.Pulse_2026.1.0_x64-setup.exe` |
+| Windows (MSI package) | `GitLab.Pulse_2026.1.0_x64_en-US.msi` |
+| macOS (Intel and Apple silicon) | `GitLab.Pulse_2026.1.0_universal.dmg` |
+| Linux (portable) | `GitLab.Pulse_2026.1.0_amd64.AppImage` |
+| Linux (Debian and Ubuntu) | `GitLab.Pulse_2026.1.0_amd64.deb` |
 
 The release does not set up code signing. Your system may warn you that the
 program is from an unknown publisher. This is expected for now. Only continue
@@ -48,14 +48,14 @@ if the file comes from the repository release or from your own build.
 - **Linux, Debian or Ubuntu:**
 
   ```bash
-  sudo apt install ./GitLab.Pulse_0.1.0_amd64.deb
+  sudo apt install ./GitLab.Pulse_2026.1.0_amd64.deb
   ```
 
 - **Linux, AppImage:**
 
   ```bash
-  chmod +x GitLab.Pulse_0.1.0_amd64.AppImage
-  ./GitLab.Pulse_0.1.0_amd64.AppImage
+  chmod +x GitLab.Pulse_2026.1.0_amd64.AppImage
+  ./GitLab.Pulse_2026.1.0_amd64.AppImage
   ```
 
 Start **GitLab Pulse** from your application menu.

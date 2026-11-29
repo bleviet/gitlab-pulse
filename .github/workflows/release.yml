@@ -1,0 +1,271 @@
+name: Release
+
+# One tag releases every variant. Tag a release as vYYYY.NN (for example
+# v2026.01) after `node scripts/version.mjs set 2026.01` has updated every
+# version file; the check job fails when the tag and the files disagree.
+#
+# Result: one draft GitHub release named after the tag, with the desktop
+# installers (Windows .msi and NSIS .exe, macOS universal .dmg, Linux
+# .AppImage and .deb) and the VS Code extension .vsix. The server is released
+# as the tag itself (build the Docker image from it).
+#
+# Run it by hand (workflow_dispatch) with `tag` and `dry_run`. A dry run builds
+# everything and keeps the files as workflow artifacts; it creates no release
+# and publishes nothing.
+#
+# In-app updates are built only when both secrets exist:
+#   TAURI_SIGNING_PRIVATE_KEY (and TAURI_SIGNING_PRIVATE_KEY_PASSWORD if it has one)
+#   PULSE_UPDATER_PUBKEY      the public key `tauri signer generate` printed
+# and then the repository variable PULSE_UPDATER_ENDPOINT (the URL of
+# latest.json) is required: the job fails without it, because GitHub's
+# "latest" release is the newest release, so a later release without
+# latest.json would hide it. Without the secrets the installers are unsigned
+# and contain no updater (the `updater` cargo feature is off).
+#
+# The extension is published to the Visual Studio Marketplace and Open VSX only
+# when the secrets VSCE_PAT and OVSX_PAT exist and the run is not a dry run.
+on:
+  push:
+    tags: ["v[0-9][0-9][0-9][0-9].[0-9][0-9]"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, vYYYY.NN (must match the version files on the selected branch)"
+        required: true
+        type: string
+      dry_run:
+        description: "Build everything and upload workflow artifacts; create no release and publish nothing"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  # The tag and the dry-run flag are resolved once here, after the tag format
+  # has been validated; later jobs read them from these outputs.
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      dry_run: ${{ steps.resolve.outputs.dry_run }}
+    env:
+      EVENT_NAME: ${{ github.event_name }}
+      INPUT_TAG: ${{ inputs.tag }}
+      INPUT_DRY_RUN: ${{ inputs.dry_run }}
+      REF_NAME: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Resolve the tag and check it against the version files
+        id: resolve
+        run: |
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+            tag="${INPUT_TAG}"
+            dry_run="${INPUT_DRY_RUN}"
+          else
+            tag="${REF_NAME}"
+            dry_run="false"
+          fi
+          node scripts/version.mjs check "${tag}"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "dry_run=${dry_run}" >> "$GITHUB_OUTPUT"
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  # One draft release for all jobs; each of them uploads into it. A dry run
+  # creates nothing and the id stays empty.
+  create-release:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      release_id: ${{ steps.release.outputs.id }}
+    env:
+      TAG: ${{ needs.check.outputs.tag }}
+      DRY_RUN: ${{ needs.check.outputs.dry_run }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - id: release
+        run: |
+          if [ "${DRY_RUN}" = "true" ]; then
+            echo "Dry run: no release is created."
+            echo "id=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          id="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate \
+            --jq ".[] | select(.tag_name == \"${TAG}\") | .id" | head -n 1)"
+          if [ -z "${id}" ]; then
+            id="$(gh api "repos/${GITHUB_REPOSITORY}/releases" \
+              -f tag_name="${TAG}" \
+              -f target_commitish="${GITHUB_SHA}" \
+              -f name="${TAG}" \
+              -f body="See the assets below: desktop installers for Windows, macOS and Linux, and the VS Code extension (.vsix)." \
+              -F draft=true --jq .id)"
+          fi
+          echo "id=${id}" >> "$GITHUB_OUTPUT"
+
+  desktop:
+    needs: [check, create-release]
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            args: "--bundles msi,nsis"
+          - platform: macos-latest
+            args: "--target universal-apple-darwin --bundles dmg"
+          - platform: ubuntu-22.04
+            args: "--bundles appimage,deb"
+    runs-on: ${{ matrix.platform }}
+    env:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      PULSE_UPDATER_PUBKEY: ${{ secrets.PULSE_UPDATER_PUBKEY }}
+      PULSE_UPDATER_ENDPOINT: ${{ vars.PULSE_UPDATER_ENDPOINT }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri -> target
+
+      - name: Install Linux build dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
+            librsvg2-dev libssl-dev libdbus-1-dev patchelf
+
+      - run: npm ci
+
+      # The UI is built by `beforeBuildCommand` in tauri.conf.json (npm run build).
+
+      - name: Enable the updater (signing secrets present)
+        if: env.TAURI_SIGNING_PRIVATE_KEY != '' && env.PULSE_UPDATER_PUBKEY != ''
+        shell: bash
+        run: |
+          if [ -z "${PULSE_UPDATER_ENDPOINT}" ]; then
+            echo "The updater signing secrets exist but the repository variable PULSE_UPDATER_ENDPOINT is not set." >&2
+            exit 1
+          fi
+          node -e '
+            const config = {
+              bundle: { createUpdaterArtifacts: true },
+              plugins: {
+                updater: {
+                  pubkey: process.env.PULSE_UPDATER_PUBKEY,
+                  endpoints: [process.env.PULSE_UPDATER_ENDPOINT],
+                },
+              },
+            };
+            require("fs").writeFileSync("apps/desktop/updater.conf.json", JSON.stringify(config));
+          '
+          echo "UPDATER_ARGS=--config updater.conf.json --features updater" >> "$GITHUB_ENV"
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: apps/desktop
+          releaseId: ${{ needs.create-release.outputs.release_id }}
+          args: ${{ matrix.args }} ${{ env.UPDATER_ARGS }}
+
+      - name: Keep the installers as workflow artifacts (dry run)
+        if: needs.check.outputs.dry_run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.platform }}
+          if-no-files-found: error
+          path: |
+            apps/desktop/src-tauri/target/**/release/bundle/msi/*.msi
+            apps/desktop/src-tauri/target/**/release/bundle/nsis/*.exe
+            apps/desktop/src-tauri/target/**/release/bundle/dmg/*.dmg
+            apps/desktop/src-tauri/target/**/release/bundle/appimage/*.AppImage
+            apps/desktop/src-tauri/target/**/release/bundle/deb/*.deb
+
+  vscode:
+    needs: [check, create-release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.check.outputs.tag }}
+      DRY_RUN: ${{ needs.check.outputs.dry_run }}
+      RELEASE_ID: ${{ needs.create-release.outputs.release_id }}
+      # vsce and ovsx read their tokens from these variables; they are never passed on a command line.
+      VSCE_PAT: ${{ secrets.VSCE_PAT }}
+      OVSX_PAT: ${{ secrets.OVSX_PAT }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - run: npm ci
+
+      - name: Build and package
+        run: |
+          npm run build -w @gitlab-pulse/vscode
+          npm run package -w @gitlab-pulse/vscode
+
+      - name: Keep the .vsix as a workflow artifact (dry run)
+        if: env.DRY_RUN == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vscode-vsix
+          if-no-files-found: error
+          path: apps/vscode/gitlab-pulse-*.vsix
+
+      # `gh release upload <tag>` does not find draft releases, so the upload goes by release id.
+      - name: Attach the .vsix to the draft release
+        if: env.DRY_RUN != 'true'
+        run: |
+          for file in apps/vscode/gitlab-pulse-*.vsix; do
+            name="$(basename "${file}")"
+            old="$(gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets" --paginate \
+              --jq ".[] | select(.name == \"${name}\") | .id")"
+            if [ -n "${old}" ]; then
+              gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/assets/${old}"
+            fi
+            gh api -X POST "https://uploads.github.com/repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets?name=${name}" \
+              -H "Content-Type: application/octet-stream" --input "${file}"
+          done
+
+      - name: Publish to the Visual Studio Marketplace
+        if: env.DRY_RUN != 'true' && env.VSCE_PAT != ''
+        run: npx --no-install vsce publish --packagePath apps/vscode/gitlab-pulse-*.vsix
+
+      - name: Publish to Open VSX
+        if: env.DRY_RUN != 'true' && env.OVSX_PAT != ''
+        run: npx --no-install ovsx publish apps/vscode/gitlab-pulse-*.vsix

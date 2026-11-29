@@ -2,7 +2,7 @@
   "name": "@gitlab-pulse/vscode",
   "displayName": "GitLab Pulse",
   "description": "GitLab issue analytics in VS Code: local SQLite sync or a GitLab Pulse server, with a status bar freshness indicator and an issue tree.",
-  "version": "0.1.0",
+  "version": "2026.1.0",
   "publisher": "bleviet",
   "license": "MIT",
   "private": true,
@@ -105,7 +105,7 @@
     "test:integration": "node test-integration/run.mjs"
   },
   "dependencies": {
-    "@gitlab-pulse/core": "^0.1.0"
+    "@gitlab-pulse/core": "^2026.1.0"
   },
   "devDependencies": {
     "@types/mocha": "10.0.10",

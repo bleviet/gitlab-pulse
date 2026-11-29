@@ -49,7 +49,7 @@ In the terminal you should see lines like these:
 ```text
 SEED_LOCAL_DATA is enabled. Checking if local data is needed...
 No data found. Seeding synthetic test data...
-GitLab Pulse 0.1.0 listening on http://0.0.0.0:8501
+GitLab Pulse 2026.1.0 listening on http://0.0.0.0:8501
 ```
 
 The version number may differ.

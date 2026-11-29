@@ -29,7 +29,7 @@ has run it on that system yet.
 | Who syncs | The server, with `GITLAB_TOKEN` | Your Local profile, with your own token | Your Local profile, with your own token |
 | Where GitLab tokens live | `GITLAB_TOKEN` in the server's environment. A user's drawer token is in the browser's `localStorage`. | VS Code secret storage | The operating system keychain |
 | Where data lives | `data/pulse.db` and `data/rules/` | Extension global storage, per profile | App data folder, per profile |
-| How you get it | Build the Docker image | Install a `.vsix` file. Not on the Marketplace. | Installers in the draft release `desktop-v0.1.0` |
+| How you get it | Build the Docker image | Install a `.vsix` file. Not on the Marketplace. | Installers in the draft release `v2026.01` |
 
 ## Requirements
 

@@ -33,7 +33,7 @@ replace the token later. See [Manage profiles](../how-to/manage-profiles.md).
 
 ## 2. Get the extension file
 
-You need `gitlab-pulse-0.1.0.vsix`. Build it from this repository (you need
+You need `gitlab-pulse-2026.1.0.vsix`. Build it from this repository (you need
 Node.js 22):
 
 ```bash
@@ -42,7 +42,7 @@ npm run build -w @gitlab-pulse/vscode
 npm run package -w @gitlab-pulse/vscode
 ```
 
-The file is created at `apps/vscode/gitlab-pulse-0.1.0.vsix`. The
+The file is created at `apps/vscode/gitlab-pulse-2026.1.0.vsix`. The
 [Build from source](../how-to/build-from-source.md) page has more detail.
 
 ## 3. Install it
@@ -52,7 +52,7 @@ Pick one way.
 - From a terminal:
 
   ```bash
-  code --install-extension apps/vscode/gitlab-pulse-0.1.0.vsix
+  code --install-extension apps/vscode/gitlab-pulse-2026.1.0.vsix
   ```
 
 - In VS Code: open the Command Palette (`Ctrl+Shift+P`, or `Cmd+Shift+P` on

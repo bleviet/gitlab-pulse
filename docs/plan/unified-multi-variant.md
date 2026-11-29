@@ -424,6 +424,7 @@ Built in Phase 5 (see `apps/desktop/README.md` for the details and what is not v
 - `apps/desktop/src/main.tsx` replaces the UI package's entry in the desktop build only (a Vite resolver in `apps/desktop/vite.config.ts`; `packages/ui` is unchanged apart from the service worker guard). It calls `bootDesktop()`, which wires `TauriSqlDriver`, `TauriRuleFileStore`, `TauriSecretStore`, and the plugin-http `fetch` into `PulseEngine` (Local profile) or `createRemoteHandlers` (Remote profile) behind an in-memory loopback for `VsCodeBridgeTransport`, attaches focus/visibility wake-sync hooks, and mounts `@gitlab-pulse/ui`'s `App`.
 
 ##### [NEW] `.github/workflows/release-desktop.yml`
+- Superseded: `.github/workflows/release.yml` now builds the desktop app and the VS Code extension on one `vYYYY.NN` tag (see `docs/variants/how-to/build-from-source.md`). The tag pattern below is the original plan.
 - Matrix build via `tauri-apps/tauri-action` on git tags `desktop-v*`:
   - `windows-latest` -> `.msi` & `.exe` (NSIS)
   - `macos-latest` -> universal `.dmg`
@@ -445,7 +446,7 @@ Built in Phase 5 (see `apps/desktop/README.md` for the details and what is not v
 - **Webview Panel (`apps/vscode/src/webview.ts`)**:
   - Hosts the compiled `@gitlab-pulse/ui` bundle with a strict CSP (`script-src 'nonce-...'`, `img-src blob: data: https:`) and `retainContextWhenHidden: true`.
   - Bridges `PulseTransport` RPC calls and `blob` image/SVG upload transfers over `postMessage`.
-- **Packaging**: bundled with `esbuild` + `vsce package` into a universal `.vsix` (no native binaries). Release workflow `.github/workflows/release-vscode.yml` publishes to both the Visual Studio Marketplace and **Open VSX** (Cursor, Windsurf, and Antigravity install from Open VSX).
+- **Packaging**: bundled with `esbuild` + `vsce package` into a universal `.vsix` (no native binaries). Release workflow `.github/workflows/release.yml` (one `vYYYY.NN` tag for all variants) publishes to both the Visual Studio Marketplace and **Open VSX** (Cursor, Windsurf, and Antigravity install from Open VSX).
 
 ---
 

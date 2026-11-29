@@ -124,7 +124,7 @@ class DashboardPayload(BaseModel):
     stages: list[StageMeta] = Field(default_factory=list)
     palettes: ThemePalettes
     sync_status: SyncStatus
-    version: str = "0.1.0"
+    version: str = "2026.1.0"
     generated_at: str
 
 

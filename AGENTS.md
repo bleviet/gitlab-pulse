@@ -227,6 +227,18 @@ that Python generates; regenerate them only for an intended Python change.
   (`feat`, `fix`, `docs`, `chore`, `test`, `refactor`). Never commit secrets
   (`.env`) or generated data.
 
+## Releases
+
+One tag releases every variant (server, VS Code extension, desktop app). The
+tag is `vYYYY.NN` (for example `v2026.01`; `NN` has two digits and restarts at
+`01` each year). The version in package files is `YYYY.N.0` without leading
+zeros (`2026.1.0`); the Windows MSI gets `YY.N.0` (`26.1.0`) because MSI caps
+the major version at 255. Never edit versions by hand: run
+`node scripts/version.mjs set 2026.02`, then commit, tag, and push (only when
+the developer asks). `node scripts/version.mjs check v2026.02` verifies the tag
+against every file; `.github/workflows/release.yml` runs it first. Details:
+`docs/variants/how-to/build-from-source.md`.
+
 ## Documentation
 
 - Plain, technical, honest tone. No marketing language, buzzwords, or
