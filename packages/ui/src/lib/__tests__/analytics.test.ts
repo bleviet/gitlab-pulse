@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildDailyVelocityData,
   buildIssueTypeDonutData,
+  buildQualitySignalsData,
   buildStagePriorityBars,
   formatShare,
   pickAxisLabelIndices,
@@ -205,5 +206,19 @@ describe("pickAxisLabelIndices", () => {
   it("always keeps the most recent day", () => {
     expect(pickAxisLabelIndices(7, 12, 33)).toEqual([0, 3, 6]);
     expect(pickAxisLabelIndices(7, 1, 33)).toEqual([6]);
+  });
+
+  it("lists rule findings in the quality signals chart with the built-in signals", () => {
+    const bars = buildQualitySignalsData(
+      [
+        makeIssue({ id: 1, state: "opened", quality_signals: ["MISSING_MILESTONE", "MISSING_LABEL"] }),
+        makeIssue({ id: 2, state: "opened", quality_signals: ["MISSING_LABEL"] }),
+      ],
+      {},
+    );
+    expect(bars.map((b) => [b.code, b.label, b.count])).toEqual([
+      ["MISSING_LABEL", "Missing Label", 2],
+      ["MISSING_MILESTONE", "Missing Milestone", 1],
+    ]);
   });
 });

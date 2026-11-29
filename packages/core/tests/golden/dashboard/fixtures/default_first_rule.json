@@ -123,10 +123,12 @@
     "priority_rank": null,
     "project_id": 101,
     "quality_hints": [
-     "Missing milestone"
+     "Missing milestone",
+     "Issue not assigned to any context/project"
     ],
     "quality_signals": [
-     "MISSING_MILESTONE"
+     "MISSING_MILESTONE",
+     "MISSING_CONTEXT"
     ],
     "stage": "Backlog",
     "stage_order": 0,

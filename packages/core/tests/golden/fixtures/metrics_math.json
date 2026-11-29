@@ -1,6 +1,44 @@
 {
  "expected_error": null,
- "expected_quality": [],
+ "expected_quality": [
+  {
+   "age_days": 300,
+   "assignee": null,
+   "child_ids": [],
+   "closed_at": "2024-08-13T12:00:00.000Z",
+   "context": null,
+   "context_group": null,
+   "created_at": "2024-05-05T12:00:00.000Z",
+   "cycle_time": 100,
+   "days_in_stage": 0,
+   "description": null,
+   "error_code": "EXCEEDS_CYCLE_TIME",
+   "error_message": "Cycle time 100 d exceeds 90 d",
+   "id": 5,
+   "iid": 5,
+   "is_stale": false,
+   "issue_type": "Bug",
+   "labels": [
+    "bug"
+   ],
+   "milestone": null,
+   "milestone_due_date": null,
+   "milestone_id": null,
+   "milestone_start_date": null,
+   "parent_id": null,
+   "priority_rank": null,
+   "project_id": 101,
+   "stage": "Backlog",
+   "stage_order": 0,
+   "stage_type": "waiting",
+   "state": "closed",
+   "team": "math-team",
+   "title": "Issue 5",
+   "updated_at": "2024-08-13T12:00:00.000Z",
+   "web_url": "https://gitlab.example.com/g/p/-/issues/5",
+   "work_item_type": "ISSUE"
+  }
+ ],
  "expected_valid": [
   {
    "age_days": 60,

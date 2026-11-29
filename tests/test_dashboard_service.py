@@ -163,6 +163,56 @@ colors:
     return analytics_dir, processed_dir, state_file, rules_dir
 
 
+def test_dashboard_service_surfaces_rule_findings_as_hints(tmp_path: Path) -> None:
+    analytics_dir, processed_dir, state_file, rules_dir = _write_fixture_data(tmp_path)
+    findings = pd.DataFrame(
+        [
+            {"id": 1, "error_code": "MISSING_LABEL", "error_message": "Missing required label: priority"},
+            {"id": 1, "error_code": "MISSING_LABEL", "error_message": "Missing required label: priority"},
+            {"id": 1, "error_code": "MISSING_FIELD", "error_message": "Missing milestone (required for Bug)"},
+            {"id": 1, "error_code": "CONFLICTING_LABELS", "error_message": "Issue has conflicting type labels"},
+            {"id": 2, "error_code": "EXCEEDS_CYCLE_TIME", "error_message": "Cycle time 140 d exceeds 90 d"},
+        ]
+    )
+    findings.to_parquet(analytics_dir / "data_quality.parquet", engine="pyarrow")
+    service = DashboardService(
+        analytics_path=analytics_dir,
+        processed_path=processed_dir,
+        state_path=state_file,
+        rules_path=rules_dir,
+    )
+
+    first, second = service.get_dashboard_payload().issues
+
+    assert first.quality_signals == [
+        "MIXED_CLASSIFICATION",
+        "UNASSIGNED_OWNER",
+        "MISSING_MILESTONE",
+        "MISSING_LABEL",
+        "MISSING_FIELD",
+    ]
+    assert first.quality_hints[3:] == [
+        "Missing required label: priority",
+        "Missing milestone (required for Bug)",
+    ]
+    assert second.state == "closed"
+    assert second.quality_signals == ["EXCEEDS_CYCLE_TIME"]
+    assert second.quality_hints == ["Cycle time 140 d exceeds 90 d"]
+
+
+def test_dashboard_service_tolerates_empty_quality_file(tmp_path: Path) -> None:
+    analytics_dir, processed_dir, state_file, rules_dir = _write_fixture_data(tmp_path)
+    pd.DataFrame().to_parquet(analytics_dir / "data_quality.parquet", engine="pyarrow")
+    service = DashboardService(
+        analytics_path=analytics_dir,
+        processed_path=processed_dir,
+        state_path=state_file,
+        rules_path=rules_dir,
+    )
+
+    assert len(service.get_dashboard_payload().issues) == 2
+
+
 def test_dashboard_service_collapses_contexts_and_enriches_payload(tmp_path: Path) -> None:
     analytics_dir, processed_dir, state_file, rules_dir = _write_fixture_data(tmp_path)
     service = DashboardService(

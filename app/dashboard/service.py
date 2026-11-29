@@ -17,6 +17,7 @@ from app.dashboard.data_loader import (
     get_sync_status,
     load_labels,
     load_processing_errors,
+    load_quality_findings,
     load_valid_issues,
     read_sync_state,
 )
@@ -32,6 +33,7 @@ from app.dashboard.schemas import (
     SyncStatus,
 )
 from app.dashboard.utils import (
+    SURFACED_FINDING_CODES,
     compute_issue_signals_and_hints,
     normalize_assignee_labels,
     normalize_issue_labels,
@@ -129,6 +131,19 @@ def _collapse_contexts_map(df: pd.DataFrame) -> dict[int, list[str]]:
     return result
 
 
+def _findings_by_id(df: pd.DataFrame) -> dict[int, list[tuple[str, str]]]:
+    """Distinct surfaced validator findings per issue id, in validator order."""
+    surfaced = df[df["error_code"].isin(SURFACED_FINDING_CODES)].drop_duplicates()
+    result: dict[int, list[tuple[str, str]]] = {}
+    for raw_id, code, message in zip(
+        surfaced["id"], surfaced["error_code"], surfaced["error_message"], strict=True
+    ):
+        issue_id = _to_opt_int(raw_id)
+        if issue_id is not None:
+            result.setdefault(issue_id, []).append((str(code), str(message)))
+    return result
+
+
 def _normalize_priority_series(df: pd.DataFrame) -> list[str]:
     if "priority" not in df.columns:
         return ["Unset"] * len(df)
@@ -207,6 +222,7 @@ class DashboardService:
     def _compute_mtime_key(self) -> tuple[tuple[str, int], ...]:
         paths: list[Path] = [
             self._analytics_path / "issues_valid.parquet",
+            self._analytics_path / "data_quality.parquet",
             self._analytics_path / "processing_errors.json",
             self._state_path,
         ]
@@ -317,6 +333,7 @@ class DashboardService:
                 max_date = str(valid_created.max().date().isoformat())
 
         contexts_by_id = _collapse_contexts_map(df)
+        findings_by_id = _findings_by_id(load_quality_findings(self._analytics_path))
         unique_df = df.drop_duplicates(subset=["id"]).copy() if "id" in df.columns else df.copy()
         assignees = (
             normalize_assignee_labels(unique_df["assignee"]).tolist()
@@ -400,7 +417,11 @@ class DashboardService:
             labels_list = normalize_issue_labels(raw_issue_labels)
             milestone_val = _to_opt_str(raw_milestone)
             signals, hints = compute_issue_signals_and_hints(
-                state_literal, labels_list, str(assignee), milestone_val
+                state_literal,
+                labels_list,
+                str(assignee),
+                milestone_val,
+                findings_by_id.get(issue_id, ()),
             )
             created_iso = _to_iso_utc(raw_created) or datetime.now(UTC).isoformat()
             updated_iso = _to_iso_utc(raw_updated) or created_iso

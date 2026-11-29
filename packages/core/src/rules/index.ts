@@ -28,6 +28,6 @@ export {
 } from "./enricher.js";
 export type { Cell, ContextExplosion, IssueRow } from "./enricher.js";
 export { ErrorCodes, validateIssues } from "./validator.js";
-export type { QualityRow, ValidationOptions, ValidationResult } from "./validator.js";
+export type { QualityRow, ValidationResult } from "./validator.js";
 export { processIssues } from "./process.js";
 export type { ProcessResult } from "./process.js";

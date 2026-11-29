@@ -201,7 +201,7 @@ validation:
     );
     expect(valid.map((row) => row.id)).toEqual([2, 1]);
     expect(quality.map((row) => [row.id, row.error_code, row.error_message])).toEqual([
-      [2, "MISSING_LABEL", "Bug missing required label: contains:impact::"],
+      [2, "MISSING_LABEL", "Missing required label: contains:impact::"],
     ]);
   });
 
@@ -211,15 +211,48 @@ validation:
       [
         issue(1, { labels: ["type::bug", "type::task"] }),
         issue(2, { work_item_type: "TASK", parent_id: 404 }),
-        issue(3, { created_at: "2025-01-01T00:00:00Z", closed_at: "2025-02-01T00:00:00Z" }),
+        issue(3, {
+          state: "closed",
+          created_at: "2025-01-01T00:00:00Z",
+          closed_at: "2025-02-01T00:00:00Z",
+        }),
+        issue(4, { created_at: "2025-01-01T00:00:00Z" }),
       ],
       r,
       NOW,
     );
     expect(quality.map((row) => [row.id, row.error_code, row.error_message])).toEqual([
       [1, "CONFLICTING_LABELS", "Issue has conflicting type labels"],
-      [2, "ORPHAN_TASK", "Task references non-existent parent: 404.0"],
-      [3, "EXCEEDS_CYCLE_TIME", "Cycle time (31 days) exceeds threshold (10)"],
+      [2, "ORPHAN_TASK", "Task references non-existent parent: 404"],
+      [3, "EXCEEDS_CYCLE_TIME", "Cycle time 31 d exceeds 10 d"],
+    ]);
+  });
+
+  it("flags a closed issue over the cycle time limit, also when no issue is open", () => {
+    const r = rule("validation: {max_cycle_time_days: 10}\n");
+    const { quality } = processIssues(
+      [
+        issue(1, { state: "closed", created_at: "2025-01-01T00:00:00Z", closed_at: "2025-01-12T00:00:00Z" }),
+        issue(2, { state: "closed", created_at: "2025-01-01T00:00:00Z", closed_at: "2025-01-11T00:00:00Z" }),
+      ],
+      r,
+      NOW,
+    );
+    expect(quality.map((row) => [row.id, row.error_code, row.error_message])).toEqual([
+      [1, "EXCEEDS_CYCLE_TIME", "Cycle time 11 d exceeds 10 d"],
+    ]);
+  });
+
+  it("names the field and type of a missing required field", () => {
+    const r = rule(`
+classification:
+  type: {Bug: {labels: ["type::bug"]}}
+validation:
+  required_fields: {Bug: [milestone]}
+`);
+    const { quality } = processIssues([issue(1, { labels: ["type::bug"] })], r, NOW);
+    expect(quality.map((row) => [row.id, row.error_code, row.error_message])).toEqual([
+      [1, "MISSING_FIELD", "Missing milestone (required for Bug)"],
     ]);
   });
 

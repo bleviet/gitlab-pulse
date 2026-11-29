@@ -124,5 +124,27 @@ describe("board and summary", () => {
       ["Unset", 1],
     ]);
     expect(summary[2].items.find((i) => i.itemId === "hint_missing_milestone")?.value).toBe(1);
+    expect(summary[2].items.map((i) => i.itemId)).toEqual([
+      "hint_missing_milestone",
+      "hint_unassigned_owner",
+      "hint_mixed_classification",
+    ]);
+  });
+
+  it("adds a hint pill for each rule finding that flags an issue", () => {
+    const issues = [
+      makeIssue({ id: 1, quality_signals: ["MISSING_LABEL", "MISSING_FIELD"] }),
+      makeIssue({ id: 2, quality_signals: ["MISSING_LABEL"] }),
+      makeIssue({ id: 3, state: "closed", quality_signals: ["EXCEEDS_CYCLE_TIME"] }),
+      makeIssue({ id: 4, state: "opened", quality_signals: ["EXCEEDS_CYCLE_TIME"] }),
+    ];
+
+    const hints = buildSummaryGroups(issues, {}, [], "dark", new Date("2026-11-18T12:00:00Z"))[2].items;
+
+    expect(hints.slice(3).map((i) => [i.label, i.value, i.facets])).toEqual([
+      ["Missing label", 2, { state: "opened", signal: "MISSING_LABEL" }],
+      ["Missing field", 1, { state: "opened", signal: "MISSING_FIELD" }],
+      ["Over cycle time", 1, { state: "closed", signal: "EXCEEDS_CYCLE_TIME" }],
+    ]);
   });
 });

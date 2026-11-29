@@ -164,6 +164,21 @@ class TestValidator:
         assert 2 in result.quality_df["id"].values
         error_row = result.quality_df[result.quality_df["id"] == 2]
         assert error_row["error_code"].iloc[0] == ErrorCodes.MISSING_LABEL
+        assert error_row["error_message"].iloc[0] == "Missing required label: contains:impact::"
+
+    def test_validate_missing_required_field_message(
+        self, sample_issues_df: pd.DataFrame, sample_rule: DomainRule
+    ) -> None:
+        """A missing required field names the field and the type that requires it."""
+        sample_rule.validation.required_fields = {"Bug": ["milestone"]}
+        enriched = apply_classification(enrich_metrics(sample_issues_df, sample_rule), sample_rule)
+        enriched["milestone"] = None
+
+        quality = validate_issues(enriched, sample_rule).quality_df
+
+        flagged = quality[quality["error_code"] == ErrorCodes.MISSING_FIELD]
+        assert set(flagged["id"]) == {1, 2, 4}
+        assert set(flagged["error_message"]) == {"Missing milestone (required for Bug)"}
 
     def test_validate_conflicting_labels_fails(self, sample_issues_df: pd.DataFrame, sample_rule: DomainRule) -> None:
         """Test that conflicting labels are flagged while staying in the valid dataset."""
@@ -208,6 +223,51 @@ class TestValidator:
         assert summary["score"] == 50.0
 
 
+class TestCycleTime:
+    """max_cycle_time_days flags closed issues; an open issue has no cycle time."""
+
+    @staticmethod
+    def _closed_issue(issue_id: int, days: int, state: str = "closed") -> dict[str, object]:
+        created = pd.Timestamp("2024-01-01", tz="UTC")
+        return {
+            "id": issue_id,
+            "iid": issue_id,
+            "project_id": 101,
+            "title": f"Issue {issue_id}",
+            "state": state,
+            "created_at": created,
+            "updated_at": created,
+            "closed_at": created + pd.Timedelta(days=days),
+            "labels": ["type::feature"],
+            "work_item_type": "ISSUE",
+            "parent_id": None,
+        }
+
+    def _validate(self, rows: list[dict[str, object]], limit: int) -> pd.DataFrame:
+        rule = DomainRule(
+            project_ids=[101],
+            team="t",
+            validation=ValidationConfig(max_cycle_time_days=limit),
+        )
+        enriched = apply_classification(enrich_metrics(pd.DataFrame(rows), rule), rule)
+        return validate_issues(enriched, rule).quality_df
+
+    def test_closed_issue_over_the_limit_is_flagged(self) -> None:
+        quality = self._validate([self._closed_issue(1, 140), self._closed_issue(2, 90)], 90)
+        assert quality["id"].tolist() == [1]
+        assert quality["error_code"].tolist() == [ErrorCodes.EXCEEDS_CYCLE_TIME]
+        assert quality["error_message"].tolist() == ["Cycle time 140 d exceeds 90 d"]
+
+    def test_flagged_when_every_issue_is_closed(self) -> None:
+        quality = self._validate([self._closed_issue(1, 5)], 3)
+        assert quality["error_code"].tolist() == [ErrorCodes.EXCEEDS_CYCLE_TIME]
+
+    def test_open_issue_is_never_flagged(self) -> None:
+        open_issue = self._closed_issue(1, 0)
+        open_issue.update(state="opened", closed_at=None)
+        assert self._validate([open_issue, self._closed_issue(2, 1)], 90).empty
+
+
 def _hierarchy_df(parent_ids: list[int | None]) -> pd.DataFrame:
     """Real-shaped data: global ids are far from IIDs; parent_id is a parent IID."""
     base = {
@@ -246,7 +306,11 @@ class TestOrphanTask:
     def test_task_with_missing_parent_iid_is_orphan(self, sample_rule: DomainRule) -> None:
         orphans = self._orphans(_hierarchy_df([1, 99999]), sample_rule)
         assert orphans["id"].tolist() == [900011]
-        assert "99999" in orphans["error_message"].iloc[0]
+        assert orphans["error_message"].iloc[0] == "Task references non-existent parent: 99999"
+
+    def test_float_parent_column_shows_a_whole_number(self, sample_rule: DomainRule) -> None:
+        orphans = self._orphans(_hierarchy_df([1, 99999, None]), sample_rule)
+        assert orphans["error_message"].tolist() == ["Task references non-existent parent: 99999"]
 
     def test_float_parent_column_matches_iid(self, sample_rule: DomainRule) -> None:
         """A parent-less row makes parent_id a float column; 1.0 must still match iid 1."""

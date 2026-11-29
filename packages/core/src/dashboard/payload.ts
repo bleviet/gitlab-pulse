@@ -10,7 +10,7 @@
 
 import { parseUtcMs } from "../rules/enricher.js";
 import { processIssues } from "../rules/index.js";
-import type { DomainRule, IssueRow, RuleSet } from "../rules/index.js";
+import type { DomainRule, IssueRow, QualityRow, RuleSet } from "../rules/index.js";
 import type { RawIssue, RawLabel } from "../types.js";
 import { findDefaultRule, resolvePalettes } from "./palettes.js";
 import type {
@@ -22,7 +22,9 @@ import type {
   StageMeta,
   SyncStatus,
 } from "./types.js";
+import type { IssueFinding } from "./utils.js";
 import {
+  SURFACED_FINDING_CODES,
   compareCodePoints,
   computeIssueSignalsAndHints,
   isMissing,
@@ -54,6 +56,8 @@ export interface ProjectFailure {
 export interface ProcessedProjects {
   /** Valid rows of all projects that processed, in ascending project id order. */
   rows: IssueRow[];
+  /** Validator findings of the same projects, in validator order. */
+  quality: QualityRow[];
   failures: ProjectFailure[];
 }
 
@@ -79,11 +83,14 @@ export function processAllProjects(
   }
 
   const rows: IssueRow[] = [];
+  const quality: QualityRow[] = [];
   const failures: ProjectFailure[] = [];
   for (const projectId of [...byProject.keys()].sort((a, b) => a - b)) {
     const rule = ruleSet.getRule(projectId) ?? ruleSet.getDefaultRule();
     try {
-      rows.push(...processIssues(byProject.get(projectId) ?? [], rule, now).valid);
+      const result = processIssues(byProject.get(projectId) ?? [], rule, now);
+      rows.push(...result.valid);
+      quality.push(...result.quality);
     } catch (error) {
       const cause = error instanceof Error ? error.message : String(error);
       failures.push({
@@ -92,7 +99,7 @@ export function processAllProjects(
       });
     }
   }
-  return { rows, failures };
+  return { rows, quality, failures };
 }
 
 /**
@@ -261,18 +268,45 @@ function dateBounds(rows: readonly IssueRow[]): { min: string | null; max: strin
   return { min: day(min), max: day(max) };
 }
 
+/** Distinct surfaced validator findings per issue id, in validator order. */
+function collectFindings(quality: readonly QualityRow[]): Map<number, IssueFinding[]> {
+  const result = new Map<number, IssueFinding[]>();
+  for (const row of quality) {
+    if (!SURFACED_FINDING_CODES.includes(row.error_code)) {
+      continue;
+    }
+    const id = toOptInt(row.id);
+    if (id === null) {
+      continue;
+    }
+    const findings = result.get(id) ?? [];
+    if (!findings.some((f) => f.code === row.error_code && f.message === row.error_message)) {
+      findings.push({ code: row.error_code, message: row.error_message });
+    }
+    result.set(id, findings);
+  }
+  return result;
+}
+
 function toItem(
   row: IssueRow,
   assignee: string,
   hasImpactColumn: boolean,
   contextsById: ReadonlyMap<number, string[]>,
+  findingsById: ReadonlyMap<number, IssueFinding[]>,
   nowIso: string,
 ): IssueItem {
   const issueId = toOptInt(row.id) ?? 0;
   const state: "opened" | "closed" = (toOptStr(row.state) ?? "opened") === "closed" ? "closed" : "opened";
   const labels = normalizeIssueLabels(row.labels);
   const milestone = toOptStr(row.milestone);
-  const { signals, hints } = computeIssueSignalsAndHints(state, labels, assignee, milestone);
+  const { signals, hints } = computeIssueSignalsAndHints(
+    state,
+    labels,
+    assignee,
+    milestone,
+    findingsById.get(issueId) ?? [],
+  );
   const createdAt = toIsoUtc(row.created_at) ?? nowIso;
   const stale = row.is_stale;
 
@@ -316,7 +350,7 @@ function toItem(
 /** Builds the `GET /api/dashboard` response from raw issues and labels. */
 export function buildDashboardPayload(input: DashboardPayloadInput): DashboardPayload {
   const { ruleSet, now } = input;
-  const { rows, failures } = processAllProjects(input.issues, ruleSet, now);
+  const { rows, quality, failures } = processAllProjects(input.issues, ruleSet, now);
   const nowIso = isoUtc(now.getTime());
 
   const base = {
@@ -357,6 +391,7 @@ export function buildDashboardPayload(input: DashboardPayloadInput): DashboardPa
   };
 
   const contextsById = collapseContexts(rows);
+  const findingsById = collectFindings(quality);
   const seenIds = new Set<number>();
   const unique = rows.filter((row) => {
     if (seenIds.has(row.id)) {
@@ -370,7 +405,7 @@ export function buildDashboardPayload(input: DashboardPayloadInput): DashboardPa
 
   return {
     issues: unique.map((row, i) =>
-      toItem(row, assignees[i] ?? "Unassigned", hasImpactColumn, contextsById, nowIso),
+      toItem(row, assignees[i] ?? "Unassigned", hasImpactColumn, contextsById, findingsById, nowIso),
     ),
     filter_options: filterOptions,
     ...base,

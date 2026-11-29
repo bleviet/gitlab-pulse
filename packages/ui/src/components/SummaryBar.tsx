@@ -1,4 +1,4 @@
-import { CalendarOff, CheckCircle2, Circle, PlusCircle, Tag, UserX } from "lucide-react";
+import { CalendarOff, CheckCircle2, Circle, PlusCircle, Tag, TriangleAlert, UserX } from "lucide-react";
 import type { SummaryGroup, SummaryItem } from "../lib/summary";
 import type { IssueFacets } from "../lib/types";
 
@@ -37,6 +37,8 @@ function renderIcon(icon: SummaryItem["icon"], dotColor?: string) {
       return <UserX size={12} aria-hidden="true" />;
     case "tag":
       return <Tag size={12} aria-hidden="true" />;
+    case "alert":
+      return <TriangleAlert size={12} aria-hidden="true" />;
     default:
       return null;
   }

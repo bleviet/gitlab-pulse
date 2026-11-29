@@ -1,0 +1,590 @@
+{
+ "expected_failed_projects": [],
+ "expected_payload": {
+  "filter_options": {
+   "contexts": [
+    "area::api",
+    "area::web"
+   ],
+   "max_date": "2025-01-30",
+   "milestones": [
+    "M1"
+   ],
+   "min_date": "2024-11-21",
+   "teams": [
+    "findings"
+   ]
+  },
+  "generated_at": "2025-03-01T12:00:00+00:00",
+  "issues": [
+   {
+    "age_days": 60,
+    "assignee": "dev",
+    "child_ids": [],
+    "closed_at": null,
+    "contexts": [
+     "area::web",
+     "area::api"
+    ],
+    "created_at": "2024-12-31T12:00:00+00:00",
+    "cycle_time": null,
+    "days_in_stage": 0,
+    "id": 7001,
+    "iid": 1,
+    "impact": null,
+    "is_stale": false,
+    "issue_type": "Bug",
+    "labels": [
+     "type::bug",
+     "area::web",
+     "area::api"
+    ],
+    "milestone": null,
+    "milestone_due_date": null,
+    "milestone_id": null,
+    "milestone_start_date": null,
+    "parent_id": null,
+    "priority": "Unset",
+    "priority_rank": null,
+    "project_id": 505,
+    "quality_hints": [
+     "Missing milestone",
+     "Missing required label: contains:impact::",
+     "Missing milestone (required for Bug)"
+    ],
+    "quality_signals": [
+     "MISSING_MILESTONE",
+     "MISSING_LABEL",
+     "MISSING_FIELD"
+    ],
+    "stage": "Backlog",
+    "stage_order": 0,
+    "stage_type": "waiting",
+    "state": "opened",
+    "team": "findings",
+    "title": "Issue 7001",
+    "updated_at": "2025-02-24T12:00:00+00:00",
+    "web_url": "https://gitlab.example.com/g/p/-/issues/7001",
+    "work_item_type": "ISSUE"
+   },
+   {
+    "age_days": 60,
+    "assignee": "dev",
+    "child_ids": [],
+    "closed_at": null,
+    "contexts": [
+     "area::web"
+    ],
+    "created_at": "2024-12-31T12:00:00+00:00",
+    "cycle_time": null,
+    "days_in_stage": 0,
+    "id": 7002,
+    "iid": 2,
+    "impact": null,
+    "is_stale": false,
+    "issue_type": "Bug",
+    "labels": [
+     "type::bug",
+     "type::task",
+     "impact::high",
+     "area::web"
+    ],
+    "milestone": "M1",
+    "milestone_due_date": null,
+    "milestone_id": 1,
+    "milestone_start_date": null,
+    "parent_id": null,
+    "priority": "Unset",
+    "priority_rank": null,
+    "project_id": 505,
+    "quality_hints": [
+     "Mixed type labels: type::bug + type::task"
+    ],
+    "quality_signals": [
+     "MIXED_CLASSIFICATION"
+    ],
+    "stage": "Backlog",
+    "stage_order": 0,
+    "stage_type": "waiting",
+    "state": "opened",
+    "team": "findings",
+    "title": "Issue 7002",
+    "updated_at": "2025-02-24T12:00:00+00:00",
+    "web_url": "https://gitlab.example.com/g/p/-/issues/7002",
+    "work_item_type": "ISSUE"
+   },
+   {
+    "age_days": 60,
+    "assignee": "dev",
+    "child_ids": [],
+    "closed_at": null,
+    "contexts": [
+     "area::api"
+    ],
+    "created_at": "2024-12-31T12:00:00+00:00",
+    "cycle_time": null,
+    "days_in_stage": 0,
+    "id": 7003,
+    "iid": 3,
+    "impact": null,
+    "is_stale": false,
+    "issue_type": "Task",
+    "labels": [
+     "type::task",
+     "area::api"
+    ],
+    "milestone": null,
+    "milestone_due_date": null,
+    "milestone_id": null,
+    "milestone_start_date": null,
+    "parent_id": 99,
+    "priority": "Unset",
+    "priority_rank": null,
+    "project_id": 505,
+    "quality_hints": [
+     "Missing milestone",
+     "Task references non-existent parent: 99"
+    ],
+    "quality_signals": [
+     "MISSING_MILESTONE",
+     "ORPHAN_TASK"
+    ],
+    "stage": "Backlog",
+    "stage_order": 0,
+    "stage_type": "waiting",
+    "state": "opened",
+    "team": "findings",
+    "title": "Issue 7003",
+    "updated_at": "2025-02-24T12:00:00+00:00",
+    "web_url": "https://gitlab.example.com/g/p/-/issues/7003",
+    "work_item_type": "TASK"
+   },
+   {
+    "age_days": 100,
+    "assignee": "dev",
+    "child_ids": [],
+    "closed_at": "2025-02-24T12:00:00+00:00",
+    "contexts": [
+     "area::web"
+    ],
+    "created_at": "2024-11-21T12:00:00+00:00",
+    "cycle_time": 95,
+    "days_in_stage": 0,
+    "id": 7004,
+    "iid": 4,
+    "impact": null,
+    "is_stale": false,
+    "issue_type": "Bug",
+    "labels": [
+     "type::bug",
+     "area::web"
+    ],
+    "milestone": null,
+    "milestone_due_date": null,
+    "milestone_id": null,
+    "milestone_start_date": null,
+    "parent_id": null,
+    "priority": "Unset",
+    "priority_rank": null,
+    "project_id": 505,
+    "quality_hints": [
+     "Cycle time 95 d exceeds 30 d"
+    ],
+    "quality_signals": [
+     "EXCEEDS_CYCLE_TIME"
+    ],
+    "stage": "Backlog",
+    "stage_order": 0,
+    "stage_type": "waiting",
+    "state": "closed",
+    "team": "findings",
+    "title": "Issue 7004",
+    "updated_at": "2025-02-19T12:00:00+00:00",
+    "web_url": "https://gitlab.example.com/g/p/-/issues/7004",
+    "work_item_type": "ISSUE"
+   },
+   {
+    "age_days": 30,
+    "assignee": "dev",
+    "child_ids": [],
+    "closed_at": "2025-02-19T12:00:00+00:00",
+    "contexts": [
+     "area::web"
+    ],
+    "created_at": "2025-01-30T12:00:00+00:00",
+    "cycle_time": 20,
+    "days_in_stage": 0,
+    "id": 7005,
+    "iid": 5,
+    "impact": null,
+    "is_stale": false,
+    "issue_type": "Task",
+    "labels": [
+     "type::task",
+     "area::web"
+    ],
+    "milestone": null,
+    "milestone_due_date": null,
+    "milestone_id": null,
+    "milestone_start_date": null,
+    "parent_id": null,
+    "priority": "Unset",
+    "priority_rank": null,
+    "project_id": 505,
+    "quality_hints": [],
+    "quality_signals": [],
+    "stage": "Backlog",
+    "stage_order": 0,
+    "stage_type": "waiting",
+    "state": "closed",
+    "team": "findings",
+    "title": "Issue 7005",
+    "updated_at": "2025-02-19T12:00:00+00:00",
+    "web_url": "https://gitlab.example.com/g/p/-/issues/7005",
+    "work_item_type": "ISSUE"
+   },
+   {
+    "age_days": 60,
+    "assignee": "dev",
+    "child_ids": [],
+    "closed_at": null,
+    "contexts": [],
+    "created_at": "2024-12-31T12:00:00+00:00",
+    "cycle_time": null,
+    "days_in_stage": 0,
+    "id": 7006,
+    "iid": 6,
+    "impact": null,
+    "is_stale": false,
+    "issue_type": "Bug",
+    "labels": [
+     "type::bug",
+     "impact::low"
+    ],
+    "milestone": "M1",
+    "milestone_due_date": null,
+    "milestone_id": 1,
+    "milestone_start_date": null,
+    "parent_id": null,
+    "priority": "Unset",
+    "priority_rank": null,
+    "project_id": 505,
+    "quality_hints": [
+     "Issue not assigned to any context/project"
+    ],
+    "quality_signals": [
+     "MISSING_CONTEXT"
+    ],
+    "stage": "Backlog",
+    "stage_order": 0,
+    "stage_type": "waiting",
+    "state": "opened",
+    "team": "findings",
+    "title": "Issue 7006",
+    "updated_at": "2025-02-24T12:00:00+00:00",
+    "web_url": "https://gitlab.example.com/g/p/-/issues/7006",
+    "work_item_type": "ISSUE"
+   },
+   {
+    "age_days": 60,
+    "assignee": "dev",
+    "child_ids": [],
+    "closed_at": "2025-02-19T12:00:00+00:00",
+    "contexts": [],
+    "created_at": "2024-12-31T12:00:00+00:00",
+    "cycle_time": 50,
+    "days_in_stage": 0,
+    "id": 7007,
+    "iid": 7,
+    "impact": null,
+    "is_stale": false,
+    "issue_type": "Bug",
+    "labels": [
+     "type::bug"
+    ],
+    "milestone": null,
+    "milestone_due_date": null,
+    "milestone_id": null,
+    "milestone_start_date": null,
+    "parent_id": null,
+    "priority": "Unset",
+    "priority_rank": null,
+    "project_id": 505,
+    "quality_hints": [
+     "Issue not assigned to any context/project"
+    ],
+    "quality_signals": [
+     "MISSING_CONTEXT"
+    ],
+    "stage": "Backlog",
+    "stage_order": 0,
+    "stage_type": "waiting",
+    "state": "closed",
+    "team": "findings",
+    "title": "Issue 7007",
+    "updated_at": "2025-02-19T12:00:00+00:00",
+    "web_url": "https://gitlab.example.com/g/p/-/issues/7007",
+    "work_item_type": "ISSUE"
+   }
+  ],
+  "label_styles": {},
+  "palettes": {
+   "dark": {
+    "accent": "#00f2fe",
+    "active": "#56d4b0",
+    "bug": "#f5576c",
+    "closed": "#56d4b0",
+    "completed": "#c76bff",
+    "critical": "#e06565",
+    "epic": "#c76bff",
+    "feature": "#56d4b0",
+    "high": "#e88236",
+    "low": "#56d4b0",
+    "medium": "#f4a44a",
+    "ms_complete": "#00f2fe",
+    "ms_highlight": "#f4a44a",
+    "ms_incomplete": "#f4a44a",
+    "ms_on_track": "#56d4b0",
+    "ms_overdue": "#f5576c",
+    "ms_unscheduled": "#9fb2cc",
+    "neutral": "#7a8fa8",
+    "now_marker": "#dd2476",
+    "opened": "#4facfe",
+    "p1": "#dd2476",
+    "p2": "#f4a44a",
+    "p3": "#56d4b0",
+    "primary": "#ff512f",
+    "stale": "#f5576c",
+    "task": "#4facfe",
+    "unset": "#7a8fa8",
+    "waiting": "#f4a44a"
+   },
+   "light": {
+    "accent": "#006ea3",
+    "active": "#1a7a62",
+    "bug": "#b51c3c",
+    "closed": "#1a7a62",
+    "completed": "#8a0ea8",
+    "critical": "#F43F5E",
+    "epic": "#8a0ea8",
+    "feature": "#1a7a62",
+    "high": "#FB923C",
+    "low": "#1a7a62",
+    "medium": "#FBBF24",
+    "ms_complete": "#006ea3",
+    "ms_highlight": "#b06000",
+    "ms_incomplete": "#b06000",
+    "ms_on_track": "#1a7a62",
+    "ms_overdue": "#b51c3c",
+    "ms_unscheduled": "#4f6585",
+    "neutral": "#3d5370",
+    "now_marker": "#dd2476",
+    "opened": "#005e9e",
+    "p1": "#b51c3c",
+    "p2": "#b06000",
+    "p3": "#1a7a62",
+    "primary": "#ff512f",
+    "stale": "#b51c3c",
+    "task": "#005e9e",
+    "unset": "#3d5370",
+    "waiting": "#b06000"
+   },
+   "priority_order": []
+  },
+  "processing_errors": [],
+  "stages": [],
+  "sync_status": {
+   "last_full_sync_at": null,
+   "last_sync": "Never",
+   "last_sync_at": null,
+   "projects": [],
+   "status": "No projects synced"
+  },
+  "version": "9.9.9-test"
+ },
+ "issues": [
+  {
+   "assignee": "dev",
+   "child_ids": [],
+   "closed_at": null,
+   "created_at": "2024-12-31T12:00:00Z",
+   "description": null,
+   "id": 7001,
+   "iid": 1,
+   "labels": [
+    "type::bug",
+    "area::web",
+    "area::api"
+   ],
+   "milestone": null,
+   "milestone_due_date": null,
+   "milestone_id": null,
+   "milestone_start_date": null,
+   "parent_id": null,
+   "project_id": 505,
+   "state": "opened",
+   "title": "Issue 7001",
+   "updated_at": "2025-02-24T12:00:00Z",
+   "web_url": "https://gitlab.example.com/g/p/-/issues/7001",
+   "work_item_type": "ISSUE"
+  },
+  {
+   "assignee": "dev",
+   "child_ids": [],
+   "closed_at": null,
+   "created_at": "2024-12-31T12:00:00Z",
+   "description": null,
+   "id": 7002,
+   "iid": 2,
+   "labels": [
+    "type::bug",
+    "type::task",
+    "impact::high",
+    "area::web"
+   ],
+   "milestone": "M1",
+   "milestone_due_date": null,
+   "milestone_id": 1,
+   "milestone_start_date": null,
+   "parent_id": null,
+   "project_id": 505,
+   "state": "opened",
+   "title": "Issue 7002",
+   "updated_at": "2025-02-24T12:00:00Z",
+   "web_url": "https://gitlab.example.com/g/p/-/issues/7002",
+   "work_item_type": "ISSUE"
+  },
+  {
+   "assignee": "dev",
+   "child_ids": [],
+   "closed_at": null,
+   "created_at": "2024-12-31T12:00:00Z",
+   "description": null,
+   "id": 7003,
+   "iid": 3,
+   "labels": [
+    "type::task",
+    "area::api"
+   ],
+   "milestone": null,
+   "milestone_due_date": null,
+   "milestone_id": null,
+   "milestone_start_date": null,
+   "parent_id": 99,
+   "project_id": 505,
+   "state": "opened",
+   "title": "Issue 7003",
+   "updated_at": "2025-02-24T12:00:00Z",
+   "web_url": "https://gitlab.example.com/g/p/-/issues/7003",
+   "work_item_type": "TASK"
+  },
+  {
+   "assignee": "dev",
+   "child_ids": [],
+   "closed_at": "2025-02-24T12:00:00Z",
+   "created_at": "2024-11-21T12:00:00Z",
+   "description": null,
+   "id": 7004,
+   "iid": 4,
+   "labels": [
+    "type::bug",
+    "area::web"
+   ],
+   "milestone": null,
+   "milestone_due_date": null,
+   "milestone_id": null,
+   "milestone_start_date": null,
+   "parent_id": null,
+   "project_id": 505,
+   "state": "closed",
+   "title": "Issue 7004",
+   "updated_at": "2025-02-19T12:00:00Z",
+   "web_url": "https://gitlab.example.com/g/p/-/issues/7004",
+   "work_item_type": "ISSUE"
+  },
+  {
+   "assignee": "dev",
+   "child_ids": [],
+   "closed_at": "2025-02-19T12:00:00Z",
+   "created_at": "2025-01-30T12:00:00Z",
+   "description": null,
+   "id": 7005,
+   "iid": 5,
+   "labels": [
+    "type::task",
+    "area::web"
+   ],
+   "milestone": null,
+   "milestone_due_date": null,
+   "milestone_id": null,
+   "milestone_start_date": null,
+   "parent_id": null,
+   "project_id": 505,
+   "state": "closed",
+   "title": "Issue 7005",
+   "updated_at": "2025-02-19T12:00:00Z",
+   "web_url": "https://gitlab.example.com/g/p/-/issues/7005",
+   "work_item_type": "ISSUE"
+  },
+  {
+   "assignee": "dev",
+   "child_ids": [],
+   "closed_at": null,
+   "created_at": "2024-12-31T12:00:00Z",
+   "description": null,
+   "id": 7006,
+   "iid": 6,
+   "labels": [
+    "type::bug",
+    "impact::low"
+   ],
+   "milestone": "M1",
+   "milestone_due_date": null,
+   "milestone_id": 1,
+   "milestone_start_date": null,
+   "parent_id": null,
+   "project_id": 505,
+   "state": "opened",
+   "title": "Issue 7006",
+   "updated_at": "2025-02-24T12:00:00Z",
+   "web_url": "https://gitlab.example.com/g/p/-/issues/7006",
+   "work_item_type": "ISSUE"
+  },
+  {
+   "assignee": "dev",
+   "child_ids": [],
+   "closed_at": "2025-02-19T12:00:00Z",
+   "created_at": "2024-12-31T12:00:00Z",
+   "description": null,
+   "id": 7007,
+   "iid": 7,
+   "labels": [
+    "type::bug"
+   ],
+   "milestone": null,
+   "milestone_due_date": null,
+   "milestone_id": null,
+   "milestone_start_date": null,
+   "parent_id": null,
+   "project_id": 505,
+   "state": "closed",
+   "title": "Issue 7007",
+   "updated_at": "2025-02-19T12:00:00Z",
+   "web_url": "https://gitlab.example.com/g/p/-/issues/7007",
+   "work_item_type": "ISSUE"
+  }
+ ],
+ "labels": [],
+ "name": "quality_findings",
+ "now": "2025-03-01T12:00:00.000Z",
+ "rules": [
+  {
+   "name": "10_findings.yaml",
+   "text": "\nproject_ids: [505]\nteam: findings\nclassification:\n  type:\n    Bug:\n      labels: [\"type::bug\"]\n    Task:\n      labels: [\"type::task\"]\ncontexts:\n  require_assignment: true\n  rules:\n    - name: Web\n      labels: [\"exact:area::web\"]\n    - name: Api\n      labels: [\"exact:area::api\"]\nvalidation:\n  max_cycle_time_days: 30\n  required_labels:\n    Bug: [\"contains:impact::\"]\n  required_fields:\n    Bug: [milestone, assignee]\n"
+  }
+ ],
+ "sync_state": {
+  "projects": {}
+ },
+ "version": "9.9.9-test"
+}

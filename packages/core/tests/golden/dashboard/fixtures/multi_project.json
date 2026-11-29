@@ -351,8 +351,12 @@
     "priority": "Unset",
     "priority_rank": null,
     "project_id": 202,
-    "quality_hints": [],
-    "quality_signals": [],
+    "quality_hints": [
+     "Cycle time 105 d exceeds 90 d"
+    ],
+    "quality_signals": [
+     "EXCEEDS_CYCLE_TIME"
+    ],
     "stage": "Backlog",
     "stage_order": 0,
     "stage_type": "waiting",
@@ -567,11 +571,13 @@
     "project_id": 101,
     "quality_hints": [
      "Unassigned owner",
-     "Missing milestone"
+     "Missing milestone",
+     "Issue not assigned to any context/project"
     ],
     "quality_signals": [
      "UNASSIGNED_OWNER",
-     "MISSING_MILESTONE"
+     "MISSING_MILESTONE",
+     "MISSING_CONTEXT"
     ],
     "stage": "Backlog",
     "stage_order": 0,

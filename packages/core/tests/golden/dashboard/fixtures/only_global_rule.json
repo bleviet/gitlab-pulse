@@ -423,8 +423,12 @@
     "priority": "Unset",
     "priority_rank": null,
     "project_id": 202,
-    "quality_hints": [],
-    "quality_signals": [],
+    "quality_hints": [
+     "Cycle time 105 d exceeds 90 d"
+    ],
+    "quality_signals": [
+     "EXCEEDS_CYCLE_TIME"
+    ],
     "stage": "Done",
     "stage_order": 1,
     "stage_type": "completed",

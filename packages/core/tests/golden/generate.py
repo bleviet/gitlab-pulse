@@ -491,10 +491,10 @@ def scenario_validation() -> list[dict[str, Any]]:
         issue(9, work_item_type="TASK", parent_id=None, labels=["type::task"], description="d", milestone="M"),
         issue(10, work_item_type="TASK", parent_id=11, labels=["type::task"], description="d", milestone="M"),
         closed(11, labels=["type::bug"], work_item_type="ISSUE"),
-        # Open issue that has a closed_at: cycle time is checked for open issues only.
+        # Open issue that has a closed_at: its cycle time is checked like a closed issue's.
         issue(12, labels=["type::feature"], created_at=ago(100), closed_at=ago(10)),
         issue(13, labels=["type::feature"], created_at=ago(100), closed_at=ago(80)),
-        # Closed with a long cycle time is not validated.
+        # Closed with a long cycle time is flagged; other checks skip closed issues.
         closed(14, labels=["type::bug"], created_at=ago(300), closed_at=ago(5)),
         issue(15, labels=["type::epic"], assignee=""),
         issue(16, labels=["type::epic", "roadmap"], assignee="x"),

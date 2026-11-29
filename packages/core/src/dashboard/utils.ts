@@ -13,6 +13,23 @@ export const SIGNAL_UNASSIGNED_OWNER = "UNASSIGNED_OWNER";
 export const SIGNAL_MISSING_MILESTONE = "MISSING_MILESTONE";
 export const SIGNAL_MIXED_CLASSIFICATION = "MIXED_CLASSIFICATION";
 
+/**
+ * Validator findings shown as hints. `CONFLICTING_LABELS` is left out: the
+ * mixed classification hint already covers every issue it flags.
+ */
+export const SURFACED_FINDING_CODES: readonly string[] = [
+  "MISSING_LABEL",
+  "MISSING_FIELD",
+  "ORPHAN_TASK",
+  "EXCEEDS_CYCLE_TIME",
+  "MISSING_CONTEXT",
+];
+
+export interface IssueFinding {
+  code: string;
+  message: string;
+}
+
 const CLASSIFICATION_GROUPS: readonly (readonly [string, string])[] = [
   ["type::", "Mixed type labels"],
   ["impact::", "Mixed impact labels"],
@@ -180,29 +197,41 @@ export function isMissingMilestone(value: unknown): boolean {
   return isMissing(value) || MISSING_LABEL_TEXT.has(String(value).trim().toLowerCase());
 }
 
-/** Quality signal codes and human-readable hints for an issue; opened issues only. */
+/**
+ * Quality signal codes and human-readable hints for an issue. The built-in
+ * hygiene hints apply to opened issues; validator `findings` are shown
+ * whatever the state.
+ */
 export function computeIssueSignalsAndHints(
   state: string,
   labels: readonly string[],
   assignee: string,
   milestone: unknown,
+  findings: readonly IssueFinding[] = [],
 ): { signals: string[]; hints: string[] } {
-  if (state !== "opened") {
-    return { signals: [], hints: [] };
+  const signals: string[] = [];
+  let hints: string[] = [];
+
+  if (state === "opened") {
+    hints = mixedClassificationHints(labels);
+    if (hints.length > 0) {
+      signals.push(SIGNAL_MIXED_CLASSIFICATION);
+    }
+    if (assignee === "Unassigned") {
+      signals.push(SIGNAL_UNASSIGNED_OWNER);
+      hints.push("Unassigned owner");
+    }
+    if (isMissingMilestone(milestone)) {
+      signals.push(SIGNAL_MISSING_MILESTONE);
+      hints.push("Missing milestone");
+    }
   }
 
-  const signals: string[] = [];
-  const hints = mixedClassificationHints(labels);
-  if (hints.length > 0) {
-    signals.push(SIGNAL_MIXED_CLASSIFICATION);
-  }
-  if (assignee === "Unassigned") {
-    signals.push(SIGNAL_UNASSIGNED_OWNER);
-    hints.push("Unassigned owner");
-  }
-  if (isMissingMilestone(milestone)) {
-    signals.push(SIGNAL_MISSING_MILESTONE);
-    hints.push("Missing milestone");
+  for (const { code, message } of findings) {
+    if (!signals.includes(code)) {
+      signals.push(code);
+    }
+    hints.push(message);
   }
   return { signals, hints };
 }

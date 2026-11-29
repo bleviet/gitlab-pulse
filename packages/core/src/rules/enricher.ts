@@ -214,11 +214,6 @@ export interface ContextExplosion {
   exploded: IssueRow[];
   /** Issues matching no context rule when `require_assignment` is set. */
   orphans: IssueRow[];
-  /**
-   * True when `exploded` was rebuilt from per-context row dicts, which makes
-   * pandas re-infer column dtypes (an int column with nulls becomes float).
-   */
-  rebuilt: boolean;
 }
 
 interface ContextMatch {
@@ -274,7 +269,7 @@ export function explodeContexts(
   });
 
   if (rows.length === 0 || rule.contexts.rules.length === 0) {
-    return { exploded: rows.map(withoutContext), orphans: [], rebuilt: false };
+    return { exploded: rows.map(withoutContext), orphans: [] };
   }
 
   const exploded: IssueRow[] = [];
@@ -295,6 +290,5 @@ export function explodeContexts(
   return {
     exploded: exploded.length > 0 ? exploded : rows.map(withoutContext),
     orphans,
-    rebuilt: exploded.length > 0,
   };
 }

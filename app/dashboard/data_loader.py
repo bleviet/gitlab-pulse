@@ -46,6 +46,21 @@ def load_valid_issues(analytics_path: Path | None = None) -> pd.DataFrame:
     return df
 
 
+def load_quality_findings(analytics_path: Path | None = None) -> pd.DataFrame:
+    """Load the validator findings (id, error_code, error_message) of the last run."""
+    base_path = analytics_path if analytics_path is not None else DEFAULT_ANALYTICS_PATH
+    filepath = base_path / "data_quality.parquet"
+    columns = ["id", "error_code", "error_message"]
+
+    if not filepath.exists():
+        return pd.DataFrame(columns=columns)
+
+    df = pd.read_parquet(filepath)
+    if not set(columns) <= set(df.columns):
+        return pd.DataFrame(columns=columns)
+    return df[columns]
+
+
 def load_processing_errors(analytics_path: Path | None = None) -> list[dict[str, Any]]:
     """Load the projects the processor dropped in its last run."""
     base_path = analytics_path if analytics_path is not None else DEFAULT_ANALYTICS_PATH

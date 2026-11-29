@@ -395,6 +395,30 @@ classification:
     Bug: not-a-mapping
 """
 
+RULE_FINDINGS = """
+project_ids: [505]
+team: findings
+classification:
+  type:
+    Bug:
+      labels: ["type::bug"]
+    Task:
+      labels: ["type::task"]
+contexts:
+  require_assignment: true
+  rules:
+    - name: Web
+      labels: ["exact:area::web"]
+    - name: Api
+      labels: ["exact:area::api"]
+validation:
+  max_cycle_time_days: 30
+  required_labels:
+    Bug: ["contains:impact::"]
+  required_fields:
+    Bug: [milestone, assignee]
+"""
+
 STATE_FULL: dict[str, Any] = {
     "projects": {
         "202": {
@@ -557,6 +581,30 @@ def scenario_empty_and_orphans() -> list[dict[str, Any]]:
     ]
 
 
+def scenario_quality_findings() -> list[dict[str, Any]]:
+    kwargs: dict[str, Any] = {"project_id": 505}
+    issues = [
+        # Missing label and field findings, one hint each despite two contexts.
+        issue(7001, labels=["type::bug", "area::web", "area::api"], **kwargs),
+        # Conflicting labels: covered by the mixed classification hint only.
+        issue(7002, labels=["type::bug", "type::task", "impact::high", "area::web"],
+              milestone="M1", milestone_id=1, **kwargs),
+        issue(7003, labels=["type::task", "area::api"], work_item_type="TASK",
+              parent_id=99, **kwargs),
+        # Closed issues: cycle time over the limit is flagged, 20 days is not.
+        closed(7004, labels=["type::bug", "area::web"], created_at=ago(100),
+               closed_at=ago(5), **kwargs),
+        closed(7005, labels=["type::task", "area::web"], created_at=ago(30),
+               closed_at=ago(10), **kwargs),
+        # No context: MISSING_CONTEXT, open and closed.
+        issue(7006, labels=["type::bug", "impact::low"], milestone="M1",
+              milestone_id=1, **kwargs),
+        closed(7007, labels=["type::bug"], **kwargs),
+    ]
+    rules = [{"name": "10_findings.yaml", "text": RULE_FINDINGS}]
+    return [python_fixture("quality_findings", rules, issues, [], STATE_EMPTY)]
+
+
 def main() -> None:
     FIXTURES.mkdir(parents=True, exist_ok=True)
     for old in FIXTURES.glob("*.json"):
@@ -567,6 +615,7 @@ def main() -> None:
         scenario_multi_project,
         scenario_default_rule_resolution,
         scenario_empty_and_orphans,
+        scenario_quality_findings,
     ):
         fixtures.extend(build())
 

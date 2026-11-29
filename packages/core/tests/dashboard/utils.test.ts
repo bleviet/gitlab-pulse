@@ -103,6 +103,22 @@ describe("quality hints", () => {
     expect(closed).toEqual({ signals: [], hints: [] });
   });
 
+  it("adds rule findings as signals and hints, whatever the state", () => {
+    const findings = [
+      { code: "MISSING_FIELD", message: "Missing a (required for Bug)" },
+      { code: "MISSING_FIELD", message: "Missing b (required for Bug)" },
+      { code: "EXCEEDS_CYCLE_TIME", message: "Cycle time 140 d exceeds 90 d" },
+    ];
+    expect(computeIssueSignalsAndHints("opened", [], "ann", "M1", findings)).toEqual({
+      signals: ["MISSING_FIELD", "EXCEEDS_CYCLE_TIME"],
+      hints: ["Missing a (required for Bug)", "Missing b (required for Bug)", "Cycle time 140 d exceeds 90 d"],
+    });
+    expect(computeIssueSignalsAndHints("closed", [], "Unassigned", null, findings.slice(2))).toEqual({
+      signals: ["EXCEEDS_CYCLE_TIME"],
+      hints: ["Cycle time 140 d exceeds 90 d"],
+    });
+  });
+
   it("treats none-like milestones as missing", () => {
     expect(computeIssueSignalsAndHints("opened", [], "a", "None").signals).toEqual([
       SIGNAL_MISSING_MILESTONE,

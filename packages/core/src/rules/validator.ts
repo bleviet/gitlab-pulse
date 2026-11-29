@@ -1,8 +1,10 @@
 /**
  * Validation hints for open issues. Port of `app/processor/validator.py`.
  *
- * Only open issues are validated; closed issues pass through. All issues stay
- * in `valid`; each finding adds a copy of the row to `quality`.
+ * Hygiene checks apply to open issues; closed issues pass through them, but a
+ * closed issue whose cycle time exceeds the limit is flagged (only a closed
+ * issue has a cycle time). All issues stay in `valid`; each finding adds a
+ * copy of the row to `quality`.
  */
 
 import type { DomainRule } from "./loader.js";
@@ -22,17 +24,6 @@ export const ErrorCodes = {
 export interface QualityRow extends IssueRow {
   error_code: string;
   error_message: string;
-}
-
-/**
- * Python formats numbers in messages by column dtype; these flags reproduce
- * that (`5.0` instead of `5` for a float column).
- */
-export interface ValidationOptions {
-  /** The `parent_id` column was float-typed (some issue has no parent). */
-  parentIdIsFloat: boolean;
-  /** The `cycle_time` column was float-typed (rebuilt with null entries). */
-  cycleTimeIsFloat: boolean;
 }
 
 export interface ValidationResult {
@@ -55,7 +46,6 @@ function countTypeLabels(labels: readonly string[]): number {
 export function validateIssues(
   rows: readonly IssueRow[],
   rule: DomainRule,
-  options: ValidationOptions,
 ): ValidationResult {
   if (rows.length === 0) {
     return { valid: [], quality: [] };
@@ -63,8 +53,16 @@ export function validateIssues(
 
   const open = rows.filter((row) => row.state === "opened");
   const closed = rows.filter((row) => row.state !== "opened");
+  const maxCycle = rule.validation.max_cycle_time_days;
+  const overCycleTime: QualityRow[] = rows
+    .filter((row) => typeof row.cycle_time === "number" && row.cycle_time > maxCycle)
+    .map((row) => ({
+      ...row,
+      error_code: ErrorCodes.EXCEEDS_CYCLE_TIME,
+      error_message: `Cycle time ${row.cycle_time} d exceeds ${maxCycle} d`,
+    }));
   if (open.length === 0) {
-    return { valid: [...rows], quality: [] };
+    return { valid: [...rows], quality: overCycleTime };
   }
 
   const columns = new Set(Object.keys(open[0] ?? {}));
@@ -81,7 +79,7 @@ export function validateIssues(
     for (const pattern of patterns) {
       for (const row of ofType) {
         if (!hasAnyLabel(row.labels, [pattern])) {
-          flag(row, ErrorCodes.MISSING_LABEL, `${issueType} missing required label: ${pattern}`);
+          flag(row, ErrorCodes.MISSING_LABEL, `Missing required label: ${pattern}`);
         }
       }
     }
@@ -102,7 +100,7 @@ export function validateIssues(
       for (const row of ofType) {
         const value = row[column];
         if (value === null || value === undefined || value === "") {
-          flag(row, ErrorCodes.MISSING_FIELD, `${issueType} missing required field: ${column}`);
+          flag(row, ErrorCodes.MISSING_FIELD, `Missing ${column} (required for ${issueType})`);
         }
       }
     }
@@ -123,29 +121,19 @@ export function validateIssues(
       parentId !== null &&
       !knownIids.has(`${row.project_id}:${parentId}`)
     ) {
-      const shown = options.parentIdIsFloat ? `${parentId}.0` : `${parentId}`;
-      flag(row, ErrorCodes.ORPHAN_TASK, `Task references non-existent parent: ${shown}`);
-    }
-  }
-
-  const maxCycle = rule.validation.max_cycle_time_days;
-  for (const row of open) {
-    const cycleTime = row.cycle_time;
-    if (typeof cycleTime === "number" && cycleTime > maxCycle) {
-      flag(
-        row,
-        ErrorCodes.EXCEEDS_CYCLE_TIME,
-        `Cycle time (${options.cycleTimeIsFloat ? `${cycleTime}.0` : cycleTime} days) exceeds threshold (${maxCycle})`,
-      );
+      flag(row, ErrorCodes.ORPHAN_TASK, `Task references non-existent parent: ${parentId}`);
     }
   }
 
   return {
     valid: [...open, ...closed],
-    quality: findings.map(({ row, code, message }) => ({
-      ...row,
-      error_code: code,
-      error_message: message,
-    })),
+    quality: [
+      ...findings.map(({ row, code, message }) => ({
+        ...row,
+        error_code: code,
+        error_message: message,
+      })),
+      ...overCycleTime,
+    ],
   };
 }

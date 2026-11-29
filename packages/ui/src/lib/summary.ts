@@ -6,7 +6,7 @@ export interface SummaryItem {
   itemId: string;
   label: string;
   value: number;
-  icon: "circle" | "plus" | "check" | "milestone" | "user-x" | "tag" | "";
+  icon: "circle" | "plus" | "check" | "milestone" | "user-x" | "tag" | "alert" | "";
   dotColor?: string;
   facets: IssueFacets;
 }
@@ -24,6 +24,20 @@ const HINT_ITEMS: Array<{
   { code: "MISSING_MILESTONE", label: "No milestone", icon: "milestone" },
   { code: "UNASSIGNED_OWNER", label: "Unassigned", icon: "user-x" },
   { code: "MIXED_CLASSIFICATION", label: "Mixed", icon: "tag" },
+];
+
+// Findings of the rule checks; a pill appears only while something is flagged.
+// A closed issue has a cycle time, so that finding counts closed issues.
+const FINDING_ITEMS: Array<{
+  code: string;
+  label: string;
+  state: "opened" | "closed";
+}> = [
+  { code: "MISSING_LABEL", label: "Missing label", state: "opened" },
+  { code: "MISSING_FIELD", label: "Missing field", state: "opened" },
+  { code: "ORPHAN_TASK", label: "Orphan task", state: "opened" },
+  { code: "MISSING_CONTEXT", label: "No context", state: "opened" },
+  { code: "EXCEEDS_CYCLE_TIME", label: "Over cycle time", state: "closed" },
 ];
 
 export function buildSummaryGroups(
@@ -105,6 +119,21 @@ export function buildSummaryGroups(
     icon,
     facets: { signal: code },
   }));
+
+  for (const { code, label, state } of FINDING_ITEMS) {
+    const value = issues.filter(
+      (issue) => issue.state === state && issue.quality_signals.includes(code),
+    ).length;
+    if (value > 0) {
+      hints.push({
+        itemId: `hint_${code.toLowerCase()}`,
+        label,
+        value,
+        icon: "alert",
+        facets: { state, signal: code },
+      });
+    }
+  }
 
   return [
     { heading: "Flow", items: flow },

@@ -102,6 +102,56 @@ describe("buildDashboardPayload", () => {
     }),
   ];
 
+  it("surfaces rule findings as hints, once per issue, without the conflicting-labels duplicate", () => {
+    const rule = `
+project_ids: []
+team: "default"
+classification:
+  type:
+    Bug:
+      labels: ["type::bug"]
+contexts:
+  rules:
+    - name: A
+      labels: ["exact:project::A"]
+    - name: B
+      labels: ["exact:project::B"]
+validation:
+  max_cycle_time_days: 3
+  required_labels:
+    Bug: ["contains:impact::"]
+  required_fields:
+    Bug: [milestone]
+`;
+    const payload = build(
+      [
+        issue(1, { labels: ["type::bug", "type::feature", "project::A", "project::B"] }),
+        issue(2, {
+          state: "closed",
+          closed_at: "2026-10-20T09:00:00Z",
+          created_at: "2026-10-15T08:00:00Z",
+          labels: ["project::A"],
+          assignee: "alice",
+        }),
+      ],
+      { ruleSet: loadRules([{ name: "default.yaml", text: rule }]) },
+    );
+    const [first, second] = payload.issues;
+    expect(first?.quality_signals).toEqual([
+      "MIXED_CLASSIFICATION",
+      "UNASSIGNED_OWNER",
+      "MISSING_MILESTONE",
+      "MISSING_LABEL",
+      "MISSING_FIELD",
+    ]);
+    expect(first?.quality_hints.slice(3)).toEqual([
+      "Missing required label: contains:impact::",
+      "Missing milestone (required for Bug)",
+    ]);
+    expect(second?.quality_signals).toEqual(["EXCEEDS_CYCLE_TIME"]);
+    expect(second?.quality_hints).toEqual(["Cycle time 5 d exceeds 3 d"]);
+  });
+
   it("collapses contexts and enriches the payload", () => {
     const payload = build(issues);
 

@@ -217,6 +217,46 @@ def test_compute_issue_signals_and_hints_only_flags_opened_issues() -> None:
     assert closed_hints == []
 
 
+def test_compute_issue_signals_and_hints_appends_rule_findings() -> None:
+    """Rule findings add their code as a signal and their message as a hint."""
+    findings = [
+        ("MISSING_LABEL", "Missing required label: priority"),
+        ("EXCEEDS_CYCLE_TIME", "Cycle time 140 d exceeds 90 d"),
+    ]
+    signals, hints = compute_issue_signals_and_hints(
+        state="opened",
+        labels=[],
+        assignee="ann",
+        milestone="M1",
+        findings=findings,
+    )
+    assert signals == ["MISSING_LABEL", "EXCEEDS_CYCLE_TIME"]
+    assert hints == ["Missing required label: priority", "Cycle time 140 d exceeds 90 d"]
+
+    closed_signals, closed_hints = compute_issue_signals_and_hints(
+        state="closed",
+        labels=[],
+        assignee="Unassigned",
+        milestone=None,
+        findings=findings[1:],
+    )
+    assert closed_signals == ["EXCEEDS_CYCLE_TIME"]
+    assert closed_hints == ["Cycle time 140 d exceeds 90 d"]
+
+
+def test_compute_issue_signals_and_hints_repeats_code_once() -> None:
+    """Two findings of one code give one signal and two hints."""
+    signals, hints = compute_issue_signals_and_hints(
+        state="opened",
+        labels=[],
+        assignee="ann",
+        milestone="M1",
+        findings=[("MISSING_FIELD", "Missing a (required for Bug)"), ("MISSING_FIELD", "Missing b (required for Bug)")],
+    )
+    assert signals == ["MISSING_FIELD"]
+    assert len(hints) == 2
+
+
 def test_discover_local_projects_reads_seeded_summaries(tmp_path: Path) -> None:
     """Local data manager should detect and summarize seeded projects."""
     seed_data(

@@ -36,11 +36,8 @@ export function processIssues(
   rows = enrichPriorityRank(rows, rule);
   rows = enrichWorkflowStage(rows, rule, now);
 
-  const { exploded, orphans, rebuilt } = explodeContexts(rows, rule);
-  const result = validateIssues(exploded, rule, {
-    parentIdIsFloat: issues.some((issue) => issue.parent_id === null),
-    cycleTimeIsFloat: rebuilt && exploded.some((row) => row.cycle_time === null),
-  });
+  const { exploded, orphans } = explodeContexts(rows, rule);
+  const result = validateIssues(exploded, rule);
 
   // Orphans stay in the dataset and are flagged, without further validation.
   const orphanRows = orphans.map((row) => ({
