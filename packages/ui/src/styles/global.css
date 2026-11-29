@@ -2131,6 +2131,31 @@ select {
   flex: 1;
 }
 
+.setup-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.3rem 1.25rem;
+  min-height: 36px;
+  border-bottom: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 0.8rem;
+}
+
+.setup-banner > svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.setup-banner-text {
+  min-width: 0;
+}
+
+.setup-banner .rule-popover-close {
+  margin-left: auto;
+}
+
 /* Direct-on-panel Edit Triggers */
 .pulse-panel-head-right {
   display: inline-flex;

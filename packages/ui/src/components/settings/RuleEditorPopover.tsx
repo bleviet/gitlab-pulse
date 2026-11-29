@@ -106,6 +106,7 @@ export function RuleEditorPopover({
       rule={draft}
       inventory={inventory}
       canEdit={canEdit}
+      autoOpen={active.suggest}
       onChange={onChange}
     />
   );

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Wand2 } from "lucide-react";
 import type { LabelInventoryItem } from "../../lib/labelInventory";
 import {
@@ -29,6 +29,8 @@ interface SuggestFromLabelsProps {
   rule: RuleSetBody;
   inventory: LabelInventoryItem[];
   canEdit: boolean;
+  /** Start with the suggestions expanded and all ticked. */
+  autoOpen?: boolean;
   onChange: (next: RuleSetBody) => void;
 }
 
@@ -37,11 +39,18 @@ export function SuggestFromLabels({
   rule,
   inventory,
   canEdit,
+  autoOpen = false,
   onChange,
 }: SuggestFromLabelsProps) {
-  const [open, setOpen] = useState(false);
-  const [chosen, setChosen] = useState<Set<string>>(new Set());
   const suggestions = useMemo(() => suggestRows(section, rule, inventory), [section, rule, inventory]);
+  const [open, setOpen] = useState(autoOpen);
+  const [chosen, setChosen] = useState<Set<string>>(
+    () => new Set(autoOpen ? suggestions.map((s) => s.label) : []),
+  );
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (autoOpen) panelRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [autoOpen]);
   if (!canEdit) return null;
 
   const scope = SUGGEST_SCOPES[section][0];
@@ -81,7 +90,7 @@ export function SuggestFromLabels({
         <span>Suggest ({suggestions.length})</span>
       </button>
       {open && (
-        <div className="settings-suggest" role="group" aria-label="Suggestions from your labels">
+        <div ref={panelRef} className="settings-suggest" role="group" aria-label="Suggestions from your labels">
           {suggestions.length === 0 ? (
             <p className="settings-hint">
               No further labels of the form {scope}::… were found on your issues.

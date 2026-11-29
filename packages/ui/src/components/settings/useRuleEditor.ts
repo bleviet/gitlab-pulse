@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { fetchRuleText } from "../../lib/api";
 import { buildLabelInventory } from "../../lib/labelInventory";
 import { buildProjectInventory } from "../../lib/projectInventory";
 import { validateRuleSet } from "../../lib/ruleDraft";
 import { downloadTextFile } from "../../lib/ruleFile";
 import { mergeProblems } from "../../lib/ruleImpact";
+import type { SuggestSection } from "../../lib/ruleSuggestions";
 import type {
   IssueItem,
   LabelStyle,
@@ -37,6 +38,8 @@ export interface ActiveRulePopover {
   anchor: HTMLElement | null;
   placement: "right" | "bottom";
   subTab?: MixSubTab;
+  /** Open the label suggestions of the section straight away. */
+  suggest?: boolean;
 }
 
 const NO_PROJECTS: number[] = [];
@@ -94,6 +97,7 @@ export function useRuleEditor({
   const [importOpen, setImportOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const pendingSetup = useRef<SuggestSection | null>(null);
 
   const canEdit = enabled && editMode && isAdmin && !sessionExpired;
 
@@ -199,13 +203,39 @@ export function useRuleEditor({
     enterEditMode();
   }, [enabled, editMode, exitEditMode, isAdmin, sessionExpired, enterEditMode]);
 
+  const openSuggestions = useCallback((section: SuggestSection) => {
+    const target = popoverForSection(section);
+    setActivePopover({ ...target, anchor: null, placement: "bottom", suggest: true });
+  }, []);
+
   const handleUnlocked = useCallback(() => {
     setUnlockPopoverOpen(false);
     setSessionExpired(false);
     if (!editMode) {
       enterEditMode();
+      if (pendingSetup.current) openSuggestions(pendingSetup.current);
     }
-  }, [editMode, enterEditMode]);
+    pendingSetup.current = null;
+  }, [editMode, enterEditMode, openSuggestions]);
+
+  useEffect(() => {
+    if (!unlockPopoverOpen) pendingSetup.current = null;
+  }, [unlockPopoverOpen]);
+
+  /** Unlocks editing (asking for the password when needed) and shows the label suggestions of `section`. */
+  const startSetup = useCallback(
+    (section: SuggestSection) => {
+      if (!enabled || editMode) return;
+      if (!isAdmin || sessionExpired) {
+        pendingSetup.current = section;
+        setUnlockPopoverOpen(true);
+        return;
+      }
+      enterEditMode();
+      openSuggestions(section);
+    },
+    [enabled, editMode, isAdmin, sessionExpired, enterEditMode, openSuggestions],
+  );
 
   const openPopover = useCallback(
     (
@@ -229,7 +259,9 @@ export function useRuleEditor({
   }, []);
 
   const setMixSubTab = useCallback((subTab: MixSubTab) => {
-    setActivePopover((prev) => (prev && prev.id === "mix" ? { ...prev, subTab } : prev));
+    setActivePopover((prev) =>
+      prev && prev.id === "mix" ? { ...prev, subTab, suggest: false } : prev,
+    );
   }, []);
 
   const focusSection = useCallback((section: SectionId) => {
@@ -434,6 +466,7 @@ export function useRuleEditor({
     preview,
     actions,
     toggleEditMode,
+    startSetup,
     exitEditMode,
     handleUnlocked,
     handleSessionExpired,

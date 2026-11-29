@@ -9,6 +9,8 @@ import { ImportRuleDialog } from "./components/settings/ImportRuleDialog";
 import { NewRuleSetDialog } from "./components/settings/NewRuleSetDialog";
 import { RuleEditorPopover } from "./components/settings/RuleEditorPopover";
 import { useRuleEditor } from "./components/settings/useRuleEditor";
+import { useSetupNudge } from "./components/settings/useSetupNudge";
+import { SetupBanner } from "./components/SetupBanner";
 import { SummaryBar } from "./components/SummaryBar";
 import { TopBar } from "./components/TopBar";
 import {
@@ -408,6 +410,8 @@ export function App() {
     onReloadDashboard: () => loadData(true),
   });
 
+  const setup = useSetupNudge({ enabled: !IS_DEMO, payload });
+
   const handleProfileSwitched = () => {
     setOpenIssueId(null);
     setAdminModalOpen(false);
@@ -486,6 +490,14 @@ export function App() {
           )
         }
       />
+
+      {setup.nudge && !ruleEditor.editMode && (
+        <SetupBanner
+          count={setup.nudge.count}
+          onSetup={() => ruleEditor.startSetup(setup.nudge?.section ?? "type")}
+          onDismiss={setup.dismiss}
+        />
+      )}
 
       {!IS_DEMO && ruleEditor.editMode && (
         <EditModeBar

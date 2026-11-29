@@ -119,9 +119,10 @@ describe("switching profile resets instance state", () => {
     await screen.findByRole("button", { name: "Instance: Local · Work" });
     await waitFor(() => expect(screen.getByText("Admin")).toBeInTheDocument());
 
+    await waitFor(() => expect(fetchRules).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole("button", { name: "Unlock rules to edit" }));
     expect(await screen.findByRole("region", { name: "Rule edit mode" })).toBeInTheDocument();
-    expect(fetchRules).toHaveBeenCalledTimes(1);
+    expect(fetchRules).toHaveBeenCalledTimes(2);
 
     const dashboardCalls = fetchDashboard.mock.calls.length;
     const adminCalls = fetchAdminStatus.mock.calls.length;
