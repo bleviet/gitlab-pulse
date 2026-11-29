@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { useHeightVar } from "../../lib/useHeightVar";
+import type { LoadErrorItem } from "../../lib/ruleLoadErrors";
 import type { RuleSetItem, SectionId } from "../../lib/types";
 import type { Notice } from "./saveFlow";
 import type { ActiveRulePopover, MixSubTab, RulePopoverId } from "./useRuleEditor";
@@ -31,7 +32,7 @@ interface EditModeBarProps {
   problemCount: number;
   problemCountBySection: Partial<Record<SectionId, number>>;
   unplacedProblems: string[];
-  loadErrorNotice: string | null;
+  loadErrors: LoadErrorItem[];
   notice: Notice | null;
   activePopover: ActiveRulePopover | null;
   onRetryLoad: () => void;
@@ -42,6 +43,7 @@ interface EditModeBarProps {
     placement?: "right" | "bottom",
     subTab?: MixSubTab,
   ) => void;
+  onOpenBrokenFile: (name: string) => void;
   onNewRuleSet: () => void;
   onExportYaml: () => void;
   onImportYaml: () => void;
@@ -72,12 +74,13 @@ export function EditModeBar({
   problemCount,
   problemCountBySection,
   unplacedProblems,
-  loadErrorNotice,
+  loadErrors,
   notice,
   activePopover,
   onRetryLoad,
   onSelectRuleSet,
   onOpenPopover,
+  onOpenBrokenFile,
   onNewRuleSet,
   onExportYaml,
   onImportYaml,
@@ -354,12 +357,27 @@ export function EditModeBar({
         </div>
       </div>
 
-      {(notice || loadErrorNotice || unplacedProblems.length > 0) && (
+      {(notice || loadErrors.length > 0 || unplacedProblems.length > 0) && (
         <div className="edit-mode-bar-notices">
-          {loadErrorNotice && (
+          {loadErrors.length > 0 && (
             <div className="edit-bar-notice warning" role="status">
-              <FolderKanban size={13} aria-hidden="true" />
-              <span>{loadErrorNotice}</span>
+              {loadErrors.map((item) => (
+                <div key={item.file} className="edit-bar-notice-row">
+                  <FolderKanban size={13} aria-hidden="true" />
+                  <span>{item.text}</span>
+                  {!item.readable && (
+                    <button
+                      type="button"
+                      className="pulse-btn-secondary edit-bar-btn"
+                      aria-label={`Open ${item.file} in the YAML editor`}
+                      onClick={() => onOpenBrokenFile(item.name)}
+                    >
+                      <Code2 size={12} aria-hidden="true" />
+                      <span>Edit YAML</span>
+                    </button>
+                  )}
+                </div>
+              ))}
             </div>
           )}
           {unplacedProblems.length > 0 && (

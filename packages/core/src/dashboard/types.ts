@@ -93,6 +93,12 @@ export interface FilterOptions {
   max_date: string | null;
 }
 
+/** A project whose issues are missing from the dashboard because its rules failed. */
+export interface ProcessingError {
+  project_id: number;
+  message: string;
+}
+
 /** Complete dataset and metadata served to the React dashboard. */
 export interface DashboardPayload {
   issues: IssueItem[];
@@ -103,4 +109,5 @@ export interface DashboardPayload {
   sync_status: SyncStatus;
   version: string;
   generated_at: string;
+  processing_errors: ProcessingError[];
 }

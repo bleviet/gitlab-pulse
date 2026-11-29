@@ -1,5 +1,6 @@
 """Tests for the Layer 2 processor entry point."""
 
+import json
 from pathlib import Path
 
 import pandas as pd
@@ -129,3 +130,50 @@ def test_process_project_matches_process_issues_with_required_assignment(
     assert (quality.loc[quality["id"] == 3, "error_code"] == "MISSING_CONTEXT").all()
     assert valid.loc[valid["id"] == 3, "context_group"].isna().all()
     assert 3 in set(valid["id"])
+
+
+def test_process_all_records_a_project_dropped_by_its_rules(tmp_path: Path) -> None:
+    _write_issues(tmp_path / "processed", 7)
+    rules_dir = tmp_path / "rules"
+    rules_dir.mkdir()
+    rules_dir.joinpath("platform.yaml").write_text(
+        "team: Platform\n"
+        "classification:\n"
+        "  priority:\n"
+        "    P1:\n"
+        "      labels: [priority::1]\n"
+        "validation:\n"
+        "  required_labels:\n"
+        "    Bug: [contains:x]\n",
+        encoding="utf-8",
+    )
+
+    result = Processor(data_path=tmp_path, rules_path=rules_dir).process_all()
+
+    assert result == {"valid": 0, "quality": 0}
+    errors = json.loads(
+        (tmp_path / "analytics" / "processing_errors.json").read_text(encoding="utf-8")
+    )
+    assert errors == [
+        {
+            "project_id": 7,
+            "message": (
+                "The rules of team 'Platform' could not be applied: required_labels "
+                "needs a type classification, but the rule set defines none."
+            ),
+        }
+    ]
+
+
+def test_process_all_clears_processing_errors_of_an_earlier_run(
+    tmp_path: Path,
+) -> None:
+    analytics = tmp_path / "analytics"
+    analytics.mkdir()
+    (analytics / "processing_errors.json").write_text(
+        '[{"project_id": 7, "message": "old"}]', encoding="utf-8"
+    )
+
+    Processor(data_path=tmp_path, rules_path=Path("app/config/rules")).process_all()
+
+    assert json.loads((analytics / "processing_errors.json").read_text()) == []

@@ -16,6 +16,7 @@ from app.dashboard.data_loader import (
     DEFAULT_STATE_PATH,
     get_sync_status,
     load_labels,
+    load_processing_errors,
     load_valid_issues,
     read_sync_state,
 )
@@ -25,6 +26,7 @@ from app.dashboard.schemas import (
     FilterOptions,
     IssueItem,
     LabelStyle,
+    ProcessingError,
     ProjectSyncSummary,
     StageMeta,
     SyncStatus,
@@ -205,6 +207,7 @@ class DashboardService:
     def _compute_mtime_key(self) -> tuple[tuple[str, int], ...]:
         paths: list[Path] = [
             self._analytics_path / "issues_valid.parquet",
+            self._analytics_path / "processing_errors.json",
             self._state_path,
         ]
         if self._processed_path.exists():
@@ -240,6 +243,10 @@ class DashboardService:
         raw_labels = load_labels(self._processed_path)
         sync_raw = get_sync_status(self._state_path)
         rules = RuleLoader(self._active_rules_path()).rules
+        processing_errors = [
+            ProcessingError.model_validate(item)
+            for item in load_processing_errors(self._analytics_path)
+        ]
 
         palettes = resolve_palettes(rules)
         stages = _extract_stages(rules)
@@ -283,6 +290,7 @@ class DashboardService:
                 sync_status=sync_status,
                 version=_app_version(),
                 generated_at=datetime.now(UTC).isoformat(),
+                processing_errors=processing_errors,
             )
 
         teams = (
@@ -451,4 +459,5 @@ class DashboardService:
             sync_status=sync_status,
             version=_app_version(),
             generated_at=datetime.now(UTC).isoformat(),
+            processing_errors=processing_errors,
         )

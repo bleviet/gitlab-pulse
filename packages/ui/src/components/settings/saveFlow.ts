@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
-import { ApiError, saveRuleSet } from "../../lib/api";
+import { ApiError, fetchRules, saveRuleSet } from "../../lib/api";
 import type {
   AdminJobResponse,
   RuleProblem,
@@ -13,6 +13,38 @@ export interface Notice {
   kind: "success" | "warning" | "error" | "conflict" | "info";
   text: string;
   job?: AdminJobResponse;
+}
+
+/**
+ * Refreshes the rule listing after a save and returns why the saved file has
+ * no effect (it shares a project with another file, or is a second file for
+ * all other projects), or null when it applies.
+ */
+export async function refreshAfterSave(
+  name: string,
+  setResponse: Dispatch<SetStateAction<RuleSetsResponse | null>>,
+): Promise<string | null> {
+  try {
+    const data = await fetchRules();
+    setResponse((prev) =>
+      prev
+        ? {
+            ...prev,
+            rule_sets: data.rule_sets,
+            load_errors: data.load_errors,
+            default_name: data.default_name,
+          }
+        : data,
+    );
+    return data.load_errors[`${name}.yaml`] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Turns a success notice into a warning when the saved file has no effect. */
+export function warnIfIneffective(notice: Notice, reason: string | null): Notice {
+  return reason === null ? notice : { ...notice, kind: "warning", text: `${notice.text} ${reason}` };
 }
 
 export interface SaveDeps {
@@ -57,10 +89,16 @@ export async function runSave({
     );
     setDraft(res.rule_set.rule);
     setSessionExpired(false);
+    const ineffective = await refreshAfterSave(res.rule_set.name, setResponse);
     if (res.job.success) {
       try {
         await onReloadDashboard();
-        setNotice({ kind: "success", text: "Saved. The dashboard has been recalculated." });
+        setNotice(
+          warnIfIneffective(
+            { kind: "success", text: "Saved. The dashboard has been recalculated." },
+            ineffective,
+          ),
+        );
       } catch {
         setNotice({
           kind: "warning",

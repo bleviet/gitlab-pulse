@@ -5,6 +5,7 @@ import { buildProjectInventory } from "../../lib/projectInventory";
 import { issuesGovernedBy } from "../../lib/setupNudge";
 import { validateRuleSet } from "../../lib/ruleDraft";
 import { downloadTextFile } from "../../lib/ruleFile";
+import { describeLoadErrors } from "../../lib/ruleLoadErrors";
 import { mergeProblems } from "../../lib/ruleImpact";
 import type { SuggestSection } from "../../lib/ruleSuggestions";
 import type {
@@ -15,7 +16,7 @@ import type {
   RuleSetBody,
   SectionId,
 } from "../../lib/types";
-import { runSave, type Notice } from "./saveFlow";
+import { refreshAfterSave, runSave, warnIfIneffective, type Notice } from "./saveFlow";
 import { useRulePreview } from "./useRulePreview";
 import { useRuleSetActions } from "./useRuleSetActions";
 import { useRuleSetsData } from "./useRuleSetsData";
@@ -98,6 +99,7 @@ export function useRuleEditor({
   const [importOpen, setImportOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [brokenFile, setBrokenFile] = useState<string | null>(null);
   const pendingSetup = useRef<SuggestSection | null>(null);
 
   const canEdit = enabled && editMode && isAdmin && !sessionExpired;
@@ -113,6 +115,10 @@ export function useRuleEditor({
   const defaultName = response?.default_name ?? null;
   const isDefault = selected !== null && selected.name === defaultName;
   const ruleSets = response?.rule_sets ?? [];
+  const loadErrors = useMemo(
+    () => describeLoadErrors(response?.load_errors ?? {}, response?.rule_sets ?? []),
+    [response],
+  );
   const teamNames = ruleSets.map((r) => r.rule.team);
   const otherTeamNames = ruleSets
     .filter((r) => r.name !== selectedName)
@@ -152,6 +158,7 @@ export function useRuleEditor({
     if (!isAdmin && editMode) {
       setEditMode(false);
       setActivePopover(null);
+      setBrokenFile(null);
       setNewRuleSetOpen(false);
       setImportOpen(false);
     }
@@ -195,6 +202,7 @@ export function useRuleEditor({
     if (dirty && !window.confirm("Discard unsaved changes?")) return;
     setEditMode(false);
     setActivePopover(null);
+    setBrokenFile(null);
     setNewRuleSetOpen(false);
     setImportOpen(false);
     setNotice(null);
@@ -366,10 +374,16 @@ export function useRuleEditor({
       setDraft(res.rule_set.rule);
       setServerProblems([]);
       setSessionExpired(false);
+      const ineffective = await refreshAfterSave(res.rule_set.name, setResponse);
       if (res.job.success) {
         try {
           await onReloadDashboard();
-          setNotice({ kind: "success", text: "YAML saved. The dashboard has been recalculated." });
+          setNotice(
+            warnIfIneffective(
+              { kind: "success", text: "YAML saved. The dashboard has been recalculated." },
+              ineffective,
+            ),
+          );
         } catch {
           setNotice({
             kind: "warning",
@@ -385,6 +399,46 @@ export function useRuleEditor({
       }
     },
     [setResponse, setDraft, setServerProblems, onReloadDashboard],
+  );
+
+  /** Opens a rule file that cannot be read in the YAML editor, so it can be fixed. */
+  const openBrokenFile = useCallback((name: string) => {
+    setActivePopover(null);
+    setBrokenFile(name);
+  }, []);
+
+  const closeBrokenFile = useCallback(() => setBrokenFile(null), []);
+
+  const handleBrokenFileSaved = useCallback(
+    async (res: RuleSaveResponse) => {
+      setBrokenFile(null);
+      setSessionExpired(false);
+      const ineffective = await refreshAfterSave(res.rule_set.name, setResponse);
+      if (selectedName === null) await load(res.rule_set.name);
+      if (!res.job.success) {
+        setNotice({
+          kind: "warning",
+          text: "YAML was saved, but recalculating the dashboard failed.",
+          job: res.job,
+        });
+        return;
+      }
+      try {
+        await onReloadDashboard();
+        setNotice(
+          warnIfIneffective(
+            { kind: "success", text: "YAML saved. The dashboard has been recalculated." },
+            ineffective,
+          ),
+        );
+      } catch {
+        setNotice({
+          kind: "warning",
+          text: "YAML saved and recalculated, but the dashboard could not be refreshed. Use the refresh button in the top bar.",
+        });
+      }
+    },
+    [selectedName, load, setResponse, onReloadDashboard],
   );
 
   const handleExportYaml = useCallback(async () => {
@@ -421,6 +475,7 @@ export function useRuleEditor({
     setUnlockPopoverOpen(false);
     setSessionExpired(false);
     setActivePopover(null);
+    setBrokenFile(null);
     setNewRuleSetOpen(false);
     setImportOpen(false);
     setNotice(null);
@@ -458,6 +513,11 @@ export function useRuleEditor({
     load,
     response,
     ruleSets,
+    loadErrors,
+    brokenFile,
+    openBrokenFile,
+    closeBrokenFile,
+    handleBrokenFileSaved,
     selected,
     selectedName,
     defaultName,

@@ -6,10 +6,12 @@ import { OverviewWorkspace } from "./components/OverviewWorkspace";
 import { ScopeBar } from "./components/ScopeBar";
 import { EditModeBar } from "./components/settings/EditModeBar";
 import { ImportRuleDialog } from "./components/settings/ImportRuleDialog";
+import { BrokenFileEditor } from "./components/settings/BrokenFileEditor";
 import { NewRuleSetDialog } from "./components/settings/NewRuleSetDialog";
 import { RuleEditorPopover } from "./components/settings/RuleEditorPopover";
 import { useRuleEditor } from "./components/settings/useRuleEditor";
 import { useSetupNudge } from "./components/settings/useSetupNudge";
+import { ProcessingErrorBanner } from "./components/ProcessingErrorBanner";
 import { SetupBanner } from "./components/SetupBanner";
 import { SummaryBar } from "./components/SummaryBar";
 import { TopBar } from "./components/TopBar";
@@ -423,10 +425,6 @@ export function App() {
   };
 
   const loadErrorNames = Object.keys(ruleEditor.response?.load_errors ?? {});
-  const loadErrorNotice =
-    loadErrorNames.length === 0
-      ? null
-      : `${loadErrorNames.length} rule ${loadErrorNames.length === 1 ? "file" : "files"} could not be read and ${loadErrorNames.length === 1 ? "is" : "are"} ignored: ${loadErrorNames.join(", ")}`;
 
   const openIssue = useMemo(
     () =>
@@ -457,6 +455,7 @@ export function App() {
         editMode={ruleEditor.editMode}
         unlockPopoverOpen={ruleEditor.unlockPopoverOpen}
         syncStatus={payload?.sync_status}
+        processingErrors={payload?.processing_errors}
         version={payload?.version}
         refreshing={refreshing}
         onRefreshData={() => void loadData(true)}
@@ -491,6 +490,10 @@ export function App() {
         }
       />
 
+      {!IS_DEMO && payload?.processing_errors && payload.processing_errors.length > 0 && (
+        <ProcessingErrorBanner errors={payload.processing_errors} />
+      )}
+
       {setup.nudge && !ruleEditor.editMode && (
         <SetupBanner
           count={setup.nudge.count}
@@ -512,12 +515,13 @@ export function App() {
           problemCount={ruleEditor.allProblems.length}
           problemCountBySection={ruleEditor.problemCountBySection}
           unplacedProblems={ruleEditor.unplacedProblems}
-          loadErrorNotice={loadErrorNotice}
+          loadErrors={ruleEditor.loadErrors}
           notice={ruleEditor.notice}
           activePopover={ruleEditor.activePopover}
           onRetryLoad={() => void ruleEditor.load(ruleEditor.selectedName)}
           onSelectRuleSet={ruleEditor.handleSelectRuleSet}
           onOpenPopover={ruleEditor.openPopover}
+          onOpenBrokenFile={ruleEditor.openBrokenFile}
           onNewRuleSet={ruleEditor.openNewRuleSet}
           onExportYaml={() => void ruleEditor.handleExportYaml()}
           onImportYaml={ruleEditor.openImport}
@@ -583,6 +587,16 @@ export function App() {
             onClose={ruleEditor.closePopover}
           />
         )}
+
+      {!IS_DEMO && ruleEditor.editMode && ruleEditor.brokenFile !== null && (
+        <BrokenFileEditor
+          name={ruleEditor.brokenFile}
+          canEdit={ruleEditor.canEdit}
+          onSaved={ruleEditor.handleBrokenFileSaved}
+          onSessionExpired={ruleEditor.handleSessionExpired}
+          onClose={ruleEditor.closeBrokenFile}
+        />
+      )}
 
       {!IS_DEMO && ruleEditor.newRuleSetOpen && ruleEditor.selected && (
         <NewRuleSetDialog

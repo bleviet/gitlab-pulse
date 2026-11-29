@@ -347,5 +347,82 @@ export function rulesWrite(ctx: () => Ctx): void {
       }
       expect(asObject((await anon.get("/api/rules")).json).load_errors).toEqual({});
     });
+
+    it("serves the text and revision of a malformed file, and a text save fixes it", async () => {
+      const { anon, admin, server } = ctx();
+      const dir = join(server.dataDir, "rules");
+      const broken = join(dir, "broken.yaml");
+      await writeFile(broken, "team: [unterminated\n");
+      try {
+        const read = asObject((await anon.get("/api/rules/broken/text")).json);
+        expect(read.text).toBe("team: [unterminated\n");
+        expect(read.revision).toMatch(/^[0-9a-f]{64}$/);
+        const fixed = await admin.put("/api/admin/rules/broken/text", {
+          revision: read.revision,
+          text: "project_ids: [777]\nteam: Fixed\n",
+        });
+        expectReply(fixed, 200, ruleSaveResponse);
+        const { sets, body } = await listRules(ctx());
+        expect(sets.map((set) => set.name)).toEqual(["broken", "default", OPS]);
+        expect(body.load_errors).toEqual({});
+      } finally {
+        await rm(broken, { force: true });
+      }
+    });
+
+    it("flags a file that shares a project or a second default as having no effect", async () => {
+      const { anon, server } = ctx();
+      const dir = join(server.dataDir, "rules");
+      const clash = join(dir, "zz-clash.yaml");
+      const second = join(dir, "zz-second.yaml");
+      await writeFile(clash, "project_ids: [101]\nteam: Clash\n");
+      await writeFile(second, "team: Second\n");
+      try {
+        const { sets, body } = await listRules(ctx());
+        expect(sets.map((set) => set.name)).toEqual(["default", OPS, "zz-clash", "zz-second"]);
+        const errors = asObject(body.load_errors);
+        expect(Object.keys(errors)).toEqual(["zz-clash.yaml", "zz-second.yaml"]);
+        expect(errors["zz-clash.yaml"]).toBe(
+          "Project 101 is claimed by both 'ops-team.yaml' and 'zz-clash.yaml'. " +
+            "'zz-clash.yaml' has no effect until the conflict is resolved.",
+        );
+        expect(errors["zz-second.yaml"]).toBe(
+          "'zz-second.yaml' applies to all other projects, like 'default.yaml', which comes first. " +
+            "'zz-second.yaml' has no effect until it lists project ids or 'default.yaml' does.",
+        );
+      } finally {
+        await rm(clash, { force: true });
+        await rm(second, { force: true });
+      }
+      expect(asObject((await anon.get("/api/rules")).json).load_errors).toEqual({});
+    });
+
+    it("reports a project dropped by its rules in processing_errors", async () => {
+      const { anon, admin, server } = ctx();
+      const failing = join(server.dataDir, "rules", "failing.yaml");
+      expect(asObject((await anon.get("/api/dashboard")).json).processing_errors).toEqual([]);
+      await writeFile(
+        failing,
+        "project_ids: [99]\nteam: Platform\nclassification:\n  priority:\n    P1:\n      labels: [priority::1]\n" +
+          "validation:\n  required_labels:\n    Bug: [contains:x]\n",
+      );
+      try {
+        expectReply(await admin.post("/api/admin/run/processor"), 200, adminJob);
+        const payload = asObject((await anon.get("/api/dashboard")).json);
+        expect(payload.processing_errors).toEqual([
+          {
+            project_id: 99,
+            message:
+              "The rules of team 'Platform' could not be applied: " +
+              "required_labels needs a type classification, but the rule set defines none.",
+          },
+        ]);
+        expect((await dashboardTeams(ctx())).has(99)).toBe(false);
+      } finally {
+        await rm(failing, { force: true });
+      }
+      expectReply(await admin.post("/api/admin/run/processor"), 200, adminJob);
+      expect(asObject((await anon.get("/api/dashboard")).json).processing_errors).toEqual([]);
+    });
   });
 }

@@ -1,9 +1,10 @@
 import { X } from "lucide-react";
 import { formatAge } from "../lib/freshness";
-import type { SyncSchedulerStatus, SyncStatus } from "../lib/types";
+import type { ProcessingError, SyncSchedulerStatus, SyncStatus } from "../lib/types";
 
 interface SyncPopoverProps {
   syncStatus: SyncStatus;
+  processingErrors?: ProcessingError[];
   scheduler: SyncSchedulerStatus | null;
   nowMs: number;
   version?: string;
@@ -32,6 +33,7 @@ function describeScheduler(scheduler: SyncSchedulerStatus | null, nowMs: number)
 
 export function SyncPopover({
   syncStatus,
+  processingErrors = [],
   scheduler,
   nowMs,
   version,
@@ -88,6 +90,13 @@ export function SyncPopover({
                   {project.last_error && (
                     <div className="sync-popover-error">{project.last_error}</div>
                   )}
+                  {processingErrors
+                    .filter((error) => error.project_id === project.project_id)
+                    .map((error) => (
+                      <div key={error.message} className="sync-popover-error">
+                        Not shown: {error.message}
+                      </div>
+                    ))}
                 </td>
                 <td>{project.issue_count}</td>
                 <td>

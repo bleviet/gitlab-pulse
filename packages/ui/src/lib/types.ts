@@ -87,6 +87,12 @@ export interface FilterOptions {
   max_date: string | null;
 }
 
+/** A project missing from the dashboard because its rules could not be applied. */
+export interface ProcessingError {
+  project_id: number;
+  message: string;
+}
+
 export interface DashboardPayload {
   issues: IssueItem[];
   filter_options: FilterOptions;
@@ -96,6 +102,8 @@ export interface DashboardPayload {
   sync_status: SyncStatus;
   version: string;
   generated_at: string;
+  /** Absent when the server is older than this field. */
+  processing_errors?: ProcessingError[];
 }
 
 export interface GitLabUser {
@@ -322,4 +330,6 @@ export interface PaletteDefaults {
 export interface RuleTextResponse {
   path: string;
   text: string;
+  /** Absent when the server is older than this field. */
+  revision?: string;
 }

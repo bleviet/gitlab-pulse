@@ -414,6 +414,24 @@ describe("loadRules", () => {
     ]);
   });
 
+  it("reports a second file for all other projects as unused", () => {
+    const set = loadRules([
+      { name: "a.yaml", text: "team: first\n" },
+      { name: "b.yaml", text: "team: second\n" },
+    ]);
+    expect(set.getRule(1)?.team).toBe("first");
+    expect(set.problems).toEqual([
+      {
+        file: "b.yaml",
+        kind: "unused_default",
+        path: "project_ids",
+        message:
+          "'b.yaml' applies to all other projects, like 'a.yaml', which comes first. " +
+          "'b.yaml' has no effect until it lists project ids or 'a.yaml' does.",
+      },
+    ]);
+  });
+
   it("treats a project id repeated inside one file as a conflict", () => {
     const set = loadRules([{ name: "a.yaml", text: "project_ids: [7, 7]\n" }]);
     expect(set.getRule(7)).toBeNull();

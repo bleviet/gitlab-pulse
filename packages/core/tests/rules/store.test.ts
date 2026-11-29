@@ -437,6 +437,33 @@ describe("RuleStore", () => {
     expect(Object.keys(errors)).toEqual(["broken.yaml"]);
   });
 
+  it("flags valid files that have no effect and keeps them listed", async () => {
+    writeFileSync(join(template, "a-team.yaml"), "project_ids: [5, 6]\nteam: a\n");
+    writeFileSync(join(template, "zz-default.yaml"), "team: zz\n");
+    const { ruleSets, errors } = await makeStore().listRuleSets();
+    expect(ruleSets.map((s) => s.name)).toEqual(["a-team", "default", "other", "zz-default"]);
+    expect(errors).toEqual({
+      "other.yaml":
+        "Project 5 is claimed by both 'a-team.yaml' and 'other.yaml'. " +
+        "'other.yaml' has no effect until the conflict is resolved.",
+      "zz-default.yaml":
+        "'zz-default.yaml' applies to all other projects, like 'default.yaml', " +
+        "which comes first. 'zz-default.yaml' has no effect until it lists " +
+        "project ids or 'default.yaml' does.",
+    });
+  });
+
+  it("reads the text and revision of a file that cannot be loaded", async () => {
+    writeFileSync(join(template, "broken.yaml"), "project_ids: [unclosed\n");
+    const store = makeStore();
+    const read = await store.readText("broken");
+    expect(read.text).toBe("project_ids: [unclosed\n");
+    expect(read.revision).toBe(await computeRevision("project_ids: [unclosed\n"));
+    const saved = await store.writeText("broken", "project_ids: [8]\nteam: fixed\n", read.revision);
+    expect(saved.rule.team).toBe("fixed");
+    expect((await store.listRuleSets()).errors).toEqual({});
+  });
+
   it("creates a rule set, seeding the template", async () => {
     const store = makeStore();
     const stored = await store.create("new-team", rule({ team: "New", project_ids: [9] }));
@@ -485,6 +512,16 @@ describe("RuleStore", () => {
     expect((await store.listVersions("other")).map((v) => v.kind)).toEqual(["template"]);
   });
 
+  it("lists a later save once, newest first, and hides copies equal to the template", async () => {
+    const store = makeStore();
+    await twoSaves(store);
+    expect(files(join(user, ".history")).filter((f) => f.startsWith("default-"))).toHaveLength(2);
+    const versions = await store.listVersions("default");
+    expect(versions.filter((v) => v.kind === "template")).toHaveLength(1);
+    expect((await store.readVersion("default", versions[0]?.id ?? "")).team).toBe("v1");
+    expect(versions).toHaveLength(2);
+  });
+
   it("does not mix up versions of rule sets with a common name prefix", async () => {
     writeFileSync(join(template, "a.yaml"), "team: a\n");
     writeFileSync(join(template, "a-b.yaml"), "team: ab\n");
@@ -512,16 +549,6 @@ describe("RuleStore", () => {
       );
     });
   }
-
-  it("lists a later save once, newest first, and hides copies equal to the template", async () => {
-    const store = makeStore();
-    await twoSaves(store);
-    expect(files(join(user, ".history")).filter((f) => f.startsWith("default-"))).toHaveLength(2);
-    const versions = await store.listVersions("default");
-    expect(versions.filter((v) => v.kind === "template")).toHaveLength(1);
-    expect((await store.readVersion("default", versions[0]?.id ?? "")).team).toBe("v1");
-    expect(versions).toHaveLength(2);
-  });
 
   it("serializes concurrent saves: one wins, one conflicts, one snapshot", async () => {
     const store = makeStore();

@@ -26,8 +26,8 @@
 import { parseDocument } from "yaml";
 
 import type { RuleFileStore } from "../adapters.js";
-import { defaultRule, parseRuleFile } from "./loader.js";
-import type { DomainRule } from "./loader.js";
+import { defaultRule, loadRules, parseRuleFile } from "./loader.js";
+import type { DomainRule, RuleFile } from "./loader.js";
 import { compilePythonRegex } from "./regex.js";
 
 export const HISTORY_DIR_NAME = ".history";
@@ -1100,10 +1100,12 @@ export class RuleStore {
   async listRuleSets(): Promise<RuleSetListing> {
     const ruleSets: StoredRuleSet[] = [];
     const errors: Record<string, string> = {};
+    const contents: RuleFile[] = [];
     const active = await this.active();
     for (const file of active.files) {
       const content = await active.store?.read(file);
       if (content === null || content === undefined) continue;
+      contents.push({ name: file, text: content });
       const parsed = parseRuleFile(file, content);
       if (parsed.rule === null) {
         errors[file] = parsed.problems
@@ -1117,6 +1119,15 @@ export class RuleStore {
         revision: await computeRevision(content),
         rule: parsed.rule,
       });
+    }
+    // Valid files the loader skips stay listed, but are flagged as having no effect.
+    for (const problem of loadRules(contents).problems) {
+      if (problem.kind === "conflict") {
+        errors[problem.file] =
+          `${problem.message}. '${problem.file}' has no effect until the conflict is resolved.`;
+      } else if (problem.kind === "unused_default") {
+        errors[problem.file] = problem.message;
+      }
     }
     return { ruleSets, errors };
   }
@@ -1167,18 +1178,23 @@ export class RuleStore {
   }
 
   /**
-   * Returns a rule file's display path and its content as stored.
+   * Returns a rule file's display path, its content as stored, and the revision
+   * of that content, which a text save needs even when the file cannot be loaded.
    *
    * @throws InvalidRuleSetNameError, RuleSetNotFoundError
    */
-  async readText(name: string): Promise<{ path: string; text: string }> {
+  async readText(name: string): Promise<{ path: string; text: string; revision: string }> {
     const active = await this.requireActive(name);
     const file = `${name}.yaml`;
     const text = await active.store?.read(file);
     if (text === null || text === undefined) {
       throw new RuleSetNotFoundError(`Rule set '${name}' does not exist.`);
     }
-    return { path: active.store?.displayPath?.(file) ?? file, text };
+    return {
+      path: active.store?.displayPath?.(file) ?? file,
+      text,
+      revision: await computeRevision(text),
+    };
   }
 
   /**
@@ -1217,6 +1233,7 @@ export class RuleStore {
   async listVersions(name: string): Promise<RuleVersion[]> {
     await this.requireActive(name);
     const versions: RuleVersion[] = [];
+    const templateText = (await this.template?.read(`${name}.yaml`)) ?? null;
     for (const id of await this.historyIds(name)) {
       const savedAt = stampToIso(id);
       if (savedAt === null) continue;
@@ -1238,7 +1255,6 @@ export class RuleStore {
    * @throws InvalidRuleSetNameError, RuleSetNotFoundError,
    *   RuleVersionNotFoundError, RuleYamlParseError (the snapshot is unreadable)
    */
-    const templateText = (await this.template?.read(`${name}.yaml`)) ?? null;
   async readVersion(name: string, versionId: string): Promise<DomainRule> {
     const text = await this.readVersionText(name, versionId);
     const parsed = parseRuleFile(`${name}.yaml`, text);

@@ -2143,6 +2143,33 @@ select {
   font-size: 0.8rem;
 }
 
+.processing-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.4rem 1.25rem;
+  border-bottom: 1px solid var(--node-pink);
+  background: color-mix(in srgb, var(--node-pink) 10%, var(--bg-raise));
+  color: var(--text);
+  font-size: 0.8rem;
+}
+
+.processing-banner > svg {
+  flex: none;
+  margin-top: 0.15rem;
+  color: var(--node-pink);
+}
+
+.processing-banner-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.processing-banner-text ul {
+  margin: 0.2rem 0 0;
+  padding-left: 1.1rem;
+}
+
 .setup-banner > svg {
   flex: none;
   color: var(--accent);

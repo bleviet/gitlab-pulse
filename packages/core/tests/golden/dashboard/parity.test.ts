@@ -26,9 +26,10 @@
  *    sync by instant (Python: lexical max of the raw strings) and converts
  *    aware non-UTC offsets to `Z`; both are identical for the UTC values the
  *    store writes.
- * 4. A project whose processing throws is skipped in both implementations;
- *    TypeScript additionally returns it in `failures` (compared against the
- *    project ids Python logged).
+ * 4. A project whose processing throws is skipped in both implementations
+ *    and reported with the same message in `processing_errors` (Python
+ *    records it in `processing_errors.json`). TypeScript also returns it in
+ *    `failures` (compared against the project ids Python logged).
  * 5. `regex:` patterns with no safe JavaScript translation never match (see
  *    `rules/regex.test.ts`); no fixture relies on one.
  */

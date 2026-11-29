@@ -431,6 +431,41 @@ def test_get_rules_reports_malformed_file(
     assert list(body["load_errors"]) == ["broken.yaml"]
 
 
+def test_broken_rule_file_can_be_read_and_fixed_as_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, rules_dir = _rules_client(tmp_path, monkeypatch)
+    rules_dir.joinpath("broken.yaml").write_text("project_ids: [unclosed\n", encoding="utf-8")
+    _login(client)
+
+    read = client.get("/api/rules/broken/text")
+
+    assert read.status_code == 200
+    assert read.json()["text"] == "project_ids: [unclosed\n"
+    saved = client.put(
+        "/api/admin/rules/broken/text",
+        json={"revision": read.json()["revision"], "text": "project_ids: [9]\nteam: fixed\n"},
+    )
+    assert saved.status_code == 200
+    body = client.get("/api/rules").json()
+    assert body["load_errors"] == {}
+    assert [i["name"] for i in body["rule_sets"]] == ["broken", "default"]
+
+
+def test_get_rules_flags_a_file_that_shares_a_project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, rules_dir = _rules_client(tmp_path, monkeypatch)
+    rules_dir.joinpath("a.yaml").write_text("project_ids: [5]\nteam: a\n", encoding="utf-8")
+    rules_dir.joinpath("b.yaml").write_text("project_ids: [5]\nteam: b\n", encoding="utf-8")
+
+    body = client.get("/api/rules").json()
+
+    assert [i["name"] for i in body["rule_sets"]] == ["a", "b", "default"]
+    assert list(body["load_errors"]) == ["b.yaml"]
+    assert "Project 5 is claimed by both 'a.yaml' and 'b.yaml'" in body["load_errors"]["b.yaml"]
+
+
 def test_preview_requires_login_and_known_name(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

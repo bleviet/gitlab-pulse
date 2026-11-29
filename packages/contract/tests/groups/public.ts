@@ -202,7 +202,9 @@ export function rulesRead(ctx: () => Ctx): void {
       expect(typeof body.path).toBe("string");
       expect(String(body.path)).toMatch(/default\.yaml$/);
       expect(body.text).toBe(readFileSync(templatePath, "utf8"));
-      expect(Object.keys(body).sort()).toEqual(["path", "text"]);
+      expect(Object.keys(body).sort()).toEqual(["path", "revision", "text"]);
+      const listed = asObject((await ctx().anon.get("/api/rules")).json).rule_sets as { revision: string }[];
+      expect(body.revision).toBe(listed[0]?.revision);
     });
 
     it("uses a content hash as revision", async () => {

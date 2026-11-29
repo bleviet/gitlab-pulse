@@ -157,6 +157,7 @@ export const dashboardPayload = obj({
   sync_status: syncStatus,
   version: str,
   generated_at: str,
+  processing_errors: arr(obj({ project_id: int, message: str })),
 });
 
 /** Python's fields; the TypeScript server may add more (additive only). */

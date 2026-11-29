@@ -375,8 +375,8 @@ def create_rules_router(
     @router.get("/api/rules/{name}/text", response_model=RuleTextResponse)
     def rule_text(name: str) -> RuleTextResponse:
         _check_name(store, name)
-        path, text = store.read_text(name)
-        return RuleTextResponse(path=path, text=text)
+        path, text, revision = store.read_text(name)
+        return RuleTextResponse(path=path, text=text, revision=revision)
 
     @router.put("/api/admin/rules/{name}/text", response_model=RuleSaveResponse)
     async def save_rule_text(

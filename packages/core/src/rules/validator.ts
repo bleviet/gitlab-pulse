@@ -40,6 +40,10 @@ export interface ValidationResult {
   quality: QualityRow[];
 }
 
+/** Python raises KeyError('issue_type') here; this says what is wrong. */
+const MISSING_TYPE_MESSAGE = (setting: string): string =>
+  `${setting} needs a type classification, but the rule set defines none.`;
+
 const TYPE_LABEL_PREFIXES = ["type::bug", "type::feature", "type::task"];
 
 function countTypeLabels(labels: readonly string[]): number {
@@ -71,10 +75,7 @@ export function validateIssues(
 
   for (const [issueType, patterns] of rule.validation.required_labels) {
     if (!columns.has("issue_type")) {
-      // Python raises KeyError('issue_type') here.
-      throw new Error(
-        "required_labels needs classification.type: no issue_type column",
-      );
+      throw new Error(MISSING_TYPE_MESSAGE("required_labels"));
     }
     const ofType = open.filter((row) => row.issue_type === issueType);
     for (const pattern of patterns) {
@@ -88,9 +89,7 @@ export function validateIssues(
 
   for (const [issueType, fields] of rule.validation.required_fields) {
     if (!columns.has("issue_type")) {
-      throw new Error(
-        "required_fields needs classification.type: no issue_type column",
-      );
+      throw new Error(MISSING_TYPE_MESSAGE("required_fields"));
     }
     const ofType = open.filter((row) => row.issue_type === issueType);
     if (ofType.length === 0) {

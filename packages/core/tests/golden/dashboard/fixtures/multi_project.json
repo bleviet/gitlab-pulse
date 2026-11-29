@@ -671,6 +671,12 @@
     "Normal"
    ]
   },
+  "processing_errors": [
+   {
+    "message": "The rules of team 'failing' could not be applied: required_labels needs a type classification, but the rule set defines none.",
+    "project_id": 404
+   }
+  ],
   "stages": [
    {
     "description": "Global design stage",

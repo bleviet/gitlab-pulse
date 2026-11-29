@@ -190,6 +190,34 @@ validation:
     expect(payload.issues.map((i) => i.id)).toEqual([1]);
   });
 
+  it("reports a project dropped by processing, naming the team and the cause", () => {
+    const failing = `
+project_ids: [404]
+team: "Platform"
+classification:
+  priority:
+    P1:
+      labels: ["p1"]
+validation:
+  required_labels:
+    Bug: ["contains:x"]
+`;
+    const ruleSet = loadRules([
+      { name: "a.yaml", text: RULE },
+      { name: "b.yaml", text: failing },
+    ]);
+    const payload = build([issue(1), issue(2, { project_id: 404 })], { ruleSet });
+    expect(payload.processing_errors).toEqual([
+      {
+        project_id: 404,
+        message:
+          "The rules of team 'Platform' could not be applied: required_labels needs a type classification, but the rule set defines none.",
+      },
+    ]);
+    expect(build([issue(1)]).processing_errors).toEqual([]);
+    expect(build([], { ruleSet }).processing_errors).toEqual([]);
+  });
+
   it("uses the built-in rule when no rule file applies", () => {
     const payload = build([issue(1, { labels: ["x"] })], { ruleSet: loadRules([]) });
     expect(payload.issues).toHaveLength(1);

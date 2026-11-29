@@ -5,7 +5,8 @@ import type { RuleProblem, RuleSaveResponse, RuleTextResponse } from "../../lib/
 
 interface TextViewProps {
   name: string;
-  revision: string;
+  /** Revision to save against; a file that cannot be loaded has none, so the one the server sent with the text is used. */
+  revision?: string;
   canEdit: boolean;
   dirty: boolean;
   onSaved: (res: RuleSaveResponse) => Promise<void>;
@@ -74,12 +75,17 @@ export function TextView({
     ) {
       return;
     }
+    const base = revision ?? data.revision;
+    if (base === undefined) {
+      setSaveError("This server did not send a revision, so the file cannot be saved here.");
+      return;
+    }
     setSaving(true);
     setSaveError(null);
     setSaveProblems([]);
     setConflict(false);
     try {
-      const res = await saveRuleText(name, revision, value);
+      const res = await saveRuleText(name, base, value);
       await onSaved(res);
     } catch (err) {
       if (err instanceof ApiError && err.status === 422) {

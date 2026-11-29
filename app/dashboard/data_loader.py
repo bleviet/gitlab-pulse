@@ -4,6 +4,7 @@ import json
 import logging
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
@@ -43,6 +44,20 @@ def load_valid_issues(analytics_path: Path | None = None) -> pd.DataFrame:
             df[column] = pd.to_datetime(df[column], utc=True, errors="coerce")
 
     return df
+
+
+def load_processing_errors(analytics_path: Path | None = None) -> list[dict[str, Any]]:
+    """Load the projects the processor dropped in its last run."""
+    base_path = analytics_path if analytics_path is not None else DEFAULT_ANALYTICS_PATH
+    filepath = base_path / "processing_errors.json"
+    if not filepath.exists():
+        return []
+    try:
+        loaded = json.loads(filepath.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        logger.warning("Failed to read %s: %s", filepath, exc)
+        return []
+    return [item for item in loaded if isinstance(item, dict)] if isinstance(loaded, list) else []
 
 
 def load_labels(processed_path: Path | None = None) -> dict[str, dict[str, str]]:

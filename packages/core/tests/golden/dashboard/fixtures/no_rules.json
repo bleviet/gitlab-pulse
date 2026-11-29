@@ -210,6 +210,7 @@
    },
    "priority_order": []
   },
+  "processing_errors": [],
   "stages": [],
   "sync_status": {
    "last_full_sync_at": null,

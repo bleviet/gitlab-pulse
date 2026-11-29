@@ -72,6 +72,7 @@ const PAYLOAD_KEYS: (keyof DashboardPayload)[] = [
   "sync_status",
   "version",
   "generated_at",
+  "processing_errors",
 ];
 
 describe("exportDemoPayload", () => {

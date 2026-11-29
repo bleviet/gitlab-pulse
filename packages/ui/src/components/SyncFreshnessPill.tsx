@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { fetchSyncSchedulerStatus, getTransport } from "../lib/api";
 import { freshnessOf } from "../lib/freshness";
-import type { SyncSchedulerStatus, SyncStatus } from "../lib/types";
+import type { ProcessingError, SyncSchedulerStatus, SyncStatus } from "../lib/types";
 import { SyncPopover } from "./SyncPopover";
 
 const POLL_INTERVAL_MS = 30_000;
 
 interface SyncFreshnessPillProps {
   syncStatus: SyncStatus;
+  processingErrors?: ProcessingError[];
   version?: string;
   refreshing: boolean;
   isAdmin: boolean;
@@ -18,6 +19,7 @@ interface SyncFreshnessPillProps {
 
 export function SyncFreshnessPill({
   syncStatus,
+  processingErrors,
   version,
   refreshing,
   isAdmin,
@@ -108,6 +110,7 @@ export function SyncFreshnessPill({
       {open && (
         <SyncPopover
           syncStatus={syncStatus}
+          processingErrors={processingErrors}
           scheduler={scheduler}
           nowMs={nowMs}
           version={version}

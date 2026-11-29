@@ -68,6 +68,7 @@ export interface RuleVersionResult {
 export interface RuleTextResult {
   path: string;
   text: string;
+  revision: string;
 }
 
 export type IssueDetailResult = IssueDetail & { server_write_enabled?: boolean };

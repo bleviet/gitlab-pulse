@@ -388,6 +388,50 @@ def validate_rule_set(
     return problems
 
 
+def _ineffective_files(rule_sets: list[StoredRuleSet]) -> dict[str, str]:
+    """Explain why valid rule files have no effect, as the loader would skip them.
+
+    Files are taken in name order. A file that lists a project an earlier file
+    already claimed, or a second file for all other projects, is not used.
+
+    Args:
+        rule_sets: The valid rule sets in file name order
+
+    Returns:
+        A mapping of filename to the reason it has no effect
+    """
+    claimed_by: dict[int, str] = {}
+    default_file: str | None = None
+    reasons: dict[str, str] = {}
+    for stored in rule_sets:
+        file = f"{stored.name}.yaml"
+        seen: set[int] = set()
+        clash: int | None = None
+        for project_id in stored.rule.project_ids:
+            if project_id in claimed_by or project_id in seen:
+                clash = project_id
+                break
+            seen.add(project_id)
+        if clash is not None:
+            reasons[file] = (
+                f"Project {clash} is claimed by both '{claimed_by.get(clash, file)}' "
+                f"and '{file}'. '{file}' has no effect until the conflict is resolved."
+            )
+            continue
+        for pid in stored.rule.project_ids:
+            claimed_by[pid] = file
+        if not stored.rule.project_ids:
+            if default_file is None:
+                default_file = file
+            else:
+                reasons[file] = (
+                    f"'{file}' applies to all other projects, like '{default_file}', "
+                    f"which comes first. '{file}' has no effect until it lists "
+                    f"project ids or '{default_file}' does."
+                )
+    return reasons
+
+
 class RuleStore:
     """Reads and writes rule sets, copying the template on the first save."""
 
@@ -440,6 +484,7 @@ class RuleStore:
                     name=yaml_file.stem, revision=_revision(content), rule=rule
                 )
             )
+        errors.update(_ineffective_files(rule_sets))
         return rule_sets, errors
 
     @staticmethod
@@ -570,15 +615,17 @@ class RuleStore:
         _write_atomic(target, content)
         return StoredRuleSet(name=name, revision=_revision(content), rule=rule)
 
-    def read_text(self, name: str) -> tuple[str, str]:
-        """Return a rule file's display path and its content as stored.
+    def read_text(self, name: str) -> tuple[str, str, str]:
+        """Return a rule file's display path, its content as stored, and revision.
 
         Args:
             name: Rule set name (file stem)
 
         Returns:
             The POSIX path (relative to the working directory when inside it,
-            otherwise absolute) and the UTF-8 decoded file content
+            otherwise absolute), the UTF-8 decoded file content, and the
+            revision of that content (usable for a save even when the file
+            cannot be loaded)
 
         Raises:
             InvalidRuleSetNameError: If the name is not a safe file stem
@@ -590,7 +637,8 @@ class RuleStore:
             shown = file_path.relative_to(Path.cwd().resolve())
         except ValueError:
             shown = file_path
-        return shown.as_posix(), file_path.read_text(encoding="utf-8")
+        content = file_path.read_bytes()
+        return shown.as_posix(), content.decode("utf-8"), _revision(content)
 
     def create(self, name: str, rule: DomainRule) -> StoredRuleSet:
         """Create a new rule set.
@@ -653,8 +701,14 @@ class RuleStore:
         """
         self.check_exists(name)
         history_dir = self.user_path / HISTORY_DIR_NAME
+        template_file = self.template_path / f"{name}.yaml"
+        template_bytes = template_file.read_bytes() if template_file.is_file() else None
         versions: list[RuleVersion] = []
         for path in sorted(history_dir.glob(self._history_glob(name)), reverse=True):
+            # The first save snapshots the template copy it just seeded; the
+            # template entry covers it.
+            if template_bytes is not None and path.read_bytes() == template_bytes:
+                continue
             version_id = path.stem[len(name) + 1 :]
             saved_at = datetime.strptime(version_id, _STAMP_FORMAT).replace(tzinfo=UTC)
             versions.append(
@@ -701,14 +755,8 @@ class RuleStore:
                 self.user_path / template_file.name, template_file.read_bytes()
             )
 
-        template_file = self.template_path / f"{name}.yaml"
-        template_bytes = template_file.read_bytes() if template_file.is_file() else None
     @staticmethod
     def _history_glob(name: str) -> str:
-            # The first save snapshots the template copy it just seeded; the
-            # template entry covers it.
-            if template_bytes is not None and path.read_bytes() == template_bytes:
-                continue
         return f"{name}-????????T????????????Z.yaml"
 
     def _archive(self, target: Path, name: str) -> None:

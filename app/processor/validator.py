@@ -35,6 +35,14 @@ class ErrorCodes:
     EXCEEDS_CYCLE_TIME = "EXCEEDS_CYCLE_TIME"
 
 
+def _require_issue_type(df: pd.DataFrame, setting: str) -> None:
+    """Raise a readable error when a rule needs types but none are classified."""
+    if "issue_type" not in df.columns:
+        raise ValueError(
+            f"{setting} needs a type classification, but the rule set defines none."
+        )
+
+
 def validate_issues(
     df: pd.DataFrame,
     rule: Optional[DomainRule] = None,
@@ -75,6 +83,7 @@ def validate_issues(
 
     # Validate required labels
     if rule and rule.validation.required_labels:
+        _require_issue_type(open_df, "required_labels")
         for issue_type, required_prefixes in rule.validation.required_labels.items():
             type_mask = open_df["issue_type"] == issue_type
             for pattern in required_prefixes:
@@ -91,6 +100,7 @@ def validate_issues(
 
     # Validate required fields
     if rule and rule.validation.required_fields:
+        _require_issue_type(open_df, "required_fields")
         for issue_type, required_cols in rule.validation.required_fields.items():
             type_mask = open_df["issue_type"] == issue_type
             if not type_mask.any():

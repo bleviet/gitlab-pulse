@@ -230,7 +230,7 @@ classification:
 validation:
   required_labels: {Bug: ["contains:x"]}
 `);
-    expect(() => processIssues([issue(1)], r, NOW)).toThrow(/issue_type/);
+    expect(() => processIssues([issue(1)], r, NOW)).toThrow(/required_labels needs a type classification/);
   });
 
   it("does not mutate its inputs", () => {

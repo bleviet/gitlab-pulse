@@ -36,6 +36,8 @@ const send = async <T>(
   return { status: res.status, body: (await res.json()) as T };
 };
 
+const sha256 = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
+
 const listRules = async () =>
   (await get<{ rule_sets: Item[] }>("/api/rules")).body.rule_sets;
 
@@ -81,10 +83,67 @@ describe("GET /api/rules", () => {
   });
 });
 
+describe("rule files that have no effect", () => {
+  it("lists a file sharing a project in load_errors and keeps it as a rule set", async () => {
+    mkdirSync(h.rulesDir, { recursive: true });
+    writeFileSync(join(h.rulesDir, "default.yaml"), ruleYaml("default"));
+    writeFileSync(join(h.rulesDir, "p_a.yaml"), ruleYaml("a", [5]));
+    writeFileSync(join(h.rulesDir, "p_b.yaml"), ruleYaml("b", [5]));
+    writeFileSync(join(h.rulesDir, "zz.yaml"), ruleYaml("zz"));
+    h.engine.invalidate();
+    const { body } = await get<{ rule_sets: Item[]; load_errors: Record<string, string> }>("/api/rules");
+    expect(body.rule_sets.map((r) => r.name)).toEqual(["default", "p_a", "p_b", "zz"]);
+    expect(Object.keys(body.load_errors)).toEqual(["p_b.yaml", "zz.yaml"]);
+    expect(body.load_errors["p_b.yaml"]).toContain("Project 5 is claimed by both 'p_a.yaml' and 'p_b.yaml'");
+  });
+
+  it("serves the text and revision of a file that cannot be loaded, and saves a fix", async () => {
+    mkdirSync(h.rulesDir, { recursive: true });
+    writeFileSync(join(h.rulesDir, "default.yaml"), ruleYaml("default"));
+    writeFileSync(join(h.rulesDir, "broken.yaml"), "team: [");
+    h.engine.invalidate();
+    const read = await get<{ text: string; revision: string }>("/api/rules/broken/text");
+    expect(read.status).toBe(200);
+    expect(read.body).toMatchObject({ text: "team: [", revision: sha256("team: [") });
+    const fixed = await send("PUT", "/api/admin/rules/broken/text", {
+      revision: read.body.revision,
+      text: ruleYaml("fixed", [8]),
+    });
+    expect(fixed.status).toBe(200);
+    const { body } = await get<{ load_errors: Record<string, string> }>("/api/rules");
+    expect(body.load_errors).toEqual({});
+  });
+});
+
+describe("GET /api/dashboard processing_errors", () => {
+  it("names a project dropped by its rules and is empty otherwise", async () => {
+    await h.syncProject();
+    expect((await get<{ processing_errors: unknown[] }>("/api/dashboard")).body.processing_errors).toEqual([]);
+    mkdirSync(h.rulesDir, { recursive: true });
+    writeFileSync(
+      join(h.rulesDir, "default.yaml"),
+      `${ruleYaml("Platform")}validation:\n  required_labels:\n    Bug: ["contains:x"]\n`,
+    );
+    h.engine.invalidate();
+    const { body } = await get<{ issues: unknown[]; processing_errors: { project_id: number; message: string }[] }>(
+      "/api/dashboard",
+    );
+    expect(body.issues).toEqual([]);
+    expect(body.processing_errors).toEqual([
+      {
+        project_id: 1,
+        message:
+          "The rules of team 'Platform' could not be applied: required_labels needs a type classification, but the rule set defines none.",
+      },
+    ]);
+  });
+});
+
 describe("GET /api/rules/{name}/text", () => {
   it("returns path and raw YAML; 404 and 422 for bad names", async () => {
-    const ok = await get<{ path: string; text: string }>("/api/rules/default/text");
+    const ok = await get<{ path: string; text: string; revision: string }>("/api/rules/default/text");
     expect(ok.status).toBe(200);
+    expect(ok.body.revision).toBe(sha256(TEMPLATE_RULE));
     expect(ok.body.text).toBe(TEMPLATE_RULE);
     expect(ok.body.path).toContain("default.yaml");
     expect((await get("/api/rules/nope/text")).status).toBe(404);
@@ -403,7 +462,6 @@ describe("rule preview", () => {
 describe("colour exemptions", () => {
   const COLOURS = "colors:\n  light:\n    bug: red\n";
   const withColours = (team: string, ids: number[]): string => `${ruleYaml(team, ids)}${COLOURS}`;
-  const sha256 = (text: string): string => createHash("sha256").update(text, "utf8").digest("hex");
 
   /** A user directory with `default` and `other`; `other` carries the invalid legacy colour. */
   function seed(): void {

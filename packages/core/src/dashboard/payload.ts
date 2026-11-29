@@ -85,9 +85,10 @@ export function processAllProjects(
     try {
       rows.push(...processIssues(byProject.get(projectId) ?? [], rule, now).valid);
     } catch (error) {
+      const cause = error instanceof Error ? error.message : String(error);
       failures.push({
         project_id: projectId,
-        message: error instanceof Error ? error.message : String(error),
+        message: `The rules of team '${rule.team}' could not be applied: ${cause}`,
       });
     }
   }
@@ -315,7 +316,7 @@ function toItem(
 /** Builds the `GET /api/dashboard` response from raw issues and labels. */
 export function buildDashboardPayload(input: DashboardPayloadInput): DashboardPayload {
   const { ruleSet, now } = input;
-  const rows = processAllProjects(input.issues, ruleSet, now).rows;
+  const { rows, failures } = processAllProjects(input.issues, ruleSet, now);
   const nowIso = isoUtc(now.getTime());
 
   const base = {
@@ -325,6 +326,7 @@ export function buildDashboardPayload(input: DashboardPayloadInput): DashboardPa
     sync_status: input.syncStatus,
     version: input.version,
     generated_at: nowIso,
+    processing_errors: failures,
   };
 
   if (rows.length === 0) {

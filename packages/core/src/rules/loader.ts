@@ -82,11 +82,12 @@ export interface DomainRule {
   colors: Record<string, unknown>;
 }
 
-export type RuleProblemKind = "yaml" | "schema" | "conflict" | "regex";
+export type RuleProblemKind = "yaml" | "schema" | "conflict" | "unused_default" | "regex";
 
 /**
- * One problem found in a rule file. `yaml`, `schema`, and `conflict` problems
- * skip the file; a `regex` problem only disables the offending pattern, which
+ * One problem found in a rule file. `yaml`, `schema`, `conflict`, and
+ * `unused_default` (a second file for all other projects) problems skip the
+ * file; a `regex` problem only disables the offending pattern, which
  * then never matches (as Python does for patterns `re` rejects).
  */
 export interface RuleProblem {
@@ -786,6 +787,7 @@ export function loadRules(files: readonly RuleFile[]): RuleSet {
   const rules = new Map<number, DomainRule>();
   const claimedBy = new Map<number, string>();
   const problems: RuleProblem[] = [];
+  let defaultFile: string | null = null;
 
   const yamlFiles = files
     .filter((f) => f.name.endsWith(".yaml"))
@@ -821,8 +823,20 @@ export function loadRules(files: readonly RuleFile[]): RuleSet {
       claimedBy.set(id, file.name);
       rules.set(id, rule);
     }
-    if (rule.project_ids.length === 0 && !rules.has(0)) {
-      rules.set(0, rule);
+    if (rule.project_ids.length === 0) {
+      if (defaultFile === null) {
+        defaultFile = file.name;
+        rules.set(0, rule);
+      } else {
+        problems.push({
+          file: file.name,
+          kind: "unused_default",
+          path: "project_ids",
+          message:
+            `'${file.name}' applies to all other projects, like '${defaultFile}', which comes first. ` +
+            `'${file.name}' has no effect until it lists project ids or '${defaultFile}' does.`,
+        });
+      }
     }
   }
 

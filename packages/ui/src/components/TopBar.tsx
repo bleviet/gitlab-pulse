@@ -5,7 +5,7 @@ import { assetUrl } from "../lib/assetUrl";
 import { useHeightVar } from "../lib/useHeightVar";
 import type { PulseHost } from "../lib/host";
 import type { UiThemeId } from "../lib/uiThemes";
-import type { SyncStatus, ThemeMode, ValueMode } from "../lib/types";
+import type { ProcessingError, SyncStatus, ThemeMode, ValueMode } from "../lib/types";
 import { ProfileSwitcher } from "./ProfileSwitcher";
 import { SyncFreshnessPill } from "./SyncFreshnessPill";
 import { ThemePicker } from "./ThemePicker";
@@ -22,6 +22,7 @@ interface TopBarProps {
   scopeBar?: ReactNode;
   host?: PulseHost | null;
   syncStatus?: SyncStatus;
+  processingErrors?: ProcessingError[];
   version?: string;
   refreshing: boolean;
   onRefreshData: () => void;
@@ -48,6 +49,7 @@ export function TopBar({
   scopeBar,
   host,
   syncStatus,
+  processingErrors,
   version,
   refreshing,
   onRefreshData,
@@ -123,6 +125,7 @@ export function TopBar({
         {!IS_DEMO && syncStatus && (
           <SyncFreshnessPill
             syncStatus={syncStatus}
+            processingErrors={processingErrors}
             version={version}
             refreshing={refreshing}
             isAdmin={isAdmin}

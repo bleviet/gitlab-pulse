@@ -113,6 +113,15 @@ class FilterOptions(BaseModel):
     max_date: str | None = None
 
 
+class ProcessingError(BaseModel):
+    """A project missing from the dashboard because its rules failed."""
+
+    model_config = ConfigDict(frozen=True)
+
+    project_id: int
+    message: str
+
+
 class DashboardPayload(BaseModel):
     """Complete dataset and metadata served to the React dashboard."""
 
@@ -126,6 +135,7 @@ class DashboardPayload(BaseModel):
     sync_status: SyncStatus
     version: str = "2026.1.0"
     generated_at: str
+    processing_errors: list[ProcessingError] = Field(default_factory=list)
 
 
 class AdminLoginRequest(BaseModel):
@@ -362,6 +372,7 @@ class RuleTextResponse(BaseModel):
 
     path: str
     text: str
+    revision: str
 
 
 class RuleTextSaveRequest(BaseModel):

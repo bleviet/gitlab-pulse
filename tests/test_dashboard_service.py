@@ -206,6 +206,25 @@ def test_dashboard_service_collapses_contexts_and_enriches_payload(tmp_path: Pat
     assert payload.sync_status.status == "1 projects"
 
 
+def test_dashboard_service_reports_processing_errors(tmp_path: Path) -> None:
+    analytics_dir, processed_dir, state_file, rules_dir = _write_fixture_data(tmp_path)
+    service = DashboardService(
+        analytics_path=analytics_dir,
+        processed_path=processed_dir,
+        state_path=state_file,
+        rules_path=rules_dir,
+    )
+    assert service.get_dashboard_payload().processing_errors == []
+
+    (analytics_dir / "processing_errors.json").write_text(
+        json.dumps([{"project_id": 7, "message": "The rules failed."}]),
+        encoding="utf-8",
+    )
+
+    errors = service.get_dashboard_payload().processing_errors
+    assert [(e.project_id, e.message) for e in errors] == [(7, "The rules failed.")]
+
+
 def test_dashboard_service_caches_by_mtime_and_clears(tmp_path: Path) -> None:
     analytics_dir, processed_dir, state_file, rules_dir = _write_fixture_data(tmp_path)
     service = DashboardService(
