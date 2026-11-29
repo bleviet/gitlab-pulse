@@ -24,6 +24,7 @@ from app.dashboard.schemas import (
     RuleSetBody,
     RuleSetItem,
     RuleSetsResponse,
+    RuleTextImportRequest,
     RuleTextResponse,
     RuleTextSaveRequest,
     RuleVersionModel,
@@ -209,6 +210,16 @@ def _check_name(store: RuleStore, name: str) -> None:
         ) from exc
 
 
+def _check_new_name(store: RuleStore, name: str) -> None:
+    """Raise HTTP 422 for a name that is not a safe rule set file stem."""
+    try:
+        store.check_name(name)
+    except InvalidRuleSetNameError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
+
+
 def _validate_body(
     body: RuleSetBody,
     others: Mapping[str, DomainRule],
@@ -278,11 +289,76 @@ def _check_draft(
     return rule, saved, others, problems
 
 
+def _text_problems(store: RuleStore, name: str, rule: DomainRule) -> list[RuleProblem]:
+    """Validate rule YAML text against the other stored rule sets.
+
+    Colours and project ids equal to those of an existing rule set called
+    ``name`` are not reported again, as they may predate the checks.
+    """
+    stored_sets = store.list_rule_sets()[0]
+    others = {s.name: s.rule for s in stored_sets if s.name != name}
+    current = next((s for s in stored_sets if s.name == name), None)
+    saved = current.rule if current is not None else None
+    problems = validate_rule_set(rule, others)
+    if saved is not None and rule.colors == saved.colors:
+        problems = [
+            p for p in problems if p.path != "colors" and not p.path.startswith("colors.")
+        ]
+    if saved is not None and set(rule.project_ids) == set(saved.project_ids):
+        problems = [p for p in problems if p.path != "project_ids"]
+    return problems
+
+
+def _parse_import(store: RuleStore, name: str, text: str) -> DomainRule:
+    """Parse and validate imported YAML text, raising HTTP 422 on any problem."""
+    try:
+        rule = parse_rule_yaml(text)
+    except RuleYamlParseError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+        ) from exc
+    problems = _text_problems(store, name, rule)
+    if problems:
+        raise _problems_error(problems)
+    return rule
+
+
 def create_rules_router(
     service: DashboardService, store: RuleStore, sessions: AdminSessions
 ) -> APIRouter:
     """Build the router exposing rule sets for viewing and saving."""
     router = APIRouter(tags=["rules"])
+
+    async def _run_preview(
+        request: Request,
+        name: str,
+        rule: DomainRule,
+        others: Mapping[str, DomainRule],
+        saved: DomainRule | None,
+    ) -> RulePreviewResponse:
+        async with _preview_lock:
+            if await request.is_disconnected():
+                return RulePreviewResponse()
+            try:
+                impact = await asyncio.to_thread(
+                    summarize_impact,
+                    service.processed_path,
+                    store.active_path,
+                    name,
+                    rule,
+                    others,
+                    saved,
+                )
+            except ConfigurationConflictError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=(
+                        "Two rule files claim the same project, so the effect cannot "
+                        "be calculated. Ask the person who maintains the rule files "
+                        "to fix this."
+                    ),
+                ) from exc
+        return RulePreviewResponse(impact=impact)
 
     @router.get("/api/rules", response_model=RuleSetsResponse)
     def list_rules() -> RuleSetsResponse:
@@ -317,19 +393,7 @@ def create_rules_router(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
             ) from exc
 
-        stored_sets = store.list_rule_sets()[0]
-        others = {s.name: s.rule for s in stored_sets if s.name != name}
-        current = next((s for s in stored_sets if s.name == name), None)
-        saved = current.rule if current is not None else None
-        problems = validate_rule_set(rule, others)
-        if saved is not None and rule.colors == saved.colors:
-            problems = [
-                p
-                for p in problems
-                if p.path != "colors" and not p.path.startswith("colors.")
-            ]
-        if saved is not None and set(rule.project_ids) == set(saved.project_ids):
-            problems = [p for p in problems if p.path != "project_ids"]
+        problems = _text_problems(store, name, rule)
         if problems:
             raise _problems_error(problems)
 
@@ -355,6 +419,39 @@ def create_rules_router(
         job = await run_pipeline_step("app/processor/main.py", "Processor (L2)", service)
         service.clear_cache()
         return RuleSaveResponse(rule_set=_to_item(stored), job=job)
+
+    @router.post("/api/admin/rules/{name}/import", response_model=RuleSaveResponse)
+    async def import_rule_text(
+        name: str,
+        payload: RuleTextImportRequest,
+        pulse_admin_session: str | None = Cookie(default=None, alias=ADMIN_COOKIE_NAME),
+    ) -> RuleSaveResponse:
+        sessions.require(pulse_admin_session)
+        _check_new_name(store, name)
+        _parse_import(store, name, payload.text)
+        stored = store.import_text(name, payload.text)
+        job = await run_pipeline_step("app/processor/main.py", "Processor (L2)", service)
+        service.clear_cache()
+        return RuleSaveResponse(rule_set=_to_item(stored), job=job)
+
+    @router.post(
+        "/api/admin/rules/{name}/import/preview", response_model=RulePreviewResponse
+    )
+    async def preview_rule_import(
+        name: str,
+        payload: RuleTextImportRequest,
+        request: Request,
+        pulse_admin_session: str | None = Cookie(default=None, alias=ADMIN_COOKIE_NAME),
+    ) -> RulePreviewResponse:
+        sessions.require(pulse_admin_session)
+        _check_new_name(store, name)
+        rule = _parse_import(store, name, payload.text)
+        stored_sets = store.list_rule_sets()[0]
+        others = {s.name: s.rule for s in stored_sets if s.name != name}
+        current = next((s for s in stored_sets if s.name == name), None)
+        return await _run_preview(
+            request, name, rule, others, current.rule if current else None
+        )
 
     @router.put("/api/admin/rules/{name}", response_model=RuleSaveResponse)
     async def save_rule(
@@ -508,28 +605,6 @@ def create_rules_router(
                     for problem in problems
                 ]
             )
-        async with _preview_lock:
-            if await request.is_disconnected():
-                return RulePreviewResponse()
-            try:
-                impact = await asyncio.to_thread(
-                    summarize_impact,
-                    service.processed_path,
-                    store.active_path,
-                    name,
-                    rule,
-                    others,
-                    saved,
-                )
-            except ConfigurationConflictError as exc:
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail=(
-                        "Two rule files claim the same project, so the effect cannot "
-                        "be calculated. Ask the person who maintains the rule files "
-                        "to fix this."
-                    ),
-                ) from exc
-        return RulePreviewResponse(impact=impact)
+        return await _run_preview(request, name, rule, others, saved)
 
     return router

@@ -442,6 +442,19 @@ class RuleStore:
             )
         return rule_sets, errors
 
+    @staticmethod
+    def check_name(name: str) -> None:
+        """Check that a rule set name is a safe file stem.
+
+        Args:
+            name: Rule set name (file stem)
+
+        Raises:
+            InvalidRuleSetNameError: If the name is not a safe file stem
+        """
+        if not _NAME_PATTERN.fullmatch(name):
+            raise InvalidRuleSetNameError(_INVALID_NAME_MESSAGE)
+
     def check_exists(self, name: str) -> None:
         """Check that a rule set name is safe and refers to an existing file.
 
@@ -452,8 +465,7 @@ class RuleStore:
             InvalidRuleSetNameError: If the name is not a safe file stem
             RuleSetNotFoundError: If no rule file has this name
         """
-        if not _NAME_PATTERN.fullmatch(name):
-            raise InvalidRuleSetNameError(_INVALID_NAME_MESSAGE)
+        self.check_name(name)
         if not (self.active_path / f"{name}.yaml").is_file():
             raise RuleSetNotFoundError(f"Rule set '{name}' does not exist.")
 
@@ -522,6 +534,36 @@ class RuleStore:
 
         target = self.user_path / f"{name}.yaml"
         self._archive(target, name)
+
+        normalized = text if text.endswith("\n") else f"{text}\n"
+        content = normalized.encode("utf-8")
+        _write_atomic(target, content)
+        return StoredRuleSet(name=name, revision=_revision(content), rule=rule)
+
+    def import_text(self, name: str, text: str) -> StoredRuleSet:
+        """Create a rule set from raw YAML text, or replace an existing one.
+
+        A replaced file is kept as a history copy.
+
+        Args:
+            name: Rule set name (file stem)
+            text: Raw YAML file content (already validated)
+
+        Returns:
+            The stored rule set with its new revision and parsed rule
+
+        Raises:
+            InvalidRuleSetNameError: If the name is not a safe file stem
+            RuleYamlParseError: If the YAML text cannot be parsed
+        """
+        self.check_name(name)
+        rule = parse_rule_yaml(text)
+        exists = (self.active_path / f"{name}.yaml").is_file()
+        self._seed_from_template()
+
+        target = self.user_path / f"{name}.yaml"
+        if exists:
+            self._archive(target, name)
 
         normalized = text if text.endswith("\n") else f"{text}\n"
         content = normalized.encode("utf-8")

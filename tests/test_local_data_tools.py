@@ -78,7 +78,7 @@ def test_generate_issues_populates_grouped_child_tasks_within_project() -> None:
         seed=42,
     )
 
-    by_id = df.set_index("id")
+    by_scope = df.set_index(["project_id", "iid"])
     parents_with_children = df[df["child_ids"].apply(lambda ids: len(ids) >= 2)]
     assert len(parents_with_children) > 0
     assert (parents_with_children["work_item_type"] == "ISSUE").all()
@@ -86,10 +86,9 @@ def test_generate_issues_populates_grouped_child_tasks_within_project() -> None:
     tasks_with_parent = df[df["parent_id"].notna()]
     assert len(tasks_with_parent) > 0
     for _, task in tasks_with_parent.iterrows():
-        parent_id = int(task["parent_id"])
-        assert parent_id in by_id.index
-        parent = by_id.loc[parent_id]
-        assert parent["project_id"] == task["project_id"]
+        parent_iid = int(task["parent_id"])
+        assert (task["project_id"], parent_iid) in by_scope.index
+        parent = by_scope.loc[(task["project_id"], parent_iid)]
         assert parent["work_item_type"] == "ISSUE"
         assert int(task["iid"]) in parent["child_ids"]
 

@@ -5,13 +5,20 @@ Tracks last_updated_at timestamps per project.
 
 import json
 import logging
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 logger = logging.getLogger(__name__)
+
+
+def _ensure_utc(value: datetime | None) -> datetime | None:
+    """Treat naive datetimes as UTC (legacy files were written with ``now()``)."""
+    if value is not None and value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value
 
 
 class ProjectState(BaseModel):
@@ -21,6 +28,12 @@ class ProjectState(BaseModel):
     last_updated_at: Optional[datetime] = None
     last_sync_at: Optional[datetime] = None
     issue_count: int = 0
+    last_error: str | None = None
+
+    @field_validator("last_updated_at", "last_sync_at", mode="after")
+    @classmethod
+    def _utc(cls, value: datetime | None) -> datetime | None:
+        return _ensure_utc(value)
 
 
 class SyncState(BaseModel):
@@ -28,6 +41,12 @@ class SyncState(BaseModel):
 
     projects: dict[int, ProjectState] = {}
     version: str = "1.0"
+    last_full_sync_at: datetime | None = None
+
+    @field_validator("last_full_sync_at", mode="after")
+    @classmethod
+    def _utc(cls, value: datetime | None) -> datetime | None:
+        return _ensure_utc(value)
 
 
 class StateManager:
@@ -68,12 +87,19 @@ class StateManager:
         return None
 
     def get_tracked_projects(self) -> list[int]:
-        """Get all project IDs that have been synced before.
+        """Get all project IDs that have been synced successfully before.
+
+        Projects that only have a recorded error are excluded, so a bad ID is
+        not retried forever when ``PROJECT_IDS`` is unset.
 
         Returns:
             List of project IDs from the state file
         """
-        return list(self.state.projects.keys())
+        return [
+            project_id
+            for project_id, project in self.state.projects.items()
+            if project.last_sync_at is not None
+        ]
 
     def update_project(
         self,
@@ -91,9 +117,33 @@ class StateManager:
         self.state.projects[project_id] = ProjectState(
             project_id=project_id,
             last_updated_at=last_updated_at,
-            last_sync_at=datetime.now(),
+            last_sync_at=datetime.now(UTC),
             issue_count=issue_count,
         )
+        self._save()
+
+    def record_project_error(self, project_id: int, message: str) -> None:
+        """Record a failed sync for a project, keeping its cursor and counts.
+
+        Args:
+            project_id: GitLab project ID
+            message: Error message to expose in the sync status
+        """
+        existing = self.state.projects.get(project_id) or ProjectState(
+            project_id=project_id
+        )
+        self.state.projects[project_id] = existing.model_copy(
+            update={"last_error": message}
+        )
+        self._save()
+
+    def record_full_sync(self, at: datetime) -> None:
+        """Record when the last full sync finished.
+
+        Args:
+            at: Tz-aware completion time of the full sync
+        """
+        self.state.last_full_sync_at = at
         self._save()
 
     def _load(self) -> SyncState:

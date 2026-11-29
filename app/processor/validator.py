@@ -136,13 +136,17 @@ def validate_issues(
         ))
 
     # Validate orphan tasks (parent_id refers to non-existent issue)
-    # Note: We check against ALL issues (open + closed) for valid parent IDs
+    # parent_id is the parent's project-scoped IID, so it is resolved against the
+    # (project_id, iid) pairs of ALL issues (open + closed), not global ids.
     if "parent_id" in open_df.columns:
         task_mask = open_df["work_item_type"] == "TASK"
         has_parent = open_df["parent_id"].notna()
-        valid_parent_ids = set(df["id"].tolist())  # Use full df for parent lookup
+        known_parents = pd.MultiIndex.from_frame(df[["project_id", "iid"]])
+        task_parents = pd.MultiIndex.from_arrays(
+            [open_df["project_id"], open_df["parent_id"]]
+        )
 
-        orphan_mask = task_mask & has_parent & ~open_df["parent_id"].isin(valid_parent_ids)
+        orphan_mask = task_mask & has_parent & ~task_parents.isin(known_parents)
         for idx in open_df[orphan_mask].index:
             errors.append((
                 idx,

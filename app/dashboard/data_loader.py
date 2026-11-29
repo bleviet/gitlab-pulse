@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from app.collector.state import SyncState
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_ANALYTICS_PATH = Path("data/analytics")
@@ -82,6 +84,20 @@ def load_labels(processed_path: Path | None = None) -> dict[str, dict[str, str]]
             label_styles[name] = {"color": color, "text_color": text_color}
 
     return label_styles
+
+
+def read_sync_state(state_path: Path | None = None) -> SyncState | None:
+    """Read the collector sync state, or None when it is missing or unreadable."""
+    path = state_path if state_path is not None else DEFAULT_STATE_PATH
+    if not path.exists():
+        return None
+
+    try:
+        with path.open("r", encoding="utf-8") as handle:
+            return SyncState.model_validate(json.load(handle))
+    except Exception as exc:
+        logger.error("Failed to read sync state: %s", exc)
+        return None
 
 
 def get_sync_status(state_path: Path | None = None) -> dict[str, str]:

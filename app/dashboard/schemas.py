@@ -77,6 +77,18 @@ class ThemePalettes(BaseModel):
     priority_order: list[str] = Field(default_factory=list)
 
 
+class ProjectSyncSummary(BaseModel):
+    """Per-project Layer 1 sync state."""
+
+    model_config = ConfigDict(frozen=True)
+
+    project_id: int
+    last_updated_at: datetime | None
+    last_sync_at: datetime | None
+    issue_count: int
+    last_error: str | None
+
+
 class SyncStatus(BaseModel):
     """Layer 1 collector sync summary."""
 
@@ -84,6 +96,9 @@ class SyncStatus(BaseModel):
 
     status: str
     last_sync: str
+    last_sync_at: datetime | None = None
+    last_full_sync_at: datetime | None = None
+    projects: list[ProjectSyncSummary] = Field(default_factory=list)
 
 
 class FilterOptions(BaseModel):
@@ -353,6 +368,12 @@ class RuleTextSaveRequest(BaseModel):
     """Request body for saving raw YAML text for an existing rule set."""
 
     revision: str
+    text: str
+
+
+class RuleTextImportRequest(BaseModel):
+    """Request body for creating or replacing a rule set from YAML text."""
+
     text: str
 
 

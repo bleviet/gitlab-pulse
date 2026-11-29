@@ -206,3 +206,57 @@ class TestValidator:
         assert summary["flagged_issues"] == 2
         assert summary["clean_issues"] == 2
         assert summary["score"] == 50.0
+
+
+def _hierarchy_df(parent_ids: list[int | None]) -> pd.DataFrame:
+    """Real-shaped data: global ids are far from IIDs; parent_id is a parent IID."""
+    base = {
+        "project_id": 101,
+        "state": "opened",
+        "created_at": pd.Timestamp("2024-01-01", tz="UTC"),
+        "updated_at": pd.Timestamp("2024-01-15", tz="UTC"),
+        "closed_at": None,
+        "labels": ["type::task"],
+    }
+    rows = [
+        {**base, "id": 900001, "iid": 1, "title": "Parent", "work_item_type": "ISSUE", "parent_id": None},
+        {**base, "id": 900002, "iid": 2, "title": "Other", "work_item_type": "ISSUE", "parent_id": None},
+    ]
+    for offset, parent in enumerate(parent_ids):
+        rows.append(
+            {**base, "id": 900010 + offset, "iid": 10 + offset, "title": f"Task {offset}",
+             "work_item_type": "TASK", "parent_id": parent}
+        )
+    return pd.DataFrame(rows)
+
+
+class TestOrphanTask:
+    """parent_id holds the parent's project-scoped IID, not its global id."""
+
+    def _orphans(self, df: pd.DataFrame, rule: DomainRule) -> pd.DataFrame:
+        enriched = apply_classification(enrich_metrics(df, rule), rule)
+        quality = validate_issues(enriched, rule).quality_df
+        if quality.empty:
+            return quality
+        return quality[quality["error_code"] == ErrorCodes.ORPHAN_TASK]
+
+    def test_task_with_existing_parent_iid_is_not_orphan(self, sample_rule: DomainRule) -> None:
+        assert self._orphans(_hierarchy_df([1, 2]), sample_rule).empty
+
+    def test_task_with_missing_parent_iid_is_orphan(self, sample_rule: DomainRule) -> None:
+        orphans = self._orphans(_hierarchy_df([1, 99999]), sample_rule)
+        assert orphans["id"].tolist() == [900011]
+        assert "99999" in orphans["error_message"].iloc[0]
+
+    def test_float_parent_column_matches_iid(self, sample_rule: DomainRule) -> None:
+        """A parent-less row makes parent_id a float column; 1.0 must still match iid 1."""
+        assert self._orphans(_hierarchy_df([1, None]), sample_rule).empty
+
+    def test_parent_iid_is_scoped_to_the_same_project(self, sample_rule: DomainRule) -> None:
+        df = _hierarchy_df([1])
+        df.loc[df["work_item_type"] == "TASK", "project_id"] = 202
+        assert self._orphans(df, sample_rule)["id"].tolist() == [900010]
+
+    def test_global_id_does_not_satisfy_parent_reference(self, sample_rule: DomainRule) -> None:
+        orphans = self._orphans(_hierarchy_df([900001]), sample_rule)
+        assert orphans["id"].tolist() == [900010]

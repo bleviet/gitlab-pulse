@@ -311,12 +311,12 @@ def _assign_task_hierarchy(
         if chosen_parent is None:
             chosen_parent = random.choice(candidates)
 
-        parent_id = chosen_parent.get("id")
+        parent_iid = chosen_parent.get("iid")
         child_iid = task.get("iid")
-        if not isinstance(parent_id, int) or not isinstance(child_iid, int):
+        if not isinstance(parent_iid, int) or not isinstance(child_iid, int):
             continue
 
-        task["parent_id"] = parent_id
+        task["parent_id"] = parent_iid
         child_ids = chosen_parent.get("child_ids")
         if isinstance(child_ids, list):
             typed_child_ids = cast(list[int], child_ids)

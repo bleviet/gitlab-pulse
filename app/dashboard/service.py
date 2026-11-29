@@ -17,6 +17,7 @@ from app.dashboard.data_loader import (
     get_sync_status,
     load_labels,
     load_valid_issues,
+    read_sync_state,
 )
 from app.dashboard.palettes import find_default_rule, resolve_palettes
 from app.dashboard.schemas import (
@@ -24,6 +25,7 @@ from app.dashboard.schemas import (
     FilterOptions,
     IssueItem,
     LabelStyle,
+    ProjectSyncSummary,
     StageMeta,
     SyncStatus,
 )
@@ -182,6 +184,11 @@ class DashboardService:
         self._cached_payload: DashboardPayload | None = None
 
     @property
+    def state_path(self) -> Path:
+        """Path of the collector sync state JSON file."""
+        return self._state_path
+
+    @property
     def processed_path(self) -> Path:
         """Directory holding the Layer 1 processed Parquet files."""
         return self._processed_path
@@ -240,9 +247,30 @@ class DashboardService:
             name: LabelStyle(color=style["color"], text_color=style["text_color"])
             for name, style in raw_labels.items()
         }
+        sync_state = read_sync_state(self._state_path)
+        project_states = (
+            sorted(sync_state.projects.values(), key=lambda p: p.project_id)
+            if sync_state is not None
+            else []
+        )
+        synced_at = [p.last_sync_at for p in project_states if p.last_sync_at]
         sync_status = SyncStatus(
             status=sync_raw.get("status", "Unknown"),
             last_sync=sync_raw.get("last_sync", "Unknown"),
+            last_sync_at=max(synced_at) if synced_at else None,
+            last_full_sync_at=(
+                sync_state.last_full_sync_at if sync_state is not None else None
+            ),
+            projects=[
+                ProjectSyncSummary(
+                    project_id=p.project_id,
+                    last_updated_at=p.last_updated_at,
+                    last_sync_at=p.last_sync_at,
+                    issue_count=p.issue_count,
+                    last_error=p.last_error,
+                )
+                for p in project_states
+            ],
         )
 
         if df.empty:

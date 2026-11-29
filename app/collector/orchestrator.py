@@ -7,6 +7,7 @@ import argparse
 import logging
 import os
 from contextlib import suppress
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pandas as pd
@@ -188,9 +189,14 @@ class Orchestrator:
 
                 logger.error(f"Failed to sync project {project_id}: {e}")
                 results[project_id] = FAILED_SYNC
+                self.state_manager.record_project_error(project_id, str(e))
             except Exception as e:
                 logger.error(f"Failed to sync project {project_id}: {e}")
                 results[project_id] = FAILED_SYNC
+                self.state_manager.record_project_error(project_id, str(e))
+
+        if full_sync:
+            self.state_manager.record_full_sync(datetime.now(UTC))
 
         return results
 
