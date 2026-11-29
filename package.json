@@ -1,0 +1,26 @@
+{
+  "name": "gitlab-pulse-workspace",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "test": "npm test --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "start:server": "npm run build -w @gitlab-pulse/core && npm run build -w @gitlab-pulse/server && node apps/server/dist/index.js",
+    "dev:server": "npm run build -w @gitlab-pulse/core && npm run build -w @gitlab-pulse/server && (tsc -p apps/server/tsconfig.build.json --watch --preserveWatchOutput & node --watch apps/server/dist/index.js)",
+    "test:contract": "npm run build -w @gitlab-pulse/core && npm run build -w @gitlab-pulse/server && npm run contract -w @gitlab-pulse/contract",
+    "data": "npm run build -s -w @gitlab-pulse/core && npm run build -s -w @gitlab-pulse/server && node --disable-warning=ExperimentalWarning apps/server/dist/tools/data.js",
+    "seed": "npm run build -s -w @gitlab-pulse/core && npm run build -s -w @gitlab-pulse/server && node --disable-warning=ExperimentalWarning apps/server/dist/tools/seed.js",
+    "export-demo": "npm run build -s -w @gitlab-pulse/core && npm run build -s -w @gitlab-pulse/server && node --disable-warning=ExperimentalWarning apps/server/dist/tools/exportDemo.js",
+    "dev:ui": "npm run dev -w @gitlab-pulse/ui",
+    "build:ui": "npm run build -w @gitlab-pulse/ui"
+  },
+  "engines": {
+    "node": ">=22.5"
+  }
+}

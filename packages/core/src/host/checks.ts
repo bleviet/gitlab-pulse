@@ -1,0 +1,84 @@
+/**
+ * Argument checks for the host handlers. Their arguments come from a webview
+ * (or a bridge peer), so each is checked before it reaches the engine, a file
+ * path, or an HTTP URL. A bad value is a 422 `HostError`.
+ */
+
+import { invalidArgument } from "./errors.js";
+import { asObject, field } from "./parse.js";
+import type { Issue } from "./parse.js";
+import { ruleSetBody } from "./ruleBody.js";
+import type { RuleSetBody } from "./ruleBody.js";
+
+export function positiveId(value: unknown, label: string): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0) {
+    throw invalidArgument(`${label} must be a positive integer.`);
+  }
+  return value;
+}
+
+export function text(value: unknown, label: string): string {
+  if (typeof value !== "string") throw invalidArgument(`${label} must be a string.`);
+  return value;
+}
+
+export function stringList(value: unknown, label: string): string[] {
+  if (!Array.isArray(value) || !value.every((item) => typeof item === "string")) {
+    throw invalidArgument(`${label} must be a list of strings.`);
+  }
+  return value as string[];
+}
+
+export function uploadSecret(value: unknown): string {
+  if (typeof value !== "string" || !/^[0-9a-f]{32}$/.test(value)) {
+    throw invalidArgument("The upload secret must be 32 lowercase hex characters.");
+  }
+  return value;
+}
+
+/** One path segment: no separators, no dot names, no control characters. */
+export function uploadFilename(value: unknown): string {
+  if (typeof value !== "string" || value === "" || value === "." || value === ".." || /[/\\\u0000-\u001f]/.test(value)) {
+    throw invalidArgument("Invalid upload filename.");
+  }
+  return value;
+}
+
+/** A token argument: a string, or null/undefined for "none". */
+export function optionalToken(value: unknown, label = "The token"): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "string") throw invalidArgument(`${label} must be a string.`);
+  return value;
+}
+
+/** An `http:` or `https:` URL without trailing slashes, search, hash, or credentials. */
+export function httpUrl(value: unknown, label: string): string {
+  if (typeof value !== "string") throw invalidArgument(`${label} is required.`);
+  let url: URL;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    throw invalidArgument(`${label} is not a valid URL.`);
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw invalidArgument(`${label} must start with http:// or https://.`);
+  }
+  if (url.search !== "" || url.hash !== "" || url.username !== "" || url.password !== "") {
+    throw invalidArgument(`${label} must not contain a query, fragment, or credentials.`);
+  }
+  return value.trim().replace(/\/+$/, "");
+}
+
+/** Parses an untrusted `RuleSetBody`; the first problem becomes the 422 message. */
+export function ruleBodyArg(value: unknown): RuleSetBody {
+  const issues: Issue[] = [];
+  const body = asObject({ rule: value }, [], issues);
+  const rule = body === undefined ? undefined : field(body, "rule", [], issues, ruleSetBody);
+  if (rule === undefined || issues.length > 0) {
+    const first = issues[0];
+    throw invalidArgument(
+      first === undefined ? "The rule is invalid." : `${first.loc.join(".")}: ${first.msg}`,
+    );
+  }
+  return rule;
+}

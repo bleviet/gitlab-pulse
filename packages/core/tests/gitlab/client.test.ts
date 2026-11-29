@@ -1,0 +1,538 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { GitLabApiError, GitLabClient, ConfidentialIssueError, parseRestIssue } from "../../src/gitlab/client.js";
+import { BASE_URL, MockGitLab, restIssue } from "./mockGitLab.js";
+
+function makeClient(gitlab: MockGitLab, sleep = vi.fn(async () => {})) {
+  const client = new GitLabClient({ baseUrl: `${BASE_URL}/`, token: "tok", fetch: gitlab.fetch, sleep });
+  return { client, sleep };
+}
+
+async function collect<T>(pages: AsyncIterable<T[]>): Promise<T[][]> {
+  const out: T[][] = [];
+  for await (const page of pages) out.push(page);
+  return out;
+}
+
+let warn: ReturnType<typeof vi.spyOn>;
+beforeEach(() => {
+  warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("REST issue mapping (RestClient._issue_to_dict + RawIssue)", () => {
+  it("maps assignee, milestone fields, labels and normalizes timestamps to UTC ISO", () => {
+    const rest = restIssue(7, 12, "2025-03-04T10:20:30.123+02:00", {
+      description: "body",
+      state: "closed",
+      created_at: "2025-01-01T00:00:00Z",
+      closed_at: "2025-03-04T10:00:00",
+      labels: ["type::bug", "prio::1"],
+      assignee: { username: "alice" },
+      milestone: { id: 55, title: "v1", due_date: "2025-06-30", start_date: null },
+    });
+
+    expect(parseRestIssue(rest)).toEqual({
+      id: 7012,
+      iid: 12,
+      project_id: 7,
+      title: "Issue 12",
+      description: "body",
+      state: "closed",
+      created_at: "2025-01-01T00:00:00.000Z",
+      updated_at: "2025-03-04T08:20:30.123Z",
+      closed_at: "2025-03-04T10:00:00.000Z",
+      labels: ["type::bug", "prio::1"],
+      work_item_type: "ISSUE",
+      parent_id: null,
+      child_ids: [],
+      web_url: "https://gitlab.example.com/g/p7/-/issues/12",
+      assignee: "alice",
+      milestone: "v1",
+      milestone_id: 55,
+      milestone_due_date: "2025-06-30T00:00:00.000Z",
+      milestone_start_date: null,
+    });
+  });
+
+  it("uses null/empty defaults when assignee, milestone and labels are absent", () => {
+    const { labels, ...rest } = restIssue(7, 1, "2025-01-02T00:00:00Z");
+    void labels;
+    const issue = parseRestIssue({ ...rest, assignee: null, milestone: null });
+    expect(issue).toMatchObject({
+      assignee: null,
+      milestone: null,
+      milestone_id: null,
+      milestone_due_date: null,
+      labels: [],
+    });
+  });
+
+  it("skips invalid rows with a warning and keeps the valid ones", async () => {
+    const gitlab = new MockGitLab();
+    gitlab.addProject(7, [
+      restIssue(7, 1, "2025-01-02T00:00:00Z"),
+      restIssue(7, 2, "2025-01-03T00:00:00Z", { state: "merged" }),
+      { ...restIssue(7, 3, "2025-01-04T00:00:00Z"), title: null },
+      restIssue(7, 4, "2025-01-05T00:00:00Z", { created_at: "not a date" }),
+    ]);
+    const { client } = makeClient(gitlab);
+
+    const pages = await collect(client.listIssuePages(7));
+
+    expect(pages.flat().map((i) => i.iid)).toEqual([1]);
+    expect(warn).toHaveBeenCalledTimes(3);
+    expect(String(warn.mock.calls[0]?.[0])).toContain("Validation error for issue 7002");
+  });
+});
+
+describe("issue pagination", () => {
+  it("requests state=all, per_page=100, ascending updated_at and follows X-Next-Page", async () => {
+    const gitlab = new MockGitLab();
+    gitlab.addProject(7, [1, 2, 3].map((n) => restIssue(7, n, `2025-01-0${n}T00:00:00Z`)), { pageSize: 2 });
+    const { client } = makeClient(gitlab);
+
+    const pages = await collect(client.listIssuePages(7, "2025-01-01T00:00:00.000Z"));
+
+    expect(pages.map((p) => p.length)).toEqual([2, 1]);
+    const requests = gitlab.issueListRequests(7);
+    expect(requests.map((r) => r.params.get("page"))).toEqual(["1", "2"]);
+    const first = requests[0]?.params;
+    expect(Object.fromEntries(first ?? [])).toMatchObject({
+      state: "all",
+      per_page: "100",
+      order_by: "updated_at",
+      sort: "asc",
+      updated_after: "2025-01-01T00:00:00.000Z",
+    });
+    expect(requests[0]?.headers.Authorization).toBe("Bearer tok");
+  });
+
+  it("omits updated_after without a cursor", async () => {
+    const gitlab = new MockGitLab();
+    gitlab.addProject(7, []);
+    const { client } = makeClient(gitlab);
+    await collect(client.listIssuePages(7));
+    expect(gitlab.issueListRequests(7)[0]?.params.has("updated_after")).toBe(false);
+  });
+});
+
+describe("labels and milestones with ETag", () => {
+  it("returns items and the ETag, then not-modified for If-None-Match", async () => {
+    const gitlab = new MockGitLab();
+    gitlab.addProject(7, [], {
+      labels: [{ id: 1, name: "bug", color: "#f00", description: null }],
+      labelsEtag: 'W/"abc"',
+      milestones: [
+        {
+          id: 9,
+          iid: 1,
+          title: "v1",
+          description: null,
+          state: "active",
+          due_date: "2025-06-30",
+          start_date: null,
+          created_at: "2025-01-01T00:00:00Z",
+          updated_at: "2025-01-02T00:00:00Z",
+          web_url: null,
+        },
+      ],
+      milestonesEtag: 'W/"m1"',
+    });
+    const { client } = makeClient(gitlab);
+
+    const labels = await client.listLabels(7, null);
+    expect(labels).toEqual({
+      status: "ok",
+      etag: 'W/"abc"',
+      items: [{ id: 1, name: "bug", color: "#f00", description: null, project_id: 7, text_color: "#FFFFFF" }],
+    });
+    expect(await client.listLabels(7, 'W/"abc"')).toEqual({ status: "not-modified" });
+    expect(gitlab.requestsTo(/labels$/)[1]?.headers["If-None-Match"]).toBe('W/"abc"');
+
+    const milestones = await client.listMilestones(7);
+    expect(milestones.status === "ok" && milestones.items[0]).toMatchObject({
+      project_id: 7,
+      due_date: "2025-06-30T00:00:00.000Z",
+      created_at: "2025-01-01T00:00:00.000Z",
+    });
+    expect(await client.listMilestones(7, 'W/"m1"')).toEqual({ status: "not-modified" });
+  });
+
+  it("returns a null ETag when the list spans several pages", async () => {
+    const gitlab = new MockGitLab();
+    gitlab.addProject(7, [], {
+      labels: Array.from({ length: 150 }, (_, i) => ({ id: i + 1, name: `l${i}`, color: "#000", description: null })),
+      labelsEtag: 'W/"big"',
+    });
+    const { client } = makeClient(gitlab);
+
+    const result = await client.listLabels(7, null);
+
+    expect(result.status === "ok" && [result.etag, result.items.length]).toEqual([null, 150]);
+  });
+
+  it("sends no If-None-Match header without a stored ETag", async () => {
+    const gitlab = new MockGitLab();
+    gitlab.addProject(7, []);
+    const { client } = makeClient(gitlab);
+    await client.listLabels(7, null);
+    expect(gitlab.requestsTo(/labels$/)[0]?.headers["If-None-Match"]).toBeUndefined();
+  });
+});
+
+describe("request cancellation", () => {
+  it("passes the caller's AbortSignal to fetch", async () => {
+    const seen: AbortSignal[] = [];
+    const fetcher = async (_url: string, init?: RequestInit) => {
+      if (init?.signal) seen.push(init.signal);
+      return Response.json([]);
+    };
+    const base = new GitLabClient({ baseUrl: BASE_URL, token: "t", fetch: fetcher });
+    const controller = new AbortController();
+
+    await collect(base.withSignal(controller.signal).listIssuePages(7));
+    expect(seen[0]?.aborted).toBe(false);
+    controller.abort();
+
+    expect(seen[0]?.aborted).toBe(true);
+  });
+});
+
+describe("GraphQL hierarchy", () => {
+  it("queries in batches of 100 IIDs and keys results by IID (parent/child IIDs)", async () => {
+    const gitlab = new MockGitLab();
+    const project = gitlab.addProject(7, []);
+    project.hierarchy.set(5, { type: "Task", parentIid: 2, childIids: [] });
+    project.hierarchy.set(2, { type: "Issue", parentIid: null, childIids: [5, 6] });
+    const { client } = makeClient(gitlab);
+    const iids = Array.from({ length: 250 }, (_, i) => i + 1);
+
+    const result = await client.fetchHierarchy("g/p7", iids);
+
+    const calls = gitlab.graphqlRequests("GetWorkItems");
+    expect(calls.map((c) => (c.body?.variables?.iids as string[]).length)).toEqual([100, 100, 50]);
+    expect(calls[0]?.body?.variables?.fullPath).toBe("g/p7");
+    expect(result.get(5)).toEqual({ work_item_type: "Task", parent_id: 2, child_ids: [] });
+    expect(result.get(2)).toEqual({ work_item_type: "Issue", parent_id: null, child_ids: [5, 6] });
+    expect(result.size).toBe(2);
+  });
+
+  it("makes no request for an empty IID list", async () => {
+    const gitlab = new MockGitLab();
+    const { client } = makeClient(gitlab);
+    expect((await client.fetchHierarchy("g/p7", [])).size).toBe(0);
+    expect(gitlab.requests).toHaveLength(0);
+  });
+
+  it("throws on HTTP and network failures so the caller does not store partial hierarchy", async () => {
+    const gitlab = new MockGitLab();
+    const { client } = makeClient(gitlab);
+    gitlab.override = () => new Response("nope", { status: 500 });
+    await expect(client.fetchHierarchy("g/p7", [1])).rejects.toMatchObject({ status: 500 });
+
+    const down = new GitLabClient({
+      baseUrl: BASE_URL,
+      token: "t",
+      fetch: async () => {
+        throw new TypeError("fetch failed");
+      },
+    });
+    await expect(down.fetchHierarchy("g/p7", [1])).rejects.toMatchObject({ status: 502 });
+  });
+
+  it("treats a GraphQL response with errors as no hierarchy and logs a warning", async () => {
+    const gitlab = new MockGitLab();
+    const { client } = makeClient(gitlab);
+    gitlab.override = () => Response.json({ errors: [{ message: "Field 'workItems' doesn't exist" }] });
+
+    expect((await client.fetchHierarchy("g/p7", [1])).size).toBe(0);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Tier 0 pre-flight and Tier 2 id listing", () => {
+  it("returns the latest updatedAt per path, null for empty projects, nothing for unknown ones", async () => {
+    const gitlab = new MockGitLab();
+    gitlab.addProject(1, [restIssue(1, 1, "2025-01-02T10:00:00.500Z"), restIssue(1, 2, "2025-01-05T08:00:00.000Z")]);
+    gitlab.addProject(2, []);
+    const { client } = makeClient(gitlab);
+
+    const latest = await client.latestIssueUpdates(["g/p1", "g/p2", "g/missing"]);
+
+    expect(Object.fromEntries(latest)).toEqual({ "g/p1": "2025-01-05T08:00:00.000Z", "g/p2": null });
+    expect(gitlab.graphqlRequests("Preflight")).toHaveLength(1);
+  });
+
+  it("lists id, iid and updatedAt of every issue across GraphQL pages without fetching issue bodies", async () => {
+    const gitlab = new MockGitLab();
+    gitlab.addProject(7, [1, 2, 3].map((n) => restIssue(7, n, `2025-01-01T10:0${n}:00.000Z`)));
+    const { client } = makeClient(gitlab);
+
+    expect(await client.listIssueSweep("g/p7")).toEqual([
+      { id: 7001, iid: 1, updated_at: "2025-01-01T10:01:00.000Z" },
+      { id: 7002, iid: 2, updated_at: "2025-01-01T10:02:00.000Z" },
+      { id: 7003, iid: 3, updated_at: "2025-01-01T10:03:00.000Z" },
+    ]);
+    expect(gitlab.graphqlRequests("IssueSweep")).toHaveLength(2);
+    expect(gitlab.issueListRequests()).toHaveLength(0);
+  });
+
+  it("raises 404 for an unknown project instead of returning an empty list", async () => {
+    const gitlab = new MockGitLab();
+    const { client } = makeClient(gitlab);
+    await expect(client.listIssueSweep("g/missing")).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("throws when a later sweep page fails, never returning a partial list", async () => {
+    const gitlab = new MockGitLab();
+    gitlab.addProject(7, [1, 2, 3].map((n) => restIssue(7, n, "2025-01-01T00:00:00Z")));
+    gitlab.override = (r) => (r.body?.variables?.after ? new Response("", { status: 500 }) : undefined);
+    const { client } = makeClient(gitlab);
+    await expect(client.listIssueSweep("g/p7")).rejects.toMatchObject({ status: 500 });
+  });
+
+  it.each([
+    ["missing pageInfo", { nodes: [] }],
+    ["non-boolean hasNextPage", { nodes: [], pageInfo: { endCursor: "x" } }],
+    ["a node with a foreign gid", { nodes: [{ id: "gid://gitlab/Project/5", iid: "1", updatedAt: "2025-01-01T00:00:00Z" }], pageInfo: { hasNextPage: false } }],
+    ["a node without iid", { nodes: [{ id: "gid://gitlab/Issue/5", updatedAt: "2025-01-01T00:00:00Z" }], pageInfo: { hasNextPage: false } }],
+  ])("throws a shape error for %s", async (_name, issues) => {
+    const gitlab = new MockGitLab();
+    gitlab.override = () => Response.json({ data: { project: { issues } } });
+    const { client } = makeClient(gitlab);
+    await expect(client.listIssueSweep("g/p7")).rejects.toMatchObject({ status: 502, detail: "Unexpected response shape." });
+  });
+
+  it("fetches issues by iids[] in batches of 100", async () => {
+    const gitlab = new MockGitLab();
+    gitlab.addProject(7, Array.from({ length: 150 }, (_, i) => restIssue(7, i + 1, "2025-01-01T00:00:00Z")));
+    const { client } = makeClient(gitlab);
+
+    const issues = await client.listIssuesByIids(7, Array.from({ length: 150 }, (_, i) => i + 1));
+
+    expect(issues).toHaveLength(150);
+    const calls = gitlab.issueListRequests(7);
+    expect(calls.map((c) => c.params.getAll("iids[]").length)).toEqual([100, 50]);
+  });
+});
+
+describe("429 handling", () => {
+  it("waits Retry-After seconds and retries until the request succeeds", async () => {
+    const gitlab = new MockGitLab();
+    gitlab.addProject(7, [restIssue(7, 1, "2025-01-01T00:00:00Z")]);
+    gitlab.rateLimit = { count: 2, retryAfter: "3" };
+    const { client, sleep } = makeClient(gitlab);
+
+    const pages = await collect(client.listIssuePages(7));
+
+    expect(pages.flat()).toHaveLength(1);
+    expect(sleep.mock.calls).toEqual([[3000], [3000]]);
+    expect(gitlab.issueListRequests(7)).toHaveLength(3);
+  });
+
+  it("caps the delay, falls back to backoff without a header, and gives up after 3 retries", async () => {
+    const gitlab = new MockGitLab();
+    gitlab.addProject(7, []);
+    gitlab.rateLimit = { count: 99, retryAfter: null };
+    const { client, sleep } = makeClient(gitlab);
+
+    await expect(collect(client.listIssuePages(7))).rejects.toMatchObject({ status: 429 });
+    expect(sleep.mock.calls).toEqual([[1000], [2000], [4000]]);
+    expect(gitlab.requests).toHaveLength(4);
+
+    gitlab.requests.length = 0;
+    sleep.mockClear();
+    gitlab.rateLimit = { count: 1, retryAfter: "86400" };
+    await collect(client.listIssuePages(7));
+    expect(sleep.mock.calls).toEqual([[60_000]]);
+  });
+});
+
+describe("live issue operations", () => {
+  it("does not retry 429 for drawer operations (Python parity)", async () => {
+    const gitlab = new MockGitLab();
+    gitlab.addProject(7, []);
+    const { client, sleep } = makeClient(gitlab);
+    const operations: Array<() => Promise<unknown>> = [
+      () => client.getCurrentUser(),
+      () => client.checkProjectAccess(7),
+      () => client.fetchIssueDetail(7, 1, { includeInternalNotes: false }),
+      () => client.listProjectLabels(7),
+      () => client.downloadUpload(7, "abc", "a.png"),
+      () => client.addNote(7, 1, "x"),
+      () => client.updateLabels(7, 1, ["a"], []),
+    ];
+    for (const operation of operations) {
+      gitlab.requests.length = 0;
+      gitlab.rateLimit = { count: 5, retryAfter: "1" };
+      await expect(operation()).rejects.toMatchObject({ status: 429 });
+      expect(gitlab.requests).toHaveLength(1);
+    }
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it("returns the current user with an absolute avatar URL", async () => {
+    const gitlab = new MockGitLab();
+    gitlab.override = (r) =>
+      r.path === "/api/v4/user"
+        ? Response.json({ name: "", username: "bob", avatar_url: "/uploads/bob.png", web_url: "https://x/bob" })
+        : undefined;
+    const { client } = makeClient(gitlab);
+
+    expect(await client.getCurrentUser()).toEqual({
+      name: "bob",
+      username: "bob",
+      avatar_url: `${BASE_URL}/uploads/bob.png`,
+      web_url: "https://x/bob",
+    });
+  });
+
+  it("maps GitLab errors to GitLabApiError with the response status and message", async () => {
+    const gitlab = new MockGitLab();
+    gitlab.override = (r) => (r.path === "/api/v4/user" ? Response.json({ message: "401 Unauthorized" }, { status: 401 }) : undefined);
+    const { client } = makeClient(gitlab);
+
+    const error = await client.getCurrentUser().catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(GitLabApiError);
+    expect(error).toMatchObject({ status: 401, detail: "401 Unauthorized" });
+  });
+
+  it("maps network failures and invalid JSON to status 502", async () => {
+    const down = new GitLabClient({
+      baseUrl: BASE_URL,
+      token: "t",
+      fetch: async () => {
+        throw new TypeError("fetch failed");
+      },
+    });
+    await expect(down.getCurrentUser()).rejects.toMatchObject({ status: 502, detail: "Request failed: TypeError" });
+
+    const gitlab = new MockGitLab();
+    gitlab.override = () => new Response("<html>", { status: 200 });
+    await expect(makeClient(gitlab).client.getCurrentUser()).rejects.toMatchObject({
+      status: 502,
+      detail: "Invalid JSON response.",
+    });
+  });
+
+  const detailPayload = (overrides: Record<string, unknown> = {}) => ({
+    data: {
+      projects: {
+        nodes: [
+          {
+            issue: {
+              iid: "12",
+              title: "T",
+              state: "opened",
+              webUrl: "https://x/12",
+              confidential: false,
+              descriptionHtml: "<p>hi</p>",
+              createdAt: "2025-01-01T00:00:00Z",
+              updatedAt: "2025-01-02T00:00:00Z",
+              closedAt: null,
+              author: { name: "A", username: "a", avatarUrl: "/a.png", webUrl: "https://x/a" },
+              assignees: { nodes: [] },
+              labels: { nodes: [{ title: "bug", color: "#f00", textColor: "#fff" }] },
+              milestone: { title: "v1", dueDate: "2025-06-30" },
+              notes: {
+                pageInfo: { hasPreviousPage: true },
+                nodes: [
+                  { id: "n2", bodyHtml: "second", system: false, internal: false, createdAt: "2025-01-03T00:00:00Z", author: null },
+                  { id: "n3", bodyHtml: "secret", system: false, internal: true, createdAt: "2025-01-04T00:00:00Z", author: null },
+                  { id: "n1", bodyHtml: null, system: true, internal: false, createdAt: "2025-01-02T00:00:00Z", author: null },
+                ],
+              },
+              ...overrides,
+            },
+          },
+        ],
+      },
+    },
+  });
+
+  it("parses issue detail, sorting notes and hiding internal notes unless requested", async () => {
+    const gitlab = new MockGitLab();
+    gitlab.override = (r) => (r.path === "/api/graphql" ? Response.json(detailPayload()) : undefined);
+    const { client } = makeClient(gitlab);
+
+    const detail = await client.fetchIssueDetail(7, 12, { includeInternalNotes: false });
+
+    expect(gitlab.requests[0]?.body?.variables).toEqual({ ids: ["gid://gitlab/Project/7"], iid: "12" });
+    expect(detail).toMatchObject({
+      project_id: 7,
+      iid: 12,
+      description_html: "<p>hi</p>",
+      labels: [{ name: "bug", color: "#f00", text_color: "#fff" }],
+      milestone: "v1",
+      milestone_due_date: "2025-06-30",
+      notes_truncated: true,
+      author: { name: "A", avatar_url: `${BASE_URL}/a.png` },
+    });
+    expect(detail.notes.map((n) => [n.id, n.body_html])).toEqual([["n1", ""], ["n2", "second"]]);
+
+    const withInternal = await client.fetchIssueDetail(7, 12, { includeInternalNotes: true });
+    expect(withInternal.notes.map((n) => n.id)).toEqual(["n1", "n2", "n3"]);
+  });
+
+  it("raises 404 for a missing issue, 403 for confidential ones, 502 for GraphQL errors", async () => {
+    const gitlab = new MockGitLab();
+    const { client } = makeClient(gitlab);
+    const respond = (body: unknown) => {
+      gitlab.override = () => Response.json(body);
+    };
+
+    respond({ data: { projects: { nodes: [{ issue: null }] } } });
+    await expect(client.fetchIssueDetail(7, 1, { includeInternalNotes: false })).rejects.toMatchObject({ status: 404 });
+
+    respond(detailPayload({ confidential: true }));
+    const error = await client
+      .fetchIssueDetail(7, 12, { includeInternalNotes: false, allowConfidential: false })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ConfidentialIssueError);
+    expect(error).toMatchObject({ status: 403 });
+    await expect(client.fetchIssueDetail(7, 12, { includeInternalNotes: false })).resolves.toBeDefined();
+
+    respond({ errors: [{ message: "x" }] });
+    await expect(client.fetchIssueDetail(7, 12, { includeInternalNotes: false })).rejects.toMatchObject({ status: 502 });
+  });
+
+  it("lists project labels across pages and posts notes and label updates", async () => {
+    const gitlab = new MockGitLab();
+    gitlab.override = (r) => {
+      if (r.path === "/api/v4/projects/7/labels") {
+        const page = r.params.get("page");
+        return Response.json([{ name: `l${page}`, color: "#000", text_color: "#fff" }], {
+          headers: { "X-Next-Page": page === "1" ? "2" : "" },
+        });
+      }
+      return Response.json({});
+    };
+    const { client } = makeClient(gitlab);
+
+    expect((await client.listProjectLabels(7)).map((l) => l.name)).toEqual(["l1", "l2"]);
+    expect(gitlab.requests[0]?.params.get("include_ancestor_groups")).toBe("true");
+
+    await client.addNote(7, 12, "hello");
+    await client.updateLabels(7, 12, ["a", "b"], []);
+    const [note, labels] = gitlab.requests.slice(-2);
+    expect(note).toMatchObject({ method: "POST", path: "/api/v4/projects/7/issues/12/notes", body: { body: "hello" } });
+    expect(labels).toMatchObject({ method: "PUT", path: "/api/v4/projects/7/issues/12" });
+    expect(labels?.body).toEqual({ add_labels: "a,b" });
+  });
+
+  it("downloads uploads with the filename percent-encoded", async () => {
+    const gitlab = new MockGitLab();
+    gitlab.override = () =>
+      new Response(Uint8Array.from([1, 2, 3]), { headers: { "Content-Type": "image/png" } });
+    const { client } = makeClient(gitlab);
+
+    const upload = await client.downloadUpload(7, "abc123", "my file(1).png");
+
+    expect(upload).toEqual({ content: Uint8Array.from([1, 2, 3]), contentType: "image/png" });
+    expect(gitlab.requests[0]?.path).toBe("/api/v4/projects/7/uploads/abc123/my%20file%281%29.png");
+  });
+});

@@ -1,0 +1,71 @@
+/** The `host.*` bridge methods: profile management, GitLab onboarding calls, file export. There is no `createBranch` on desktop. */
+
+import { HostError, checks } from "@gitlab-pulse/core";
+
+import { discoverProjects, validateGitLab } from "./gitlabHost";
+import type { GitLabFetch } from "./gitlabHost";
+import type { ProfileStore } from "./profiles";
+import type { SessionManager } from "./sessionManager";
+import type { Profile, PulseHostHandlers } from "./shared";
+
+export interface HostHandlerDeps {
+  store: ProfileStore;
+  manager: SessionManager;
+  fetch: GitLabFetch;
+  /** Asks the user where to save `text` and writes it; false when the user cancels. */
+  saveTextFile: (fileName: string, text: string) => Promise<boolean>;
+}
+
+function profileArg(value: unknown): Profile {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new HostError(422, "The profile must be an object.");
+  }
+  return value as Profile;
+}
+
+function idArg(value: unknown): string {
+  return checks.text(value, "The profile id");
+}
+
+export function createHostHandlers({
+  store,
+  manager,
+  fetch,
+  saveTextFile,
+}: HostHandlerDeps): PulseHostHandlers {
+  return {
+    listProfiles: async () => store.list(),
+
+    saveProfile: async (profile, token) => {
+      const given = profileArg(profile);
+      const secret = checks.optionalToken(token);
+      if (store.changesInstance(given)) await manager.release(given.id);
+      const saved = await store.save(given, secret);
+      if (store.activeId() === saved.id) await manager.reload();
+    },
+
+    deleteProfile: async (id) => {
+      const profileId = idArg(id);
+      await manager.release(profileId);
+      await store.delete(profileId);
+    },
+
+    activeProfileId: async () => store.activeId(),
+
+    switchProfile: async (id) => manager.switchTo(idArg(id)),
+
+    validateGitLab: async (baseUrl, token) =>
+      validateGitLab(fetch, checks.httpUrl(baseUrl, "The GitLab URL"), checks.text(token, "The token")),
+
+    discoverProjects: async (baseUrl, token, search) =>
+      discoverProjects(
+        fetch,
+        checks.httpUrl(baseUrl, "The GitLab URL"),
+        checks.text(token, "The token"),
+        checks.text(search, "The search text"),
+      ),
+
+    saveTextFile: async (fileName, text) =>
+      saveTextFile(checks.text(fileName, "The file name"), checks.text(text, "The file text")),
+  };
+}

@@ -1,0 +1,373 @@
+/**
+ * Handlers for a Local profile: every transport operation answered by a
+ * `PulseEngine` in this process. Statuses and messages follow
+ * `app/dashboard/rules_api.py` and `issues_api.py`, as `apps/server` does.
+ *
+ * A Local profile has one user: the person who owns the host and the token. So
+ * there is no admin login (the profile counts as authenticated) and the
+ * profile's token is the "user token" for issue reads and writes; a token the
+ * webview sends with a call takes precedence.
+ */
+
+import type { GitLabClient } from "../gitlab/client.js";
+import { ConfigurationConflictError } from "../rules/preview.js";
+import { defaultPalettes } from "../dashboard/palettes.js";
+import type { PulseEngine, SyncSummary } from "../engine.js";
+import { resolveImageMediaType } from "../gitlab/uploads.js";
+import {
+  RuleSetExistsError,
+  RuleSetNotFoundError,
+  RuleValidationError,
+  RuleVersionNotFoundError,
+  effectiveDefaultName,
+  parseRuleYaml,
+  uniqueName,
+} from "../rules/store.js";
+import type { RuleSetProblem, StoredRuleSet } from "../rules/store.js";
+import type { DomainRule } from "../rules/loader.js";
+import { toBase64 } from "./binary.js";
+import {
+  optionalToken,
+  positiveId,
+  ruleBodyArg,
+  stringList,
+  text,
+  uploadFilename,
+  uploadSecret,
+} from "./checks.js";
+import {
+  CONFLICT_PREVIEW_MESSAGE,
+  HostError,
+  TOKEN_REQUIRED_MESSAGE,
+  guarded,
+  invalidArgument,
+  mapStoreError,
+  mapped,
+  problemsError,
+} from "./errors.js";
+import { bodyToRule, duplicateClassificationProblems, ruleToBody } from "./ruleBody.js";
+import type { RuleSetBody } from "./ruleBody.js";
+import type { AdminJob, RuleSetItem, TransportHandlers } from "./types.js";
+
+/** Only the saved rule set's own unchanged colours are exempt; creating from the editor is the exception. */
+const STRICT_COLOURS = { exemptColorsOfAnySet: false };
+
+export interface LocalHandlerOptions {
+  /** The profile's token, used for live GitLab calls; null when none is saved. */
+  token: string | null;
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** Runs one task at a time, in call order. */
+class Mutex {
+  private tail: Promise<void> = Promise.resolve();
+
+  run<T>(task: () => Promise<T>): Promise<T> {
+    const result = this.tail.then(task);
+    this.tail = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  }
+}
+
+/** Mirrors the "Sync Results" listing the Python collector prints. */
+export function summaryText(summary: SyncSummary): string {
+  const lines = ["Sync Results:"];
+  for (const id of summary.synced_projects) lines.push(`  Project ${id}: synced`);
+  for (const id of summary.skipped_projects) {
+    lines.push(`  Project ${id}: SKIPPED (unchanged or local seeded data)`);
+  }
+  for (const failure of summary.failed_projects) {
+    lines.push(`  Project ${failure.project_id}: FAILED (${failure.error})`);
+  }
+  lines.push(
+    `Updated ${summary.updated_issues} issues, deleted ${summary.deleted_issues}, ` +
+      `full check on ${summary.reconciled_projects.length} projects.`,
+  );
+  return `${lines.join("\n")}\n`;
+}
+
+function toItem(stored: StoredRuleSet): RuleSetItem {
+  return { name: stored.name, revision: stored.revision, rule: ruleToBody(stored.rule) };
+}
+
+export function createLocalHandlers(
+  engine: PulseEngine,
+  { token }: LocalHandlerOptions,
+): TransportHandlers {
+  const rules = engine.rules;
+  const previewLock = new Mutex();
+
+  const jobFor = async (step: string, run: () => Promise<string>): Promise<AdminJob> => {
+    try {
+      return { step, returncode: 0, stdout: await run(), stderr: "", success: true };
+    } catch (error) {
+      return { step, returncode: 1, stdout: "", stderr: errorText(error), success: false };
+    }
+  };
+
+  /** With `projectIds` only those projects sync, without reconcile. */
+  const runCollector = (projectIds?: number[]): Promise<AdminJob> =>
+    jobFor("Collector (L1)", async () =>
+      summaryText(await engine.sync(projectIds === undefined ? {} : { projectIds })),
+    );
+
+  const runProcessor = (): Promise<AdminJob> =>
+    jobFor("Processor (L2)", async () => {
+      engine.reprocess();
+      return "Dashboard data re-derived from stored issues and the active rules.\n";
+    });
+
+  const saveResponse = async (stored: StoredRuleSet) => {
+    const job = await runProcessor();
+    engine.invalidate();
+    return { rule_set: toItem(stored), job };
+  };
+
+  const client = (userToken: unknown): GitLabClient => {
+    const effective = (optionalToken(userToken) ?? "").trim() || token;
+    if (effective === null) throw new HostError(401, TOKEN_REQUIRED_MESSAGE);
+    return engine.gitlabClient(effective);
+  };
+
+  const withWriteFlag = async <T extends object>(task: () => Promise<T>) =>
+    mapped(async () => ({ ...(await task()), server_write_enabled: true }));
+
+  const checkDraft = async (
+    name: string,
+    body: RuleSetBody,
+  ): Promise<{ rule: DomainRule | null; problems: RuleSetProblem[] }> => {
+    await guarded(() => rules.checkExists(name));
+    const duplicates = duplicateClassificationProblems(body);
+    if (duplicates.length > 0) return { rule: null, problems: duplicates };
+    const rule = bodyToRule(body);
+    return { rule, problems: await rules.validateDraft(name, rule, STRICT_COLOURS) };
+  };
+
+  const runPreview = (name: string, rule: DomainRule, allowNew = false) =>
+    previewLock.run(async () => {
+      try {
+        return { problems: [], impact: await engine.previewRule(name, rule, { allowNew }) };
+      } catch (error) {
+        if (error instanceof ConfigurationConflictError) {
+          throw new HostError(409, CONFLICT_PREVIEW_MESSAGE);
+        }
+        throw mapStoreError(error);
+      }
+    });
+
+  /** Parses and validates a rule file's text for `name`; problems become a 422. */
+  const parseText = async (name: string, yaml: string): Promise<DomainRule> => {
+    const rule = await guarded(async () => parseRuleYaml(yaml));
+    const problems = await rules.validateDraft(name, rule, STRICT_COLOURS);
+    if (problems.length > 0) throw problemsError(problems);
+    return rule;
+  };
+
+  return {
+    fetchDashboard: () => engine.getDashboard(),
+    fetchSyncSchedulerStatus: () => engine.schedulerStatus(),
+
+    fetchAdminStatus: async () => ({ authenticated: true }),
+    adminLogin: async () => ({ authenticated: true }),
+    adminLogout: async () => ({ authenticated: true }),
+    runCollector: () => runCollector(),
+    runProcessor,
+    clearDashboardCache: async () => {
+      engine.invalidate();
+      return { ok: true };
+    },
+
+    fetchRules: async () => {
+      const { ruleSets, errors } = await rules.listRuleSets();
+      const { light, dark } = defaultPalettes();
+      return {
+        rule_sets: ruleSets.map(toItem),
+        load_errors: errors,
+        source: await rules.source(),
+        default_name: effectiveDefaultName(new Map(ruleSets.map((s) => [s.name, s.rule]))),
+        palette_defaults: { light, dark },
+      };
+    },
+
+    fetchRuleText: async (name) => {
+      const checked = text(name, "The rule set name");
+      await guarded(() => rules.checkExists(checked));
+      return guarded(() => rules.readText(checked));
+    },
+
+    saveRuleText: async (name, revision, yaml) => {
+      const [checked, rev, content] = [
+        text(name, "The rule set name"),
+        text(revision, "The revision"),
+        text(yaml, "The rule text"),
+      ];
+      await guarded(() => rules.checkExists(checked));
+      await parseText(checked, content);
+      return saveResponse(await guarded(() => rules.writeText(checked, content, rev)));
+    },
+
+    importRuleText: async (name, yaml) => {
+      const [checked, content] = [text(name, "The rule set name"), text(yaml, "The rule text")];
+      try {
+        const { stored } = await rules.importRuleSet(checked, content);
+        return await saveResponse(stored);
+      } catch (error) {
+        if (error instanceof RuleValidationError) throw problemsError(error.problems);
+        throw mapStoreError(error);
+      }
+    },
+
+    previewRuleImport: async (name, yaml) => {
+      const [checked, content] = [text(name, "The rule set name"), text(yaml, "The rule text")];
+      try {
+        await rules.checkExists(checked);
+      } catch (error) {
+        if (!(error instanceof RuleSetNotFoundError)) throw mapStoreError(error);
+      }
+      return runPreview(checked, await parseText(checked, content), true);
+    },
+
+    saveRuleSet: async (name, revision, body) => {
+      const [checked, rev] = [text(name, "The rule set name"), text(revision, "The revision")];
+      const { rule, problems } = await checkDraft(checked, ruleBodyArg(body));
+      if (problems.length > 0 || rule === null) throw problemsError(problems);
+      return saveResponse(await guarded(() => rules.write(checked, rule, rev)));
+    },
+
+    createRuleSet: async (body) => {
+      const parsed = ruleBodyArg(body);
+      const duplicates = duplicateClassificationProblems(parsed);
+      if (duplicates.length > 0) throw problemsError(duplicates);
+      const rule = bodyToRule(parsed);
+      const { ruleSets, errors } = await rules.listRuleSets();
+      const taken = new Set([
+        ...ruleSets.map((s) => s.name),
+        ...Object.keys(errors).map((file) => file.replace(/\.[^.]*$/, "")),
+      ]);
+      const name = uniqueName(rule.team, taken);
+      const problems = await rules.validateDraft(name, rule, { exemptColorsOfAnySet: true });
+      if (problems.length > 0) throw problemsError(problems);
+      try {
+        return await saveResponse(await rules.create(name, rule));
+      } catch (error) {
+        if (error instanceof RuleSetExistsError) throw new HostError(409, error.message);
+        throw mapStoreError(error);
+      }
+    },
+
+    deleteRuleSet: async (name, revision) => {
+      const [checked, rev] = [text(name, "The rule set name"), text(revision, "The revision")];
+      await guarded(() => rules.checkExists(checked));
+      const stored = new Map((await rules.listRuleSets()).ruleSets.map((s) => [s.name, s.rule]));
+      if (checked === effectiveDefaultName(stored)) {
+        throw new HostError(
+          422,
+          "The rule set that applies to all other projects cannot be deleted.",
+        );
+      }
+      if (stored.size <= 1) throw new HostError(422, "The last rule set cannot be deleted.");
+      await guarded(() => rules.delete(checked, rev));
+      return { job: await runProcessor() };
+    },
+
+    fetchRuleVersions: async (name) => {
+      const checked = text(name, "The rule set name");
+      await guarded(() => rules.checkExists(checked));
+      const versions = await guarded(() => rules.listVersions(checked));
+      return {
+        versions: versions.map((v) => ({ id: v.id, kind: v.kind, saved_at: v.savedAt })),
+      };
+    },
+
+    fetchRuleVersion: async (name, id) => {
+      const [checked, versionId] = [text(name, "The rule set name"), text(id, "The version id")];
+      await guarded(() => rules.checkExists(checked));
+      try {
+        return { rule: ruleToBody(await rules.readVersion(checked, versionId)) };
+      } catch (error) {
+        if (error instanceof RuleVersionNotFoundError) throw new HostError(404, error.message);
+        throw new HostError(422, "This version cannot be read.");
+      }
+    },
+
+    previewRuleSet: async (name, body) => {
+      const checked = text(name, "The rule set name");
+      const { rule, problems } = await checkDraft(checked, ruleBodyArg(body));
+      if (problems.length > 0 || rule === null) {
+        return {
+          problems: problems.map((p) => ({ path: p.path, message: p.message })),
+          impact: null,
+        };
+      }
+      return runPreview(checked, rule);
+    },
+
+    fetchGitLabUser: async (userToken) => mapped(() => client(userToken).getCurrentUser()),
+
+    fetchIssueDetail: async (projectId, iid, userToken) => {
+      const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
+      const gitlab = client(userToken);
+      return withWriteFlag(() =>
+        gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true, allowConfidential: true }),
+      );
+    },
+
+    fetchIssueUpload: async (projectId, secret, filename, userToken) => {
+      const pid = positiveId(projectId, "The project id");
+      const [key, name] = [uploadSecret(secret), uploadFilename(filename)];
+      const gitlab = client(userToken);
+      const { content, contentType } = await mapped(() => gitlab.downloadUpload(pid, key, name));
+      const mediaType = resolveImageMediaType(content, contentType, name);
+      if (mediaType === null) {
+        throw new HostError(415, "Only image uploads can be shown in GitLab Pulse.");
+      }
+      return { base64: toBase64(content), contentType: mediaType };
+    },
+
+    fetchProjectLabels: async (projectId, userToken) => {
+      const pid = positiveId(projectId, "The project id");
+      const gitlab = client(userToken);
+      return mapped(() => gitlab.listProjectLabels(pid));
+    },
+
+    postIssueNote: async (projectId, iid, body, userToken) => {
+      const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
+      const note = text(body, "The comment");
+      if (note.trim() === "") throw invalidArgument("Comment body must not be blank.");
+      const gitlab = client(userToken);
+      return withWriteFlag(async () => {
+        await gitlab.addNote(pid, issue, note);
+        return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
+      });
+    },
+
+    updateIssueLabels: async (projectId, iid, add, remove, userToken) => {
+      const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
+      const [added, removed] = [stringList(add, "The labels to add"), stringList(remove, "The labels to remove")];
+      if (added.length === 0 && removed.length === 0) {
+        throw invalidArgument("Provide at least one label to add or remove.");
+      }
+      const gitlab = client(userToken);
+      return withWriteFlag(async () => {
+        await gitlab.updateLabels(pid, issue, added, removed);
+        return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
+      });
+    },
+
+    syncProject: async (projectId, userToken) => {
+      const pid = positiveId(projectId, "The project id");
+      const gitlab = client(userToken);
+      if (!(await engine.isTracked(pid))) {
+        throw new HostError(404, "Project is not tracked by GitLab Pulse.");
+      }
+      await mapped(() => gitlab.checkProjectAccess(pid));
+      return { success: (await runCollector([pid])).success };
+    },
+  };
+}

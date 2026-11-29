@@ -1,0 +1,196 @@
+import * as vscode from "vscode";
+
+import { saveTextFileWithDialog } from "./files";
+import { createBranchInFirstRepository } from "./git";
+import { createHostHandlers } from "./hostHandlers";
+import { IssuesTreeProvider, OPEN_ISSUE_COMMAND } from "./issuesTree";
+import { LocalSession } from "./localSession";
+import { ProfileStore } from "./profiles";
+import { RemoteSession } from "./remoteSession";
+import { bridgeHandlers, withApiErrors } from "./rpc";
+import type { HandlerMap } from "./rpc";
+import { UnavailableSession, failingHandlers } from "./session";
+import type { Session, SyncEvent } from "./session";
+import { SessionManager } from "./sessionManager";
+import { handleRpcRequest } from "./shared";
+import type { PulseHostHandlers, PulseRpcRequest, PulseRpcResponse } from "./shared";
+import { StatusBarController } from "./statusBar";
+import type { StatusState } from "./statusText";
+import { DashboardPanel } from "./webview";
+
+const NO_PROFILE_MESSAGE = "No connection is configured yet. Add one from the profile menu.";
+
+let manager: SessionManager | undefined;
+
+/**
+ * What the integration suite (`test-integration/`) drives. `activate` returns it
+ * only when the editor runs the extension under test (`ExtensionMode.Test`); in
+ * normal use the extension exports nothing.
+ */
+export interface PulseTestApi {
+  host: PulseHostHandlers;
+  sessions: SessionManager;
+  store: ProfileStore;
+  tree: IssuesTreeProvider;
+  /** Every RPC the webview sent and the response the extension host returned. */
+  rpcLog: { request: PulseRpcRequest; response: PulseRpcResponse }[];
+  statusText(): string;
+}
+
+export function activate(context: vscode.ExtensionContext): PulseTestApi | undefined {
+  const output = vscode.window.createOutputChannel("GitLab Pulse");
+  const log = (message: string): void => output.appendLine(message);
+  const fetcher = (url: string, init?: RequestInit): Promise<Response> => fetch(url, init);
+  const version = (context.extension.packageJSON as { version: string }).version;
+  const templateDir = vscode.Uri.joinPath(context.extensionUri, "template-rules").fsPath;
+
+  const store = new ProfileStore(context.globalState, context.secrets, context.globalStorageUri.fsPath);
+  const sessions = new SessionManager(store, async (profile): Promise<Session> => {
+    const token = await store.token(profile.id);
+    return profile.kind === "remote"
+      ? new RemoteSession(profile, token, fetcher)
+      : LocalSession.create({
+          profile,
+          token,
+          paths: store.paths(profile.id),
+          templateDir,
+          version,
+          fetch: fetcher,
+          log,
+        });
+  });
+  manager = sessions;
+
+  const hostHandlers = createHostHandlers({
+    store,
+    manager: sessions,
+    fetch: fetcher,
+    createBranch: createBranchInFirstRepository,
+    saveTextFile: saveTextFileWithDialog,
+  });
+  const hostMap = withApiErrors(hostHandlers);
+
+  const rpcLog: PulseTestApi["rpcLog"] = [];
+  const testing = context.extensionMode === vscode.ExtensionMode.Test;
+  const dispatch = async (request: PulseRpcRequest): Promise<PulseRpcResponse> => {
+    const handlers: HandlerMap = {
+      ...bridgeHandlers(sessions.current?.handlers ?? failingHandlers(NO_PROFILE_MESSAGE, 409)),
+    };
+    for (const [name, handler] of Object.entries(hostMap)) handlers[`host.${name}`] = handler;
+    const response = await handleRpcRequest(handlers, request);
+    if (testing) rpcLog.push({ request, response });
+    return response;
+  };
+
+  const panel = new DashboardPanel(context.extensionUri, dispatch);
+  const status = new StatusBarController("gitlabPulse.openDashboard");
+  const tree = new IssuesTreeProvider();
+  let lastSyncAt: string | null = null;
+
+  const refreshViews = async (): Promise<void> => {
+    const session = sessions.current;
+    if (session === null) {
+      tree.update(null, null);
+      status.set({ kind: "none" });
+      return;
+    }
+    if (session.kind === "unavailable") {
+      tree.update(null, null);
+      status.set({
+        kind: "unavailable",
+        reason: session instanceof UnavailableSession ? session.reason : undefined,
+      });
+      return;
+    }
+    try {
+      const payload = await session.getDashboard();
+      lastSyncAt = payload.sync_status.last_sync_at ?? null;
+      tree.update(payload, (await session.currentUser())?.username ?? null);
+    } catch (error) {
+      log(`Could not read the dashboard: ${error instanceof Error ? error.message : String(error)}`);
+      tree.update(null, null);
+    }
+    status.set(session.kind === "remote" ? { kind: "remote" } : { kind: "idle", lastSyncAt });
+  };
+
+  const onSyncEvent = async (event: SyncEvent): Promise<void> => {
+    panel.postEvent({ type: "sync", state: event.state, message: event.message });
+    if (event.state === "started" || event.state === "progress") {
+      const syncing: StatusState = { kind: "syncing", done: event.done, total: event.total };
+      status.set(syncing);
+      return;
+    }
+    await refreshViews();
+    if (event.state === "failed") status.set({ kind: "error", lastSyncAt });
+  };
+
+  const runSync = async (reconcile: boolean): Promise<void> => {
+    const session = sessions.current;
+    if (session === null) {
+      void vscode.window.showWarningMessage(`GitLab Pulse: ${NO_PROFILE_MESSAGE}`);
+      return;
+    }
+    try {
+      const result = await vscode.window.withProgress(
+        {
+          location: vscode.ProgressLocation.Notification,
+          title: reconcile ? "GitLab Pulse: full check" : "GitLab Pulse: syncing",
+        },
+        () => session.sync({ reconcile }),
+      );
+      void vscode.window.showInformationMessage(`GitLab Pulse: ${result}.`);
+    } catch (error) {
+      void vscode.window.showErrorMessage(
+        `GitLab Pulse: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  };
+
+  const switchProfile = async (): Promise<void> => {
+    const profiles = store.list();
+    const active = store.activeId();
+    const add = { label: "$(add) Add connection…", id: null };
+    const picked = await vscode.window.showQuickPick(
+      [
+        ...profiles.map((profile) => ({
+          label: profile.name,
+          description: `${profile.kind === "local" ? "Local" : "Remote"}${profile.id === active ? " · active" : ""}`,
+          id: profile.id as string | null,
+        })),
+        add,
+      ],
+      { title: "GitLab Pulse: Switch Profile" },
+    );
+    if (picked === undefined) return;
+    if (picked.id === null) await panel.show();
+    else await sessions.switchTo(picked.id);
+  };
+
+  context.subscriptions.push(
+    output,
+    status,
+    panel,
+    vscode.window.createTreeView("gitlabPulse.issuesView", { treeDataProvider: tree }),
+    vscode.commands.registerCommand("gitlabPulse.openDashboard", () => panel.show()),
+    vscode.commands.registerCommand("gitlabPulse.configureConnection", () => panel.show()),
+    vscode.commands.registerCommand(OPEN_ISSUE_COMMAND, (issueId: number) =>
+      panel.show(`?issue=${issueId}`),
+    ),
+    vscode.commands.registerCommand("gitlabPulse.syncNow", () => runSync(false)),
+    vscode.commands.registerCommand("gitlabPulse.fullReconcile", () => runSync(true)),
+    vscode.commands.registerCommand("gitlabPulse.switchProfile", switchProfile),
+    vscode.window.onDidChangeWindowState((state) => {
+      if (state.focused) sessions.current?.onWindowFocus();
+    }),
+  );
+  sessions.onDidChange.on(() => void refreshViews());
+  sessions.onEvent.on((event) => void onSyncEvent(event));
+
+  void sessions.start();
+
+  return testing ? { host: hostHandlers, sessions, store, tree, rpcLog, statusText: () => status.text } : undefined;
+}
+
+export async function deactivate(): Promise<void> {
+  await manager?.dispose();
+}

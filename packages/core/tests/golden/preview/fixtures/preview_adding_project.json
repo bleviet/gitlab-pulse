@@ -1,0 +1,182 @@
+{
+ "draft_text": "project_ids: [99, 2]\n",
+ "edit": "p2",
+ "effective_default": "default",
+ "expected": {
+  "contexts": [
+   {
+    "after": 1,
+    "before": 1,
+    "name": null
+   }
+  ],
+  "impacts": [],
+  "label_pattern_counts": {},
+  "priorities": [],
+  "project_ids": [
+   2
+  ],
+  "quality": [],
+  "stages": [
+   {
+    "after": 1,
+    "before": 1,
+    "name": "Backlog"
+   }
+  ],
+  "title_pattern_counts": {},
+  "total_issues": 1,
+  "types": [
+   {
+    "after": 0,
+    "before": 1,
+    "name": null
+   }
+  ],
+  "unmapped_label_total": 1,
+  "unmapped_labels": [
+   {
+    "count": 1,
+    "name": "only::mine"
+   }
+  ]
+ },
+ "expected_error": null,
+ "issues_by_project": {
+  "1": [
+   {
+    "assignee": "someone",
+    "child_ids": [],
+    "closed_at": null,
+    "created_at": "2024-12-31T12:00:00Z",
+    "description": null,
+    "id": 1,
+    "iid": 1,
+    "labels": [
+     "type::bug",
+     "workflow::review"
+    ],
+    "milestone": null,
+    "milestone_due_date": null,
+    "milestone_id": null,
+    "milestone_start_date": null,
+    "parent_id": null,
+    "project_id": 1,
+    "state": "opened",
+    "title": "Crash on start",
+    "updated_at": "2025-02-09T12:00:00Z",
+    "web_url": "https://gitlab.example.com/g/p/-/issues/1",
+    "work_item_type": "ISSUE"
+   },
+   {
+    "assignee": "someone",
+    "child_ids": [],
+    "closed_at": null,
+    "created_at": "2024-12-31T12:00:00Z",
+    "description": null,
+    "id": 2,
+    "iid": 2,
+    "labels": [
+     "kind::defect"
+    ],
+    "milestone": null,
+    "milestone_due_date": null,
+    "milestone_id": null,
+    "milestone_start_date": null,
+    "parent_id": null,
+    "project_id": 1,
+    "state": "opened",
+    "title": "Odd defect",
+    "updated_at": "2025-02-09T12:00:00Z",
+    "web_url": "https://gitlab.example.com/g/p/-/issues/2",
+    "work_item_type": "ISSUE"
+   },
+   {
+    "assignee": "someone",
+    "child_ids": [],
+    "closed_at": null,
+    "created_at": "2024-12-31T12:00:00Z",
+    "description": null,
+    "id": 3,
+    "iid": 3,
+    "labels": [
+     "workflow::review",
+     "workflow::test",
+     "project::A",
+     "project::B"
+    ],
+    "milestone": null,
+    "milestone_due_date": null,
+    "milestone_id": null,
+    "milestone_start_date": null,
+    "parent_id": null,
+    "project_id": 1,
+    "state": "opened",
+    "title": "Multi",
+    "updated_at": "2025-02-09T12:00:00Z",
+    "web_url": "https://gitlab.example.com/g/p/-/issues/3",
+    "work_item_type": "ISSUE"
+   },
+   {
+    "assignee": "someone",
+    "child_ids": [],
+    "closed_at": "2025-03-01T12:00:00Z",
+    "created_at": "2024-12-31T12:00:00Z",
+    "description": null,
+    "id": 4,
+    "iid": 4,
+    "labels": [
+     "type::bug"
+    ],
+    "milestone": null,
+    "milestone_due_date": null,
+    "milestone_id": null,
+    "milestone_start_date": null,
+    "parent_id": null,
+    "project_id": 1,
+    "state": "closed",
+    "title": "Old bug",
+    "updated_at": "2025-02-09T12:00:00Z",
+    "web_url": "https://gitlab.example.com/g/p/-/issues/4",
+    "work_item_type": "ISSUE"
+   }
+  ],
+  "2": [
+   {
+    "assignee": "someone",
+    "child_ids": [],
+    "closed_at": null,
+    "created_at": "2024-12-31T12:00:00Z",
+    "description": null,
+    "id": 20,
+    "iid": 20,
+    "labels": [
+     "only::mine"
+    ],
+    "milestone": null,
+    "milestone_due_date": null,
+    "milestone_id": null,
+    "milestone_start_date": null,
+    "parent_id": null,
+    "project_id": 2,
+    "state": "opened",
+    "title": "Other",
+    "updated_at": "2025-02-28T12:00:00Z",
+    "web_url": "https://gitlab.example.com/g/p/-/issues/20",
+    "work_item_type": "ISSUE"
+   }
+  ]
+ },
+ "name": "preview_adding_project",
+ "now": "2025-03-01T12:00:00.000Z",
+ "rules": [
+  {
+   "name": "default.yaml",
+   "text": "project_ids: []\nteam: \"default\"\nclassification:\n  type:\n    Bug:\n      labels: [\"type::bug\"]\nworkflow:\n  stages:\n    - name: \"Review\"\n      labels: [\"workflow::review\"]\n    - name: \"Testing\"\n      labels: [\"workflow::test\"]\ncontexts:\n  rules:\n    - name: \"A\"\n      labels: [\"contains:project::A\"]\n    - name: \"B\"\n      labels: [\"contains:project::B\"]\nvalidation:\n  stale_threshold_days: 30\n"
+  },
+  {
+   "name": "p2.yaml",
+   "text": "project_ids: [99]\n"
+  }
+ ]
+}

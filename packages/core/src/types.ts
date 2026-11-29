@@ -1,0 +1,77 @@
+/**
+ * Domain types mirroring `app/shared/schemas.py` (`RawIssue`, `RawMilestone`,
+ * `RawLabel`). All timestamps are ISO 8601 UTC strings.
+ */
+
+export type IssueState = "opened" | "closed";
+export type MilestoneState = "active" | "closed";
+
+export interface RawIssue {
+  id: number;
+  iid: number;
+  project_id: number;
+  title: string;
+  state: IssueState;
+  created_at: string;
+  updated_at: string;
+  closed_at: string | null;
+  labels: string[];
+  description: string | null;
+  work_item_type: string;
+  /** IID of the parent issue in the same project. */
+  parent_id: number | null;
+  /** IIDs of child issues in the same project; derived from `parent_id` on read, never stored. */
+  child_ids: number[];
+  web_url: string | null;
+  assignee: string | null;
+  milestone: string | null;
+  milestone_id: number | null;
+  milestone_due_date: string | null;
+  milestone_start_date: string | null;
+}
+
+export interface RawMilestone {
+  id: number;
+  iid: number;
+  project_id: number;
+  title: string;
+  description: string | null;
+  state: MilestoneState;
+  due_date: string | null;
+  start_date: string | null;
+  created_at: string;
+  updated_at: string;
+  web_url: string | null;
+}
+
+export interface RawLabel {
+  id: number;
+  name: string;
+  color: string;
+  description: string | null;
+  project_id: number;
+  text_color: string | null;
+}
+
+/** One row of the `projects` table: per-project sync cursors and status. */
+export interface ProjectSyncRow {
+  id: number;
+  path_with_namespace: string;
+  name: string;
+  last_issue_updated_at: string | null;
+  last_sync_at: string | null;
+  last_reconciled_at: string | null;
+  labels_etag: string | null;
+  milestones_etag: string | null;
+  issue_count: number;
+  last_delta_count: number;
+  last_error: string | null;
+}
+
+/** One row of the `issue_details_cache` table. */
+export interface IssueDetailsCacheRow {
+  project_id: number;
+  iid: number;
+  payload_json: string;
+  fetched_at: string;
+}

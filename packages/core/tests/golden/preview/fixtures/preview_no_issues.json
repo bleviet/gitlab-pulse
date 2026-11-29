@@ -1,0 +1,35 @@
+{
+ "draft_text": "\nproject_ids: []\nteam: \"default\"\nclassification:\n  type:\n    Bug:\n      labels: [\"type::bug\"]\nworkflow:\n  stages:\n    - name: \"Review\"\n      labels: [\"workflow::review\"]\n    - name: \"Testing\"\n      labels: [\"workflow::test\"]\ncontexts:\n  rules:\n    - name: \"A\"\n      labels: [\"contains:project::A\"]\n    - name: \"B\"\n      labels: [\"contains:project::B\"]\nvalidation:\n  stale_threshold_days: 30\n",
+ "edit": "default",
+ "effective_default": "default",
+ "expected": {
+  "contexts": [],
+  "impacts": [],
+  "label_pattern_counts": {
+   "contains:project::A": 0,
+   "contains:project::B": 0,
+   "type::bug": 0,
+   "workflow::review": 0,
+   "workflow::test": 0
+  },
+  "priorities": [],
+  "project_ids": [],
+  "quality": [],
+  "stages": [],
+  "title_pattern_counts": {},
+  "total_issues": 0,
+  "types": [],
+  "unmapped_label_total": 0,
+  "unmapped_labels": []
+ },
+ "expected_error": null,
+ "issues_by_project": {},
+ "name": "preview_no_issues",
+ "now": "2025-03-01T12:00:00.000Z",
+ "rules": [
+  {
+   "name": "default.yaml",
+   "text": "project_ids: []\nteam: \"default\"\nclassification:\n  type:\n    Bug:\n      labels: [\"type::bug\"]\nworkflow:\n  stages:\n    - name: \"Review\"\n      labels: [\"workflow::review\"]\n    - name: \"Testing\"\n      labels: [\"workflow::test\"]\ncontexts:\n  rules:\n    - name: \"A\"\n      labels: [\"contains:project::A\"]\n    - name: \"B\"\n      labels: [\"contains:project::B\"]\nvalidation:\n  stale_threshold_days: 30\n"
+  }
+ ]
+}

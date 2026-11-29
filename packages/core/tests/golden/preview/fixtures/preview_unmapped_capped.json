@@ -1,0 +1,745 @@
+{
+ "draft_text": "\nproject_ids: []\nteam: \"default\"\nclassification:\n  type:\n    Bug:\n      labels: [\"type::bug\"]\nworkflow:\n  stages:\n    - name: \"Review\"\n      labels: [\"workflow::review\"]\n    - name: \"Testing\"\n      labels: [\"workflow::test\"]\ncontexts:\n  rules:\n    - name: \"A\"\n      labels: [\"contains:project::A\"]\n    - name: \"B\"\n      labels: [\"contains:project::B\"]\nvalidation:\n  stale_threshold_days: 30\n",
+ "edit": "default",
+ "effective_default": "default",
+ "expected": {
+  "contexts": [
+   {
+    "after": 1,
+    "before": 1,
+    "name": "A"
+   },
+   {
+    "after": 1,
+    "before": 1,
+    "name": "B"
+   },
+   {
+    "after": 5,
+    "before": 5,
+    "name": null
+   }
+  ],
+  "impacts": [],
+  "label_pattern_counts": {
+   "contains:project::A": 1,
+   "contains:project::B": 1,
+   "type::bug": 2,
+   "workflow::review": 2,
+   "workflow::test": 1
+  },
+  "priorities": [],
+  "project_ids": [
+   1
+  ],
+  "quality": [],
+  "stages": [
+   {
+    "after": 3,
+    "before": 3,
+    "name": "Backlog"
+   },
+   {
+    "after": 2,
+    "before": 2,
+    "name": "Review"
+   },
+   {
+    "after": 1,
+    "before": 1,
+    "name": "Done"
+   }
+  ],
+  "title_pattern_counts": {},
+  "total_issues": 6,
+  "types": [
+   {
+    "after": 2,
+    "before": 2,
+    "name": "Bug"
+   },
+   {
+    "after": 4,
+    "before": 4,
+    "name": null
+   }
+  ],
+  "unmapped_label_total": 121,
+  "unmapped_labels": [
+   {
+    "count": 2,
+    "name": "kind::defect"
+   },
+   {
+    "count": 1,
+    "name": "lbl000"
+   },
+   {
+    "count": 1,
+    "name": "lbl001"
+   },
+   {
+    "count": 1,
+    "name": "lbl002"
+   },
+   {
+    "count": 1,
+    "name": "lbl003"
+   },
+   {
+    "count": 1,
+    "name": "lbl004"
+   },
+   {
+    "count": 1,
+    "name": "lbl005"
+   },
+   {
+    "count": 1,
+    "name": "lbl006"
+   },
+   {
+    "count": 1,
+    "name": "lbl007"
+   },
+   {
+    "count": 1,
+    "name": "lbl008"
+   },
+   {
+    "count": 1,
+    "name": "lbl009"
+   },
+   {
+    "count": 1,
+    "name": "lbl010"
+   },
+   {
+    "count": 1,
+    "name": "lbl011"
+   },
+   {
+    "count": 1,
+    "name": "lbl012"
+   },
+   {
+    "count": 1,
+    "name": "lbl013"
+   },
+   {
+    "count": 1,
+    "name": "lbl014"
+   },
+   {
+    "count": 1,
+    "name": "lbl015"
+   },
+   {
+    "count": 1,
+    "name": "lbl016"
+   },
+   {
+    "count": 1,
+    "name": "lbl017"
+   },
+   {
+    "count": 1,
+    "name": "lbl018"
+   },
+   {
+    "count": 1,
+    "name": "lbl019"
+   },
+   {
+    "count": 1,
+    "name": "lbl020"
+   },
+   {
+    "count": 1,
+    "name": "lbl021"
+   },
+   {
+    "count": 1,
+    "name": "lbl022"
+   },
+   {
+    "count": 1,
+    "name": "lbl023"
+   },
+   {
+    "count": 1,
+    "name": "lbl024"
+   },
+   {
+    "count": 1,
+    "name": "lbl025"
+   },
+   {
+    "count": 1,
+    "name": "lbl026"
+   },
+   {
+    "count": 1,
+    "name": "lbl027"
+   },
+   {
+    "count": 1,
+    "name": "lbl028"
+   },
+   {
+    "count": 1,
+    "name": "lbl029"
+   },
+   {
+    "count": 1,
+    "name": "lbl030"
+   },
+   {
+    "count": 1,
+    "name": "lbl031"
+   },
+   {
+    "count": 1,
+    "name": "lbl032"
+   },
+   {
+    "count": 1,
+    "name": "lbl033"
+   },
+   {
+    "count": 1,
+    "name": "lbl034"
+   },
+   {
+    "count": 1,
+    "name": "lbl035"
+   },
+   {
+    "count": 1,
+    "name": "lbl036"
+   },
+   {
+    "count": 1,
+    "name": "lbl037"
+   },
+   {
+    "count": 1,
+    "name": "lbl038"
+   },
+   {
+    "count": 1,
+    "name": "lbl039"
+   },
+   {
+    "count": 1,
+    "name": "lbl040"
+   },
+   {
+    "count": 1,
+    "name": "lbl041"
+   },
+   {
+    "count": 1,
+    "name": "lbl042"
+   },
+   {
+    "count": 1,
+    "name": "lbl043"
+   },
+   {
+    "count": 1,
+    "name": "lbl044"
+   },
+   {
+    "count": 1,
+    "name": "lbl045"
+   },
+   {
+    "count": 1,
+    "name": "lbl046"
+   },
+   {
+    "count": 1,
+    "name": "lbl047"
+   },
+   {
+    "count": 1,
+    "name": "lbl048"
+   },
+   {
+    "count": 1,
+    "name": "lbl049"
+   },
+   {
+    "count": 1,
+    "name": "lbl050"
+   },
+   {
+    "count": 1,
+    "name": "lbl051"
+   },
+   {
+    "count": 1,
+    "name": "lbl052"
+   },
+   {
+    "count": 1,
+    "name": "lbl053"
+   },
+   {
+    "count": 1,
+    "name": "lbl054"
+   },
+   {
+    "count": 1,
+    "name": "lbl055"
+   },
+   {
+    "count": 1,
+    "name": "lbl056"
+   },
+   {
+    "count": 1,
+    "name": "lbl057"
+   },
+   {
+    "count": 1,
+    "name": "lbl058"
+   },
+   {
+    "count": 1,
+    "name": "lbl059"
+   },
+   {
+    "count": 1,
+    "name": "lbl060"
+   },
+   {
+    "count": 1,
+    "name": "lbl061"
+   },
+   {
+    "count": 1,
+    "name": "lbl062"
+   },
+   {
+    "count": 1,
+    "name": "lbl063"
+   },
+   {
+    "count": 1,
+    "name": "lbl064"
+   },
+   {
+    "count": 1,
+    "name": "lbl065"
+   },
+   {
+    "count": 1,
+    "name": "lbl066"
+   },
+   {
+    "count": 1,
+    "name": "lbl067"
+   },
+   {
+    "count": 1,
+    "name": "lbl068"
+   },
+   {
+    "count": 1,
+    "name": "lbl069"
+   },
+   {
+    "count": 1,
+    "name": "lbl070"
+   },
+   {
+    "count": 1,
+    "name": "lbl071"
+   },
+   {
+    "count": 1,
+    "name": "lbl072"
+   },
+   {
+    "count": 1,
+    "name": "lbl073"
+   },
+   {
+    "count": 1,
+    "name": "lbl074"
+   },
+   {
+    "count": 1,
+    "name": "lbl075"
+   },
+   {
+    "count": 1,
+    "name": "lbl076"
+   },
+   {
+    "count": 1,
+    "name": "lbl077"
+   },
+   {
+    "count": 1,
+    "name": "lbl078"
+   },
+   {
+    "count": 1,
+    "name": "lbl079"
+   },
+   {
+    "count": 1,
+    "name": "lbl080"
+   },
+   {
+    "count": 1,
+    "name": "lbl081"
+   },
+   {
+    "count": 1,
+    "name": "lbl082"
+   },
+   {
+    "count": 1,
+    "name": "lbl083"
+   },
+   {
+    "count": 1,
+    "name": "lbl084"
+   },
+   {
+    "count": 1,
+    "name": "lbl085"
+   },
+   {
+    "count": 1,
+    "name": "lbl086"
+   },
+   {
+    "count": 1,
+    "name": "lbl087"
+   },
+   {
+    "count": 1,
+    "name": "lbl088"
+   },
+   {
+    "count": 1,
+    "name": "lbl089"
+   },
+   {
+    "count": 1,
+    "name": "lbl090"
+   },
+   {
+    "count": 1,
+    "name": "lbl091"
+   },
+   {
+    "count": 1,
+    "name": "lbl092"
+   },
+   {
+    "count": 1,
+    "name": "lbl093"
+   },
+   {
+    "count": 1,
+    "name": "lbl094"
+   },
+   {
+    "count": 1,
+    "name": "lbl095"
+   },
+   {
+    "count": 1,
+    "name": "lbl096"
+   },
+   {
+    "count": 1,
+    "name": "lbl097"
+   },
+   {
+    "count": 1,
+    "name": "lbl098"
+   }
+  ]
+ },
+ "expected_error": null,
+ "issues_by_project": {
+  "1": [
+   {
+    "assignee": "someone",
+    "child_ids": [],
+    "closed_at": null,
+    "created_at": "2024-12-31T12:00:00Z",
+    "description": null,
+    "id": 1,
+    "iid": 1,
+    "labels": [
+     "type::bug",
+     "workflow::review"
+    ],
+    "milestone": null,
+    "milestone_due_date": null,
+    "milestone_id": null,
+    "milestone_start_date": null,
+    "parent_id": null,
+    "project_id": 1,
+    "state": "opened",
+    "title": "Crash on start",
+    "updated_at": "2025-02-09T12:00:00Z",
+    "web_url": "https://gitlab.example.com/g/p/-/issues/1",
+    "work_item_type": "ISSUE"
+   },
+   {
+    "assignee": "someone",
+    "child_ids": [],
+    "closed_at": null,
+    "created_at": "2024-12-31T12:00:00Z",
+    "description": null,
+    "id": 2,
+    "iid": 2,
+    "labels": [
+     "kind::defect"
+    ],
+    "milestone": null,
+    "milestone_due_date": null,
+    "milestone_id": null,
+    "milestone_start_date": null,
+    "parent_id": null,
+    "project_id": 1,
+    "state": "opened",
+    "title": "Odd defect",
+    "updated_at": "2025-02-09T12:00:00Z",
+    "web_url": "https://gitlab.example.com/g/p/-/issues/2",
+    "work_item_type": "ISSUE"
+   },
+   {
+    "assignee": "someone",
+    "child_ids": [],
+    "closed_at": null,
+    "created_at": "2024-12-31T12:00:00Z",
+    "description": null,
+    "id": 3,
+    "iid": 3,
+    "labels": [
+     "workflow::review",
+     "workflow::test",
+     "project::A",
+     "project::B"
+    ],
+    "milestone": null,
+    "milestone_due_date": null,
+    "milestone_id": null,
+    "milestone_start_date": null,
+    "parent_id": null,
+    "project_id": 1,
+    "state": "opened",
+    "title": "Multi",
+    "updated_at": "2025-02-09T12:00:00Z",
+    "web_url": "https://gitlab.example.com/g/p/-/issues/3",
+    "work_item_type": "ISSUE"
+   },
+   {
+    "assignee": "someone",
+    "child_ids": [],
+    "closed_at": "2025-03-01T12:00:00Z",
+    "created_at": "2024-12-31T12:00:00Z",
+    "description": null,
+    "id": 4,
+    "iid": 4,
+    "labels": [
+     "type::bug"
+    ],
+    "milestone": null,
+    "milestone_due_date": null,
+    "milestone_id": null,
+    "milestone_start_date": null,
+    "parent_id": null,
+    "project_id": 1,
+    "state": "closed",
+    "title": "Old bug",
+    "updated_at": "2025-02-09T12:00:00Z",
+    "web_url": "https://gitlab.example.com/g/p/-/issues/4",
+    "work_item_type": "ISSUE"
+   },
+   {
+    "assignee": "someone",
+    "child_ids": [],
+    "closed_at": null,
+    "created_at": "2024-12-31T12:00:00Z",
+    "description": null,
+    "id": 5,
+    "iid": 5,
+    "labels": [
+     "lbl000",
+     "lbl001",
+     "lbl002",
+     "lbl003",
+     "lbl004",
+     "lbl005",
+     "lbl006",
+     "lbl007",
+     "lbl008",
+     "lbl009",
+     "lbl010",
+     "lbl011",
+     "lbl012",
+     "lbl013",
+     "lbl014",
+     "lbl015",
+     "lbl016",
+     "lbl017",
+     "lbl018",
+     "lbl019",
+     "lbl020",
+     "lbl021",
+     "lbl022",
+     "lbl023",
+     "lbl024",
+     "lbl025",
+     "lbl026",
+     "lbl027",
+     "lbl028",
+     "lbl029",
+     "lbl030",
+     "lbl031",
+     "lbl032",
+     "lbl033",
+     "lbl034",
+     "lbl035",
+     "lbl036",
+     "lbl037",
+     "lbl038",
+     "lbl039",
+     "lbl040",
+     "lbl041",
+     "lbl042",
+     "lbl043",
+     "lbl044",
+     "lbl045",
+     "lbl046",
+     "lbl047",
+     "lbl048",
+     "lbl049",
+     "lbl050",
+     "lbl051",
+     "lbl052",
+     "lbl053",
+     "lbl054",
+     "lbl055",
+     "lbl056",
+     "lbl057",
+     "lbl058",
+     "lbl059",
+     "lbl060",
+     "lbl061",
+     "lbl062",
+     "lbl063",
+     "lbl064",
+     "lbl065",
+     "lbl066",
+     "lbl067",
+     "lbl068",
+     "lbl069",
+     "lbl070",
+     "lbl071",
+     "lbl072",
+     "lbl073",
+     "lbl074",
+     "lbl075",
+     "lbl076",
+     "lbl077",
+     "lbl078",
+     "lbl079",
+     "lbl080",
+     "lbl081",
+     "lbl082",
+     "lbl083",
+     "lbl084",
+     "lbl085",
+     "lbl086",
+     "lbl087",
+     "lbl088",
+     "lbl089",
+     "lbl090",
+     "lbl091",
+     "lbl092",
+     "lbl093",
+     "lbl094",
+     "lbl095",
+     "lbl096",
+     "lbl097",
+     "lbl098",
+     "lbl099",
+     "lbl100",
+     "lbl101",
+     "lbl102",
+     "lbl103",
+     "lbl104",
+     "lbl105",
+     "lbl106",
+     "lbl107",
+     "lbl108",
+     "lbl109",
+     "lbl110",
+     "lbl111",
+     "lbl112",
+     "lbl113",
+     "lbl114",
+     "lbl115",
+     "lbl116",
+     "lbl117",
+     "lbl118",
+     "lbl119"
+    ],
+    "milestone": null,
+    "milestone_due_date": null,
+    "milestone_id": null,
+    "milestone_start_date": null,
+    "parent_id": null,
+    "project_id": 1,
+    "state": "opened",
+    "title": "Many",
+    "updated_at": "2025-02-28T12:00:00Z",
+    "web_url": "https://gitlab.example.com/g/p/-/issues/5",
+    "work_item_type": "ISSUE"
+   },
+   {
+    "assignee": "someone",
+    "child_ids": [],
+    "closed_at": null,
+    "created_at": "2024-12-31T12:00:00Z",
+    "description": null,
+    "id": 6,
+    "iid": 6,
+    "labels": [
+     "kind::defect"
+    ],
+    "milestone": null,
+    "milestone_due_date": null,
+    "milestone_id": null,
+    "milestone_start_date": null,
+    "parent_id": null,
+    "project_id": 1,
+    "state": "opened",
+    "title": "Dup",
+    "updated_at": "2025-02-28T12:00:00Z",
+    "web_url": "https://gitlab.example.com/g/p/-/issues/6",
+    "work_item_type": "ISSUE"
+   }
+  ]
+ },
+ "name": "preview_unmapped_capped",
+ "now": "2025-03-01T12:00:00.000Z",
+ "rules": [
+  {
+   "name": "default.yaml",
+   "text": "project_ids: []\nteam: \"default\"\nclassification:\n  type:\n    Bug:\n      labels: [\"type::bug\"]\nworkflow:\n  stages:\n    - name: \"Review\"\n      labels: [\"workflow::review\"]\n    - name: \"Testing\"\n      labels: [\"workflow::test\"]\ncontexts:\n  rules:\n    - name: \"A\"\n      labels: [\"contains:project::A\"]\n    - name: \"B\"\n      labels: [\"contains:project::B\"]\nvalidation:\n  stale_threshold_days: 30\n"
+  }
+ ]
+}

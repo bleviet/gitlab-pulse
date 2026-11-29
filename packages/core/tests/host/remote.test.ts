@@ -1,0 +1,404 @@
+import { describe, expect, it, vi } from "vitest";
+
+import type { HttpFetcher } from "../../src/adapters.js";
+import { createRemoteHandlers } from "../../src/host/remote.js";
+import { TRANSPORT_METHOD_NAMES } from "../../src/host/types.js";
+
+type RemoteFetch = HttpFetcher;
+
+const SERVER = "https://pulse.example.com";
+
+const RULE = {
+  project_ids: [],
+  team: "t",
+  classification: [],
+  contexts: { rules: [], require_assignment: false },
+  workflow: { stages: [] },
+  validation: {},
+  colors: {},
+};
+
+function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json", ...headers },
+  });
+}
+
+interface Call {
+  url: string;
+  method: string;
+  headers: Record<string, string>;
+  body: unknown;
+}
+
+/** A server that answers `/api/health` with `health` and every other path through `route`. */
+function server(
+  health: unknown,
+  route: (call: Call) => Response = () => json({}),
+): { fetch: RemoteFetch; calls: Call[] } {
+  const calls: Call[] = [];
+  const fetch: RemoteFetch = async (url, init) => {
+    const call: Call = {
+      url,
+      method: init?.method ?? "GET",
+      headers: { ...(init?.headers as Record<string, string> | undefined) },
+      body: typeof init?.body === "string" ? JSON.parse(init.body) : null,
+    };
+    calls.push(call);
+    return url.endsWith("/api/health") ? json(health) : route(call);
+  };
+  return { fetch, calls };
+}
+
+describe("remote handlers: forwarding", () => {
+  it("implements every PulseTransport method", () => {
+    const handlers = createRemoteHandlers({ baseUrl: SERVER, fetch: vi.fn(), token: null });
+    expect(Object.keys(handlers).sort()).toEqual([...TRANSPORT_METHOD_NAMES].sort());
+  });
+
+  it("forwards calls to the server paths of the HTTP transport", async () => {
+    const s = server({ api_version: "1" });
+    const handlers = createRemoteHandlers({ baseUrl: `${SERVER}/`, fetch: s.fetch, token: null });
+
+    await handlers.fetchDashboard();
+    await handlers.saveRuleSet("my-rules", "rev1", RULE as never);
+    await handlers.deleteRuleSet("default", "r 2");
+    await handlers.previewRuleImport("new", "team: x");
+    await handlers.runCollector();
+
+    const requests = s.calls.filter((c) => !c.url.endsWith("/api/health"));
+    expect(requests.map((c) => `${c.method} ${c.url.slice(SERVER.length)}`)).toEqual([
+      "GET /api/dashboard",
+      "PUT /api/admin/rules/my-rules",
+      "DELETE /api/admin/rules/default?revision=r%202",
+      "POST /api/admin/rules/new/import/preview",
+      "POST /api/admin/run/collector",
+    ]);
+    expect(requests[1]?.body).toMatchObject({ revision: "rev1", rule: { team: "t" } });
+    expect(requests[3]?.body).toEqual({ text: "team: x" });
+  });
+
+  it("checks /api/health once before the first call", async () => {
+    const s = server({ api_version: "1" });
+    const handlers = createRemoteHandlers({ baseUrl: SERVER, fetch: s.fetch, token: null });
+    await handlers.fetchDashboard();
+    await handlers.fetchRules();
+    expect(s.calls.filter((c) => c.url.endsWith("/api/health"))).toHaveLength(1);
+    expect(s.calls[0]?.url).toBe(`${SERVER}/api/health`);
+  });
+
+  it("sends the webview's token, else the profile token, as X-GitLab-Token on GitLab calls only", async () => {
+    const s = server({ api_version: "1" });
+    const handlers = createRemoteHandlers({ baseUrl: SERVER, fetch: s.fetch, token: "profile-pat" });
+    await handlers.fetchRules();
+    await handlers.fetchIssueDetail(1, 2);
+    await handlers.fetchIssueDetail(1, 2, "webview-pat");
+    await handlers.fetchGitLabUser("typed-token");
+    await handlers.fetchProjectLabels(1, "  ");
+
+    const rules = s.calls.find((c) => c.url.endsWith("/api/rules"));
+    const details = s.calls.filter((c) => c.url.endsWith("/issues/2"));
+    const user = s.calls.find((c) => c.url.endsWith("/api/gitlab/user"));
+    const labels = s.calls.find((c) => c.url.endsWith("/labels"));
+    expect(rules?.headers["X-GitLab-Token"]).toBeUndefined();
+    expect(details.map((c) => c.headers["X-GitLab-Token"])).toEqual(["profile-pat", "webview-pat"]);
+    expect(user?.headers["X-GitLab-Token"]).toBe("typed-token");
+    expect(labels?.headers["X-GitLab-Token"]).toBe("profile-pat");
+  });
+
+  it("sends no token header when neither the webview nor the profile has one", async () => {
+    const s = server({ api_version: "1" });
+    const handlers = createRemoteHandlers({ baseUrl: SERVER, fetch: s.fetch, token: null });
+    await handlers.fetchIssueDetail(1, 2, null);
+    expect(s.calls.at(-1)?.headers["X-GitLab-Token"]).toBeUndefined();
+  });
+
+  it("maps server errors to status, message, and problems", async () => {
+    const s = server({ api_version: "1" }, (call) =>
+      call.url.endsWith("/api/admin/rules")
+        ? json({ detail: { message: "1 problem needs fixing", problems: [{ path: "team", message: "bad" }] } }, 422)
+        : json({ detail: "Admin authentication required." }, 401),
+    );
+    const handlers = createRemoteHandlers({ baseUrl: SERVER, fetch: s.fetch, token: null });
+
+    await expect(handlers.createRuleSet(RULE as never)).rejects.toMatchObject({
+      status: 422,
+      message: "1 problem needs fixing",
+      problems: [{ path: "team", message: "bad" }],
+    });
+    await expect(handlers.runProcessor()).rejects.toMatchObject({
+      status: 401,
+      message: "Admin authentication required.",
+    });
+  });
+
+  it("takes the message of a 422 validation list from its first item", async () => {
+    const s = server({ api_version: "1" }, () =>
+      json({ detail: [{ loc: ["body", "x"], msg: "Field required", type: "missing" }, { msg: "second" }] }, 422),
+    );
+    const handlers = createRemoteHandlers({ baseUrl: SERVER, fetch: s.fetch, token: null });
+    await expect(handlers.runProcessor()).rejects.toMatchObject({ status: 422, message: "Field required" });
+
+    const prefixed = server({ api_version: "1" }, () =>
+      json({ detail: [{ msg: "Value error, Comment body must not be blank." }] }, 422),
+    );
+    const bare = createRemoteHandlers({ baseUrl: SERVER, fetch: prefixed.fetch, token: null });
+    await expect(bare.runProcessor()).rejects.toMatchObject({
+      status: 422,
+      message: "Comment body must not be blank.",
+    });
+
+    const empty = server({ api_version: "1" }, () => json({ detail: [] }, 422));
+    const other = createRemoteHandlers({ baseUrl: SERVER, fetch: empty.fetch, token: null });
+    await expect(other.runProcessor()).rejects.toMatchObject({ status: 422, message: "Request failed (422)" });
+  });
+
+  it("returns uploads as base64", async () => {
+    const s = server({ api_version: "1" }, () =>
+      new Response(Uint8Array.from([1, 2, 3]), { headers: { "Content-Type": "image/png" } }),
+    );
+    const handlers = createRemoteHandlers({ baseUrl: SERVER, fetch: s.fetch, token: null });
+    expect(await handlers.fetchIssueUpload(1, "a".repeat(32), "a b.png")).toEqual({
+      base64: "AQID",
+      contentType: "image/png",
+    });
+    expect(s.calls.at(-1)?.url).toContain("/uploads/");
+    expect(s.calls.at(-1)?.url.endsWith("a%20b.png")).toBe(true);
+  });
+});
+
+describe("remote handlers: admin session cookie", () => {
+  it("keeps the login cookie in memory, sends it, and drops it on logout", async () => {
+    const s = server({ api_version: "1" }, (call) => {
+      if (call.url.endsWith("/api/admin/login")) {
+        return json({ authenticated: true }, 200, {
+          "Set-Cookie": "pulse_admin_session=tok123; HttpOnly; Path=/; SameSite=lax",
+        });
+      }
+      if (call.url.endsWith("/api/admin/logout")) {
+        return json({ authenticated: false }, 200, {
+          "Set-Cookie":
+            'pulse_admin_session=""; expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Path=/; SameSite=lax',
+        });
+      }
+      return json({ authenticated: call.headers.Cookie === "pulse_admin_session=tok123" });
+    });
+    const handlers = createRemoteHandlers({ baseUrl: SERVER, fetch: s.fetch, token: null });
+
+    expect(await handlers.fetchAdminStatus()).toEqual({ authenticated: false });
+    await handlers.adminLogin("secret");
+    expect(s.calls.at(-1)?.body).toEqual({ password: "secret" });
+    expect(await handlers.fetchAdminStatus()).toEqual({ authenticated: true });
+
+    await handlers.adminLogout();
+    expect(await handlers.fetchAdminStatus()).toEqual({ authenticated: false });
+  });
+});
+
+describe("remote handlers: a host that hides Set-Cookie", () => {
+  function loginServer(): (call: Call) => Response {
+    return (call) =>
+      call.url.endsWith("/api/admin/login")
+        ? json({ authenticated: true }, 200, { "Set-Cookie": "pulse_admin_session=tok123; Path=/" })
+        : json({ authenticated: call.headers.Cookie === "pulse_admin_session=tok123" });
+  }
+
+  /** Like the Tauri HTTP client: a cookie jar in the host, and a `Response` that does not expose the header. */
+  function jarFetch(inner: RemoteFetch): { fetch: RemoteFetch; sent: (string | undefined)[] } {
+    let jar: string | null = null;
+    const sent: (string | undefined)[] = [];
+    const fetch: RemoteFetch = async (url, init) => {
+      const headers = { ...(init?.headers as Record<string, string> | undefined) };
+      sent.push(headers.Cookie);
+      if (jar !== null && headers.Cookie === undefined) headers.Cookie = jar;
+      const response = await inner(url, { ...init, headers });
+      const cookie = response.headers.get("set-cookie");
+      if (cookie !== null) jar = cookie.split(";")[0] ?? null;
+      const hidden = new Headers(response.headers);
+      hidden.delete("set-cookie");
+      return new Response(await response.text(), { status: response.status, headers: hidden });
+    };
+    return { fetch, sent };
+  }
+
+  it("works through the host's cookie store: login succeeds and core sends no cookie itself", async () => {
+    const s = server({ api_version: "1" }, loginServer());
+    const jar = jarFetch(s.fetch);
+    const handlers = createRemoteHandlers({ baseUrl: SERVER, fetch: jar.fetch, token: null });
+
+    expect(await handlers.fetchAdminStatus()).toEqual({ authenticated: false });
+    expect(await handlers.adminLogin("secret")).toEqual({ authenticated: true });
+    expect(await handlers.fetchAdminStatus()).toEqual({ authenticated: true });
+    expect(jar.sent.every((cookie) => cookie === undefined)).toBe(true);
+  });
+
+  it("reads the cookie through get('set-cookie') when getSetCookie does not exist", async () => {
+    const s = server({ api_version: "1" }, loginServer());
+    const legacy: RemoteFetch = async (url, init) => {
+      const response = await s.fetch(url, init);
+      const headers = new Headers(response.headers);
+      Object.defineProperty(headers, "getSetCookie", { value: undefined });
+      Object.defineProperty(response, "headers", { value: headers });
+      return response;
+    };
+    const handlers = createRemoteHandlers({ baseUrl: SERVER, fetch: legacy, token: null });
+
+    await handlers.adminLogin("secret");
+    expect(await handlers.fetchAdminStatus()).toEqual({ authenticated: true });
+  });
+
+  it("does not fail when the response has no cookie support at all", async () => {
+    const s = server({ api_version: "1" }, () => json({ authenticated: false }));
+    const bare: RemoteFetch = async (url, init) => {
+      const response = await s.fetch(url, init);
+      const headers = new Headers(response.headers);
+      Object.defineProperty(headers, "getSetCookie", { value: undefined });
+      Object.defineProperty(response, "headers", { value: headers });
+      return response;
+    };
+    const handlers = createRemoteHandlers({ baseUrl: SERVER, fetch: bare, token: null });
+    expect(await handlers.fetchAdminStatus()).toEqual({ authenticated: false });
+  });
+});
+
+describe("remote handlers: api_version check", () => {
+  it("rejects a server with another API version without sending the call", async () => {
+    const s = server({ api_version: "2" });
+    const handlers = createRemoteHandlers({ baseUrl: SERVER, fetch: s.fetch, token: null });
+
+    await expect(handlers.fetchDashboard()).rejects.toMatchObject({
+      status: 502,
+      message: expect.stringContaining("API version 2"),
+    });
+    expect(s.calls).toHaveLength(1);
+  });
+
+  it("rejects a server that reports no API version", async () => {
+    const s = server({ status: "ok" });
+    const handlers = createRemoteHandlers({ baseUrl: SERVER, fetch: s.fetch, token: null });
+    await expect(handlers.fetchDashboard()).rejects.toMatchObject({
+      message: expect.stringContaining("does not report an API version"),
+    });
+  });
+
+  it("reports an unreachable server and retries the check on the next call", async () => {
+    let up = false;
+    const fetch: RemoteFetch = async (url) => {
+      if (!up) throw new Error("connect ECONNREFUSED");
+      return url.endsWith("/api/health") ? json({ api_version: "1" }) : json({ issues: [] });
+    };
+    const handlers = createRemoteHandlers({ baseUrl: SERVER, fetch, token: null });
+
+    await expect(handlers.fetchDashboard()).rejects.toMatchObject({
+      status: 502,
+      message: expect.stringContaining("ECONNREFUSED"),
+    });
+    up = true;
+    await expect(handlers.fetchDashboard()).resolves.toEqual({ issues: [] });
+  });
+});
+
+describe("remote handlers: argument validation", () => {
+  const SECRET = "0123456789abcdef0123456789abcdef";
+
+  function guarded() {
+    const s = server({ api_version: "1" });
+    return { s, handlers: createRemoteHandlers({ baseUrl: SERVER, fetch: s.fetch, token: "pat" }) };
+  }
+
+  it("rejects ids that could change the request path before any request is made", async () => {
+    const { s, handlers } = guarded();
+    for (const bad of ["../../admin", "1/../2", 0, -1, 1.5, NaN, 2 ** 60, null, undefined, {}]) {
+      await expect(handlers.fetchIssueDetail(bad as never, 1), String(bad)).rejects.toMatchObject({
+        status: 422,
+      });
+      await expect(handlers.fetchProjectLabels(bad as never), String(bad)).rejects.toMatchObject({
+        status: 422,
+      });
+      await expect(handlers.syncProject(bad as never), String(bad)).rejects.toMatchObject({ status: 422 });
+    }
+    await expect(handlers.fetchIssueDetail(1, "x" as never)).rejects.toMatchObject({ status: 422 });
+    expect(s.calls).toEqual([]);
+  });
+
+  it("rejects bad upload secrets and filenames", async () => {
+    const { s, handlers } = guarded();
+    for (const secret of ["short", "G".repeat(32), SECRET.toUpperCase(), 5, null]) {
+      await expect(handlers.fetchIssueUpload(1, secret as never, "a.png")).rejects.toMatchObject({ status: 422 });
+    }
+    for (const name of ["", ".", "..", "a/b.png", "a\\b.png", "a\u0000.png", 7, null]) {
+      await expect(handlers.fetchIssueUpload(1, SECRET, name as never)).rejects.toMatchObject({ status: 422 });
+    }
+    expect(s.calls).toEqual([]);
+  });
+
+  it("rejects non-string names, texts, tokens, and labels", async () => {
+    const { s, handlers } = guarded();
+    const bad = [{ toString: () => "x" }, 5, null, ["a"]];
+    for (const value of bad) {
+      await expect(handlers.fetchRuleText(value as never)).rejects.toMatchObject({ status: 422 });
+      await expect(handlers.importRuleText("a", value as never)).rejects.toMatchObject({ status: 422 });
+      await expect(handlers.postIssueNote(1, 2, value as never)).rejects.toMatchObject({ status: 422 });
+      await expect(handlers.saveRuleText("a", value as never, "t")).rejects.toMatchObject({ status: 422 });
+    }
+    await expect(handlers.fetchGitLabUser(5 as never)).rejects.toMatchObject({ status: 422 });
+    await expect(handlers.fetchIssueDetail(1, 2, {} as never)).rejects.toMatchObject({ status: 422 });
+    await expect(handlers.updateIssueLabels(1, 2, "a" as never, [])).rejects.toMatchObject({ status: 422 });
+    await expect(handlers.updateIssueLabels(1, 2, [1 as never], [])).rejects.toMatchObject({ status: 422 });
+    await expect(handlers.saveRuleSet("a", "r", { team: "x" } as never)).rejects.toMatchObject({ status: 422 });
+    expect(s.calls).toEqual([]);
+  });
+
+  it("rejects rule names that are not valid store names, including dot names", async () => {
+    const { s, handlers } = guarded();
+    const bad = ["..", ".", "../admin", "a/b", "a\\b", "My Rules", "UPPER", "", "-lead", "a%2Fb", "a?x=1", "a#b", "a b"];
+    for (const name of bad) {
+      await expect(handlers.fetchRuleText(name), name).rejects.toMatchObject({ status: 422 });
+      await expect(handlers.fetchRuleVersions(name), name).rejects.toMatchObject({ status: 422 });
+      await expect(handlers.saveRuleSet(name, "r", RULE as never), name).rejects.toMatchObject({ status: 422 });
+      await expect(handlers.deleteRuleSet(name, "r"), name).rejects.toMatchObject({ status: 422 });
+      await expect(handlers.importRuleText(name, "team: x"), name).rejects.toMatchObject({ status: 422 });
+    }
+    expect(s.calls).toEqual([]);
+  });
+
+  it("accepts store-valid rule names and snapshot or template version ids only", async () => {
+    const { s, handlers } = guarded();
+    await handlers.fetchRuleText("team_1-a");
+    await handlers.fetchRuleVersion("default", "template");
+    await handlers.fetchRuleVersion("default", "20250101T120000123456Z");
+    expect(s.calls.filter((c) => !c.url.endsWith("/api/health")).map((c) => c.url.slice(SERVER.length))).toEqual([
+      "/api/rules/team_1-a/text",
+      "/api/admin/rules/default/versions/template",
+      "/api/admin/rules/default/versions/20250101T120000123456Z",
+    ]);
+    for (const id of ["..", ".", "../x", "20250101", "template/x", "", "a b"]) {
+      await expect(handlers.fetchRuleVersion("default", id), id).rejects.toMatchObject({
+        status: 404,
+        message: "This version does not exist.",
+      });
+    }
+    await expect(handlers.fetchRuleVersion("default", 5 as never)).rejects.toMatchObject({ status: 422 });
+    expect(s.calls.filter((c) => !c.url.endsWith("/api/health"))).toHaveLength(3);
+  });
+
+  it("accepts only http(s) base URLs", () => {
+    for (const baseUrl of [
+      "file:///etc/passwd",
+      "javascript:alert(1)",
+      "ftp://x",
+      "nope",
+      "",
+      5,
+      "https://host/?token=x",
+      "https://host/#frag",
+      "https://user@host/",
+      "https://user:pw@host/",
+    ]) {
+      expect(() => createRemoteHandlers({ baseUrl: baseUrl as never, fetch: vi.fn(), token: null })).toThrow(
+        expect.objectContaining({ status: 422 }),
+      );
+    }
+  });
+});

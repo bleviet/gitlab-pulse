@@ -1,0 +1,263 @@
+import type { HttpFetcher } from "@gitlab-pulse/core";
+
+export const BASE_URL = "https://gitlab.example.com";
+
+export type RestIssueFixture = {
+  id: number;
+  iid: number;
+  project_id: number;
+  title: string;
+  description: string | null;
+  state: string;
+  created_at: string;
+  updated_at: string;
+  closed_at: string | null;
+  labels: string[];
+  web_url: string;
+  assignee: { username: string } | null;
+  milestone: { id: number; title: string; due_date: string | null; start_date: string | null } | null;
+};
+
+/** `iid` differs from `id` on purpose: hierarchy is keyed by IID. */
+export function restIssue(
+  projectId: number,
+  iid: number,
+  updatedAt: string,
+  overrides: Partial<RestIssueFixture> = {},
+): RestIssueFixture {
+  return {
+    id: projectId * 1000 + iid,
+    iid,
+    project_id: projectId,
+    title: `Issue ${iid}`,
+    description: null,
+    state: "opened",
+    created_at: "2025-01-01T00:00:00.000Z",
+    updated_at: updatedAt,
+    closed_at: null,
+    labels: [],
+    web_url: `${BASE_URL}/g/p${projectId}/-/issues/${iid}`,
+    assignee: null,
+    milestone: null,
+    ...overrides,
+  };
+}
+
+export interface MockHierarchy {
+  type: string;
+  parentIid: number | null;
+  childIids: number[];
+}
+
+export interface MockProject {
+  id: number;
+  path: string;
+  name: string;
+  issues: Record<string, unknown>[];
+  labels: Record<string, unknown>[];
+  milestones: Record<string, unknown>[];
+  labelsEtag: string | null;
+  milestonesEtag: string | null;
+  hierarchy: Map<number, MockHierarchy>;
+  pageSize: number;
+  /** When set, every REST request for the project fails with this status. */
+  failStatus: number | null;
+}
+
+export interface LoggedRequest {
+  method: string;
+  path: string;
+  params: URLSearchParams;
+  headers: Record<string, string>;
+  body: { query?: string; variables?: Record<string, unknown> } | null;
+}
+
+function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json", ...headers },
+  });
+}
+
+/** Second-precision timestamp, as GraphQL `Time` serializes it. */
+function gqlTime(iso: string): string {
+  return iso.replace(/\.\d{3}Z$/, "Z");
+}
+
+/** In-memory stand-in for the GitLab REST and GraphQL endpoints used by the client. */
+export class MockGitLab {
+  readonly projects = new Map<number, MockProject>();
+  readonly requests: LoggedRequest[] = [];
+  /** Responds 429 with `Retry-After` to the next `count` requests. */
+  rateLimit: { count: number; retryAfter: string | null } | null = null;
+  /** Overrides any route; return undefined to fall through. */
+  override: ((request: LoggedRequest) => Response | undefined) | null = null;
+
+  addProject(id: number, issues: Record<string, unknown>[], overrides: Partial<MockProject> = {}): MockProject {
+    const project: MockProject = {
+      id,
+      path: `g/p${id}`,
+      name: `Project ${id}`,
+      issues,
+      labels: [],
+      milestones: [],
+      labelsEtag: null,
+      milestonesEtag: null,
+      hierarchy: new Map(),
+      pageSize: 100,
+      failStatus: null,
+      ...overrides,
+    };
+    this.projects.set(id, project);
+    return project;
+  }
+
+  readonly fetch: HttpFetcher = async (url, init) => {
+    const parsed = new URL(url);
+    const request: LoggedRequest = {
+      method: init?.method ?? "GET",
+      path: parsed.pathname,
+      params: parsed.searchParams,
+      headers: { ...(init?.headers as Record<string, string> | undefined) },
+      body: typeof init?.body === "string" ? JSON.parse(init.body) : null,
+    };
+    this.requests.push(request);
+    if (this.rateLimit && this.rateLimit.count > 0) {
+      this.rateLimit.count -= 1;
+      const headers: Record<string, string> = {};
+      if (this.rateLimit.retryAfter !== null) headers["Retry-After"] = this.rateLimit.retryAfter;
+      return json({ message: "Retry later" }, 429, headers);
+    }
+    return this.override?.(request) ?? this.route(request);
+  };
+
+  requestsTo(pattern: RegExp): LoggedRequest[] {
+    return this.requests.filter((r) => pattern.test(r.path));
+  }
+
+  graphqlRequests(marker: string): LoggedRequest[] {
+    return this.requests.filter((r) => r.path === "/api/graphql" && r.body?.query?.includes(marker));
+  }
+
+  issueListRequests(projectId?: number): LoggedRequest[] {
+    const pattern = projectId === undefined ? /\/issues$/ : new RegExp(`/projects/${projectId}/issues$`);
+    return this.requestsTo(pattern).filter((r) => r.method === "GET");
+  }
+
+  private route(request: LoggedRequest): Response {
+    if (request.path === "/api/graphql") return this.graphql(request);
+    const match = /^\/api\/v4\/projects\/(\d+)(?:\/(.*))?$/.exec(request.path);
+    const project = match?.[1] ? this.projects.get(Number(match[1])) : undefined;
+    if (!project) return json({ message: "404 Project Not Found" }, 404);
+    if (project.failStatus !== null) return json({ message: `${project.failStatus} Forbidden` }, project.failStatus);
+    const rest = match?.[2] ?? "";
+    if (rest === "") return json({ path_with_namespace: project.path, name: project.name });
+    if (rest === "issues") return this.listIssues(project, request);
+    const single = /^issues\/(\d+)$/.exec(rest);
+    if (single?.[1]) {
+      const found = project.issues.find((i) => i.iid === Number(single[1]));
+      return found ? json(found) : json({ message: "404 Not found" }, 404);
+    }
+    if (rest === "labels") return this.listConditional(project.labels, project.labelsEtag, request);
+    if (rest === "milestones") {
+      return this.listConditional(project.milestones, project.milestonesEtag, request);
+    }
+    return json({ message: "404 Not Found" }, 404);
+  }
+
+  private listIssues(project: MockProject, request: LoggedRequest): Response {
+    const after = request.params.get("updated_after");
+    const iids = request.params.getAll("iids[]").map(Number);
+    const rows = project.issues
+      .filter((i) => iids.length === 0 || iids.includes(i.iid as number))
+      .filter((i) => after === null || Date.parse(i.updated_at as string) >= Date.parse(after))
+      .sort((a, b) => Date.parse(a.updated_at as string) - Date.parse(b.updated_at as string));
+    return this.page(rows, project.pageSize, request, {});
+  }
+
+  private listConditional(rows: Record<string, unknown>[], etag: string | null, request: LoggedRequest): Response {
+    const first = (request.params.get("page") ?? "1") === "1";
+    if (first && etag && request.headers["If-None-Match"] === etag) {
+      return new Response(null, { status: 304 });
+    }
+    return this.page(rows, 100, request, etag ? { ETag: etag } : {});
+  }
+
+  private page(
+    rows: Record<string, unknown>[],
+    pageSize: number,
+    request: LoggedRequest,
+    headers: Record<string, string>,
+  ): Response {
+    const page = Number(request.params.get("page") ?? "1");
+    const slice = rows.slice((page - 1) * pageSize, page * pageSize);
+    const hasNext = page * pageSize < rows.length;
+    return json(slice, 200, { ...headers, "X-Next-Page": hasNext ? String(page + 1) : "" });
+  }
+
+  private byPath(path: string): MockProject | undefined {
+    return [...this.projects.values()].find((p) => p.path === path);
+  }
+
+  private graphql(request: LoggedRequest): Response {
+    const query = request.body?.query ?? "";
+    const variables = request.body?.variables ?? {};
+    if (query.includes("Preflight")) {
+      const data: Record<string, unknown> = {};
+      for (const [alias, path] of Object.entries(variables)) {
+        const project = this.byPath(path as string);
+        if (!project) {
+          data[alias] = null;
+          continue;
+        }
+        const newest = project.issues
+          .map((i) => i.updated_at as string)
+          .sort()
+          .at(-1);
+        data[alias] = { issues: { nodes: newest ? [{ updatedAt: gqlTime(newest) }] : [] } };
+      }
+      return json({ data });
+    }
+    if (query.includes("GetWorkItems")) {
+      const project = this.byPath(variables.fullPath as string);
+      const iids = (variables.iids as string[]).map(Number);
+      const nodes = iids.flatMap((iid) => {
+        const h = project?.hierarchy.get(iid);
+        if (!h) return [];
+        return [
+          {
+            iid: String(iid),
+            workItemType: { name: h.type },
+            widgets: [
+              { parent: h.parentIid === null ? null : { iid: String(h.parentIid) }, children: { nodes: h.childIids.map((c) => ({ iid: String(c) })) } },
+            ],
+          },
+        ];
+      });
+      return json({ data: { project: { workItems: { nodes } } } });
+    }
+    if (query.includes("IssueSweep")) {
+      const project = this.byPath(variables.fullPath as string);
+      if (!project) return json({ data: { project: null } });
+      const start = variables.after ? Number(variables.after) : 0;
+      const size = 2;
+      const slice = project.issues.slice(start, start + size);
+      const end = start + size;
+      return json({
+        data: {
+          project: {
+            issues: {
+              nodes: slice.map((i) => ({
+                id: `gid://gitlab/Issue/${i.id as number}`,
+                iid: String(i.iid),
+                updatedAt: gqlTime(i.updated_at as string),
+              })),
+              pageInfo: { hasNextPage: end < project.issues.length, endCursor: String(end) },
+            },
+          },
+        },
+      });
+    }
+    return json({ errors: [{ message: "unknown query" }] });
+  }
+}

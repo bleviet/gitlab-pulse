@@ -1,0 +1,160 @@
+/** The mock is part of the gate, so its GitLab semantics are checked on their own. */
+
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { SERVER_TOKEN, USER_TOKEN } from "../src/dataset.js";
+import { MockGitLab } from "../src/mockGitLab.js";
+
+type Json = Record<string, unknown>;
+
+let mock: MockGitLab;
+beforeAll(async () => {
+  mock = await MockGitLab.start();
+});
+afterAll(async () => {
+  await mock.stop();
+});
+
+const call = (path: string, init: RequestInit = {}, token: string | null = SERVER_TOKEN): Promise<Response> =>
+  fetch(`${mock.url}${path}`, {
+    ...init,
+    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), "Content-Type": "application/json", ...init.headers },
+  });
+
+const gql = async (query: string, variables: Json): Promise<Json> =>
+  (await (await call("/api/graphql", { method: "POST", body: JSON.stringify({ query, variables }) })).json()) as Json;
+
+describe("mock GitLab REST", () => {
+  it("rejects missing and unknown tokens with 401, accepts PRIVATE-TOKEN", async () => {
+    expect((await call("/api/v4/user", {}, null)).status).toBe(401);
+    expect((await call("/api/v4/user", {}, "nope")).status).toBe(401);
+    const response = await fetch(`${mock.url}/api/v4/user`, { headers: { "PRIVATE-TOKEN": USER_TOKEN } });
+    expect(((await response.json()) as Json).username).toBe("alice");
+  });
+
+  it("paginates issues with the headers python-gitlab and the TS client follow", async () => {
+    const first = await call("/api/v4/projects/99/issues?per_page=100&order_by=updated_at&sort=asc&state=all");
+    expect(first.headers.get("x-per-page")).toBe("5");
+    expect(first.headers.get("x-total")).toBe("14");
+    expect(first.headers.get("x-total-pages")).toBe("3");
+    expect(first.headers.get("x-page")).toBe("1");
+    expect(first.headers.get("x-next-page")).toBe("2");
+    expect(first.headers.get("link")).toMatch(/<[^>]*page=2[^>]*>; rel="next"/);
+    const rows = (await first.json()) as Json[];
+    expect(rows).toHaveLength(5);
+    const times = rows.map((row) => Date.parse(String(row.updated_at)));
+    expect(times).toEqual([...times].sort((a, b) => a - b));
+    const last = await call("/api/v4/projects/99/issues?per_page=100&page=3");
+    expect(last.headers.get("x-next-page")).toBe("");
+    expect(last.headers.get("link")).not.toMatch(/rel="next"/);
+  });
+
+  it("filters by updated_after (inclusive), iids[] and state", async () => {
+    const all = (await (await call("/api/v4/projects/101/issues?per_page=100&order_by=updated_at&sort=asc")).json()) as Json[];
+    const boundary = String(all[3]?.updated_at);
+    const after = (await (await call(`/api/v4/projects/101/issues?per_page=100&updated_after=${encodeURIComponent(boundary)}`)).json()) as Json[];
+    expect(after.some((row) => row.updated_at === boundary), "inclusive boundary").toBe(true);
+    expect(after.every((row) => Date.parse(String(row.updated_at)) >= Date.parse(boundary))).toBe(true);
+    const byIid = (await (await call("/api/v4/projects/101/issues?iids[]=2&iids[]=5")).json()) as Json[];
+    expect(byIid.map((row) => row.iid).sort()).toEqual([2, 5]);
+    const closed = (await (await call("/api/v4/projects/101/issues?state=closed&per_page=100")).json()) as Json[];
+    expect(closed.map((row) => row.iid).sort((a, b) => Number(a) - Number(b))).toEqual([4, 10]);
+  });
+
+  it("serves labels and milestones with ETag and answers If-None-Match with 304", async () => {
+    for (const path of ["/api/v4/projects/101/labels", "/api/v4/projects/101/milestones"]) {
+      const first = await call(`${path}?per_page=100&page=1`);
+      const etag = first.headers.get("etag");
+      expect(etag, path).toBeTruthy();
+      const again = await call(`${path}?per_page=100&page=1`, { headers: { "If-None-Match": etag ?? "" } });
+      expect(again.status, path).toBe(304);
+    }
+    const active = (await (await call("/api/v4/projects/99/milestones?state=active")).json()) as Json[];
+    expect(active.map((m) => m.title)).toEqual(["v1.0"]);
+  });
+
+  it("reports project, user, forced failures and hidden private projects", async () => {
+    expect(((await (await call("/api/v4/projects/99")).json()) as Json).path_with_namespace).toBe("acme/web");
+    expect((await call("/api/v4/projects/104")).status).toBe(403);
+    expect((await call("/api/v4/projects/105")).status).toBe(500);
+    expect((await call("/api/v4/projects/103")).status, "server token cannot see private project").toBe(404);
+    expect((await call("/api/v4/projects/103", {}, USER_TOKEN)).status).toBe(200);
+    expect((await call("/api/v4/projects/9999")).status).toBe(404);
+  });
+
+  it("writes notes and label changes", async () => {
+    const note = await call("/api/v4/projects/101/issues/6/notes", { method: "POST", body: JSON.stringify({ body: "hello" }) }, USER_TOKEN);
+    expect(note.status).toBe(201);
+    expect(((await note.json()) as Json).body).toBe("hello");
+    expect((await call("/api/v4/projects/101/issues/6/notes", { method: "POST", body: JSON.stringify({ body: " " }) })).status).toBe(400);
+    const put = await call("/api/v4/projects/101/issues/6", {
+      method: "PUT",
+      body: JSON.stringify({ add_labels: "a,b", remove_labels: "workflow::architecture" }),
+    });
+    const labels = ((await put.json()) as Json).labels as string[];
+    expect(labels).toEqual(expect.arrayContaining(["a", "b"]));
+    expect(labels).not.toContain("workflow::architecture");
+  });
+
+  it("downloads uploads with their stored content type", async () => {
+    const png = await call("/api/v4/projects/99/uploads/0123456789abcdef0123456789abcdef/screen.png");
+    expect(png.headers.get("content-type")).toBe("application/octet-stream");
+    expect([...Buffer.from(await png.arrayBuffer()).subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+    expect((await call("/api/v4/projects/99/uploads/0123456789abcdef0123456789abcdef/none.png")).status).toBe(404);
+  });
+});
+
+describe("mock GitLab GraphQL", () => {
+  it("answers the hierarchy query of both clients", async () => {
+    const query = "query GetWorkItems($fullPath: ID!, $iids: [String!]) { project(fullPath: $fullPath) { workItems(iids: $iids, first: 100) { nodes { iid } } } }";
+    const data = ((await gql(query, { fullPath: "acme/web", iids: ["1", "2"] })).data as Json).project as Json;
+    const nodes = (data.workItems as Json).nodes as Json[];
+    expect(nodes.map((n) => n.iid)).toEqual(["1", "2"]);
+    const widget = (nodes[0]?.widgets as Json[])[1] as Json;
+    expect(((widget.children as Json).nodes as Json[]).map((c) => c.iid)).toEqual(["2", "3", "4"]);
+    expect(((nodes[1]?.widgets as Json[])[1] as Json).parent).toEqual({ iid: "1" });
+  });
+
+  it("answers the aliased pre-flight query with second-precision timestamps", async () => {
+    const query = "query Preflight($p0: ID!, $p1: ID!) {\n  p0: project(fullPath: $p0) { issues(first: 1, sort: UPDATED_DESC) { nodes { updatedAt } } }\n  p1: project(fullPath: $p1) { issues(first: 1, sort: UPDATED_DESC) { nodes { updatedAt } } }\n}";
+    const data = (await gql(query, { p0: "acme/web", p1: "acme/unknown" })).data as Json;
+    const nodes = ((data.p0 as Json).issues as Json).nodes as Json[];
+    expect(String(nodes[0]?.updatedAt)).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+    expect(data.p1).toBeNull();
+  });
+
+  it("answers the ID sweep query with cursors", async () => {
+    const query = "query IssueSweep($fullPath: ID!, $after: String) { project(fullPath: $fullPath) { issues(first: 100, after: $after) { nodes { id iid updatedAt } pageInfo { hasNextPage endCursor } } } }";
+    const issues = (((await gql(query, { fullPath: "acme/web", after: null })).data as Json).project as Json).issues as Json;
+    expect((issues.nodes as Json[])[0]).toMatchObject({ id: "gid://gitlab/Issue/99001", iid: "1" });
+    expect(issues.pageInfo).toEqual({ hasNextPage: false, endCursor: null });
+  });
+
+  it("answers the issue detail query of the drawer", async () => {
+    const query = "query($ids: [ID!], $iid: String!) { projects(ids: $ids) { nodes { issue(iid: $iid) { iid } } } }";
+    const found = (await gql(query, { ids: ["gid://gitlab/Project/99"], iid: "2" })).data as Json;
+    const issue = ((found.projects as Json).nodes as Json[])[0]?.issue as Json;
+    expect(issue).toMatchObject({ iid: "2", title: "Fix crash on login", confidential: false });
+    expect(((issue.notes as Json).nodes as Json[]).some((n) => n.internal === true)).toBe(true);
+    const missing = (await gql(query, { ids: ["gid://gitlab/Project/99"], iid: "999" })).data as Json;
+    expect(((missing.projects as Json).nodes as Json[])[0]).toEqual({ issue: null });
+  });
+});
+
+describe("mock GitLab mutation helpers", () => {
+  it("updateIssue stamps a newer updated_at and tracks state", async () => {
+    const before = Date.parse(mock.issue(101, 12).updatedAt);
+    mock.updateIssue(101, 12, { title: "Renamed", state: "closed" });
+    const issue = mock.issue(101, 12);
+    expect(Date.parse(issue.updatedAt)).toBeGreaterThan(before);
+    expect(issue).toMatchObject({ title: "Renamed", state: "closed" });
+    expect(issue.closedAt).toBe(issue.updatedAt);
+  });
+
+  it("deleteIssue removes the issue everywhere and unlinks hierarchy", async () => {
+    mock.deleteIssue(101, 2);
+    expect((await call("/api/v4/projects/101/issues/2")).status).toBe(404);
+    expect(mock.issue(101, 1).childIids).toEqual([3]);
+    expect(() => mock.deleteIssue(101, 2)).toThrow();
+  });
+});

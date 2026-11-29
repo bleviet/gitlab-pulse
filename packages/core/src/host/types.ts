@@ -1,0 +1,158 @@
+/**
+ * The handler map a bridge host answers: one method per `PulseTransport`
+ * operation of the frontend (`packages/ui/src/lib/transport.ts`), with the wire
+ * types of `app/dashboard/schemas.py`. The map is defined here, structurally,
+ * so core does not depend on the UI; a host assigns it to its own
+ * bridge type and the compiler checks the two agree.
+ *
+ * The GitLab calls take the user's token as their last argument. It is the
+ * token the webview holds for the drawer; the handlers fall back to the
+ * profile's token when it is empty.
+ */
+
+import type { DashboardPayload } from "../dashboard/types.js";
+import type { SchedulerStatus } from "../engine.js";
+import type { GitLabUser, IssueDetail, IssueLabel } from "../gitlab/types.js";
+import type { ImpactSummary } from "../rules/preview.js";
+import type { RuleSetProblem } from "../rules/store.js";
+import type { RuleSetBody } from "./ruleBody.js";
+
+export interface AdminJob {
+  step: string;
+  returncode: number;
+  stdout: string;
+  stderr: string;
+  success: boolean;
+}
+
+export interface AdminStatus {
+  authenticated: boolean;
+}
+
+export interface RuleSetItem {
+  name: string;
+  revision: string;
+  rule: RuleSetBody;
+}
+
+export interface RuleSetsResult {
+  rule_sets: RuleSetItem[];
+  load_errors: Record<string, string>;
+  source: "template" | "user";
+  default_name: string | null;
+  palette_defaults: { light: Record<string, string>; dark: Record<string, string> };
+}
+
+export interface RuleSaveResult {
+  rule_set: RuleSetItem;
+  job: AdminJob;
+}
+
+export interface RuleDeleteResult {
+  job: AdminJob;
+}
+
+export interface RulePreviewResult {
+  problems: RuleSetProblem[];
+  impact: ImpactSummary | null;
+}
+
+export interface RuleVersionsResult {
+  versions: { id: string; kind: "history" | "template"; saved_at: string | null }[];
+}
+
+export interface RuleVersionResult {
+  rule: RuleSetBody;
+}
+
+export interface RuleTextResult {
+  path: string;
+  text: string;
+}
+
+export type IssueDetailResult = IssueDetail & { server_write_enabled?: boolean };
+
+/** An upload as it crosses the bridge. */
+export interface BinaryResult {
+  base64: string;
+  contentType: string;
+}
+
+export interface TransportHandlers {
+  fetchDashboard(): Promise<DashboardPayload>;
+  fetchSyncSchedulerStatus(): Promise<SchedulerStatus>;
+  fetchAdminStatus(): Promise<AdminStatus>;
+  adminLogin(password: string): Promise<AdminStatus>;
+  adminLogout(): Promise<AdminStatus>;
+  runCollector(): Promise<AdminJob>;
+  runProcessor(): Promise<AdminJob>;
+  clearDashboardCache(): Promise<{ ok: boolean }>;
+  fetchRules(): Promise<RuleSetsResult>;
+  saveRuleSet(name: string, revision: string, rule: RuleSetBody): Promise<RuleSaveResult>;
+  previewRuleSet(name: string, rule: RuleSetBody): Promise<RulePreviewResult>;
+  createRuleSet(rule: RuleSetBody): Promise<RuleSaveResult>;
+  deleteRuleSet(name: string, revision: string): Promise<RuleDeleteResult>;
+  fetchRuleVersions(name: string): Promise<RuleVersionsResult>;
+  fetchRuleVersion(name: string, id: string): Promise<RuleVersionResult>;
+  fetchRuleText(name: string): Promise<RuleTextResult>;
+  saveRuleText(name: string, revision: string, text: string): Promise<RuleSaveResult>;
+  importRuleText(name: string, text: string): Promise<RuleSaveResult>;
+  previewRuleImport(name: string, text: string): Promise<RulePreviewResult>;
+  fetchGitLabUser(userToken?: string | null): Promise<GitLabUser>;
+  fetchIssueDetail(
+    projectId: number,
+    iid: number,
+    userToken?: string | null,
+  ): Promise<IssueDetailResult>;
+  fetchIssueUpload(
+    projectId: number,
+    secret: string,
+    filename: string,
+    userToken?: string | null,
+  ): Promise<BinaryResult>;
+  fetchProjectLabels(projectId: number, userToken?: string | null): Promise<IssueLabel[]>;
+  postIssueNote(
+    projectId: number,
+    iid: number,
+    body: string,
+    userToken?: string | null,
+  ): Promise<IssueDetailResult>;
+  updateIssueLabels(
+    projectId: number,
+    iid: number,
+    add: string[],
+    remove: string[],
+    userToken?: string | null,
+  ): Promise<IssueDetailResult>;
+  syncProject(projectId: number, userToken?: string | null): Promise<{ success: boolean }>;
+}
+
+/** Every method name of {@link TransportHandlers}; tests keep this and the handlers in step. */
+export const TRANSPORT_METHOD_NAMES = [
+  "fetchDashboard",
+  "fetchSyncSchedulerStatus",
+  "fetchAdminStatus",
+  "adminLogin",
+  "adminLogout",
+  "runCollector",
+  "runProcessor",
+  "clearDashboardCache",
+  "fetchRules",
+  "saveRuleSet",
+  "previewRuleSet",
+  "createRuleSet",
+  "deleteRuleSet",
+  "fetchRuleVersions",
+  "fetchRuleVersion",
+  "fetchRuleText",
+  "saveRuleText",
+  "importRuleText",
+  "previewRuleImport",
+  "fetchGitLabUser",
+  "fetchIssueDetail",
+  "fetchIssueUpload",
+  "fetchProjectLabels",
+  "postIssueNote",
+  "updateIssueLabels",
+  "syncProject",
+] as const satisfies readonly (keyof TransportHandlers)[];

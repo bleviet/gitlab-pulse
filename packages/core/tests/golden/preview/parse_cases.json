@@ -1,0 +1,82 @@
+[
+ {
+  "error": null,
+  "team": "default",
+  "text": ""
+ },
+ {
+  "error": null,
+  "team": "default",
+  "text": "# only a comment\n"
+ },
+ {
+  "error": "YAML root must be a mapping (key: value pairs), not a list or scalar.",
+  "team": null,
+  "text": "[1, 2]"
+ },
+ {
+  "error": "YAML root must be a mapping (key: value pairs), not a list or scalar.",
+  "team": null,
+  "text": "- a\n- b\n"
+ },
+ {
+  "error": "YAML root must be a mapping (key: value pairs), not a list or scalar.",
+  "team": null,
+  "text": "just a scalar"
+ },
+ {
+  "error": "YAML root must be a mapping (key: value pairs), not a list or scalar.",
+  "team": null,
+  "text": "5"
+ },
+ {
+  "error": "Invalid rule structure (team: Input should be a valid string).",
+  "team": null,
+  "text": "team: 5"
+ },
+ {
+  "error": "Invalid rule structure (classification: Input should be a valid dictionary).",
+  "team": null,
+  "text": "classification: 5"
+ },
+ {
+  "error": "Invalid rule structure (classification.type.Bug: Input should be a valid dictionary or instance of ClassificationMatch).",
+  "team": null,
+  "text": "classification:\n  type:\n    Bug: 5"
+ },
+ {
+  "error": "Invalid rule structure (contexts.rules.0.name: Field required).",
+  "team": null,
+  "text": "contexts:\n  rules:\n    - labels: [a]"
+ },
+ {
+  "error": "Invalid rule structure (workflow.stages.0.name: Field required).",
+  "team": null,
+  "text": "workflow:\n  stages:\n    - labels: [a]"
+ },
+ {
+  "error": "Invalid rule structure (validation.stale_threshold_days: Input should be a valid integer, unable to parse string as an integer).",
+  "team": null,
+  "text": "validation:\n  stale_threshold_days: x"
+ },
+ {
+  "error": null,
+  "team": "ok",
+  "text": "team: ok\n"
+ },
+ {
+  "error": "YAML syntax error: while parsing a flow sequence\n  in \"<unicode string>\", line 1, column 4:\n    a: [unclosed\n       ^\nexpected ',' or ']', but got '<stream end>'\n  in \"<unicode string>\", line 1, column 13:\n    a: [unclosed\n                ^",
+  "team": null,
+  "text": "a: [unclosed"
+ },
+ {
+  "error": "YAML syntax error: mapping values are not allowed here\n  in \"<unicode string>\", line 1, column 5:\n    a: b: c\n        ^",
+  "team": null,
+  "text": "a: b: c"
+ },
+ {
+  "error": "YAML syntax error: expected a single document in the stream\n  in \"<unicode string>\", line 2, column 1:\n    team: a\n    ^\nbut found another document\n  in \"<unicode string>\", line 3, column 1:\n    ---\n    ^",
+  "team": null,
+  "text": "---\nteam: a\n---\nteam: b\n"
+ }
+]

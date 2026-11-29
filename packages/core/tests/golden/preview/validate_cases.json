@@ -1,0 +1,241 @@
+[
+ {
+  "name": "each_check",
+  "others": {
+   "b": "{\"project_ids\": [7, 8]}"
+  },
+  "problems": [
+   {
+    "message": "Every value needs a name.",
+    "path": "classification.type.0.name"
+   },
+   {
+    "message": "This advanced pattern is not valid: missing ), unterminated subpattern at position 0.",
+    "path": "classification.type.0.labels.0"
+   },
+   {
+    "message": "Every stage needs a name.",
+    "path": "workflow.stages.0.name"
+   },
+   {
+    "message": "This match text is empty. Enter text or remove it.",
+    "path": "workflow.stages.0.labels.0"
+   },
+   {
+    "message": "Choose one of: active, waiting, completed.",
+    "path": "workflow.stages.1.type"
+   },
+   {
+    "message": "There is more than one stage named 'A'.",
+    "path": "workflow.stages.2.name"
+   },
+   {
+    "message": "This match text is empty. Enter text or remove it.",
+    "path": "validation.required_labels.Bug.0"
+   },
+   {
+    "message": "Enter at least 1 day.",
+    "path": "validation.stale_threshold_days"
+   },
+   {
+    "message": "Enter at least 1 day.",
+    "path": "validation.max_cycle_time_days"
+   },
+   {
+    "message": "Project 7 is already used by the rule set 'b'.",
+    "path": "project_ids"
+   }
+  ],
+  "text": "{\"project_ids\": [7], \"classification\": {\"type\": {\" \": {\"labels\": [\"regex:(\"]}}}, \"workflow\": {\"stages\": [{\"name\": \"\", \"labels\": [\"contains:\"]}, {\"name\": \"A\", \"type\": \"bogus\"}, {\"name\": \"A\"}]}, \"validation\": {\"stale_threshold_days\": 0, \"max_cycle_time_days\": 0, \"required_labels\": {\"Bug\": [\"exact:\"]}}}"
+ },
+ {
+  "name": "contexts",
+  "others": {},
+  "problems": [
+   {
+    "message": "This advanced pattern is not valid: unterminated character set at position 0.",
+    "path": "contexts.rules.0.labels.0"
+   },
+   {
+    "message": "This match text is empty. Enter text or remove it.",
+    "path": "contexts.rules.0.title.0"
+   },
+   {
+    "message": "There is more than one context named 'X'.",
+    "path": "contexts.rules.1.name"
+   },
+   {
+    "message": "Every context needs a name.",
+    "path": "contexts.rules.2.name"
+   }
+  ],
+  "text": "{\"contexts\": {\"rules\": [{\"name\": \"X\", \"labels\": [\"regex:[\"], \"title\": [\"contains:\"]}, {\"name\": \"X\"}, {\"name\": \" \"}]}}"
+ },
+ {
+  "name": "two_defaults",
+  "others": {
+   "other": "{}"
+  },
+  "problems": [
+   {
+    "message": "The rule set 'other' already applies to all other projects. Only one rule set can do that.",
+    "path": "project_ids"
+   }
+  ],
+  "text": "{}"
+ },
+ {
+  "name": "two_defaults_three",
+  "others": {
+   "a": "{}",
+   "b": "{}",
+   "c": "{\"project_ids\": [1]}"
+  },
+  "problems": [
+   {
+    "message": "The rule set 'a' already applies to all other projects. Only one rule set can do that.",
+    "path": "project_ids"
+   },
+   {
+    "message": "The rule set 'b' already applies to all other projects. Only one rule set can do that.",
+    "path": "project_ids"
+   }
+  ],
+  "text": "{}"
+ },
+ {
+  "name": "blank_team",
+  "others": {},
+  "problems": [
+   {
+    "message": "Give this rule set a team name.",
+    "path": "team"
+   }
+  ],
+  "text": "{\"team\": \"  \", \"project_ids\": [1]}"
+ },
+ {
+  "name": "blank_team_unicode_space",
+  "others": {},
+  "problems": [
+   {
+    "message": "Give this rule set a team name.",
+    "path": "team"
+   }
+  ],
+  "text": "{\"team\": \"　\\u001c\", \"project_ids\": [1]}"
+ },
+ {
+  "name": "shared_projects",
+  "others": {
+   "x": "{\"project_ids\": [2, 3, 9]}"
+  },
+  "problems": [
+   {
+    "message": "Project 2, 3 is already used by the rule set 'x'.",
+    "path": "project_ids"
+   }
+  ],
+  "text": "{\"project_ids\": [3, 1, 2, 3]}"
+ },
+ {
+  "name": "clean_regex",
+  "others": {},
+  "problems": [],
+  "text": "{\"classification\": {\"type\": {\"Go\": {\"title\": [\"regex:(?i)\\\\bgo\\\\b\", \"regex:^a(?P<n>b)(?P=n)$\"]}}}}"
+ },
+ {
+  "name": "blank_patterns",
+  "others": {},
+  "problems": [
+   {
+    "message": "This match text is empty. Enter text or remove it.",
+    "path": "classification.type.0.labels.0"
+   },
+   {
+    "message": "This match text is empty. Enter text or remove it.",
+    "path": "classification.type.0.labels.1"
+   },
+   {
+    "message": "This match text is empty. Enter text or remove it.",
+    "path": "classification.type.0.labels.2"
+   },
+   {
+    "message": "This match text is empty. Enter text or remove it.",
+    "path": "classification.type.0.labels.3"
+   },
+   {
+    "message": "This match text is empty. Enter text or remove it.",
+    "path": "classification.type.0.labels.4"
+   }
+  ],
+  "text": "{\"classification\": {\"type\": {\"A\": {\"labels\": [\"\", \"  \", \"contains: \", \"exact:\\t\", \"regex: \"]}}}}"
+ },
+ {
+  "name": "colours_ok",
+  "others": {},
+  "problems": [],
+  "text": "{\"colors\": {\"light\": {\"bug\": \"#fff\"}, \"Dark\": {\"bug\": \"#1A7a62\"}, \"global\": {\"task\": \"#abc\"}, \"primary\": \"#ff512f\"}}"
+ },
+ {
+  "name": "colours_bad",
+  "others": {},
+  "problems": [
+   {
+    "message": "Enter a colour as # followed by 3 or 6 letters or digits, for example #1a7a62.",
+    "path": "colors.light.bug"
+   },
+   {
+    "message": "Enter a colour as # followed by 3 or 6 letters or digits, for example #1a7a62.",
+    "path": "colors.light.task"
+   },
+   {
+    "message": "This colour setting cannot be read.",
+    "path": "colors.dark.bug"
+   },
+   {
+    "message": "Enter a colour as # followed by 3 or 6 letters or digits, for example #1a7a62.",
+    "path": "colors.global.epic"
+   },
+   {
+    "message": "Enter a colour as # followed by 3 or 6 letters or digits, for example #1a7a62.",
+    "path": "colors.primary"
+   },
+   {
+    "message": "This colour setting cannot be read.",
+    "path": "colors.neutral"
+   },
+   {
+    "message": "This colour setting cannot be read.",
+    "path": "colors.listed"
+   }
+  ],
+  "text": "{\"colors\": {\"light\": {\"bug\": \"red\", \"task\": \"#12345\"}, \"dark\": {\"bug\": 5}, \"global\": {\"epic\": \"#ggg\"}, \"primary\": \"blue\", \"neutral\": 7, \"listed\": [\"#fff\"]}}"
+ },
+ {
+  "name": "colours_group_scalar",
+  "others": {},
+  "problems": [
+   {
+    "message": "This colour setting cannot be read.",
+    "path": "colors.light"
+   },
+   {
+    "message": "This colour setting cannot be read.",
+    "path": "colors. GLOBAL "
+   }
+  ],
+  "text": "{\"colors\": {\"light\": \"#fff\", \" GLOBAL \": [\"x\"]}}"
+ },
+ {
+  "name": "colour_newline",
+  "others": {},
+  "problems": [
+   {
+    "message": "Enter a colour as # followed by 3 or 6 letters or digits, for example #1a7a62.",
+    "path": "colors.primary"
+   }
+  ],
+  "text": "{\"colors\": {\"primary\": \"#fff\\n\"}}"
+ }
+]

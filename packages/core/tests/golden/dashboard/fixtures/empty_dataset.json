@@ -1,0 +1,246 @@
+{
+ "expected_failed_projects": [],
+ "expected_payload": {
+  "filter_options": {
+   "contexts": [],
+   "max_date": null,
+   "milestones": [],
+   "min_date": null,
+   "teams": []
+  },
+  "generated_at": "2025-03-01T12:00:00+00:00",
+  "issues": [],
+  "label_styles": {
+   "area::web": {
+    "color": "#0000ff",
+    "text_color": "#ffffff"
+   },
+   "kind::defect": {
+    "color": "#8888ff",
+    "text_color": "#050811"
+   },
+   "project::A": {
+    "color": "#4facfe",
+    "text_color": "#050811"
+   },
+   "type::bug": {
+    "color": "#cc0000",
+    "text_color": "#ffffff"
+   }
+  },
+  "palettes": {
+   "dark": {
+    "accent": "#00f2fe",
+    "active": "#56d4b0",
+    "bug": "#aa0000",
+    "closed": "#56d4b0",
+    "completed": "#c76bff",
+    "critical": "#e06565",
+    "epic": "#445566",
+    "feature": "#56d4b0",
+    "high": "#e88236",
+    "low": "#56d4b0",
+    "medium": "#f4a44a",
+    "ms_complete": "#00f2fe",
+    "ms_highlight": "#f4a44a",
+    "ms_incomplete": "#f4a44a",
+    "ms_on_track": "#56d4b0",
+    "ms_overdue": "#f5576c",
+    "ms_unscheduled": "#9fb2cc",
+    "neutral": "#7a8fa8",
+    "now_marker": "#dd2476",
+    "opened": "#4facfe",
+    "p1": "#ff0055",
+    "p2": "#f4a44a",
+    "p3": "#56d4b0",
+    "primary": "#123456",
+    "stale": "#f5576c",
+    "task": "#4facfe",
+    "unset": "#7a8fa8",
+    "waiting": "#f4a44a"
+   },
+   "light": {
+    "accent": "#006ea3",
+    "active": "#1a7a62",
+    "bug": "#aa0000",
+    "closed": "#1a7a62",
+    "completed": "#8a0ea8",
+    "critical": "#F43F5E",
+    "epic": "#8a0ea8",
+    "feature": "#1a7a62",
+    "high": "#FB923C",
+    "low": "#1a7a62",
+    "medium": "#FBBF24",
+    "ms_complete": "#006ea3",
+    "ms_highlight": "#b06000",
+    "ms_incomplete": "#b06000",
+    "ms_on_track": "#1a7a62",
+    "ms_overdue": "#b51c3c",
+    "ms_unscheduled": "#4f6585",
+    "neutral": "#3d5370",
+    "now_marker": "#dd2476",
+    "opened": "#005e9e",
+    "p1": "#cc0044",
+    "p2": "#b06000",
+    "p3": "#1a7a62",
+    "primary": "#123456",
+    "stale": "#b51c3c",
+    "task": "#112233",
+    "unset": "#3d5370",
+    "waiting": "#b06000"
+   },
+   "priority_order": [
+    "P1",
+    "P2",
+    "P3",
+    "Urgent",
+    "Normal"
+   ]
+  },
+  "stages": [
+   {
+    "description": "Global design stage",
+    "name": "Design",
+    "type": "active"
+   },
+   {
+    "description": "Peer review",
+    "name": "Review",
+    "type": "waiting"
+   },
+   {
+    "description": "",
+    "name": "Shipped",
+    "type": "completed"
+   },
+   {
+    "description": "QA queue",
+    "name": "QA",
+    "type": "waiting"
+   }
+  ],
+  "sync_status": {
+   "last_full_sync_at": "2025-02-27T06:00:00Z",
+   "last_sync": "2025-03-01 11:30",
+   "last_sync_at": "2025-03-01T11:30:00Z",
+   "projects": [
+    {
+     "issue_count": 7,
+     "last_error": null,
+     "last_sync_at": "2025-03-01T11:30:00Z",
+     "last_updated_at": "2025-03-01T09:00:00Z",
+     "project_id": 101
+    },
+    {
+     "issue_count": 4,
+     "last_error": "403 Forbidden",
+     "last_sync_at": "2025-02-28T12:00:00Z",
+     "last_updated_at": "2025-02-28T09:00:00Z",
+     "project_id": 202
+    },
+    {
+     "issue_count": 0,
+     "last_error": null,
+     "last_sync_at": null,
+     "last_updated_at": null,
+     "project_id": 303
+    }
+   ],
+   "status": "3 projects"
+  },
+  "version": "9.9.9-test"
+ },
+ "issues": [],
+ "labels": [
+  {
+   "color": "#00ff00",
+   "description": null,
+   "id": 1,
+   "name": "area::web",
+   "project_id": 101,
+   "text_color": "#000000"
+  },
+  {
+   "color": "#ff0000",
+   "description": null,
+   "id": 2,
+   "name": "type::bug",
+   "project_id": 101,
+   "text_color": null
+  },
+  {
+   "color": "#cc0000",
+   "description": null,
+   "id": 3,
+   "name": "type::bug",
+   "project_id": 101,
+   "text_color": "#ffffff"
+  },
+  {
+   "color": "#8888ff",
+   "description": null,
+   "id": 4,
+   "name": "kind::defect",
+   "project_id": 202,
+   "text_color": "#050811"
+  },
+  {
+   "color": "#0000ff",
+   "description": null,
+   "id": 5,
+   "name": "area::web",
+   "project_id": 303,
+   "text_color": "#ffffff"
+  },
+  {
+   "color": "#4facfe",
+   "description": null,
+   "id": 6,
+   "name": "project::A",
+   "project_id": 303,
+   "text_color": "#050811"
+  },
+  {
+   "color": "#111111",
+   "description": null,
+   "id": 7,
+   "name": "area::web",
+   "project_id": 1000,
+   "text_color": "#eeeeee"
+  }
+ ],
+ "name": "empty_dataset",
+ "now": "2025-03-01T12:00:00.000Z",
+ "rules": [
+  {
+   "name": "10_global.yaml",
+   "text": "\nproject_ids: []\nteam: default\nclassification:\n  type:\n    Bug:\n      labels: [\"type::bug\"]\n      title: [\"contains:crash\", \"regex:(?i)\\\\bfix\\\\b\"]\n    Feature:\n      labels: [\"type::feature\"]\n    Task:\n      labels: [\"type::task\"]\n    Epic:\n      labels: [\"type::epic\"]\n  impact:\n    Critical:\n      labels: [\"impact::critical\"]\n    High:\n      labels: [\"impact::high\"]\n  priority:\n    P1:\n      labels: [\"priority::1\"]\n    P2:\n      labels: [\"priority::2\"]\n    P3:\n      labels: [\"priority::3\"]\ncontexts:\n  rules:\n    - name: ProjectA\n      labels: [\"contains:project::A\"]\n    - name: ProjectB\n      labels: [\"contains:project::B\"]\nworkflow:\n  stages:\n    - name: Design\n      labels: [\"workflow::design\"]\n      type: active\n      description: Global design stage\n    - name: Review\n      labels: [\"workflow::review\"]\n      type: waiting\n      description: Peer review\n    - name: Shipped\n      labels: [\"workflow::shipped\"]\n      type: completed\ncolors:\n  primary: \"#123456\"\n  weird: 12\n  global:\n    Bug: \"#aa0000\"\n    not_a_color: 7\n  Light:\n    P1: \"#cc0044\"\n    task: \"#112233\"\n  dark:\n    p1: \"#ff0055\"\n    epic: \"#445566\"\n"
+  },
+  {
+   "name": "20_alpha.yaml",
+   "text": "\nproject_ids: [101]\nteam: alpha\nclassification:\n  type:\n    Bug:\n      labels: [\"type::bug\"]\n      title: [\"contains:crash\"]\n    Feature:\n      labels: [\"type::feature\"]\n  impact:\n    High:\n      labels: [\"impact::high\"]\n  priority:\n    Urgent:\n      labels: [\"priority::urgent\"]\n    Normal:\n      labels: [\"priority::normal\"]\ncontexts:\n  require_assignment: true\n  rules:\n    - name: Web\n      labels: [\"exact:area::web\"]\n    - name: Api\n      labels: [\"contains:area::api\"]\n      title: [\"contains:endpoint\"]\nworkflow:\n  stages:\n    - name: Design\n      labels: [\"stage::design\"]\n      type: active\n      description: Alpha design stage\n    - name: QA\n      labels: [\"stage::qa\"]\n      type: waiting\n      description: QA queue\nvalidation:\n  stale_threshold_days: 14\ncolors:\n  global:\n    bug: \"#000001\"\n"
+  }
+ ],
+ "sync_state": {
+  "last_full_sync_at": "2025-02-27T06:00:00+00:00",
+  "projects": {
+   "101": {
+    "issue_count": 7,
+    "last_sync_at": "2025-03-01T11:30:00",
+    "last_updated_at": "2025-03-01T09:00:00",
+    "project_id": 101
+   },
+   "202": {
+    "issue_count": 4,
+    "last_error": "403 Forbidden",
+    "last_sync_at": "2025-02-28T12:00:00Z",
+    "last_updated_at": "2025-02-28T09:00:00Z",
+    "project_id": 202
+   },
+   "303": {
+    "project_id": 303
+   }
+  }
+ },
+ "version": "9.9.9-test"
+}

@@ -1,0 +1,7 @@
+dist/
+stage/
+*.vsix
+webview/
+template-rules/
+media/icon.png
+.vscode-test/

@@ -1,0 +1,368 @@
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { NodeSqliteDriver } from "../../src/drivers/nodeSqlite.js";
+import { PulseEngine } from "../../src/engine.js";
+import { NodeRuleFileStore } from "../../src/fs/nodeRuleFileStore.js";
+import { createLocalHandlers } from "../../src/host/local.js";
+import type { RuleSetBody } from "../../src/host/ruleBody.js";
+import { TRANSPORT_METHOD_NAMES } from "../../src/host/types.js";
+import type { TransportHandlers } from "../../src/host/types.js";
+import { BASE_URL, MockGitLab, restIssue } from "../gitlab/mockGitLab.js";
+
+const TEMPLATE_RULE = `
+project_ids: []
+team: "default"
+classification:
+  priority:
+    P1:
+      labels: ["priority::1"]
+    P2:
+      labels: ["priority::2"]
+workflow:
+  stages:
+    - name: "Review"
+      labels: ["workflow::review"]
+      type: "waiting"
+      description: "Peer review"
+`;
+
+const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+const SECRET = "0123456789abcdef0123456789abcdef";
+
+let tmp: string;
+let gitlab: MockGitLab;
+let engine: PulseEngine;
+let handlers: TransportHandlers;
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+async function createEngine(token: string | null): Promise<PulseEngine> {
+  const templateDir = join(tmp, "template");
+  mkdirSync(templateDir, { recursive: true });
+  const template = new NodeRuleFileStore(templateDir);
+  await template.write("default.yaml", TEMPLATE_RULE);
+  const created = new PulseEngine({
+    driver: new NodeSqliteDriver(":memory:"),
+    ruleFiles: new NodeRuleFileStore(join(tmp, "rules")),
+    templateRules: template,
+    fetch: gitlab.fetch,
+    gitlab: { baseUrl: BASE_URL, token },
+    projectIds: [1],
+    version: "9.9.9",
+  });
+  await created.init();
+  return created;
+}
+
+beforeEach(async () => {
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  tmp = mkdtempSync(join(tmpdir(), "pulse-host-local-"));
+  gitlab = new MockGitLab();
+  gitlab.addProject(
+    1,
+    [1, 2, 3].map((iid) =>
+      restIssue(1, iid, `2025-01-01T10:0${iid}:00.000Z`, { labels: ["priority::1"] }),
+    ),
+  );
+  engine = await createEngine("profile-pat");
+  handlers = createLocalHandlers(engine, { token: "profile-pat" });
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  rmSync(tmp, { recursive: true, force: true });
+});
+
+async function defaultRule(): Promise<{ revision: string; rule: RuleSetBody }> {
+  const first = (await handlers.fetchRules()).rule_sets[0];
+  if (!first) throw new Error("template rules missing");
+  return { revision: first.revision, rule: first.rule };
+}
+
+describe("local handlers: coverage", () => {
+  it("answers every transport method", () => {
+    expect(Object.keys(handlers).sort()).toEqual([...TRANSPORT_METHOD_NAMES].sort());
+  });
+});
+
+describe("local handlers: dashboard and admin", () => {
+  it("maps run/collector to a sync and fetchDashboard to the engine payload", async () => {
+    const job = await handlers.runCollector();
+    expect(job).toMatchObject({ step: "Collector (L1)", returncode: 0, success: true });
+    expect(job.stdout).toContain("Project 1: synced");
+
+    const payload = await handlers.fetchDashboard();
+    expect(payload.issues).toHaveLength(3);
+    expect(payload.version).toBe("9.9.9");
+  });
+
+  it("reports a failed sync as a failed job, not an exception", async () => {
+    const tokenless = createLocalHandlers(await createEngine(null), { token: null });
+    const job = await tokenless.runCollector();
+    expect(job).toMatchObject({ returncode: 1, success: false });
+    expect(job.stderr).toContain("No GitLab token");
+  });
+
+  it("maps run/processor and clear-cache to cache invalidation", async () => {
+    await handlers.runCollector();
+    const first = await handlers.fetchDashboard();
+    expect(await handlers.fetchDashboard()).toBe(first);
+
+    expect(await handlers.runProcessor()).toMatchObject({ step: "Processor (L2)", success: true });
+    const rebuilt = await handlers.fetchDashboard();
+    expect(rebuilt).not.toBe(first);
+
+    expect(await handlers.clearDashboardCache()).toEqual({ ok: true });
+    expect(await handlers.fetchDashboard()).not.toBe(rebuilt);
+  });
+
+  it("treats the single-user profile as always authenticated", async () => {
+    expect(await handlers.fetchAdminStatus()).toEqual({ authenticated: true });
+    expect(await handlers.adminLogin("anything")).toEqual({ authenticated: true });
+    expect(await handlers.adminLogout()).toEqual({ authenticated: true });
+  });
+
+  it("reports the scheduler as off while this host does not run it", async () => {
+    expect(await handlers.fetchSyncSchedulerStatus()).toMatchObject({ enabled: false, running: false });
+  });
+});
+
+describe("local handlers: rules", () => {
+  it("lists the template rules, then saves a revision into the user rules", async () => {
+    const listing = await handlers.fetchRules();
+    expect(listing.source).toBe("template");
+    expect(listing.default_name).toBe("default");
+
+    const { revision, rule } = await defaultRule();
+    const saved = await handlers.saveRuleSet("default", revision, { ...rule, team: "renamed" });
+    expect(saved.rule_set.rule.team).toBe("renamed");
+    expect(saved.job).toMatchObject({ step: "Processor (L2)", success: true });
+    expect((await handlers.fetchRules()).source).toBe("user");
+
+    const versions = await handlers.fetchRuleVersions("default");
+    expect(versions.versions.length).toBeGreaterThan(0);
+    const id = versions.versions[0]?.id ?? "";
+    expect((await handlers.fetchRuleVersion("default", id)).rule.team).toBe("default");
+  });
+
+  it("maps a stale revision to 409", async () => {
+    const { revision, rule } = await defaultRule();
+    await handlers.saveRuleSet("default", revision, rule);
+    await expect(handlers.saveRuleSet("default", revision, rule)).rejects.toMatchObject({
+      status: 409,
+      message: "These rules were changed by someone else. Reload to see the latest version.",
+    });
+  });
+
+  it("maps unknown and invalid names to 404 and 422", async () => {
+    await expect(handlers.fetchRuleText("missing")).rejects.toMatchObject({ status: 404 });
+    await expect(handlers.fetchRuleText("../escape")).rejects.toMatchObject({ status: 422 });
+  });
+
+  it("maps validation problems to 422 with the problem list", async () => {
+    const { revision, rule } = await defaultRule();
+    const [category] = rule.classification;
+    if (!category) throw new Error("template has no classification");
+    const duplicated: RuleSetBody = { ...rule, classification: [category, category] };
+
+    const error = await handlers.saveRuleSet("default", revision, duplicated).catch((e: unknown) => e);
+    expect(error).toMatchObject({
+      status: 422,
+      message: "1 problem needs fixing before these rules can be saved.",
+    });
+    expect((error as { problems: { path: string }[] }).problems[0]?.path).toContain("classification.");
+
+    const preview = await handlers.previewRuleSet("default", duplicated);
+    expect(preview.impact).toBeNull();
+    expect(preview.problems).toHaveLength(1);
+  });
+
+  it("rejects a malformed rule body with 422", async () => {
+    await expect(handlers.previewRuleSet("default", { team: 5 } as never)).rejects.toMatchObject({ status: 422 });
+    await expect(handlers.createRuleSet(null as never)).rejects.toMatchObject({ status: 422 });
+  });
+
+  it("previews an unsaved edit over the stored issues", async () => {
+    await handlers.runCollector();
+    const { rule } = await defaultRule();
+    const preview = await handlers.previewRuleSet("default", rule);
+    expect(preview.problems).toEqual([]);
+    expect(preview.impact?.total_issues).toBe(3);
+  });
+
+  it("creates a rule set named after its team and protects the default one from deletion", async () => {
+    const { rule } = await defaultRule();
+    const created = await handlers.createRuleSet({ ...rule, team: "Platform", project_ids: [7] });
+    expect(created.rule_set.name).toBe("platform");
+
+    const listing = await handlers.fetchRules();
+    expect(listing.rule_sets.map((s) => s.name).sort()).toEqual(["default", "platform"]);
+    const standard = listing.rule_sets.find((s) => s.name === "default");
+    await expect(handlers.deleteRuleSet("default", standard?.revision ?? "")).rejects.toMatchObject({
+      status: 422,
+      message: "The rule set that applies to all other projects cannot be deleted.",
+    });
+
+    expect((await handlers.deleteRuleSet("platform", created.rule_set.revision)).job.success).toBe(true);
+    expect((await handlers.fetchRules()).rule_sets.map((s) => s.name)).toEqual(["default"]);
+  });
+
+  it("reads and saves rule text through the YAML parser", async () => {
+    const { revision } = await defaultRule();
+    const { text } = await handlers.fetchRuleText("default");
+    expect(text).toContain("priority");
+
+    await expect(handlers.saveRuleText("default", revision, "team: [unclosed")).rejects.toMatchObject({
+      status: 422,
+    });
+    const saved = await handlers.saveRuleText("default", revision, text.replace('"default"', '"edited"'));
+    expect(saved.rule_set.rule.team).toBe("edited");
+  });
+
+  it("previews and imports a rule file as a copy", async () => {
+    const yaml =
+      'project_ids: [9]\nteam: "Imported"\nclassification:\n  priority:\n    P1:\n      labels: ["p1"]\n';
+
+    await expect(handlers.previewRuleImport("imported", "team: [unclosed")).rejects.toMatchObject({
+      status: 422,
+    });
+    const preview = await handlers.previewRuleImport("imported", yaml);
+    expect(preview.problems).toEqual([]);
+    expect(preview.impact).not.toBeNull();
+
+    const imported = await handlers.importRuleText("imported", yaml);
+    expect(imported.rule_set.name).toBe("imported");
+    expect((await handlers.fetchRules()).rule_sets.map((s) => s.name)).toContain("imported");
+
+    await expect(handlers.importRuleText("../bad", yaml)).rejects.toMatchObject({ status: 422 });
+  });
+});
+
+describe("local handlers: live GitLab", () => {
+  const authorization = (index: number): string | undefined =>
+    gitlab.requestsTo(/\/api\/v4\/user$/)[index]?.headers.Authorization;
+
+  it("uses the webview's token first, then the profile token, and maps GitLab statuses", async () => {
+    gitlab.override = (request) =>
+      request.path === "/api/v4/user"
+        ? json({ name: "Ada", username: "ada", avatar_url: null, web_url: null })
+        : undefined;
+    expect(await handlers.fetchGitLabUser(null)).toMatchObject({ username: "ada" });
+    await handlers.fetchGitLabUser("webview-pat");
+    await handlers.fetchGitLabUser("   ");
+    expect([0, 1, 2].map(authorization)).toEqual([
+      "Bearer profile-pat",
+      "Bearer webview-pat",
+      "Bearer profile-pat",
+    ]);
+
+    for (const [status, message] of [
+      [401, "GitLab rejected the access token."],
+      [403, "GitLab denied this action for your account."],
+      [404, "Not found in GitLab."],
+      [500, "GitLab request failed."],
+    ] as const) {
+      gitlab.override = () => json({ message: "x" }, status);
+      await expect(handlers.fetchGitLabUser(null)).rejects.toMatchObject({
+        status: status === 500 ? 502 : status,
+        message,
+      });
+    }
+  });
+
+  it("passes the webview's token to every GitLab call", async () => {
+    await handlers.runCollector();
+    gitlab.override = (request) => {
+      if (request.path.includes("/uploads/")) return new Response(PNG);
+      if (request.path.endsWith("/labels")) return json([]);
+      if (request.path === "/api/v4/projects/1") return json({ id: 1 });
+      return undefined;
+    };
+    gitlab.requests.length = 0;
+
+    await handlers.fetchProjectLabels(1, "webview-pat");
+    await handlers.fetchIssueUpload(1, SECRET, "a.png", "webview-pat");
+    await handlers.syncProject(1, "webview-pat");
+
+    const live = gitlab.requests.filter((r) => /\/(labels|uploads\/.*|projects\/1)$/.test(r.path));
+    expect(live.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(live.map((r) => r.headers.Authorization))).toEqual(new Set(["Bearer webview-pat"]));
+  });
+
+  it("requires a token for live calls", async () => {
+    const tokenless = createLocalHandlers(engine, { token: null });
+    await expect(tokenless.fetchGitLabUser(null)).rejects.toMatchObject({
+      status: 401,
+      message: "A personal GitLab access token is required for this action.",
+    });
+    await expect(tokenless.postIssueNote(1, 1, "hi")).rejects.toMatchObject({ status: 401 });
+    gitlab.override = () => json({ name: "Ada", username: "ada" });
+    await expect(tokenless.fetchGitLabUser("webview-pat")).resolves.toMatchObject({ username: "ada" });
+  });
+
+  it("validates note and label bodies", async () => {
+    await expect(handlers.postIssueNote(1, 1, "  ")).rejects.toMatchObject({ status: 422 });
+    await expect(handlers.updateIssueLabels(1, 1, [], [])).rejects.toMatchObject({ status: 422 });
+  });
+
+  it("returns uploads as base64 with the sniffed image type", async () => {
+    gitlab.override = (request) =>
+      request.path.includes("/uploads/")
+        ? new Response(PNG, { status: 200, headers: { "Content-Type": "application/octet-stream" } })
+        : undefined;
+    const upload = await handlers.fetchIssueUpload(1, SECRET, "shot.png");
+    expect(upload.contentType).toBe("image/png");
+    expect(Buffer.from(upload.base64, "base64")).toEqual(Buffer.from(PNG));
+  });
+
+  it("rejects non-image uploads, bad secrets, and traversal names", async () => {
+    gitlab.override = (request) =>
+      request.path.includes("/uploads/")
+        ? new Response("plain text", { status: 200, headers: { "Content-Type": "text/plain" } })
+        : undefined;
+    await expect(handlers.fetchIssueUpload(1, SECRET, "notes.txt")).rejects.toMatchObject({ status: 415 });
+    await expect(handlers.fetchIssueUpload(1, "short", "a.png")).rejects.toMatchObject({ status: 422 });
+    await expect(handlers.fetchIssueUpload(1, SECRET, "..")).rejects.toMatchObject({ status: 422 });
+    await expect(handlers.fetchIssueUpload(1, SECRET, "a/b.png")).rejects.toMatchObject({ status: 422 });
+  });
+
+  it("never lets a bad id reach GitLab", async () => {
+    gitlab.requests.length = 0;
+    for (const bad of ["../../admin", "1/../2", 0, -3, 1.5, NaN, 2 ** 60, null, undefined]) {
+      await expect(handlers.fetchIssueDetail(bad as never, 1), String(bad)).rejects.toMatchObject({ status: 422 });
+      await expect(handlers.fetchProjectLabels(bad as never), String(bad)).rejects.toMatchObject({ status: 422 });
+      await expect(handlers.fetchIssueUpload(bad as never, SECRET, "a.png"), String(bad)).rejects.toMatchObject({
+        status: 422,
+      });
+      await expect(handlers.postIssueNote(1, bad as never, "x"), String(bad)).rejects.toMatchObject({ status: 422 });
+      await expect(handlers.syncProject(bad as never), String(bad)).rejects.toMatchObject({ status: 422 });
+    }
+    await expect(handlers.updateIssueLabels(1, 2, "a" as never, [])).rejects.toMatchObject({ status: 422 });
+    await expect(handlers.updateIssueLabels(1, 2, [5 as never], [])).rejects.toMatchObject({ status: 422 });
+    await expect(handlers.fetchIssueDetail(1, 2, 5 as never)).rejects.toMatchObject({ status: 422 });
+    await expect(handlers.fetchRuleText({} as never)).rejects.toMatchObject({ status: 422 });
+    expect(gitlab.requests).toEqual([]);
+  });
+
+  it("syncs only the written project and refuses an untracked one", async () => {
+    await handlers.runCollector();
+    const sync = vi.spyOn(engine, "sync");
+    gitlab.override = (request) => (request.path === "/api/v4/projects/1" ? json({ id: 1 }) : undefined);
+    expect(await handlers.syncProject(1)).toEqual({ success: true });
+    expect(sync).toHaveBeenCalledWith({ projectIds: [1] });
+    await expect(handlers.syncProject(99)).rejects.toMatchObject({
+      status: 404,
+      message: "Project is not tracked by GitLab Pulse.",
+    });
+  });
+});

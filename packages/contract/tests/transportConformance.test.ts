@@ -1,0 +1,1105 @@
+/**
+ * Transport conformance: the UI talks to a `PulseTransport`, and the three ways
+ * it reaches data must behave alike. Every transport method runs through
+ *
+ *   http    `HttpTransport` against `apps/server` (`createApp`) on a random port,
+ *   local   `VsCodeBridgeTransport` over an in-memory loopback to core's
+ *           `createLocalHandlers` (a Local profile),
+ *   remote  `VsCodeBridgeTransport` over a loopback to core's
+ *           `createRemoteHandlers`, forwarding to a second `apps/server`,
+ *
+ * with the same inputs, and the three results must be equal after
+ * normalization, errors included (`ApiError` status, message, problems).
+ *
+ * Isolation: each target has its own mock GitLab (built from one fixed
+ * anchor, so the datasets are identical), its own engine, SQLite file and rule
+ * directory. Cases run in the same order on every target, so write cases leave
+ * the three targets in the same state. The engines share one fixed clock, so
+ * `generated_at`, sync times and rule-history ids come out equal and need no
+ * scrubbing; only the mock GitLab's own URL is replaced.
+ *
+ * Intentional differences are written down in `KNOWN_LOCAL_DIFFERENCES` below
+ * and asserted explicitly per case (`local`), never skipped:
+ *  - A Local profile has one user, the owner, so it is always admin
+ *    authenticated: no admin login, no 401 on admin calls.
+ *  - It has no server token: GitLab calls need the user's token (401 without),
+ *    and `server_write_enabled` is always true.
+ *  - Only the bridge transports have `subscribeHostEvents`; `HttpTransport` does not.
+ */
+
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import type { Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { serve } from "@hono/node-server";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { PulseEngine, createLocalHandlers, createRemoteHandlers } from "@gitlab-pulse/core";
+import type { TransportHandlers } from "@gitlab-pulse/core";
+import { NodeSqliteDriver } from "@gitlab-pulse/core/drivers/node-sqlite";
+import { NodeRuleFileStore } from "@gitlab-pulse/core/fs/node";
+
+import { bridgeHandlers, parseRpcRequest } from "../../../apps/vscode/src/rpc";
+import { createApp } from "../../../apps/server/src/app";
+import { VsCodeBridgeTransport, handleRpcRequest } from "../../ui/src/lib/bridge";
+import type { PulseRpcResponse } from "../../ui/src/lib/bridge";
+import { ApiError, HttpTransport } from "../../ui/src/lib/transport";
+import type { PulseHostEvent, PulseTransport } from "../../ui/src/lib/transport";
+import type { RuleProblem, RuleSetBody } from "../../ui/src/lib/types";
+import { SECRETS, SERVER_TOKEN, USER_TOKEN } from "../src/dataset.js";
+import { MockGitLab } from "../src/mockGitLab.js";
+import { normalize } from "../src/normalize.js";
+import { ADMIN_PASSWORD } from "../src/servers.js";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const RULES_TEMPLATE = resolve(here, "..", "..", "..", "app", "config", "rules");
+const TOKEN_KEY = "pulse_gitlab_token";
+const realFetch = globalThis.fetch;
+
+/** Every method of `PulseTransport` except the optional event subscription (tested on its own). */
+const METHODS = {
+  fetchDashboard: true,
+  fetchSyncSchedulerStatus: true,
+  fetchAdminStatus: true,
+  adminLogin: true,
+  adminLogout: true,
+  runCollector: true,
+  runProcessor: true,
+  clearDashboardCache: true,
+  fetchRules: true,
+  saveRuleSet: true,
+  previewRuleSet: true,
+  createRuleSet: true,
+  deleteRuleSet: true,
+  fetchRuleVersions: true,
+  fetchRuleVersion: true,
+  fetchRuleText: true,
+  saveRuleText: true,
+  importRuleText: true,
+  previewRuleImport: true,
+  fetchGitLabUser: true,
+  fetchIssueDetail: true,
+  fetchIssueUpload: true,
+  fetchProjectLabels: true,
+  postIssueNote: true,
+  updateIssueLabels: true,
+  syncProject: true,
+} as const satisfies Record<Exclude<keyof PulseTransport, "subscribeHostEvents">, true>;
+type Method = keyof typeof METHODS;
+
+/** Methods without an error path: they take no input and need no permission (an anonymous session is an answer, not an error). */
+const NO_ERROR_PATH: ReadonlySet<Method> = new Set([
+  "fetchDashboard",
+  "fetchSyncSchedulerStatus",
+  "fetchAdminStatus",
+  "adminLogout",
+  "fetchRules",
+]);
+
+// ---- Outcomes ------------------------------------------------------------------
+
+type Outcome =
+  | { ok: true; value: unknown }
+  | { ok: false; status: number; message: string; problems: RuleProblem[] };
+
+const ok = (value: unknown): Outcome => ({ ok: true, value });
+const fail = (status: number, message: string, problems: RuleProblem[] = []): Outcome => ({
+  ok: false,
+  status,
+  message,
+  problems,
+});
+
+/** A thrown error that is not an `ApiError` is a conformance failure, so it gets status -1. */
+async function capture(task: () => Promise<unknown>, scrub: (text: string) => string): Promise<Outcome> {
+  try {
+    const value = await task();
+    return ok(normalize(JSON.parse(scrub(JSON.stringify(value ?? null)))));
+  } catch (error) {
+    if (error instanceof ApiError) {
+      return { ok: false, status: error.status, message: scrub(error.message), problems: error.problems };
+    }
+    return fail(-1, `not an ApiError: ${error instanceof Error ? error.stack : String(error)}`);
+  }
+}
+
+// ---- Targets ---------------------------------------------------------------------
+
+type Label = "http" | "local" | "remote";
+
+interface Target {
+  label: Label;
+  /** The data directory; rule file paths in responses name it. */
+  dir: string;
+  transport: PulseTransport;
+  mock: MockGitLab;
+  /** Pushes a host event to the webview side; bridge targets only. */
+  push?: (event: PulseHostEvent) => void;
+}
+
+const cleanups: (() => Promise<void> | void)[] = [];
+const FIXED_NOW = new Date(Math.floor(Date.now() / 1000) * 1000);
+
+interface Backend {
+  engine: PulseEngine;
+  mock: MockGitLab;
+  dir: string;
+}
+
+/** A mock GitLab, an engine on its own temp dir, synced once. */
+async function startBackend(): Promise<Backend> {
+  const dir = mkdtempSync(join(tmpdir(), "pulse-transport-"));
+  const mock = await MockGitLab.start(FIXED_NOW.getTime());
+  const driver = new NodeSqliteDriver(join(dir, "pulse.db"));
+  cleanups.push(async () => {
+    driver.close();
+    await mock.stop();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const engine = new PulseEngine({
+    driver,
+    ruleFiles: new NodeRuleFileStore(join(dir, "rules")),
+    templateRules: new NodeRuleFileStore(RULES_TEMPLATE),
+    fetch: realFetch,
+    gitlab: { baseUrl: mock.url, token: SERVER_TOKEN },
+    projectIds: [99, 101],
+    version: "conformance",
+    now: () => FIXED_NOW,
+  });
+  await engine.init();
+  const summary = await engine.sync({});
+  if (summary.failed_projects.length > 0) throw new Error(`initial sync failed: ${JSON.stringify(summary)}`);
+  return { engine, mock, dir };
+}
+
+/** `apps/server`'s app around `engine`, listening on a random local port. */
+async function listen(engine: PulseEngine): Promise<string> {
+  const uiDist = mkdtempSync(join(tmpdir(), "pulse-transport-ui-"));
+  mkdirSync(join(uiDist, "assets"));
+  const app = createApp(engine, {
+    gitlabToken: SERVER_TOKEN,
+    defaultUserToken: null,
+    adminPassword: ADMIN_PASSWORD,
+    uiDist,
+    version: "conformance",
+  });
+  const server = await new Promise<Server>((resolveServer) => {
+    const created = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 }, () => resolveServer(created as Server));
+  });
+  cleanups.push(async () => {
+    server.closeAllConnections();
+    await new Promise<void>((done) => server.close(() => done()));
+    rmSync(uiDist, { recursive: true, force: true });
+  });
+  return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+}
+
+/**
+ * The webview/host pair of the bridge hosts, in one process: requests and
+ * replies go through JSON, as `postMessage` does, and the handlers are wrapped
+ * with the extension's own HostError to ApiError mapping (`apps/vscode/src/rpc.ts`).
+ */
+function loopback(handlers: TransportHandlers): { transport: VsCodeBridgeTransport; push: (e: PulseHostEvent) => void } {
+  const map = bridgeHandlers(handlers);
+  let deliver: ((message: unknown) => void) | null = null;
+  const toWebview = (message: unknown): void => deliver?.(JSON.parse(JSON.stringify(message)));
+  const transport = new VsCodeBridgeTransport(
+    (request) => {
+      const parsed = parseRpcRequest(JSON.parse(JSON.stringify(request)));
+      if (parsed === null || !parsed.ok) throw new Error("the transport sent a malformed request");
+      void handleRpcRequest(map, parsed.request).then((response: PulseRpcResponse) => toWebview(response));
+    },
+    (handler) => {
+      deliver = handler;
+      return () => {
+        deliver = null;
+      };
+    },
+    { timeoutMs: 0 },
+  );
+  cleanups.push(() => transport.dispose());
+  return { transport, push: (event) => toWebview({ kind: "pulse-event", event }) };
+}
+
+let currentToken: string | null = null;
+let httpBase = "";
+const jar = new Map<string, string>();
+
+/** `fetch` for `HttpTransport` with the cookie jar a browser would supply (Node has none). */
+const jarFetch: typeof fetch = async (input, init) => {
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  const mine = url.startsWith(httpBase);
+  const headers = new Headers(init?.headers);
+  if (mine && jar.size > 0) headers.set("Cookie", [...jar].map(([k, v]) => `${k}=${v}`).join("; "));
+  const response = await realFetch(input, { ...init, headers });
+  if (mine) {
+    for (const line of response.headers.getSetCookie()) {
+      const pair = line.split(";")[0] ?? "";
+      const eq = pair.indexOf("=");
+      const [name, value] = [pair.slice(0, eq).trim(), pair.slice(eq + 1).trim()];
+      if (/max-age=0/i.test(line) || value === "" || value === '""') jar.delete(name);
+      else jar.set(name, value);
+    }
+  }
+  return response;
+};
+
+let targets: Target[] = [];
+
+beforeAll(async () => {
+  vi.stubGlobal("localStorage", {
+    getItem: (key: string) => (key === TOKEN_KEY ? currentToken : null),
+    setItem: () => undefined,
+    removeItem: () => undefined,
+  });
+  vi.stubGlobal("fetch", jarFetch);
+  cleanups.push(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const [forHttp, forLocal, forRemote] = [await startBackend(), await startBackend(), await startBackend()];
+  httpBase = await listen(forHttp.engine);
+  const remoteBase = await listen(forRemote.engine);
+  const local = loopback(createLocalHandlers(forLocal.engine, { token: null }));
+  const remote = loopback(createRemoteHandlers({ baseUrl: remoteBase, fetch: realFetch, token: null }));
+  targets = [
+    { label: "http", dir: forHttp.dir, transport: new HttpTransport(httpBase), mock: forHttp.mock },
+    { label: "local", dir: forLocal.dir, transport: local.transport, mock: forLocal.mock, push: local.push },
+    { label: "remote", dir: forRemote.dir, transport: remote.transport, mock: forRemote.mock, push: remote.push },
+  ];
+});
+
+afterAll(async () => {
+  for (const cleanup of cleanups.reverse()) await cleanup();
+});
+
+// ---- Cases -----------------------------------------------------------------------
+
+interface Case {
+  method: Method;
+  title: string;
+  /** Admin session to establish through the transport before the call; default "admin". */
+  auth?: "admin" | "anon";
+  /** The webview's stored GitLab token; default the user token. */
+  token?: string | null;
+  call: (t: PulseTransport) => Promise<unknown>;
+  /** The outcome all of http, local and remote must show, checked on top of their equality. */
+  expect: "ok" | { status: number; message?: string | RegExp };
+  /**
+   * An intentional Local-profile difference: what Local does instead, as a
+   * function of what the server (http) answered. Local must produce exactly this.
+   */
+  local?: { reason: string; expected: (server: Outcome) => unknown };
+}
+
+const AUTH_REQUIRED = "Admin authentication required.";
+const NEED_TOKEN = "A personal GitLab access token is required for this action.";
+const BAD_NAME = "Rule set names may only use lowercase letters, digits, '-' and '_'.";
+const CONFLICT = "These rules were changed by someone else. Reload to see the latest version.";
+const NOT_FOUND_GITLAB = "Not found in GitLab.";
+const NOT_AN_IMAGE = "Only image uploads can be shown in GitLab Pulse.";
+const LOCAL_IS_ADMIN = "A Local profile is always admin authenticated: there is no login and no 401 on admin calls.";
+const LOCAL_NO_SERVER_TOKEN = "A Local profile has no server token to fall back to; GitLab calls need the user's token.";
+
+const authenticated = (value: boolean): Outcome => ok({ authenticated: value });
+
+const blobInfo = async (blob: Blob): Promise<unknown> => ({
+  type: blob.type,
+  base64: Buffer.from(await blob.arrayBuffer()).toString("base64"),
+});
+
+const templateRule = async (t: PulseTransport): Promise<RuleSetBody> => {
+  const found = (await t.fetchRules()).rule_sets.find((set) => set.name === "default");
+  if (!found) throw new Error("the default rule set is missing");
+  return found.rule;
+};
+
+const draft = async (t: PulseTransport, overrides: Partial<RuleSetBody> = {}): Promise<RuleSetBody> => ({
+  ...structuredClone(await templateRule(t)),
+  team: "Ops Team",
+  project_ids: [101],
+  ...overrides,
+});
+
+const badRegexDraft = async (t: PulseTransport): Promise<RuleSetBody> =>
+  draft(t, {
+    team: "Regex",
+    project_ids: [556],
+    contexts: { rules: [{ name: "X", labels: ["regex:("], title: [] }], require_assignment: false },
+  } as Partial<RuleSetBody>);
+
+const revisionOf = async (t: PulseTransport, name: string): Promise<string> => {
+  const found = (await t.fetchRules()).rule_sets.find((set) => set.name === name);
+  if (!found) throw new Error(`rule set ${name} is missing`);
+  return found.revision;
+};
+
+const OPS = "ops-team";
+const IMPORTED = "imported-team";
+const UNKNOWN = "nope";
+
+/** The rule file text of `OPS` with its team renamed, for the import and text-edit cases. */
+const importText = async (t: PulseTransport): Promise<string> =>
+  (await t.fetchRuleText(OPS)).text
+    .replace(/^team:.*$/m, 'team: "Imported Team"')
+    .replace(/^project_ids:\n(- \d+\n)+/m, "project_ids:\n- 102\n");
+
+const BLANK_COMMENT = /Comment body must not be blank\./;
+
+/**
+ * Execution order matters: read-only cases first, then rule edits (create,
+ * update, versions, import, delete), then GitLab writes, then a last read of
+ * the dashboard that shows everything the writes changed.
+ */
+const CASES: Case[] = [
+  // -- reads
+  { method: "fetchDashboard", title: "returns the payload", call: (t) => t.fetchDashboard(), expect: "ok" },
+  { method: "fetchSyncSchedulerStatus", title: "returns the scheduler status", call: (t) => t.fetchSyncSchedulerStatus(), expect: "ok" },
+  { method: "fetchRules", title: "lists the template rule set without admin rights", auth: "anon", call: (t) => t.fetchRules(), expect: "ok" },
+
+  // -- admin session
+  {
+    method: "fetchAdminStatus",
+    title: "reports an anonymous session",
+    auth: "anon",
+    call: (t) => t.fetchAdminStatus(),
+    expect: "ok",
+    local: { reason: LOCAL_IS_ADMIN, expected: () => authenticated(true) },
+  },
+  { method: "fetchAdminStatus", title: "reports the admin session", call: (t) => t.fetchAdminStatus(), expect: "ok" },
+  {
+    method: "adminLogin",
+    title: "rejects a wrong password with 401",
+    auth: "anon",
+    call: (t) => t.adminLogin("wrong-password"),
+    expect: { status: 401, message: "Invalid admin password." },
+    local: { reason: "A Local profile accepts any password: it has no admin password.", expected: () => authenticated(true) },
+  },
+  { method: "adminLogin", title: "logs in with the admin password", auth: "anon", call: (t) => t.adminLogin(ADMIN_PASSWORD), expect: "ok" },
+  {
+    method: "adminLogout",
+    title: "ends the admin session",
+    call: (t) => t.adminLogout(),
+    expect: "ok",
+    local: { reason: "A Local profile cannot log out of being its own admin.", expected: () => authenticated(true) },
+  },
+  {
+    method: "adminLogout",
+    title: "is idempotent without a session",
+    auth: "anon",
+    call: (t) => t.adminLogout(),
+    expect: "ok",
+    local: { reason: "A Local profile cannot log out of being its own admin.", expected: () => authenticated(true) },
+  },
+
+  // -- pipeline
+  {
+    method: "runCollector",
+    title: "answers 401 without an admin session",
+    auth: "anon",
+    call: (t) => t.runCollector(),
+    expect: { status: 401, message: AUTH_REQUIRED },
+    local: { reason: LOCAL_IS_ADMIN, expected: () => ok(expect.objectContaining({ step: "Collector (L1)", success: true })) },
+  },
+  { method: "runCollector", title: "syncs the tracked projects", call: (t) => t.runCollector(), expect: "ok" },
+  {
+    method: "runProcessor",
+    title: "answers 401 without an admin session",
+    auth: "anon",
+    call: (t) => t.runProcessor(),
+    expect: { status: 401, message: AUTH_REQUIRED },
+    local: { reason: LOCAL_IS_ADMIN, expected: () => ok(expect.objectContaining({ step: "Processor (L2)", success: true })) },
+  },
+  { method: "runProcessor", title: "re-derives the dashboard", call: (t) => t.runProcessor(), expect: "ok" },
+  {
+    method: "clearDashboardCache",
+    title: "answers 401 without an admin session",
+    auth: "anon",
+    call: (t) => t.clearDashboardCache(),
+    expect: { status: 401, message: AUTH_REQUIRED },
+    local: { reason: LOCAL_IS_ADMIN, expected: () => ok({ ok: true }) },
+  },
+  { method: "clearDashboardCache", title: "clears the cache", call: (t) => t.clearDashboardCache(), expect: "ok" },
+
+  // -- rule sets: 401 gate (Local has none; its answers below come from the same invalid inputs)
+  {
+    method: "createRuleSet",
+    title: "answers 401 without an admin session",
+    auth: "anon",
+    call: async (t) => t.createRuleSet(await badRegexDraft(t)),
+    expect: { status: 401, message: AUTH_REQUIRED },
+    local: {
+      reason: `${LOCAL_IS_ADMIN} The invalid draft reaches validation instead.`,
+      expected: () => ({
+        ok: false,
+        status: 422,
+        message: "1 problem needs fixing before these rules can be saved.",
+        problems: [{ path: "contexts.rules.0.labels.0", message: expect.stringMatching(/^This advanced pattern is not valid/) }],
+      }),
+    },
+  },
+  {
+    method: "saveRuleSet",
+    title: "answers 401 without an admin session",
+    auth: "anon",
+    call: async (t) => t.saveRuleSet(UNKNOWN, "x", await draft(t)),
+    expect: { status: 401, message: AUTH_REQUIRED },
+    local: { reason: `${LOCAL_IS_ADMIN} The unknown name reaches the lookup instead.`, expected: () => fail(404, `Rule set '${UNKNOWN}' does not exist.`) },
+  },
+  {
+    method: "deleteRuleSet",
+    title: "answers 401 without an admin session",
+    auth: "anon",
+    call: (t) => t.deleteRuleSet(UNKNOWN, "x"),
+    expect: { status: 401, message: AUTH_REQUIRED },
+    local: { reason: `${LOCAL_IS_ADMIN} The unknown name reaches the lookup instead.`, expected: () => fail(404, `Rule set '${UNKNOWN}' does not exist.`) },
+  },
+  {
+    method: "previewRuleSet",
+    title: "answers 401 without an admin session",
+    auth: "anon",
+    call: async (t) => t.previewRuleSet(UNKNOWN, await draft(t)),
+    expect: { status: 401, message: AUTH_REQUIRED },
+    local: { reason: `${LOCAL_IS_ADMIN} The unknown name reaches the lookup instead.`, expected: () => fail(404, `Rule set '${UNKNOWN}' does not exist.`) },
+  },
+  {
+    method: "saveRuleText",
+    title: "answers 401 without an admin session",
+    auth: "anon",
+    call: (t) => t.saveRuleText(UNKNOWN, "x", "team: x\n"),
+    expect: { status: 401, message: AUTH_REQUIRED },
+    local: { reason: `${LOCAL_IS_ADMIN} The unknown name reaches the lookup instead.`, expected: () => fail(404, `Rule set '${UNKNOWN}' does not exist.`) },
+  },
+  {
+    method: "importRuleText",
+    title: "answers 401 without an admin session",
+    auth: "anon",
+    call: (t) => t.importRuleText(UNKNOWN, "team: [unterminated"),
+    expect: { status: 401, message: AUTH_REQUIRED },
+    local: {
+      reason: `${LOCAL_IS_ADMIN} The invalid text reaches parsing instead.`,
+      expected: () => ({ ok: false, status: 422, message: expect.stringMatching(/^YAML syntax error/), problems: [] }),
+    },
+  },
+  {
+    method: "previewRuleImport",
+    title: "answers 401 without an admin session",
+    auth: "anon",
+    call: (t) => t.previewRuleImport(UNKNOWN, "team: [unterminated"),
+    expect: { status: 401, message: AUTH_REQUIRED },
+    local: {
+      reason: `${LOCAL_IS_ADMIN} The invalid text reaches parsing instead.`,
+      expected: () => ({ ok: false, status: 422, message: expect.stringMatching(/./), problems: [] }),
+    },
+  },
+  {
+    method: "fetchRuleVersions",
+    title: "answers 401 without an admin session",
+    auth: "anon",
+    call: (t) => t.fetchRuleVersions("default"),
+    expect: { status: 401, message: AUTH_REQUIRED },
+    local: { reason: LOCAL_IS_ADMIN, expected: () => ok({ versions: [{ id: "template", kind: "template", saved_at: null }] }) },
+  },
+  {
+    method: "fetchRuleVersion",
+    title: "answers 401 without an admin session",
+    auth: "anon",
+    call: (t) => t.fetchRuleVersion("default", "template"),
+    expect: { status: 401, message: AUTH_REQUIRED },
+    local: { reason: LOCAL_IS_ADMIN, expected: () => ok({ rule: expect.objectContaining({ team: "default" }) }) },
+  },
+
+  // -- rule sets: create
+  {
+    method: "createRuleSet",
+    title: "rejects an invalid pattern with 422 and the problem list",
+    call: async (t) => t.createRuleSet(await badRegexDraft(t)),
+    expect: { status: 422, message: "1 problem needs fixing before these rules can be saved." },
+  },
+  {
+    method: "createRuleSet",
+    title: "rejects duplicate categories with 422",
+    call: async (t) =>
+      t.createRuleSet(
+        await draft(t, {
+          team: "Dup",
+          project_ids: [557],
+          classification: [
+            { name: "type", values: [] },
+            { name: "type", values: [] },
+          ],
+        } as Partial<RuleSetBody>),
+      ),
+    expect: { status: 422 },
+  },
+  {
+    method: "createRuleSet",
+    title: "creates a rule set named after the team and re-runs the pipeline",
+    call: async (t) => t.createRuleSet(await draft(t)),
+    expect: "ok",
+  },
+  {
+    method: "createRuleSet",
+    title: "rejects a project another rule set already claims with 422",
+    call: async (t) => t.createRuleSet(await draft(t)),
+    expect: { status: 422, message: "1 problem needs fixing before these rules can be saved." },
+  },
+
+  // -- rule sets: update
+  {
+    method: "saveRuleSet",
+    title: "answers 404 for an unknown rule set",
+    call: async (t) => t.saveRuleSet(UNKNOWN, "x", await draft(t)),
+    expect: { status: 404, message: `Rule set '${UNKNOWN}' does not exist.` },
+  },
+  {
+    method: "saveRuleSet",
+    title: "answers 422 for a bad name",
+    call: async (t) => t.saveRuleSet("Bad.Name", "x", await draft(t)),
+    expect: { status: 422, message: BAD_NAME },
+  },
+  {
+    method: "saveRuleSet",
+    title: "answers 409 for a stale revision",
+    call: async (t) => t.saveRuleSet(OPS, "stale-revision", await draft(t)),
+    expect: { status: 409, message: CONFLICT },
+  },
+  {
+    method: "saveRuleSet",
+    title: "answers 422 with problems for an invalid pattern",
+    call: async (t) => t.saveRuleSet(OPS, await revisionOf(t, OPS), await badRegexDraft(t)),
+    expect: { status: 422, message: "1 problem needs fixing before these rules can be saved." },
+  },
+  {
+    method: "saveRuleSet",
+    title: "saves with the current revision",
+    call: async (t) => {
+      const base = await draft(t);
+      return t.saveRuleSet(OPS, await revisionOf(t, OPS), { ...base, validation: { ...base.validation, stale_threshold_days: 7 } });
+    },
+    expect: "ok",
+  },
+
+  // -- rule sets: preview
+  {
+    method: "previewRuleSet",
+    title: "answers 404 for an unknown rule set",
+    call: async (t) => t.previewRuleSet(UNKNOWN, await draft(t)),
+    expect: { status: 404, message: `Rule set '${UNKNOWN}' does not exist.` },
+  },
+  {
+    method: "previewRuleSet",
+    title: "returns the problems with a 200 for an invalid draft",
+    call: async (t) => t.previewRuleSet(OPS, await badRegexDraft(t)),
+    expect: "ok",
+  },
+  {
+    method: "previewRuleSet",
+    title: "returns the impact of a draft",
+    call: async (t) => {
+      const base = await draft(t);
+      return t.previewRuleSet(OPS, { ...base, validation: { ...base.validation, stale_threshold_days: 3 } });
+    },
+    expect: "ok",
+  },
+
+  // -- rule sets: text
+  { method: "fetchRuleText", title: "returns the rule file text", auth: "anon", call: (t) => t.fetchRuleText(OPS), expect: "ok" },
+  {
+    method: "fetchRuleText",
+    title: "answers 404 for an unknown rule set",
+    auth: "anon",
+    call: (t) => t.fetchRuleText(UNKNOWN),
+    expect: { status: 404, message: `Rule set '${UNKNOWN}' does not exist.` },
+  },
+  {
+    method: "fetchRuleText",
+    title: "answers 422 for a bad name",
+    auth: "anon",
+    call: (t) => t.fetchRuleText("Bad.Name"),
+    expect: { status: 422, message: BAD_NAME },
+  },
+  {
+    method: "saveRuleText",
+    title: "answers 404 for an unknown rule set",
+    call: (t) => t.saveRuleText(UNKNOWN, "x", "team: x\n"),
+    expect: { status: 404, message: `Rule set '${UNKNOWN}' does not exist.` },
+  },
+  {
+    method: "saveRuleText",
+    title: "answers 422 for text that is not YAML",
+    call: async (t) => t.saveRuleText(OPS, await revisionOf(t, OPS), "team: [unterminated"),
+    expect: { status: 422 },
+  },
+  {
+    method: "saveRuleText",
+    title: "answers 409 for a stale revision",
+    call: async (t) => t.saveRuleText(OPS, "stale-revision", (await t.fetchRuleText(OPS)).text),
+    expect: { status: 409, message: CONFLICT },
+  },
+  {
+    method: "saveRuleText",
+    title: "saves edited text with the current revision",
+    call: async (t) => t.saveRuleText(OPS, await revisionOf(t, OPS), `${(await t.fetchRuleText(OPS)).text}\n# edited\n`),
+    expect: "ok",
+  },
+  {
+    method: "importRuleText",
+    title: "answers 422 for a bad name",
+    call: async (t) => t.importRuleText("Bad.Name", await importText(t)),
+    expect: { status: 422, message: BAD_NAME },
+  },
+  {
+    method: "importRuleText",
+    title: "answers 422 for text that is not YAML",
+    call: (t) => t.importRuleText(IMPORTED, "team: [unterminated"),
+    expect: { status: 422 },
+  },
+  {
+    method: "previewRuleImport",
+    title: "answers 422 for text that is not YAML",
+    call: (t) => t.previewRuleImport(IMPORTED, "team: [unterminated"),
+    expect: { status: 422 },
+  },
+  {
+    method: "previewRuleImport",
+    title: "returns the impact of a new rule set",
+    call: async (t) => t.previewRuleImport(IMPORTED, await importText(t)),
+    expect: "ok",
+  },
+  {
+    method: "importRuleText",
+    title: "imports text as a new rule set",
+    call: async (t) => t.importRuleText(IMPORTED, await importText(t)),
+    expect: "ok",
+  },
+
+  // -- rule sets: versions
+  {
+    method: "fetchRuleVersions",
+    title: "answers 404 for an unknown rule set",
+    call: (t) => t.fetchRuleVersions(UNKNOWN),
+    expect: { status: 404, message: `Rule set '${UNKNOWN}' does not exist.` },
+  },
+  {
+    method: "fetchRuleVersions",
+    title: "answers 422 for a bad name",
+    call: (t) => t.fetchRuleVersions("Bad.Name"),
+    expect: { status: 422, message: BAD_NAME },
+  },
+  { method: "fetchRuleVersions", title: "lists the snapshots newest first", call: (t) => t.fetchRuleVersions(OPS), expect: "ok" },
+  {
+    method: "fetchRuleVersions",
+    title: "offers the shipped template for the rule set of the same name",
+    call: (t) => t.fetchRuleVersions("default"),
+    expect: "ok",
+  },
+  {
+    method: "fetchRuleVersion",
+    title: "returns the content of a snapshot",
+    call: async (t) => t.fetchRuleVersion(OPS, (await t.fetchRuleVersions(OPS)).versions[0]?.id ?? "missing"),
+    expect: "ok",
+  },
+  { method: "fetchRuleVersion", title: "returns the shipped template", call: (t) => t.fetchRuleVersion("default", "template"), expect: "ok" },
+  {
+    method: "fetchRuleVersion",
+    title: "answers 404 for a malformed version id",
+    call: (t) => t.fetchRuleVersion(OPS, "garbage"),
+    expect: { status: 404, message: "This version does not exist." },
+  },
+  {
+    method: "fetchRuleVersion",
+    title: "answers 404 for a well-formed unknown version id",
+    call: (t) => t.fetchRuleVersion(OPS, "20250101T000000000000Z"),
+    expect: { status: 404, message: "This version does not exist." },
+  },
+  {
+    method: "fetchRuleVersion",
+    title: "answers 404 for an unknown rule set",
+    call: (t) => t.fetchRuleVersion(UNKNOWN, "template"),
+    expect: { status: 404, message: `Rule set '${UNKNOWN}' does not exist.` },
+  },
+
+  // -- rule sets: delete
+  {
+    method: "deleteRuleSet",
+    title: "answers 404 for an unknown rule set",
+    call: (t) => t.deleteRuleSet(UNKNOWN, "x"),
+    expect: { status: 404, message: `Rule set '${UNKNOWN}' does not exist.` },
+  },
+  {
+    method: "deleteRuleSet",
+    title: "answers 422 for a bad name",
+    call: (t) => t.deleteRuleSet("Bad.Name", "x"),
+    expect: { status: 422, message: BAD_NAME },
+  },
+  {
+    method: "deleteRuleSet",
+    title: "answers 409 for a stale revision",
+    call: (t) => t.deleteRuleSet(IMPORTED, "stale-revision"),
+    expect: { status: 409, message: CONFLICT },
+  },
+  {
+    method: "deleteRuleSet",
+    title: "refuses the rule set that applies to all other projects with 422",
+    call: async (t) => t.deleteRuleSet("default", await revisionOf(t, "default")),
+    expect: { status: 422, message: "The rule set that applies to all other projects cannot be deleted." },
+  },
+  {
+    method: "deleteRuleSet",
+    title: "deletes with the current revision",
+    call: async (t) => t.deleteRuleSet(IMPORTED, await revisionOf(t, IMPORTED)),
+    expect: "ok",
+  },
+  {
+    method: "deleteRuleSet",
+    title: "deletes the rule set created earlier",
+    call: async (t) => t.deleteRuleSet(OPS, await revisionOf(t, OPS)),
+    expect: "ok",
+  },
+
+  // -- GitLab: user
+  {
+    method: "fetchGitLabUser",
+    title: "validates the given token",
+    token: null,
+    call: (t) => t.fetchGitLabUser(USER_TOKEN),
+    expect: "ok",
+  },
+  {
+    method: "fetchGitLabUser",
+    title: "answers 401 without a token",
+    token: null,
+    call: (t) => t.fetchGitLabUser(null),
+    expect: { status: 401, message: NEED_TOKEN },
+  },
+  {
+    method: "fetchGitLabUser",
+    title: "passes through GitLab's 401 for a rejected token",
+    token: null,
+    call: (t) => t.fetchGitLabUser("bad-token"),
+    expect: { status: 401, message: "GitLab rejected the access token." },
+  },
+
+  // -- GitLab: issue detail
+  { method: "fetchIssueDetail", title: "returns the detail with the user's token", call: (t) => t.fetchIssueDetail(99, 2), expect: "ok", local: serverWriteFlag() },
+  {
+    method: "fetchIssueDetail",
+    title: "shows a confidential issue to a user token",
+    call: (t) => t.fetchIssueDetail(99, 9),
+    expect: "ok",
+    local: serverWriteFlag(),
+  },
+  {
+    method: "fetchIssueDetail",
+    title: "serves a tracked project with the server token when the user has none",
+    token: null,
+    call: (t) => t.fetchIssueDetail(99, 2),
+    expect: "ok",
+    local: { reason: LOCAL_NO_SERVER_TOKEN, expected: () => fail(401, NEED_TOKEN) },
+  },
+  {
+    method: "fetchIssueDetail",
+    title: "refuses a confidential issue to the server token with 403",
+    token: null,
+    call: (t) => t.fetchIssueDetail(99, 9),
+    expect: { status: 403, message: "Connect your GitLab account to view this confidential issue." },
+    local: { reason: LOCAL_NO_SERVER_TOKEN, expected: () => fail(401, NEED_TOKEN) },
+  },
+  {
+    method: "fetchIssueDetail",
+    title: "refuses an untracked project without a user token with 401",
+    token: null,
+    call: (t) => t.fetchIssueDetail(103, 1),
+    expect: { status: 401, message: "A personal GitLab access token is required for this project." },
+    local: { reason: LOCAL_NO_SERVER_TOKEN, expected: () => fail(401, NEED_TOKEN) },
+  },
+  {
+    method: "fetchIssueDetail",
+    title: "passes through GitLab's 404 for an unknown issue",
+    call: (t) => t.fetchIssueDetail(99, 999),
+    expect: { status: 404, message: NOT_FOUND_GITLAB },
+  },
+  {
+    method: "fetchIssueDetail",
+    title: "passes through GitLab's 401 for a rejected token",
+    token: "bad-token",
+    call: (t) => t.fetchIssueDetail(99, 2),
+    expect: { status: 401, message: "GitLab rejected the access token." },
+  },
+
+  // -- GitLab: uploads (type sniffing)
+  {
+    method: "fetchIssueUpload",
+    title: "sniffs a PNG served as octet-stream",
+    call: async (t) => blobInfo(await t.fetchIssueUpload(99, SECRETS.png, "screen.png")),
+    expect: "ok",
+  },
+  {
+    method: "fetchIssueUpload",
+    title: "sniffs a JPEG behind a .png name",
+    call: async (t) => blobInfo(await t.fetchIssueUpload(99, SECRETS.spoof, "actually-jpeg.png")),
+    expect: "ok",
+  },
+  {
+    method: "fetchIssueUpload",
+    title: "serves an SVG served as text/plain",
+    call: async (t) => blobInfo(await t.fetchIssueUpload(99, SECRETS.svg, "diagram.svg")),
+    expect: "ok",
+  },
+  {
+    method: "fetchIssueUpload",
+    title: "answers 415 for HTML behind an .svg name",
+    call: (t) => t.fetchIssueUpload(99, SECRETS.spoof, "script.svg"),
+    expect: { status: 415, message: NOT_AN_IMAGE },
+  },
+  {
+    method: "fetchIssueUpload",
+    title: "answers 415 for text behind a .png name",
+    call: (t) => t.fetchIssueUpload(99, SECRETS.spoof, "notes.png"),
+    expect: { status: 415, message: NOT_AN_IMAGE },
+  },
+  {
+    method: "fetchIssueUpload",
+    title: "passes through GitLab's 404 for a missing file",
+    call: (t) => t.fetchIssueUpload(99, SECRETS.png, "missing.png"),
+    expect: { status: 404, message: NOT_FOUND_GITLAB },
+  },
+  {
+    method: "fetchIssueUpload",
+    title: "serves a tracked project with the server token when the user has none",
+    token: null,
+    call: async (t) => blobInfo(await t.fetchIssueUpload(99, SECRETS.png, "screen.png")),
+    expect: "ok",
+    local: { reason: LOCAL_NO_SERVER_TOKEN, expected: () => fail(401, NEED_TOKEN) },
+  },
+
+  // -- GitLab: labels
+  { method: "fetchProjectLabels", title: "lists every label page", call: (t) => t.fetchProjectLabels(99), expect: "ok" },
+  {
+    method: "fetchProjectLabels",
+    title: "serves a tracked project with the server token when the user has none",
+    token: null,
+    call: (t) => t.fetchProjectLabels(99),
+    expect: "ok",
+    local: { reason: LOCAL_NO_SERVER_TOKEN, expected: () => fail(401, NEED_TOKEN) },
+  },
+  {
+    method: "fetchProjectLabels",
+    title: "passes through GitLab's 403",
+    call: (t) => t.fetchProjectLabels(104),
+    expect: { status: 403, message: "GitLab denied this action for your account." },
+  },
+  {
+    method: "fetchProjectLabels",
+    title: "maps a GitLab 5xx to 502",
+    call: (t) => t.fetchProjectLabels(105),
+    expect: { status: 502, message: "GitLab request failed." },
+  },
+  {
+    method: "fetchProjectLabels",
+    title: "passes through GitLab's 404",
+    call: (t) => t.fetchProjectLabels(998),
+    expect: { status: 404, message: NOT_FOUND_GITLAB },
+  },
+
+  // -- GitLab: writes
+  {
+    method: "postIssueNote",
+    title: "answers 401 without a user token",
+    token: null,
+    call: (t) => t.postIssueNote(99, 3, "hi"),
+    expect: { status: 401, message: NEED_TOKEN },
+  },
+  {
+    method: "postIssueNote",
+    title: "rejects a blank comment with 422",
+    call: (t) => t.postIssueNote(99, 3, "   "),
+    expect: { status: 422, message: BLANK_COMMENT },
+  },
+  {
+    method: "postIssueNote",
+    title: "passes through GitLab's 404 for an unknown issue",
+    call: (t) => t.postIssueNote(99, 999, "x"),
+    expect: { status: 404, message: NOT_FOUND_GITLAB },
+  },
+  {
+    method: "postIssueNote",
+    title: "adds the note and returns the refreshed detail",
+    call: (t) => t.postIssueNote(99, 3, "conformance note"),
+    expect: "ok",
+    local: serverWriteFlag(),
+  },
+  {
+    method: "updateIssueLabels",
+    title: "answers 401 without a user token",
+    token: null,
+    call: (t) => t.updateIssueLabels(99, 3, ["x"], []),
+    expect: { status: 401, message: NEED_TOKEN },
+  },
+  {
+    method: "updateIssueLabels",
+    title: "requires at least one label with 422",
+    call: (t) => t.updateIssueLabels(99, 3, [], []),
+    expect: { status: 422, message: /Provide at least one label to add or remove\./ },
+  },
+  {
+    method: "updateIssueLabels",
+    title: "passes through GitLab's 404 for an unknown issue",
+    call: (t) => t.updateIssueLabels(99, 999, ["x"], []),
+    expect: { status: 404, message: NOT_FOUND_GITLAB },
+  },
+  {
+    method: "updateIssueLabels",
+    title: "adds and removes labels and returns the refreshed detail",
+    call: (t) => t.updateIssueLabels(99, 10, ["backend", "frontend"], ["workflow::implementation"]),
+    expect: "ok",
+    local: serverWriteFlag(),
+  },
+  {
+    method: "syncProject",
+    title: "answers 401 without a user token",
+    token: null,
+    call: (t) => t.syncProject(99),
+    expect: { status: 401, message: NEED_TOKEN },
+  },
+  {
+    method: "syncProject",
+    title: "answers 404 for a project Pulse does not track",
+    call: (t) => t.syncProject(103),
+    expect: { status: 404, message: "Project is not tracked by GitLab Pulse." },
+  },
+  {
+    method: "syncProject",
+    title: "passes through GitLab's 401 for a rejected token",
+    token: "bad-token",
+    call: (t) => t.syncProject(99),
+    expect: { status: 401, message: "GitLab rejected the access token." },
+  },
+  {
+    method: "syncProject",
+    title: "re-syncs the project after the writes",
+    call: (t) => t.syncProject(99),
+    expect: "ok",
+  },
+
+  // -- the state everything above left behind
+  {
+    method: "fetchDashboard",
+    title: "shows the rule edits and the GitLab writes",
+    call: (t) => t.fetchDashboard(),
+    expect: "ok",
+  },
+  { method: "fetchRules", title: "lists the rule sets left after the edits", auth: "anon", call: (t) => t.fetchRules(), expect: "ok" },
+  { method: "fetchSyncSchedulerStatus", title: "is unchanged by the other calls", call: (t) => t.fetchSyncSchedulerStatus(), expect: "ok" },
+];
+
+/** Local answers what the server does, except that issue details always carry `server_write_enabled: true`. */
+function serverWriteFlag(): NonNullable<Case["local"]> {
+  return {
+    reason: "A Local profile can always write with the profile's own token, so server_write_enabled is true; the server reports whether it has a default user token (not configured here).",
+    expected: (server) =>
+      server.ok ? ok({ ...(server.value as Record<string, unknown>), server_write_enabled: true }) : server,
+  };
+}
+
+function matches(actual: string, wanted: string | RegExp): boolean {
+  return typeof wanted === "string" ? actual === wanted : wanted.test(actual);
+}
+
+async function ensureAuth(target: Target, auth: "admin" | "anon"): Promise<void> {
+  const { authenticated: isAdmin } = await target.transport.fetchAdminStatus();
+  if (auth === "admin" && !isAdmin) await target.transport.adminLogin(ADMIN_PASSWORD);
+  if (auth === "anon" && isAdmin) await target.transport.adminLogout();
+}
+
+async function runOn(target: Target, testCase: Case): Promise<Outcome> {
+  await ensureAuth(target, testCase.auth ?? "admin");
+  currentToken = testCase.token === undefined ? USER_TOKEN : testCase.token;
+  const gitlab = target.mock.url;
+  return capture(
+    () => testCase.call(target.transport),
+    (text) => text.replaceAll(gitlab, "<gitlab>").replaceAll(target.dir, "<data>"),
+  );
+}
+
+describe("transport conformance", () => {
+  describe("coverage", () => {
+    const proto = (ctor: { prototype: object }): string[] =>
+      Object.getOwnPropertyNames(ctor.prototype).filter((name) => name !== "constructor");
+    const NOT_OPERATIONS = new Set(["request", "dispose", "subscribeHostEvents"]);
+
+    it("has a case for every PulseTransport method of both implementations", () => {
+      const covered = new Set(CASES.map((c) => c.method));
+      const declared = Object.keys(METHODS);
+      for (const implementation of [proto(HttpTransport), proto(VsCodeBridgeTransport)]) {
+        const operations = implementation.filter((name) => !NOT_OPERATIONS.has(name));
+        expect(operations.sort()).toEqual([...declared].sort());
+      }
+      expect([...covered].sort()).toEqual([...declared].sort());
+    });
+
+    it("has a success case and an error case for every method that can fail", () => {
+      for (const method of Object.keys(METHODS) as Method[]) {
+        const own = CASES.filter((c) => c.method === method);
+        expect(own.some((c) => c.expect === "ok"), `${method}: success case`).toBe(true);
+        if (!NO_ERROR_PATH.has(method)) {
+          expect(own.some((c) => c.expect !== "ok"), `${method}: error case`).toBe(true);
+        }
+      }
+    });
+
+    it("gives every Local difference a reason", () => {
+      for (const c of CASES.filter((candidate) => candidate.local !== undefined)) {
+        expect(c.local?.reason.length, `${c.method}: ${c.title}`).toBeGreaterThan(20);
+      }
+    });
+  });
+
+  // One flat list, in CASES order: write cases leave all three targets in the same state for the next case.
+  it.each(CASES.map((c) => [`${c.method}: ${c.title}`, c] as const))("%s", async (_name, testCase) => {
+    const outcomes = {} as Record<Label, Outcome>;
+    for (const target of targets) outcomes[target.label] = await runOn(target, testCase);
+    const { http, local, remote } = outcomes;
+
+    if (testCase.expect === "ok") {
+      expect(http, "the case must succeed on the server").toMatchObject({ ok: true });
+    } else {
+      const { status, message } = testCase.expect;
+      expect(http, "the case must fail on the server").toMatchObject({ ok: false, status });
+      if (message !== undefined && !http.ok) expect(matches(http.message, message), `message: ${http.message}`).toBe(true);
+    }
+
+    expect(remote, "remote vs http").toEqual(http);
+    if (testCase.local === undefined) expect(local, "local vs http").toEqual(http);
+    else expectLocalOutcome(local, testCase.local.expected(http));
+  });
+
+  describe("host events", () => {
+    it("are delivered by the bridge transports only", () => {
+      const [http, local, remote] = targets;
+      expect(http?.transport.subscribeHostEvents, "HttpTransport has no host events (known difference)").toBeUndefined();
+      const event: PulseHostEvent = { type: "sync", state: "completed", message: "done" };
+      for (const target of [local, remote]) {
+        const received: PulseHostEvent[] = [];
+        const unsubscribe = target?.transport.subscribeHostEvents?.((e) => received.push(e));
+        expect(unsubscribe, `${target?.label} subscribes`).toBeTypeOf("function");
+        target?.push?.(event);
+        unsubscribe?.();
+        target?.push?.({ type: "theme", mode: "dark" });
+        expect(received, target?.label).toEqual([event]);
+      }
+    });
+  });
+});
+
+/**
+ * Local's outcome must equal `expected`; asymmetric matchers (`expect.objectContaining`,
+ * `expect.stringMatching`) stand in for values that only need a shape.
+ */
+function expectLocalOutcome(actual: Outcome, expected: unknown): void {
+  expect(actual, "local, intentionally different from http").toEqual(expected);
+}

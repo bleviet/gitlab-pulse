@@ -1,0 +1,79 @@
+{
+ "final": {
+  "errors": [],
+  "revisions": {
+   "default": "17723589cc10dde0f8621a6364d0636dc6b86f778da57302e4a62cbd22babd03",
+   "new-team": "bc47afb847b08d0c28f51f993f8e7add583403728d7b78c4f4be1e02fe59ceac"
+  },
+  "source": "user",
+  "teams": {
+   "default": "v2",
+   "new-team": "New: team"
+  },
+  "versions": {
+   "default": [
+    {
+     "id": "20260102T030407123678Z",
+     "kind": "history",
+     "saved_at": "2026-01-02T03:04:07.123678+00:00",
+     "team": "v1 é"
+    },
+    {
+     "id": "20260102T030406123567Z",
+     "kind": "history",
+     "saved_at": "2026-01-02T03:04:06.123567+00:00",
+     "team": "default"
+    },
+    {
+     "id": "template",
+     "kind": "template",
+     "saved_at": null,
+     "team": "default"
+    }
+   ],
+   "new-team": []
+  }
+ },
+ "initial": {
+  "errors": [],
+  "revisions": {
+   "default": "b25a9ba3d03492116fc872f21216632a159cfa3d4814693f9e662020f1137411",
+   "other": "a4ee563e925e59482ed777ab47307230d53088e0c297f5ffc7fdb1c06e874100"
+  },
+  "source": "template",
+  "teams": {
+   "default": "default",
+   "other": "other"
+  },
+  "versions": {
+   "default": [
+    {
+     "id": "template",
+     "kind": "template",
+     "saved_at": null,
+     "team": "default"
+    }
+   ],
+   "other": [
+    {
+     "id": "template",
+     "kind": "template",
+     "saved_at": null,
+     "team": "other"
+    }
+   ]
+  }
+ },
+ "template_files": {
+  "default.yaml": "# Template comment kept in the template only.\nproject_ids: []\nteam: \"default\"\nclassification:\n  priority:\n    P2:\n      labels: [\"priority::2\"]\n    P1:\n      labels: [\"priority::1\"]\nworkflow:\n  stages:\n    - name: \"Review\"\n      labels: [\"workflow::review\"]\n      type: \"waiting\"\ncolors:\n  light:\n    bug: \"#fff\"\n",
+  "other.yaml": "project_ids: [5]\nteam: other\n"
+ },
+ "user_files": {
+  ".history/default-20260102T030406123567Z.yaml": "# Template comment kept in the template only.\nproject_ids: []\nteam: \"default\"\nclassification:\n  priority:\n    P2:\n      labels: [\"priority::2\"]\n    P1:\n      labels: [\"priority::1\"]\nworkflow:\n  stages:\n    - name: \"Review\"\n      labels: [\"workflow::review\"]\n      type: \"waiting\"\ncolors:\n  light:\n    bug: \"#fff\"\n",
+  ".history/default-20260102T030407123678Z.yaml": "# Managed by the GitLab Pulse settings UI. Comments in this file are not preserved.\nproject_ids: []\nteam: v1 é\nclassification:\n  priority:\n    P2:\n      labels:\n      - priority::2\n      title: []\n    P1:\n      labels:\n      - priority::1\n      title: []\ncontexts:\n  rules: []\n  require_assignment: false\nworkflow:\n  stages:\n  - name: Review\n    labels:\n    - workflow::review\n    type: waiting\n    description: ''\nvalidation:\n  required_labels: {}\n  required_fields: {}\n  stale_threshold_days: 30\n  max_cycle_time_days: 90\ncolors:\n  light:\n    bug: '#fff'\n",
+  ".history/other-20260102T030408123789Z.yaml": "project_ids: [5]\nteam: other\n",
+  ".history/other-20260102T030409123900Z.yaml": "project_ids: [5]\nteam: edited\n",
+  "default.yaml": "# my comment\nteam: v2\nproject_ids: []\n",
+  "new-team.yaml": "# Managed by the GitLab Pulse settings UI. Comments in this file are not preserved.\nproject_ids:\n- 9\nteam: 'New: team'\nclassification: {}\ncontexts:\n  rules: []\n  require_assignment: false\nworkflow:\n  stages: []\nvalidation:\n  required_labels: {}\n  required_fields: {}\n  stale_threshold_days: 30\n  max_cycle_time_days: 90\ncolors:\n  light:\n    bug: '#abc'\n"
+ }
+}

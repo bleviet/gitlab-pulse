@@ -1,0 +1,34 @@
+{
+  "name": "@gitlab-pulse/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "pulse-data": "dist/tools/data.js",
+    "pulse-seed": "dist/tools/seed.js",
+    "pulse-export-demo": "dist/tools/exportDemo.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "start": "node dist/index.js",
+    "data": "node --disable-warning=ExperimentalWarning dist/tools/data.js",
+    "seed": "node --disable-warning=ExperimentalWarning dist/tools/seed.js",
+    "export-demo": "node --disable-warning=ExperimentalWarning dist/tools/exportDemo.js"
+  },
+  "engines": {
+    "node": ">=22.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.3"
+  },
+  "dependencies": {
+    "@gitlab-pulse/core": "^0.1.0",
+    "@hono/node-server": "^2.1.11",
+    "hono": "^4.13.23"
+  }
+}

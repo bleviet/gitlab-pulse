@@ -1,0 +1,56 @@
+name: Release VS Code extension
+
+# Tag a release as vscode-v<version>, matching apps/vscode/package.json.
+on:
+  push:
+    tags: ["vscode-v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      # vsce and ovsx read their tokens from these variables; they are never passed on a command line.
+      VSCE_PAT: ${{ secrets.VSCE_PAT }}
+      OVSX_PAT: ${{ secrets.OVSX_PAT }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Check the tag matches the extension version
+        run: |
+          version="$(node -p "require('./apps/vscode/package.json').version")"
+          test "vscode-v${version}" = "${GITHUB_REF_NAME}" || {
+            echo "Tag ${GITHUB_REF_NAME} does not match apps/vscode version ${version}" >&2
+            exit 1
+          }
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+      - name: Build and package
+        run: |
+          npm run build -w @gitlab-pulse/vscode
+          npm run package -w @gitlab-pulse/vscode
+
+      - name: Attach the .vsix to the GitHub release
+        run: |
+          gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1 || gh release create "${GITHUB_REF_NAME}" --generate-notes
+          gh release upload "${GITHUB_REF_NAME}" apps/vscode/gitlab-pulse-*.vsix --clobber
+
+      - name: Publish to the Visual Studio Marketplace
+        if: env.VSCE_PAT != ''
+        run: npx --no-install vsce publish --packagePath apps/vscode/gitlab-pulse-*.vsix
+
+      - name: Publish to Open VSX
+        if: env.OVSX_PAT != ''
+        run: npx --no-install ovsx publish apps/vscode/gitlab-pulse-*.vsix
