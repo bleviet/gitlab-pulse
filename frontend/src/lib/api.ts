@@ -179,8 +179,10 @@ function issuePath(projectId: number, iid: number): string {
   return `/api/gitlab/projects/${projectId}/issues/${iid}`;
 }
 
-export function fetchGitLabUser(token: string): Promise<GitLabUser> {
-  return requestJson<GitLabUser>("/api/gitlab/user", { headers: gitLabHeaders(token) });
+export function fetchGitLabUser(token?: string | null): Promise<GitLabUser> {
+  return requestJson<GitLabUser>("/api/gitlab/user", {
+    headers: token ? gitLabHeaders(token) : {},
+  });
 }
 
 export function fetchIssueDetail(

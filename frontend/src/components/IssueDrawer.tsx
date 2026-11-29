@@ -51,6 +51,8 @@ const OVERLAY_SELECTOR = '[role="dialog"], [role="menu"], [role="listbox"]';
 interface GitLabAccount {
   token: string | null;
   user: GitLabUser | null;
+  canWrite: boolean;
+  usingDefault: boolean;
   connect: (token: string) => Promise<void>;
   disconnect: () => void;
 }
@@ -72,13 +74,14 @@ function formatDate(iso: string, withTime = false): string {
   });
 }
 
-function useGitLabAccount(): GitLabAccount {
+function useGitLabAccount(serverWriteEnabled: boolean): GitLabAccount {
   const [token, setToken] = useState<string | null>(getGitLabToken);
   const [user, setUser] = useState<GitLabUser | null>(null);
+  const usingDefault = !token && serverWriteEnabled;
 
   useEffect(() => {
     const stored = getGitLabToken();
-    if (!stored) return;
+    if (!stored && !serverWriteEnabled) return;
     let cancelled = false;
     fetchGitLabUser(stored)
       .then((profile) => {
@@ -87,6 +90,7 @@ function useGitLabAccount(): GitLabAccount {
       .catch((err: unknown) => {
         if (
           !cancelled &&
+          stored &&
           err instanceof ApiError &&
           err.status === 401 &&
           getGitLabToken() === stored
@@ -98,7 +102,7 @@ function useGitLabAccount(): GitLabAccount {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [token, serverWriteEnabled]);
 
   const connect = useCallback(async (nextToken: string) => {
     const profile = await fetchGitLabUser(nextToken);
@@ -113,7 +117,7 @@ function useGitLabAccount(): GitLabAccount {
     setUser(null);
   }, []);
 
-  return { token, user, connect, disconnect };
+  return { token, user, canWrite: Boolean(token || serverWriteEnabled), usingDefault, connect, disconnect };
 }
 
 function PulseSection({
@@ -490,7 +494,7 @@ function NoteItem({ note, baseUrl, projectId, token }: NoteItemProps) {
   );
 }
 
-function ConnectForm({ account }: { account: GitLabAccount }) {
+function ConnectForm({ account, onCancel }: { account: GitLabAccount; onCancel?: () => void }) {
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -504,6 +508,7 @@ function ConnectForm({ account }: { account: GitLabAccount }) {
     try {
       await account.connect(trimmed);
       setValue("");
+      onCancel?.();
     } catch (err) {
       setError(errorMessage(err, "Could not connect to GitLab"));
     } finally {
@@ -531,6 +536,11 @@ function ConnectForm({ account }: { account: GitLabAccount }) {
         <button type="submit" className="pulse-btn-secondary" disabled={busy || !value.trim()}>
           {busy ? "Connecting..." : "Connect"}
         </button>
+        {onCancel && (
+          <button type="button" className="issue-drawer-link" onClick={onCancel} disabled={busy}>
+            Cancel
+          </button>
+        )}
       </div>
       {error && (
         <span className="issue-drawer-error" role="alert">
@@ -665,6 +675,7 @@ interface IssueGitLabProps {
   account: GitLabAccount;
   onDataChanged: () => void;
   onLoadedChange: (loaded: boolean) => void;
+  onServerWriteChange: (enabled: boolean) => void;
 }
 
 type DetailState =
@@ -672,12 +683,19 @@ type DetailState =
   | { status: "error"; message: string }
   | { status: "loaded"; detail: IssueDetail };
 
-function IssueGitLab({ issue, account, onDataChanged, onLoadedChange }: IssueGitLabProps) {
+function IssueGitLab({
+  issue,
+  account,
+  onDataChanged,
+  onLoadedChange,
+  onServerWriteChange,
+}: IssueGitLabProps) {
   const [state, setState] = useState<DetailState>({ status: "loading" });
   const [comment, setComment] = useState("");
   const [commenting, setCommenting] = useState(false);
   const [commentError, setCommentError] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [overrideOpen, setOverrideOpen] = useState(false);
   const [syncFailed, setSyncFailed] = useState(false);
   const activeRef = useRef(true);
   const { token } = account;
@@ -695,6 +713,7 @@ function IssueGitLab({ issue, account, onDataChanged, onLoadedChange }: IssueGit
     fetchIssueDetail(issue.project_id, issue.iid, controller.signal)
       .then((detail) => {
         if (controller.signal.aborted) return;
+        onServerWriteChange(Boolean(detail.server_write_enabled));
         setState({ status: "loaded", detail });
       })
       .catch((err: unknown) => {
@@ -702,7 +721,7 @@ function IssueGitLab({ issue, account, onDataChanged, onLoadedChange }: IssueGit
         setState({ status: "error", message: errorMessage(err, "Could not load issue") });
       });
     return () => controller.abort();
-  }, [issue.project_id, issue.iid, token]);
+  }, [issue.project_id, issue.iid, token, onServerWriteChange]);
 
   const afterWrite = (detail: IssueDetail) => {
     if (activeRef.current) {
@@ -805,7 +824,7 @@ function IssueGitLab({ issue, account, onDataChanged, onLoadedChange }: IssueGit
                   ))}
                   {detail.labels.length === 0 && <span className="issue-drawer-dim">None</span>}
                 </span>
-                {account.token && !pickerOpen && (
+                {account.canWrite && !pickerOpen && (
                   <button
                     type="button"
                     className="issue-drawer-link"
@@ -858,16 +877,30 @@ function IssueGitLab({ issue, account, onDataChanged, onLoadedChange }: IssueGit
       )}
 
       <section className="issue-drawer-section" aria-label="Account">
-        {account.token ? (
+        {account.canWrite ? (
           <>
             <div className="issue-drawer-row issue-drawer-account">
               <span>
                 Connected{account.user ? ` as @${account.user.username}` : ""}
+                {account.usingDefault ? " (default)" : ""}
               </span>
-              <button type="button" className="issue-drawer-link" onClick={account.disconnect}>
-                Disconnect
-              </button>
+              {account.usingDefault ? (
+                <button
+                  type="button"
+                  className="issue-drawer-link"
+                  onClick={() => setOverrideOpen((open) => !open)}
+                >
+                  Use personal token
+                </button>
+              ) : (
+                <button type="button" className="issue-drawer-link" onClick={account.disconnect}>
+                  Disconnect
+                </button>
+              )}
             </div>
+            {account.usingDefault && overrideOpen && (
+              <ConnectForm account={account} onCancel={() => setOverrideOpen(false)} />
+            )}
             {detail && (
               <form className="issue-drawer-comment" onSubmit={(e) => void handleComment(e)}>
                 <textarea
@@ -913,7 +946,8 @@ function GitLabSection({
 }: Pick<IssueDrawerProps, "issue" | "onDataChanged"> & {
   onLoadedChange: (loaded: boolean) => void;
 }) {
-  const account = useGitLabAccount();
+  const [serverWriteEnabled, setServerWriteEnabled] = useState(false);
+  const account = useGitLabAccount(serverWriteEnabled);
   return (
     <IssueGitLab
       key={`${issue.project_id}:${issue.iid}`}
@@ -921,6 +955,7 @@ function GitLabSection({
       account={account}
       onDataChanged={onDataChanged}
       onLoadedChange={onLoadedChange}
+      onServerWriteChange={setServerWriteEnabled}
     />
   );
 }

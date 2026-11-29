@@ -116,6 +116,7 @@ def client(
 ) -> TestClient:
     monkeypatch.setenv("GITLAB_URL", GITLAB)
     monkeypatch.setenv("GITLAB_TOKEN", "server-token")
+    monkeypatch.delenv("GITLAB_DEFAULT_USER_TOKEN", raising=False)
     app = create_app(service=service, frontend_dist=tmp_path / "missing_dist")
     return TestClient(app)
 
@@ -737,3 +738,45 @@ def test_upload_proxy_maps_gitlab_404(client: TestClient) -> None:
 
     assert res.status_code == 404
     assert res.json()["detail"] == "Not found in GitLab."
+
+
+def test_default_user_token_enables_writes_and_sets_flag(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GITLAB_DEFAULT_USER_TOKEN", "default-pat")
+    with respx.mock:
+        user_route = respx.get(f"{GITLAB}/api/v4/user").respond(
+            json={"name": "Root", "username": "root", "avatar_url": None, "web_url": None}
+        )
+        detail_route = respx.post(GRAPHQL_URL).respond(json=_graphql_issue([]))
+        note_route = respx.post(f"{GITLAB}/api/v4/projects/7/issues/3/notes").respond(
+            json={"id": 1}
+        )
+
+        user_res = client.get("/api/gitlab/user")
+        detail_res = client.get(DETAIL_URL)
+        note_res = client.post(f"{DETAIL_URL}/notes", json={"body": "hi"})
+
+    assert user_res.status_code == 200
+    assert user_res.json()["username"] == "root"
+    assert user_route.calls.last.request.headers["Authorization"] == "Bearer default-pat"
+    assert detail_res.status_code == 200
+    assert detail_res.json()["server_write_enabled"] is True
+    assert detail_route.calls[0].request.headers["Authorization"] == "Bearer default-pat"
+    assert note_res.status_code == 200
+    assert note_res.json()["server_write_enabled"] is True
+    assert note_route.calls.last.request.headers["Authorization"] == "Bearer default-pat"
+
+
+def test_header_token_overrides_default_user_token(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GITLAB_DEFAULT_USER_TOKEN", "default-pat")
+    with respx.mock:
+        user_route = respx.get(f"{GITLAB}/api/v4/user").respond(
+            json={"name": "Ada", "username": "ada", "avatar_url": None, "web_url": None}
+        )
+        res = client.get("/api/gitlab/user", headers=USER_HEADERS)
+
+    assert res.status_code == 200
+    assert user_route.calls.last.request.headers["Authorization"] == "Bearer user-token"

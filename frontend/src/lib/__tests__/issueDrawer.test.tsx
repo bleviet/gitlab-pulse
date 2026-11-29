@@ -554,6 +554,32 @@ describe("IssueDrawer", () => {
     });
   });
 
+  it("enables writes automatically when the server provides a default GitLab token", async () => {
+    const fetchMock = mockFetch({
+      [DETAIL_ROUTE]: () => jsonResponse(makeDetail({ server_write_enabled: true })),
+      "GET /api/gitlab/user": () =>
+        jsonResponse({ name: "Administrator", username: "root", avatar_url: null, web_url: null }),
+      "POST /api/gitlab/projects/3/issues/7/notes": () =>
+        jsonResponse(makeDetail({ server_write_enabled: true })),
+      "POST /api/gitlab/projects/3/sync": () => jsonResponse({ success: true }),
+    });
+    renderDrawer();
+
+    expect(await screen.findByText("Connected as @root (default)")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /edit labels/i })).toBeInTheDocument();
+    const textarea = screen.getByLabelText("Comment");
+    fireEvent.change(textarea, { target: { value: "Default token comment" } });
+    fireEvent.click(screen.getByRole("button", { name: "Comment" }));
+
+    await waitFor(() => expect(textarea).toHaveValue(""));
+    const noteCall = fetchMock.mock.calls.find(
+      ([url, init]) =>
+        String(url).endsWith("/notes") && (init as RequestInit | undefined)?.method === "POST",
+    );
+    const headers = (noteCall?.[1] as RequestInit).headers as Record<string, string>;
+    expect(headers["X-GitLab-Token"]).toBeUndefined();
+  });
+
   it("closes on Escape", () => {
     mockFetch({ [DETAIL_ROUTE]: () => new Promise<Response>(() => {}) });
     const props = renderDrawer();

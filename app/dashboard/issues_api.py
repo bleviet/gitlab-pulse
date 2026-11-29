@@ -43,6 +43,20 @@ def _gitlab_url() -> str:
     return os.environ.get("GITLAB_URL", "https://gitlab.com")
 
 
+def _default_user_token() -> str | None:
+    return os.environ.get("GITLAB_DEFAULT_USER_TOKEN", "").strip() or None
+
+
+def _effective_user_token(user_token: str | None) -> str | None:
+    return (user_token or "").strip() or _default_user_token()
+
+
+def _with_write_flag(detail: IssueDetailResponse) -> IssueDetailResponse:
+    if not _default_user_token():
+        return detail
+    return detail.model_copy(update={"server_write_enabled": True})
+
+
 def _is_tracked(service: DashboardService, project_id: int) -> bool:
     return (service.processed_path / f"issues_{project_id}.parquet").exists()
 
@@ -57,23 +71,25 @@ def _http_error(exc: GitLabApiError) -> HTTPException:
 
 
 def _write_client(user_token: str | None) -> GitLabIssueClient:
-    if not user_token:
+    token = _effective_user_token(user_token)
+    if not token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="A personal GitLab access token is required for this action.",
         )
-    return GitLabIssueClient(_gitlab_url(), user_token)
+    return GitLabIssueClient(_gitlab_url(), token)
 
 
 def _read_client(
     service: DashboardService, project_id: int, user_token: str | None
 ) -> tuple[GitLabIssueClient, bool]:
-    """Return a client and whether the user's own token is used.
+    """Return a client and whether a user token (header or default) is used.
 
     The server token is only used for projects Pulse already tracks.
     """
-    if user_token:
-        return GitLabIssueClient(_gitlab_url(), user_token), True
+    token = _effective_user_token(user_token)
+    if token:
+        return GitLabIssueClient(_gitlab_url(), token), True
     server_token = os.environ.get("GITLAB_TOKEN", "")
     if not server_token:
         raise HTTPException(
@@ -118,8 +134,10 @@ def create_issues_router(service: DashboardService) -> APIRouter:
     ) -> IssueDetailResponse:
         client, is_user_token = _read_client(service, project_id, x_gitlab_token)
         try:
-            return client.fetch_issue_detail(
-                project_id, iid, is_user_token, allow_confidential=is_user_token
+            return _with_write_flag(
+                client.fetch_issue_detail(
+                    project_id, iid, is_user_token, allow_confidential=is_user_token
+                )
             )
         except ConfidentialIssueError as exc:
             raise HTTPException(
@@ -194,7 +212,7 @@ def create_issues_router(service: DashboardService) -> APIRouter:
         client = _write_client(x_gitlab_token)
         try:
             client.add_note(project_id, iid, payload.body)
-            return client.fetch_issue_detail(project_id, iid, True)
+            return _with_write_flag(client.fetch_issue_detail(project_id, iid, True))
         except GitLabApiError as exc:
             raise _http_error(exc) from exc
 
@@ -211,7 +229,7 @@ def create_issues_router(service: DashboardService) -> APIRouter:
         client = _write_client(x_gitlab_token)
         try:
             client.update_labels(project_id, iid, payload.add, payload.remove)
-            return client.fetch_issue_detail(project_id, iid, True)
+            return _with_write_flag(client.fetch_issue_detail(project_id, iid, True))
         except GitLabApiError as exc:
             raise _http_error(exc) from exc
 

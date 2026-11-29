@@ -410,6 +410,7 @@ class IssueDetailResponse(BaseModel):
     closed_at: datetime | None = None
     notes: list[IssueNote] = Field(default_factory=list)
     notes_truncated: bool = False
+    server_write_enabled: bool = False
 
 
 class IssueNoteRequest(BaseModel):

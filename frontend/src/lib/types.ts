@@ -113,6 +113,7 @@ export interface IssueDetail {
   closed_at: string | null;
   notes: IssueNote[];
   notes_truncated: boolean;
+  server_write_enabled?: boolean;
 }
 
 export interface ProjectSyncResponse {
