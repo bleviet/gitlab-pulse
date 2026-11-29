@@ -147,6 +147,22 @@ class HealthResponse(BaseModel):
     status: str = "ok"
 
 
+class SyncSchedulerStatus(BaseModel):
+    """State of the in-app periodic sync scheduler."""
+
+    model_config = ConfigDict(frozen=True)
+
+    enabled: bool
+    interval_minutes: float
+    full_sync_interval_hours: float | None = None
+    running: bool = False
+    last_started_at: datetime | None = None
+    last_finished_at: datetime | None = None
+    last_success: bool | None = None
+    last_full_sync_at: datetime | None = None
+    next_run_at: datetime | None = None
+
+
 class ClassificationValueModel(BaseModel):
     """One classification value with its label and title match patterns."""
 

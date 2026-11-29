@@ -202,6 +202,8 @@ uv run python app/processor/main.py
 uv run python -m app.dashboard
 ```
 
+On a hosted instance you can skip running steps 1 and 2 by hand: set `SYNC_INTERVAL_MINUTES` (for example `60`) in `.env` and the dashboard process runs the collector and processor itself on that interval. The first run is a full sync, and further full syncs run every `FULL_SYNC_INTERVAL_HOURS` (default 24). The scheduler is off by default; see [Operations Guide](docs/guidelines/GUIDE_Operations.md) section 6.
+
 ---
 
 ## Data Management & Testing

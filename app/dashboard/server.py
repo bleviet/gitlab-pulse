@@ -1,5 +1,9 @@
 """FastAPI application factory serving the dashboard API and built React SPA."""
 
+import asyncio
+import contextlib
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -12,7 +16,8 @@ from fastapi.staticfiles import StaticFiles
 from app.dashboard.admin import AdminSessions, create_admin_router
 from app.dashboard.issues_api import create_issues_router
 from app.dashboard.rules_api import create_rules_router
-from app.dashboard.schemas import DashboardPayload, HealthResponse
+from app.dashboard.scheduler import SyncScheduler, scheduler_from_env
+from app.dashboard.schemas import DashboardPayload, HealthResponse, SyncSchedulerStatus
 from app.dashboard.service import DashboardService
 from app.processor.rule_store import RuleStore
 
@@ -30,12 +35,37 @@ def create_app(
     service: DashboardService | None = None,
     frontend_dist: Path | None = None,
     rule_store: RuleStore | None = None,
+    scheduler: SyncScheduler | None = None,
 ) -> FastAPI:
-    """Create the FastAPI application with API routes and SPA static serving."""
+    """Create the FastAPI application with API routes and SPA static serving.
+
+    Args:
+        service: Dashboard service; defaults to one reading the standard data paths
+        frontend_dist: Built SPA directory; defaults to ``frontend/dist``
+        rule_store: Rule store; defaults to the standard rules directory
+        scheduler: Periodic sync scheduler; defaults to one built from the
+            ``SYNC_INTERVAL_MINUTES`` environment variable, or none if unset
+    """
     dashboard_service = service or DashboardService()
+    sync_scheduler = scheduler or scheduler_from_env(dashboard_service)
     dist_dir = frontend_dist if frontend_dist is not None else _DEFAULT_FRONTEND_DIST
 
-    application = FastAPI(title="GitLab Pulse API", version="0.1.0")
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        task = (
+            asyncio.create_task(sync_scheduler.run_forever())
+            if sync_scheduler is not None
+            else None
+        )
+        try:
+            yield
+        finally:
+            if task is not None:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
+
+    application = FastAPI(title="GitLab Pulse API", version="0.1.0", lifespan=lifespan)
     application.add_middleware(GZipMiddleware, minimum_size=1000)
     application.add_middleware(
         CORSMiddleware,
@@ -48,6 +78,12 @@ def create_app(
     @application.get("/api/health", response_model=HealthResponse)
     def health() -> HealthResponse:
         return HealthResponse(status="ok")
+
+    @application.get("/api/sync/status", response_model=SyncSchedulerStatus)
+    def sync_status() -> SyncSchedulerStatus:
+        if sync_scheduler is None:
+            return SyncSchedulerStatus(enabled=False, interval_minutes=0)
+        return sync_scheduler.status()
 
     @application.get("/api/dashboard", response_model=DashboardPayload)
     def get_dashboard() -> DashboardPayload:

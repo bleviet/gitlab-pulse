@@ -20,8 +20,8 @@ The system follows a linear pipeline (Medallion Architecture). Steps must be exe
 ## **2. FAQ: Common Operational Tasks**
 
 ### **Q: How and when will the data be updated?**
-**A:** Data is updated **manually** or via **external scheduler** (e.g., cron, CI/CD pipeline). The system does not self-update in the background.
-- **Standard Schedule:** We recommend running the L1 Collector and L2 Processor nightly.
+**A:** Data is updated **manually**, by the **built-in scheduler**, or via an **external scheduler** (e.g., cron, CI/CD pipeline). By default the system does not self-update in the background; the built-in scheduler is off until you set `SYNC_INTERVAL_MINUTES` (see section 6).
+- **Standard Schedule:** For a hosted instance, enable the built-in scheduler. Otherwise run the L1 Collector and L2 Processor nightly.
 - **Incremental Sync:** The collector automatically uses `updated_after` to fetch only new changes since the last run.
 
 ### **Q: When will the processor be executed?**
@@ -114,9 +114,26 @@ The Collector also fetches **milestones** independently from issues.
 
 ---
 
-## **6. Automation Example (Cron)**
+## **6. Automation**
 
-To automate this daily at 2 AM:
+### **6.1. Built-in Scheduler (preferred)**
+
+The dashboard process can fetch and process data on its own. Set these variables in `.env` (or the process environment) and restart the dashboard:
+
+| Variable | Default | Meaning |
+| :--- | :--- | :--- |
+| `SYNC_INTERVAL_MINUTES` | unset (scheduler disabled) | Minutes to wait between the end of one run and the start of the next. Unset, empty, or `<= 0` disables the scheduler. |
+| `FULL_SYNC_INTERVAL_HOURS` | `24` | Hours between full syncs. `<= 0` disables periodic full syncs. |
+
+Each run executes the Collector, then the Processor only if the Collector succeeded. The first run after startup is a full sync (`--full-sync`); later runs are incremental until `FULL_SYNC_INTERVAL_HOURS` has passed since the last successful full sync. The delay is measured after a run finishes, so runs never pile up. Scheduled runs share the lock used by the admin buttons and the per-project sync, so they never overlap with them. Failed steps are logged with the tail of their stderr and retried on the next interval.
+
+`GET /api/sync/status` reports the scheduler state (`enabled`, `running`, `last_started_at`, `last_finished_at`, `last_success`, `last_full_sync_at`, `next_run_at`). It is read-only and unauthenticated.
+
+Run a single dashboard process per data directory. With several worker processes each would start its own scheduler, and the lock does not span processes.
+
+### **6.2. External Scheduler (Cron)**
+
+As an alternative, to automate this daily at 2 AM:
 
 ```bash
 0 2 * * * cd /path/to/repo && uv run python app/collector/orchestrator.py --full-sync >> logs/cron.log 2>&1

@@ -28,6 +28,9 @@ COPY --chown=appuser:appuser pyproject.toml uv.lock README.md ./
 RUN uv sync --frozen --no-dev
 
 COPY --chown=appuser:appuser . .
+# Re-sync now that the source exists, so the project's own packages (app,
+# tools) are installed and importable by scripts run as subprocesses.
+RUN uv sync --frozen --no-dev
 COPY --chown=appuser:appuser --from=frontend-builder /frontend/dist ./frontend/dist
 
 EXPOSE 8501
