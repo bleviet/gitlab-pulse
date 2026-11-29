@@ -183,7 +183,7 @@ def scenario_default_template() -> list[dict[str, Any]]:
         issue(1, title="Crash when saving", labels=["type::bug", "impact::high", "priority::1", "project::A"],
               assignee="ann"),
         issue(2, title="Add dark mode", labels=["type::feature", "priority::3", "project::B", "workflow::review"]),
-        # Bug is checked before Feature, so the title keyword wins over the label.
+        # Bug is checked before Feature, so the title word wins over the label.
         issue(3, title="Fix typo in feature list", labels=["type::feature", "project::A"]),
         # Two context labels explode into two rows.
         issue(4, title="Refactor config", labels=["type::task", "project::A", "project::B",
@@ -201,6 +201,12 @@ def scenario_default_template() -> list[dict[str, Any]]:
                created_at=ago(200), closed_at=ago(100), updated_at=ago(100)),
         issue(11, title="Stale one", labels=["type::task", "workflow::test"], updated_at=ago(45)),
         issue(12, title="Empty labels"),
+        # Title words are whole-word and case-insensitive.
+        issue(13, title="Padding in prefix and fixture", labels=["type::feature"]),
+        issue(14, title="Fix login"),
+        issue(15, title="App CRASHES on start"),
+        issue(16, title="Refactoring the cache", labels=["type::feature"]),
+        issue(17, title="Update docs and clean up"),
     ]
     return [python_fixture("default_template", [{"name": "default.yaml", "text": DEFAULT_RULES}], issues)]
 

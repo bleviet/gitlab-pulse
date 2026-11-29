@@ -16,17 +16,38 @@ project_ids: []
 team: "default"
 
 # Classification Rules: Categorize issues by Type, Impact, Priority
+#
+# A value matches an issue when ANY of its labels OR ANY of its title words
+# match. Values are checked one by one in the order written here and the first
+# value that matches wins. So an issue labelled type::feature but titled
+# "Fix login" becomes Bug, because the Bug row is checked first and "fix" in
+# the title matches it. Remove the title words of a row if you want labels
+# alone to decide.
+#
+# Title words are case-insensitive whole-word regular expressions: \bfix\b
+# matches "Fix login" but not "prefix" or "fixture". Keep them in single quotes
+# so YAML leaves the backslashes alone. Only words that reliably signal a
+# type are listed; common verbs such as "add", "update" or "clean" are left out
+# because they appear in titles of every type.
 classification:
   type:
-    Bug: 
+    Bug:
       labels: ["type::bug"]
-      title: ["contains:bug", "contains:fix", "contains:error", "contains:crash"]
+      title:
+        - 'regex:(?i)\bbugs?\b'
+        - 'regex:(?i)\bfix(es|ed)?\b'
+        - 'regex:(?i)\berrors?\b'
+        - 'regex:(?i)\bcrash(es|ed)?\b'
     Feature:
       labels: ["type::feature"]
-      title: ["contains:feature", "contains:enhancement", "contains:add"]
+      title:
+        - 'regex:(?i)\bfeatures?\b'
+        - 'regex:(?i)\benhancements?\b'
     Task:
       labels: ["type::task"]
-      title: ["contains:task", "contains:refactor", "contains:update", "contains:clean"]
+      title:
+        - 'regex:(?i)\btasks?\b'
+        - 'regex:(?i)\brefactor(s|ed|ing)?\b'
     Epic:
       labels: ["type::epic"]
       
