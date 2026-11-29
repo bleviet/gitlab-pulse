@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applySuggestions, suggestRows } from "../ruleSuggestions";
+import { applySuggestions, otherUnmappedLabels, suggestRows } from "../ruleSuggestions";
 import type { LabelInventoryItem } from "../labelInventory";
 import type { RuleSetBody } from "../types";
 
@@ -97,7 +97,123 @@ describe("suggestRows", () => {
   });
 
   it("returns nothing when no label matches", () => {
-    expect(suggestRows("type", rule(), inv(["bug", 1], ["priority::1", 1]))).toEqual([]);
+    expect(suggestRows("type", rule(), inv(["security", 1], ["priority::1", 1]))).toEqual([]);
+  });
+});
+
+function names(section: Parameters<typeof suggestRows>[0], ...labels: string[]): Array<[string, string | undefined]> {
+  return suggestRows(section, rule(), inv(...labels.map((l): [string, number] => [l, 1]))).map(
+    (s) => [s.label, s.name],
+  );
+}
+
+describe("suggestRows vocabulary for unscoped labels", () => {
+  it("maps issue type words", () => {
+    expect(
+      names("type", "bug", "Defect", "fault", "feature", "enhancement", "story", "user story",
+        "task", "chore", "maintenance", "epic", "incident", "user-story", "Bug"),
+    ).toEqual(
+      expect.arrayContaining([
+        ["bug", "Bug"], ["Defect", "Bug"], ["fault", "Bug"], ["Bug", "Bug"],
+        ["feature", "Feature"], ["enhancement", "Feature"], ["story", "Feature"],
+        ["user story", "Feature"], ["user-story", "Feature"],
+        ["task", "Task"], ["chore", "Task"], ["maintenance", "Task"],
+        ["epic", "Epic"], ["incident", "Incident"],
+      ]),
+    );
+    expect(names("type", "bug", "defect")).toHaveLength(2);
+  });
+
+  it("maps priority forms to P-rows", () => {
+    expect(
+      names("priority", "P1", "p2", "P3", "p4", "prio-1", "priority 2", "Priority_3", "urgent",
+        "critical", "high priority", "medium priority", "low priority"),
+    ).toEqual(
+      expect.arrayContaining([
+        ["P1", "P1"], ["p2", "P2"], ["P3", "P3"], ["p4", "P4"], ["prio-1", "P1"],
+        ["priority 2", "P2"], ["Priority_3", "P3"], ["urgent", "P1"], ["critical", "P1"],
+        ["high priority", "P2"], ["medium priority", "P3"], ["low priority", "P4"],
+      ]),
+    );
+  });
+
+  it("maps impact only for severity-like labels", () => {
+    expect(
+      names("impact", "severity: high", "severity-critical", "sev2", "sev1", "blocker", "major",
+        "minor", "trivial", "impact medium", "severity low"),
+    ).toEqual(
+      expect.arrayContaining([
+        ["severity: high", "High"], ["severity-critical", "Critical"], ["sev2", "High"],
+        ["sev1", "Critical"], ["blocker", "Critical"], ["major", "High"], ["minor", "Low"],
+        ["trivial", "Low"], ["impact medium", "Medium"], ["severity low", "Low"],
+      ]),
+    );
+    expect(names("impact", "high", "low", "medium", "critical")).toEqual([]);
+  });
+
+  it("maps stage words with their kind and skips backlog words", () => {
+    const stages = suggestRows(
+      "stages",
+      rule(),
+      inv(
+        ...["doing", "In Progress", "wip", "implementation", "development", "review", "Code Review",
+          "in review", "qa", "testing", "test", "verification", "blocked", "on hold", "waiting",
+          "done", "closed", "released", "resolved", "to do", "todo", "backlog", "open"].map(
+          (l): [string, number] => [l, 1],
+        ),
+      ),
+    );
+    const byLabel = Object.fromEntries(stages.map((s) => [s.label, [s.name, s.kind]]));
+    expect(byLabel).toEqual({
+      doing: ["In Progress", "active"],
+      "In Progress": ["In Progress", "active"],
+      wip: ["In Progress", "active"],
+      implementation: ["Implementation", "active"],
+      development: ["Implementation", "active"],
+      review: ["Review", "waiting"],
+      "Code Review": ["Review", "waiting"],
+      "in review": ["Review", "waiting"],
+      qa: ["Testing", "waiting"],
+      testing: ["Testing", "waiting"],
+      test: ["Testing", "waiting"],
+      verification: ["Testing", "waiting"],
+      blocked: ["Blocked", "waiting"],
+      "on hold": ["On Hold", "waiting"],
+      waiting: ["Waiting", "waiting"],
+      done: ["Done", "completed"],
+      closed: ["Done", "completed"],
+      released: ["Released", "completed"],
+      resolved: ["Done", "completed"],
+    });
+  });
+
+  it("does not guess beyond the lists", () => {
+    const labels = ["security", "cve", "project::C", "p1-urgent", "critical-incident", "In Progress soon",
+      "bugfix", "p5", "Sprint 12", "high", "workflow::unknown-thing-x"];
+    for (const section of ["type", "impact", "priority"] as const) {
+      expect(names(section, ...labels.slice(0, 10))).toEqual([]);
+    }
+    expect(names("stages", ...labels.slice(0, 10))).toEqual([]);
+  });
+
+  it("skips covered labels and applies an unscoped label as an exact pattern", () => {
+    const r = rule({
+      classification: [{ name: "type", values: [{ name: "Bug", labels: ["bug"], title: [] }] }],
+    });
+    expect(suggestRows("type", r, inv(["bug", 2], ["Defect", 1])).map((s) => s.label)).toEqual(["Defect"]);
+    const next = applySuggestions("type", r, suggestRows("type", r, inv(["Defect", 1])));
+    expect(next.classification[0].values[0]).toMatchObject({ name: "Bug", labels: ["bug", "Defect"] });
+  });
+});
+
+describe("otherUnmappedLabels", () => {
+  it("lists used labels no pattern matches, minus the given ones, by count", () => {
+    const r = rule({
+      contexts: { rules: [{ name: "Sprint", labels: ["regex:^sprint-\\d+$", "contains:project::"], title: [] }], require_assignment: false },
+      classification: [{ name: "type", values: [{ name: "Bug", labels: ["bug"], title: [] }] }],
+    });
+    const items = inv(["bug", 9], ["sprint-3", 4], ["project::A", 3], ["security", 2], ["cve", 5], ["zero", 0], ["taken", 7]);
+    expect(otherUnmappedLabels(r, items, ["taken"]).map((i) => i.name)).toEqual(["cve", "security"]);
   });
 });
 

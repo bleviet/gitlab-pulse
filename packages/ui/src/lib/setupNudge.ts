@@ -1,5 +1,5 @@
 import { buildLabelInventory } from "./labelInventory";
-import { matchesPattern } from "./rulePatterns";
+import { matchesPattern, ruleLabelPatterns } from "./rulePatterns";
 import { SUGGEST_SCOPES, suggestRows, type SuggestSection } from "./ruleSuggestions";
 import type { IssueItem, RuleSetBody, RuleSetItem, UnmappedLabel } from "./types";
 
@@ -14,17 +14,9 @@ const DISMISS_PREFIX = "pulse_setup_banner_dismissed:";
 const SECTIONS = Object.keys(SUGGEST_SCOPES) as SuggestSection[];
 const SECTION_ORDER: SuggestSection[] = ["type", "priority", "stages", "impact"];
 
-function labelPatterns(rule: RuleSetBody): string[] {
-  return [
-    ...rule.classification.flatMap((category) => category.values.flatMap((row) => row.labels)),
-    ...rule.workflow.stages.flatMap((stage) => stage.labels),
-    ...rule.contexts.rules.flatMap((context) => context.labels),
-  ];
-}
-
 /** Labels on `issues` that no classification, stage or context pattern of `rule` matches. */
 export function unmappedLabels(issues: IssueItem[], rule: RuleSetBody): UnmappedLabel[] {
-  const patterns = labelPatterns(rule);
+  const patterns = ruleLabelPatterns(rule);
   return buildLabelInventory(issues, {})
     .filter((item) => !patterns.some((pattern) => matchesPattern(pattern, item.name)))
     .map(({ name, count }) => ({ name, count }));

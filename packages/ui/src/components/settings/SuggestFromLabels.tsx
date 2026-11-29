@@ -3,6 +3,7 @@ import { Wand2 } from "lucide-react";
 import type { LabelInventoryItem } from "../../lib/labelInventory";
 import {
   applySuggestions,
+  otherUnmappedLabels,
   SUGGEST_SCOPES,
   suggestRows,
   type StageKind,
@@ -10,6 +11,8 @@ import {
 } from "../../lib/ruleSuggestions";
 import type { RuleSetBody } from "../../lib/types";
 import { rowNamesForSection } from "./sections";
+
+const OTHER_LIMIT = 20;
 
 const KIND_WORDS: Record<StageKind, string> = {
   active: "active stage",
@@ -43,13 +46,23 @@ export function SuggestFromLabels({
   onChange,
 }: SuggestFromLabelsProps) {
   const suggestions = useMemo(() => suggestRows(section, rule, inventory), [section, rule, inventory]);
+  const others = useMemo(
+    () =>
+      otherUnmappedLabels(
+        rule,
+        inventory,
+        suggestions.map((s) => s.label),
+      ),
+    [rule, inventory, suggestions],
+  );
+  const [showAll, setShowAll] = useState(false);
   const [open, setOpen] = useState(autoOpen);
   const [chosen, setChosen] = useState<Set<string>>(
     () => new Set(autoOpen ? suggestions.map((s) => s.label) : []),
   );
   const panelRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    if (autoOpen) panelRef.current?.scrollIntoView?.({ block: "nearest" });
+    if (autoOpen) panelRef.current?.scrollIntoView?.({ block: "start" });
   }, [autoOpen]);
   if (!canEdit) return null;
 
@@ -60,6 +73,24 @@ export function SuggestFromLabels({
   const openPanel = () => {
     setChosen(new Set(suggestions.map((s) => s.label)));
     setOpen(true);
+  };
+
+  const rowNames = rowNamesForSection(rule, section);
+
+  const addOther = (item: LabelInventoryItem, target: string) => {
+    const name = target === "new" ? item.name : rowNames[Number(target.slice(4))];
+    if (!name?.trim()) return;
+    onChange(
+      applySuggestions(section, rule, [
+        {
+          name,
+          label: item.name,
+          count: item.count,
+          existingRowIndex: null,
+          ...(section === "stages" ? { kind: "active" as const } : {}),
+        },
+      ]),
+    );
   };
 
   const apply = () => {
@@ -93,13 +124,13 @@ export function SuggestFromLabels({
         <div ref={panelRef} className="settings-suggest" role="group" aria-label="Suggestions from your labels">
           {suggestions.length === 0 ? (
             <p className="settings-hint">
-              No further labels of the form {scope}::… were found on your issues.
+              No labels we recognise as {NOUNS[section]} were found on your issues.
             </p>
           ) : (
             <>
               <p className="settings-hint">
-                We looked for labels of the form {scope}::… Tick the ones you want; nothing is saved
-                until you choose Save &amp; apply.
+                We recognised these by their name, such as {scope}::… or common words. Tick the ones
+                you want; nothing is saved until you choose Save &amp; apply.
               </p>
               <ul className="settings-suggest-list">
                 {suggestions.map((s) => (
@@ -126,6 +157,55 @@ export function SuggestFromLabels({
                 ))}
               </ul>
             </>
+          )}
+          {others.length > 0 && (
+            <div
+              className="settings-suggest-other"
+              role="group"
+              aria-label="Other labels on your issues not used by any rule"
+            >
+              <p className="settings-hint">
+                <strong>Other labels on your issues not used by any rule.</strong> Pick a row to add
+                one as a label matcher.
+              </p>
+              <ul className="settings-suggest-list">
+                {(showAll ? others : others.slice(0, OTHER_LIMIT)).map((item) => (
+                  <li key={item.name} className="settings-suggest-other-item">
+                    <span>
+                      {item.name} · {item.count} {item.count === 1 ? "issue" : "issues"}
+                    </span>
+                    <select
+                      className="settings-select"
+                      aria-label={`Add ${item.name} to`}
+                      value=""
+                      onChange={(e) => addOther(item, e.target.value)}
+                    >
+                      <option value="" disabled>
+                        Add to…
+                      </option>
+                      <option value="new">New row</option>
+                      {rowNames.map(
+                        (name, index) =>
+                          name.trim() && (
+                            <option key={index} value={`row:${index}`}>
+                              {name}
+                            </option>
+                          ),
+                      )}
+                    </select>
+                  </li>
+                ))}
+              </ul>
+              {others.length > OTHER_LIMIT && (
+                <button
+                  type="button"
+                  className="pulse-btn-secondary settings-btn-small"
+                  onClick={() => setShowAll(!showAll)}
+                >
+                  {showAll ? "Show fewer" : `Show all ${others.length}`}
+                </button>
+              )}
+            </div>
           )}
           <div className="settings-modal-actions">
             <button type="button" className="pulse-btn-secondary" onClick={() => setOpen(false)}>

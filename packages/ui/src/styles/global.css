@@ -3018,6 +3018,38 @@ select {
   font-size: 0.78rem;
 }
 
+.settings-suggest-other {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--line);
+}
+
+.settings-suggest-other .settings-suggest-list {
+  align-self: stretch;
+}
+
+.settings-suggest-other-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.settings-suggest-other-item > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-suggest-other-item .settings-select {
+  flex: none;
+  height: 26px;
+  max-width: 9rem;
+  font-size: 0.75rem;
+}
+
 .settings-color-table {
   width: 100%;
   border-collapse: collapse;

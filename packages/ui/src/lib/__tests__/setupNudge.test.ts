@@ -147,10 +147,17 @@ describe("computeSetupNudge", () => {
   it("does not count closed issues towards the unclassified majority", () => {
     const issues = [
       classified(["type::bug"]),
-      issue(["bug"], { state: "closed" }),
-      issue(["bug"], { state: "closed" }),
+      issue(["customer-x"], { state: "closed" }),
+      issue(["customer-x"], { state: "closed" }),
     ];
     expect(computeSetupNudge(issues, sets, "default")).toBeNull();
+  });
+
+  it("counts unscoped vocabulary labels as suggestions and picks the section with the most", () => {
+    const issues = [
+      classified(["In Progress", "wip", "doing", "bug", "security"]),
+    ];
+    expect(computeSetupNudge(issues, sets, "default")).toEqual({ count: 5, section: "stages" });
   });
 
   it("shows when a scoped label a suggestion would propose is unused, and names that section", () => {

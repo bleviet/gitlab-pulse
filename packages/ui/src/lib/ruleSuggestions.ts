@@ -1,6 +1,6 @@
 import type { LabelInventoryItem } from "./labelInventory";
 import { getCategory, setCategoryValues } from "./ruleDraft";
-import { parsePattern, serializePattern } from "./rulePatterns";
+import { matchesPattern, parsePattern, ruleLabelPatterns, serializePattern } from "./rulePatterns";
 import type { MatcherRule, RuleSetBody, SectionId, WorkflowStage } from "./types";
 
 export type SuggestSection = "type" | "impact" | "priority" | "stages";
@@ -53,6 +53,112 @@ const WAITING = [
   "to do",
   "open",
 ];
+
+const TYPE_WORDS: Record<string, string> = {
+  bug: "Bug",
+  defect: "Bug",
+  fault: "Bug",
+  feature: "Feature",
+  enhancement: "Feature",
+  story: "Feature",
+  "user story": "Feature",
+  task: "Task",
+  chore: "Task",
+  maintenance: "Task",
+  epic: "Epic",
+  incident: "Incident",
+};
+
+const PRIORITY_WORDS: Record<string, string> = {
+  urgent: "P1",
+  critical: "P1",
+  "high priority": "P2",
+  "medium priority": "P3",
+  "low priority": "P4",
+};
+
+const SEVERITY_WORDS: Record<string, string> = {
+  critical: "Critical",
+  blocker: "Critical",
+  high: "High",
+  major: "High",
+  medium: "Medium",
+  normal: "Medium",
+  low: "Low",
+  minor: "Low",
+  trivial: "Low",
+};
+const SEVERITY_LEVELS = ["Critical", "High", "Medium", "Low"];
+const SEVERITY_ALONE = ["blocker", "major", "minor", "trivial"];
+
+const STAGE_WORDS: Record<string, [string, StageKind]> = {
+  doing: ["In Progress", "active"],
+  "in progress": ["In Progress", "active"],
+  wip: ["In Progress", "active"],
+  implementation: ["Implementation", "active"],
+  development: ["Implementation", "active"],
+  review: ["Review", "waiting"],
+  "code review": ["Review", "waiting"],
+  "in review": ["Review", "waiting"],
+  qa: ["Testing", "waiting"],
+  testing: ["Testing", "waiting"],
+  test: ["Testing", "waiting"],
+  verification: ["Testing", "waiting"],
+  blocked: ["Blocked", "waiting"],
+  "on hold": ["On Hold", "waiting"],
+  waiting: ["Waiting", "waiting"],
+  done: ["Done", "completed"],
+  closed: ["Done", "completed"],
+  resolved: ["Done", "completed"],
+  released: ["Released", "completed"],
+};
+
+interface Proposal {
+  name: string;
+  kind?: StageKind;
+}
+
+function lookup(table: Record<string, string>, word: string): string | undefined {
+  return Object.hasOwn(table, word) ? table[word] : undefined;
+}
+
+/** Proposes a row for a label without a `scope::`, from the whole label only. */
+function vocabulary(section: SuggestSection, label: string): Proposal | null {
+  const word = label.toLowerCase().replace(/[-_:\s]+/g, " ").trim();
+  if (section === "type") {
+    const name = lookup(TYPE_WORDS, word);
+    return name ? { name } : null;
+  }
+  if (section === "priority") {
+    const level = /^(?:p|prio|priority) ?([1-4])$/.exec(word);
+    const name = level ? `P${level[1]}` : lookup(PRIORITY_WORDS, word);
+    return name ? { name } : null;
+  }
+  if (section === "impact") {
+    const prefixed = /^(?:severity|sev|impact) ?(.+)$/.exec(word)?.[1];
+    const name = prefixed
+      ? /^[1-4]$/.test(prefixed)
+        ? SEVERITY_LEVELS[Number(prefixed) - 1]
+        : lookup(SEVERITY_WORDS, prefixed)
+      : SEVERITY_ALONE.includes(word)
+        ? lookup(SEVERITY_WORDS, word)
+        : undefined;
+    return name ? { name } : null;
+  }
+  if (!Object.hasOwn(STAGE_WORDS, word)) return null;
+  const [name, kind] = STAGE_WORDS[word];
+  return { name, kind };
+}
+
+/** Proposes a row for a `scope::value` label whose scope belongs to the section. */
+function scoped(section: SuggestSection, label: string): Proposal | null {
+  const at = label.indexOf("::");
+  const value = label.slice(at + 2);
+  if (!SUGGEST_SCOPES[section].includes(label.slice(0, at).toLowerCase()) || value === "") return null;
+  const name = displayName(section, value);
+  if (name === "" || (section === "stages" && name.toLowerCase() === "backlog")) return null;
+  return section === "stages" ? { name, kind: stageKind(value) } : { name };
+}
 
 export function isSuggestSection(section: SectionId): section is SuggestSection {
   return section in SUGGEST_SCOPES;
@@ -127,27 +233,44 @@ export function suggestRows(
   inventory: LabelInventoryItem[],
 ): Suggestion[] {
   const rows = rowsOf(section, rule);
-  const scopes = SUGGEST_SCOPES[section];
   const suggestions: Suggestion[] = [];
   for (const item of inventory) {
-    const at = item.name.indexOf("::");
-    if (at <= 0) continue;
-    const value = item.name.slice(at + 2);
-    if (!scopes.includes(item.name.slice(0, at).toLowerCase()) || value === "") continue;
-    if (isCovered(item.name, rows)) continue;
-    const name = displayName(section, value);
-    if (item.count === 0 || name === "") continue;
-    if (section === "stages" && name.toLowerCase() === "backlog") continue;
-    const existing = rows.findIndex((r) => r.name.trim().toLowerCase() === name.toLowerCase());
+    const proposal = item.name.includes("::")
+      ? item.name.indexOf("::") > 0
+        ? scoped(section, item.name)
+        : null
+      : vocabulary(section, item.name);
+    if (!proposal || item.count === 0 || isCovered(item.name, rows)) continue;
+    const existing = rows.findIndex(
+      (r) => r.name.trim().toLowerCase() === proposal.name.toLowerCase(),
+    );
     suggestions.push({
-      name,
+      name: proposal.name,
       label: item.name,
       count: item.count,
       existingRowIndex: existing === -1 ? null : existing,
-      ...(section === "stages" ? { kind: stageKind(value) } : {}),
+      ...(proposal.kind ? { kind: proposal.kind } : {}),
     });
   }
   return suggestions.sort((a, b) => compare(section, a, b));
+}
+
+/** Labels used on issues that no rule of `rule` matches, except `exclude`, most used first. */
+export function otherUnmappedLabels(
+  rule: RuleSetBody,
+  inventory: LabelInventoryItem[],
+  exclude: string[],
+): LabelInventoryItem[] {
+  const patterns = ruleLabelPatterns(rule);
+  const skipped = new Set(exclude);
+  return inventory
+    .filter(
+      (item) =>
+        item.count > 0 &&
+        !skipped.has(item.name) &&
+        !patterns.some((pattern) => matchesPattern(pattern, item.name)),
+    )
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
 export function applySuggestions(

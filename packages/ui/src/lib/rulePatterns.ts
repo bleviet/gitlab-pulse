@@ -1,3 +1,5 @@
+import type { RuleSetBody } from "./types";
+
 export type PatternMode = "exact" | "contains" | "regex";
 
 export interface ParsedPattern {
@@ -55,4 +57,13 @@ export function matchesPattern(raw: string, label: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** Every label pattern a rule set uses: classification, workflow stages and contexts. */
+export function ruleLabelPatterns(rule: RuleSetBody): string[] {
+  return [
+    ...rule.classification.flatMap((category) => category.values.flatMap((row) => row.labels)),
+    ...rule.workflow.stages.flatMap((stage) => stage.labels),
+    ...rule.contexts.rules.flatMap((context) => context.labels),
+  ];
 }
