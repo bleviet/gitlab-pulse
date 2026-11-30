@@ -431,6 +431,10 @@ export class MockGitLab {
   }
 
   private listMilestones(project: MockProject, request: LoggedRequest, req: IncomingMessage, url: URL): Reply {
+    if (request.params.has("include_ancestors") && request.params.has("include_parent_milestones")) {
+      // Real GitLab rejects the old and the new parameter together.
+      return json(400, { error: "include_ancestors, include_parent_milestones are mutually exclusive" });
+    }
     const state = request.params.get("state");
     const milestones = project.milestones
       .filter((m) => state === null || m.state === state)

@@ -693,7 +693,8 @@ describe("issue editing operations", () => {
     for (const request of gitlab.requests) {
       expect(request.path).toBe("/api/v4/projects/7/milestones");
       expect(request.params.get("include_ancestors")).toBe("true");
-      expect(request.params.get("include_parent_milestones")).toBe("true");
+      // GitLab answers 400 when both parameters are sent ("mutually exclusive").
+      expect(request.params.has("include_parent_milestones")).toBe(false);
     }
   });
 

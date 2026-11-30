@@ -694,12 +694,14 @@ export class GitLabClient {
   /**
    * Lists the milestones an issue of the project can be moved to: the
    * project's own and its parent groups', active ones first (by due date),
-   * then closed ones. GitLab 16.7 renamed `include_parent_milestones` to
-   * `include_ancestors`; both are sent so older instances list group milestones too.
+   * then closed ones. Only `include_ancestors` is sent: GitLab rejects it
+   * together with the older `include_parent_milestones` ("mutually
+   * exclusive"), and instances older than 16.7 ignore it and list project
+   * milestones only.
    */
   async listIssueMilestones(projectId: number): Promise<IssueMilestone[]> {
     const path = `/api/v4/projects/${projectId}/milestones`;
-    const common = { per_page: PER_PAGE, include_ancestors: "true", include_parent_milestones: "true" };
+    const common = { per_page: PER_PAGE, include_ancestors: "true" };
     const rows = [
       ...(await this.pickerRows(path, { ...common, state: "active" })),
       ...(await this.pickerRows(path, { ...common, state: "closed" })),
