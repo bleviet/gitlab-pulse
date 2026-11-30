@@ -9,8 +9,7 @@ export npm_config_cache=/cache/npm
 export CI=true
 
 rsync -a --delete \
-  --exclude=.git --exclude=.env --exclude=node_modules --exclude=dist --exclude=/.venv --exclude=/data \
-  --exclude=.mypy_cache --exclude=.ruff_cache --exclude=__pycache__ \
+  --exclude=.git --exclude=.env --exclude=node_modules --exclude=dist --exclude=/data \
   --exclude=/apps/desktop/e2e/artifacts --exclude=src-tauri/target --exclude=src-tauri/resources \
   /src/ /work/
 cd /work

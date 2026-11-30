@@ -378,7 +378,7 @@ describe("RuleStore", () => {
     expect(files(join(user, ".history")).filter((f) => f.startsWith("default-"))).toHaveLength(1);
   });
 
-  it("prunes history to twenty snapshots named like Python", async () => {
+  it("prunes history to twenty snapshots named like the earlier store", async () => {
     const store = makeStore();
     const current = await firstRule(store);
     let revision = await revisionOf(store, "default");
@@ -719,7 +719,7 @@ classification:
       expect(error.problems.map((p) => p.path)).toEqual(["colors.light.bug"]);
     });
     expect(existsSync(join(user, "copy.yaml"))).toBe(false);
-    // The dashboard's create path keeps Python's wider exemption; it is opt-out.
+    // The dashboard's create path keeps the wider colour exemption; it is opt-out.
     const draft = load(`project_ids: [6]\nteam: copy\n${colours}`);
     expect(await store.validateDraft("copy", draft)).toEqual([]);
     expect(await store.validateDraft("copy", draft, { exemptColorsOfAnySet: true })).toEqual([]);
