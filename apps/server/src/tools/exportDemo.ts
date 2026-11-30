@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Exports the dashboard payload of deterministic synthetic data as static
- * JSON for the demo build (port of `tools/export_demo_payload.py`). The data
+ * JSON for the demo build. The data
  * is seeded into a temporary database and processed with the template rules,
  * so the output does not depend on any existing `data/` directory.
  */
@@ -33,7 +33,7 @@ export interface ExportDemoOptions {
   projectIds?: readonly number[];
   seed?: number;
   dashboardUrlBase?: string;
-  /** Template rules directory; defaults to `app/config/rules`. */
+  /** Template rules directory; defaults to `packages/core/templates/rules`. */
   rulesDir?: string;
   /** Reference time for dates and `generated_at`; defaults to the current time. */
   now?: Date;

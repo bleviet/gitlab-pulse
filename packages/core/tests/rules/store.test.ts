@@ -46,7 +46,7 @@ import type { RuleSetProblem } from "../../src/rules/store.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const goldenDir = join(here, "../golden/preview");
 const repoRoot = resolve(here, "../../../..");
-const REPO_RULES = join(repoRoot, "app/config/rules");
+const REPO_RULES = join(repoRoot, "packages/core/templates/rules");
 
 const TEMPLATE_YAML = `project_ids: []
 team: "default"

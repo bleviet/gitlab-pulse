@@ -1,4 +1,4 @@
-/** Server configuration from environment variables (the Python server's inventory plus `DATA_DIR`, `PULSE_*`). */
+/** Server configuration from environment variables (`GITLAB_*`, `PROJECT_IDS`, `DATA_DIR`, `PULSE_*`, ...). */
 
 import { isIP } from "node:net";
 import { fileURLToPath } from "node:url";
@@ -111,7 +111,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): ServerConfig {
     dataDir,
     dbPath: join(dataDir, "pulse.db"),
     rulesDir: join(dataDir, "rules"),
-    rulesTemplateDir: resolve(env.PULSE_RULES_TEMPLATE || repoPath("app/config/rules")),
+    rulesTemplateDir: resolve(env.PULSE_RULES_TEMPLATE || repoPath("packages/core/templates/rules")),
     uiDist: resolve(env.PULSE_UI_DIST || repoPath("packages/ui/dist")),
     seedLocalData: env.SEED_LOCAL_DATA === "true",
   };

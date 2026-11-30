@@ -8,7 +8,7 @@ on:
       - "apps/server/**"
       - "packages/core/**"
       - "packages/ui/**"
-      - "app/config/rules/**"
+      - "packages/core/templates/rules/**"
       - "package-lock.json"
       - ".github/workflows/vscode-integration.yml"
   workflow_dispatch:

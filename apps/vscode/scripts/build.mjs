@@ -1,7 +1,7 @@
 // Bundles the extension host code and copies what the extension loads at run time:
 //   dist/extension.cjs   esbuild bundle (core and `yaml` inlined; `vscode` is provided by the editor)
 //   webview/             packages/ui/dist-vscode, the SPA the webview shows
-//   template-rules/      app/config/rules/default.yaml, the rules a new profile starts with
+//   template-rules/      packages/core/templates/rules/default.yaml, the rules a new profile starts with
 //   media/icon.png       the marketplace and panel icon
 // `node:sqlite` stays external and is imported on demand (see src/localSession.ts).
 import { cp, mkdir, rm } from "node:fs/promises";
@@ -28,7 +28,7 @@ await build({
 
 const copies = [
   [join(repo, "packages/ui/dist-vscode"), join(root, "webview")],
-  [join(repo, "app/config/rules"), join(root, "template-rules")],
+  [join(repo, "packages/core/templates/rules"), join(root, "template-rules")],
 ];
 for (const [from, to] of copies) {
   await rm(to, { recursive: true, force: true });

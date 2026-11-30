@@ -21,7 +21,7 @@ function rule(text: string): DomainRule {
   return parsed.rule;
 }
 
-/** Dicts (Maps and plain objects) as `[key, value]` entries, like generate.py. */
+/** Dicts (Maps and plain objects) as `[key, value]` entries. */
 function ordered(value: unknown): unknown {
   if (value instanceof Map) {
     return [...(value as Map<unknown, unknown>)].map(([k, v]) => [k, ordered(v)]);
@@ -35,7 +35,7 @@ function ordered(value: unknown): unknown {
   return value;
 }
 
-describe("parity with Pydantic models", () => {
+describe("rule schema (Pydantic-compatible validation)", () => {
   const dumps = JSON.parse(
     readFileSync(join(here, "../golden/rule_dumps.json"), "utf8"),
   ) as { text: string; rule: unknown }[];
@@ -439,7 +439,7 @@ describe("loadRules", () => {
   });
 
   it("loads the shipped default.yaml as the global default", () => {
-    const text = readFileSync(join(here, "../../../../app/config/rules/default.yaml"), "utf8");
+    const text = readFileSync(join(here, "../../templates/rules/default.yaml"), "utf8");
     const set = loadRules([{ name: "default.yaml", text }]);
     expect(set.problems).toEqual([]);
     const r = set.getRule(42);

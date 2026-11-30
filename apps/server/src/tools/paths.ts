@@ -16,7 +16,7 @@ export function defaultDataDir(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 export function defaultTemplateRulesDir(env: NodeJS.ProcessEnv = process.env): string {
-  return resolve(env.PULSE_RULES_TEMPLATE || repoPath("app/config/rules"));
+  return resolve(env.PULSE_RULES_TEMPLATE || repoPath("packages/core/templates/rules"));
 }
 
 /** Whether the module at `metaUrl` is the script node was started with (also through a symlink). */

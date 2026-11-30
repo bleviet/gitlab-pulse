@@ -219,7 +219,7 @@ describe.sequential("desktop app (real Tauri window)", () => {
         // Empty values stop the server's dotenv loader from reading a `.env`.
         GITLAB_TOKEN: "",
         PROJECT_IDS: "",
-        PULSE_RULES_TEMPLATE: join(REPO_ROOT, "app/config/rules"),
+        PULSE_RULES_TEMPLATE: join(REPO_ROOT, "packages/core/templates/rules"),
         NO_PROXY: "127.0.0.1,localhost",
       },
       root,

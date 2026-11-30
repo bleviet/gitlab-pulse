@@ -49,7 +49,7 @@ ENV NODE_ENV=production \
     PORT=8501 \
     DATA_DIR=/app/data \
     PULSE_UI_DIST=/app/packages/ui/dist \
-    PULSE_RULES_TEMPLATE=/app/app/config/rules
+    PULSE_RULES_TEMPLATE=/app/packages/core/templates/rules
 
 WORKDIR /app
 
@@ -60,7 +60,7 @@ COPY --from=build /app/packages/core/dist packages/core/dist
 COPY --from=build /app/apps/server/package.json apps/server/package.json
 COPY --from=build /app/apps/server/dist apps/server/dist
 COPY --from=build /app/packages/ui/dist packages/ui/dist
-COPY app/config/rules app/config/rules
+COPY packages/core/templates/rules packages/core/templates/rules
 
 RUN mkdir -p /app/data && chown node:node /app/data
 USER node
