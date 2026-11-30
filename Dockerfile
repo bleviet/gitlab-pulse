@@ -1,6 +1,5 @@
-# Node server image: apps/server + the built UI (packages/ui), no Python.
+# Server image: apps/server + the built UI (packages/ui).
 # Build: docker build -t gitlab-pulse:node .
-# The Python image is Dockerfile.python.
 
 # Stage 1: install every workspace's dependencies. Only manifests are copied
 # here so the layer is reused until a dependency changes.

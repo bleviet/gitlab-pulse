@@ -1,11 +1,8 @@
 # GitLab Pulse .gitignore
 
-# Data directories (generated at runtime)
-data/raw/*.json
-data/processed/*.parquet
-data/analytics/*.parquet
-data/state/*.json
-data/rules/
+# Runtime data (pulse.db, rules/, ...); only data/.gitkeep is tracked
+data/*
+!data/.gitkeep
 
 # Frontend build & dependencies
 node_modules/
@@ -15,52 +12,12 @@ packages/ui/dist-demo/
 packages/ui/dist-vscode/
 docs/demo/
 
-# Keep directory structure
-!data/*/.gitkeep
-
-# Python
-__pycache__/
-*.py[cod]
-*$py.class
-*.so
-.Python
-build/
-develop-eggs/
-dist/
-downloads/
-eggs/
-.eggs/
-/lib/
-/lib64/
-parts/
-sdist/
-var/
-wheels/
-*.egg-info/
-.installed.cfg
-*.egg
-
-# Virtual environments
-.venv/
-venv/
-ENV/
-
 # IDE
 .idea/
 .vscode/
 *.swp
 *.swo
 *~
-
-# Testing
-.pytest_cache/
-.coverage
-htmlcov/
-.tox/
-.nox/
-
-# Type checking
-.mypy_cache/
 
 # Environment
 .env

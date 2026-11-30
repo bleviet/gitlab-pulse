@@ -305,7 +305,7 @@ describe("seedIfEmpty", () => {
     });
   });
 
-  it("skips when the Python server's Parquet data is in the data directory", async () => {
+  it("skips when legacy Parquet data is in the data directory", async () => {
     mkdirSync(join(dataDir, "processed"), { recursive: true });
     writeFileSync(join(dataDir, "processed", "issues_42.parquet"), "");
     await withDriver(async (driver) => {
