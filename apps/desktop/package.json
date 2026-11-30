@@ -1,0 +1,40 @@
+{
+  "name": "@gitlab-pulse/desktop",
+  "version": "2026.1.0",
+  "description": "GitLab Pulse desktop app (Tauri v2): the shared UI and PulseEngine in the WebView, Rust commands for SQLite, files, and the OS keychain.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/prepare.mjs && vite --mode desktop",
+    "build": "node scripts/prepare.mjs && tsc --noEmit && vite build --mode desktop",
+    "tauri": "tauri",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.entry.json",
+    "test": "vitest run",
+    "test:e2e": "vitest run -c e2e/vitest.config.ts"
+  },
+  "engines": {
+    "node": ">=22.5"
+  },
+  "dependencies": {
+    "@gitlab-pulse/core": "^2026.1.0",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.8.4",
+    "@tauri-apps/plugin-http": "^2.9.0",
+    "@tauri-apps/plugin-opener": "^2.7.3",
+    "@tauri-apps/plugin-process": "^2.4.0",
+    "@tauri-apps/plugin-updater": "^2.14.1",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.4.1",
+    "jsdom": "^26.1.0",
+    "typescript": "^5.8.3",
+    "vite": "^7.3.0",
+    "vitest": "^3.1.3"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "name": "@gitlab-pulse/ui",
+  "private": true,
+  "version": "2026.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "build:demo": "tsc --noEmit && vite build --mode demo --base /gitlab-pulse/demo/ --outDir dist-demo",
+    "build:vscode": "tsc --noEmit && vite build --mode vscode --base ./ --outDir dist-vscode",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@tanstack/react-table": "^8.21.2",
+    "dompurify": "^3.5.0",
+    "lucide-react": "^0.511.0",
+    "mermaid": "^11.17.2",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.3.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.4.1",
+    "jsdom": "^26.1.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.3"
+  }
+}

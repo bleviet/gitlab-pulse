@@ -1,0 +1,44 @@
+name: VS Code extension integration
+
+# Runs the packaged extension in a real VS Code under Xvfb (apps/vscode/test-integration).
+on:
+  pull_request:
+    paths:
+      - "apps/vscode/**"
+      - "apps/server/**"
+      - "packages/core/**"
+      - "packages/ui/**"
+      - "app/config/rules/**"
+      - "package-lock.json"
+      - ".github/workflows/vscode-integration.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install the libraries VS Code needs
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb libasound2t64 libgbm1 libnss3 libxkbfile1 libsecret-1-0
+
+      - run: npm ci
+
+      # The VS Code version is pinned in apps/vscode/test-integration/run.mjs.
+      - uses: actions/cache@v4
+        with:
+          path: apps/vscode/.vscode-test
+          key: vscode-test-${{ runner.os }}-${{ hashFiles('apps/vscode/test-integration/run.mjs') }}
+
+      - name: Build, package, and test in VS Code
+        run: xvfb-run -a npm run test:integration -w @gitlab-pulse/vscode

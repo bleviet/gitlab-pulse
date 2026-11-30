@@ -1,0 +1,87 @@
+/** Shapes returned by the live GitLab issue operations (`app/dashboard/schemas.py`). */
+
+export interface GitLabUser {
+  name: string;
+  username: string;
+  avatar_url: string | null;
+  web_url: string | null;
+}
+
+/** A project member who can be assigned to an issue. */
+export interface IssueMember extends GitLabUser {
+  id: number;
+}
+
+export interface IssueLabel {
+  name: string;
+  color: string;
+  text_color: string;
+}
+
+export interface IssueNote {
+  id: string;
+  author: GitLabUser | null;
+  body_html: string;
+  system: boolean;
+  created_at: string;
+}
+
+/** `IssueDetailResponse` without `server_write_enabled`, which the host adds. */
+export interface IssueDetail {
+  project_id: number;
+  iid: number;
+  title: string;
+  state: string;
+  web_url: string | null;
+  description_html: string;
+  author: GitLabUser | null;
+  assignees: GitLabUser[];
+  labels: IssueLabel[];
+  milestone: string | null;
+  milestone_due_date: string | null;
+  created_at: string;
+  updated_at: string;
+  closed_at: string | null;
+  notes: IssueNote[];
+  notes_truncated: boolean;
+}
+
+/** A milestone an issue can be moved to; `from_group` marks one inherited from a parent group. */
+export interface IssueMilestone {
+  id: number;
+  title: string;
+  state: "active" | "closed";
+  due_date: string | null;
+  from_group: boolean;
+}
+
+/**
+ * What the issue editors need beyond `IssueDetail`: the raw Markdown source,
+ * the assignee and milestone ids, and the `updated_at` the next description
+ * save is checked against.
+ */
+export interface IssueEditState {
+  description: string;
+  updated_at: string;
+  assignees: IssueMember[];
+  milestone_id: number | null;
+}
+
+/** Hierarchy data for one work item, keyed by IID in the client result. */
+export interface WorkItemHierarchy {
+  work_item_type: string;
+  /** Parent IID, as `GqlClient._parse_response` returns it. */
+  parent_id: number | null;
+  child_ids: number[];
+}
+
+export type ConditionalList<T> =
+  | { status: "not-modified" }
+  | { status: "ok"; etag: string | null; items: T[] };
+
+/** One issue of the Tier 2 sweep. */
+export interface IssueSweepEntry {
+  id: number;
+  iid: number;
+  updated_at: string;
+}

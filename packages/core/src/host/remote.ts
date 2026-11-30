@@ -1,0 +1,323 @@
+/**
+ * Handlers for a Remote profile: each call is forwarded to a GitLab Pulse
+ * server with the host's `fetch`, so a webview needs no CORS access. This
+ * module keeps the admin session cookie in memory only; a host whose `fetch`
+ * has its own cookie store (the Tauri HTTP client) may persist it. Arguments
+ * are checked here as well, so a bad id or name never becomes part of a
+ * request URL.
+ */
+
+import type { HttpFetcher } from "../adapters.js";
+import { toBase64 } from "./binary.js";
+import {
+  MAX_DESCRIPTION_LENGTH,
+  MAX_SEARCH_LENGTH,
+  boundedText,
+  httpUrl,
+  idList,
+  labelsToAdd,
+  optionalId,
+  optionalToken,
+  positiveId,
+  ruleBodyArg,
+  stringList,
+  text,
+  timestamp,
+  uploadFilename,
+  uploadSecret,
+} from "./checks.js";
+import { HostError, invalidArgument } from "./errors.js";
+import {
+  INVALID_NAME_MESSAGE,
+  NAME_PATTERN,
+  TEMPLATE_VERSION_ID,
+  VERSION_ID_PATTERN,
+  VERSION_NOT_FOUND_MESSAGE,
+} from "../rules/store.js";
+import type { RuleSetProblem } from "../rules/store.js";
+import type { TransportHandlers } from "./types.js";
+
+/** The `GET /api/health` `api_version` this client speaks. */
+export const SUPPORTED_API_VERSION = "1";
+
+const ADMIN_COOKIE = "pulse_admin_session";
+
+/** pydantic prefixes the message of a failed `@field_validator`; the UI shows the bare message. */
+const VALIDATION_PREFIX = /^Value error, /;
+
+export interface RemoteHandlerOptions {
+  /** Server base URL, e.g. `https://pulse.example.com`; must be http(s). */
+  baseUrl: string;
+  fetch: HttpFetcher;
+  /** Sent as `X-GitLab-Token` for issue calls when the webview sends none; null when none is saved. */
+  token: string | null;
+}
+
+async function errorFromResponse(response: Response): Promise<HostError> {
+  let message = `Request failed (${response.status})`;
+  let problems: RuleSetProblem[] | undefined;
+  try {
+    const body = (await response.json()) as {
+      detail?: string | { msg?: unknown }[] | { message?: string; problems?: RuleSetProblem[] };
+    };
+    if (typeof body.detail === "string" && body.detail) {
+      message = body.detail;
+    } else if (Array.isArray(body.detail)) {
+      const first: unknown = body.detail[0];
+      const msg = typeof first === "object" && first !== null ? (first as { msg?: unknown }).msg : undefined;
+      if (typeof msg === "string" && msg) message = msg.replace(VALIDATION_PREFIX, "");
+    } else if (body.detail && typeof body.detail === "object") {
+      if (body.detail.message) message = body.detail.message;
+      if (Array.isArray(body.detail.problems)) problems = body.detail.problems;
+    }
+  } catch {
+    // keep the status message for a non-JSON body
+  }
+  return new HostError(response.status, message, problems);
+}
+
+/**
+ * The `Set-Cookie` values a response exposes. Hosts differ: Node and current
+ * browsers have `getSetCookie()`, older WebViews only `get("set-cookie")`, and
+ * a browser-style `Response` may hide the header altogether. Whatever is hidden
+ * stays with the host's own cookie store (the Tauri HTTP client keeps one), so
+ * returning nothing is not an error.
+ */
+function setCookieValues(headers: Headers): string[] {
+  if (typeof headers.getSetCookie === "function") return headers.getSetCookie();
+  const single = headers.get("set-cookie");
+  return single === null ? [] : [single];
+}
+
+/** The admin cookie value in a response; "" when the server cleared it, null when untouched. */
+function adminCookieFrom(response: Response): string | null {
+  for (const header of setCookieValues(response.headers)) {
+    const [pair = "", ...attributes] = header.split(";").map((part) => part.trim());
+    const eq = pair.indexOf("=");
+    if (pair.slice(0, eq) !== ADMIN_COOKIE) continue;
+    const value = pair.slice(eq + 1).replace(/^"|"$/g, "");
+    return attributes.some((a) => /^max-age=0$/i.test(a)) ? "" : value;
+  }
+  return null;
+}
+
+class RemoteServer {
+  private adminCookie: string | null = null;
+  private compatible: Promise<void> | null = null;
+
+  constructor(
+    private readonly baseUrl: string,
+    private readonly fetcher: HttpFetcher,
+    private readonly token: string | null,
+  ) {}
+
+  /** Refuses a server whose `/api/health` does not report API version 1; a failed check is retried. */
+  private ensureCompatible(): Promise<void> {
+    if (this.compatible === null) {
+      const check = this.checkHealth();
+      this.compatible = check;
+      check.catch(() => {
+        if (this.compatible === check) this.compatible = null;
+      });
+    }
+    return this.compatible;
+  }
+
+  private async checkHealth(): Promise<void> {
+    const response = await this.fetchOrExplain(`${this.baseUrl}/api/health`);
+    let apiVersion: unknown;
+    if (response.ok) {
+      try {
+        apiVersion = ((await response.json()) as { api_version?: unknown }).api_version;
+      } catch {
+        apiVersion = undefined;
+      }
+    }
+    if (apiVersion === undefined) {
+      throw new HostError(
+        502,
+        `${this.baseUrl} does not report an API version at /api/health. ` +
+          "Update the server to a GitLab Pulse release that does, or check the URL.",
+      );
+    }
+    if (String(apiVersion) !== SUPPORTED_API_VERSION) {
+      throw new HostError(
+        502,
+        `The GitLab Pulse server at ${this.baseUrl} uses API version ${String(apiVersion)}, ` +
+          `but this client supports version ${SUPPORTED_API_VERSION}. Update the client or the server.`,
+      );
+    }
+  }
+
+  private async fetchOrExplain(url: string, init?: RequestInit): Promise<Response> {
+    try {
+      return await this.fetcher(url, init);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new HostError(502, `Cannot reach the GitLab Pulse server at ${this.baseUrl}: ${reason}`);
+    }
+  }
+
+  /** `userToken` is the webview's token; the profile token is the fallback. Neither is ever logged. */
+  async send(
+    path: string,
+    init: RequestInit = {},
+    gitlabToken?: { user: string | null },
+  ): Promise<Response> {
+    await this.ensureCompatible();
+    const token = gitlabToken === undefined ? null : (gitlabToken.user?.trim() || this.token);
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      ...(this.adminCookie ? { Cookie: `${ADMIN_COOKIE}=${this.adminCookie}` } : {}),
+      ...(token ? { "X-GitLab-Token": token } : {}),
+    };
+    const response = await this.fetchOrExplain(`${this.baseUrl}${path}`, { ...init, headers });
+    const cookie = adminCookieFrom(response);
+    if (cookie !== null) this.adminCookie = cookie === "" ? null : cookie;
+    if (!response.ok) throw await errorFromResponse(response);
+    return response;
+  }
+
+  async json<T>(path: string, init: RequestInit = {}, gitlabToken?: { user: string | null }): Promise<T> {
+    return (await (await this.send(path, init, gitlabToken)).json()) as T;
+  }
+}
+
+/** A rule set name the store would accept; `.`, `..`, separators, and escapes never reach a URL. */
+function ruleName(name: unknown): string {
+  const checked = text(name, "The rule set name");
+  if (!NAME_PATTERN.test(checked)) {
+    throw invalidArgument(INVALID_NAME_MESSAGE);
+  }
+  return checked;
+}
+
+/** A malformed id never reaches a URL; the answer is the one the server gives for an id that is not there. */
+function versionId(id: unknown): string {
+  const checked = text(id, "The version id");
+  if (checked !== TEMPLATE_VERSION_ID && !VERSION_ID_PATTERN.test(checked)) {
+    throw new HostError(404, VERSION_NOT_FOUND_MESSAGE);
+  }
+  return checked;
+}
+
+function rulePath(name: unknown): string {
+  return `/api/admin/rules/${ruleName(name)}`;
+}
+
+function issuePath(projectId: unknown, iid: unknown): string {
+  return `/api/gitlab/projects/${positiveId(projectId, "The project id")}/issues/${positiveId(iid, "The issue iid")}`;
+}
+
+export function createRemoteHandlers(options: RemoteHandlerOptions): TransportHandlers {
+  const server = new RemoteServer(httpUrl(options.baseUrl, "The server URL"), options.fetch, options.token);
+  const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
+  const put = (body: unknown): RequestInit => ({ method: "PUT", body: JSON.stringify(body) });
+  const user = (userToken: unknown): { user: string | null } => ({ user: optionalToken(userToken) });
+  const gitlab = (projectId: unknown): string =>
+    `/api/gitlab/projects/${positiveId(projectId, "The project id")}`;
+
+  const handlers: TransportHandlers = {
+    fetchDashboard: () => server.json("/api/dashboard"),
+    fetchSyncSchedulerStatus: () => server.json("/api/sync/status"),
+    fetchAdminStatus: () => server.json("/api/admin/status"),
+    adminLogin: (password) =>
+      server.json("/api/admin/login", post({ password: text(password, "The password") })),
+    adminLogout: () => server.json("/api/admin/logout", { method: "POST" }),
+    runCollector: () => server.json("/api/admin/run/collector", { method: "POST" }),
+    runProcessor: () => server.json("/api/admin/run/processor", { method: "POST" }),
+    clearDashboardCache: () => server.json("/api/admin/clear-cache", { method: "POST" }),
+    fetchRules: () => server.json("/api/rules"),
+    saveRuleSet: (name, revision, rule) =>
+      server.json(rulePath(name), put({ revision: text(revision, "The revision"), rule: ruleBodyArg(rule) })),
+    previewRuleSet: (name, rule) =>
+      server.json(`${rulePath(name)}/preview`, post({ rule: ruleBodyArg(rule) })),
+    createRuleSet: (rule) => server.json("/api/admin/rules", post({ rule: ruleBodyArg(rule) })),
+    deleteRuleSet: (name, revision) =>
+      server.json(`${rulePath(name)}?revision=${encodeURIComponent(text(revision, "The revision"))}`, {
+        method: "DELETE",
+      }),
+    fetchRuleVersions: (name) => server.json(`${rulePath(name)}/versions`),
+    fetchRuleVersion: (name, id) =>
+      server.json(`${rulePath(name)}/versions/${versionId(id)}`),
+    fetchRuleText: (name) => server.json(`/api/rules/${ruleName(name)}/text`),
+    saveRuleText: (name, revision, content) =>
+      server.json(
+        `${rulePath(name)}/text`,
+        put({ revision: text(revision, "The revision"), text: text(content, "The rule text") }),
+      ),
+    importRuleText: (name, content) =>
+      server.json(`${rulePath(name)}/import`, post({ text: text(content, "The rule text") })),
+    previewRuleImport: (name, content) =>
+      server.json(`${rulePath(name)}/import/preview`, post({ text: text(content, "The rule text") })),
+    fetchGitLabUser: (userToken) => server.json("/api/gitlab/user", {}, user(userToken)),
+    fetchIssueDetail: (projectId, iid, userToken) =>
+      server.json(issuePath(projectId, iid), {}, user(userToken)),
+    fetchIssueUpload: async (projectId, secret, filename, userToken) => {
+      const path = `${gitlab(projectId)}/uploads/${uploadSecret(secret)}/${encodeURIComponent(uploadFilename(filename))}`;
+      const response = await server.send(path, {}, user(userToken));
+      return {
+        base64: toBase64(new Uint8Array(await response.arrayBuffer())),
+        contentType: response.headers.get("content-type") ?? "application/octet-stream",
+      };
+    },
+    fetchProjectLabels: (projectId, userToken) =>
+      server.json(`${gitlab(projectId)}/labels`, {}, user(userToken)),
+    postIssueNote: (projectId, iid, body, userToken) =>
+      server.json(`${issuePath(projectId, iid)}/notes`, post({ body: text(body, "The comment") }), user(userToken)),
+    updateIssueLabels: (projectId, iid, add, remove, userToken) =>
+      server.json(
+        `${issuePath(projectId, iid)}/labels`,
+        put({ add: labelsToAdd(add, "The labels to add"), remove: stringList(remove, "The labels to remove") }),
+        user(userToken),
+      ),
+    fetchIssueEditState: (projectId, iid, userToken) =>
+      server.json(`${issuePath(projectId, iid)}/edit`, {}, user(userToken)),
+    fetchProjectMembers: (projectId, query, userToken) =>
+      server.json(
+        `${gitlab(projectId)}/members?query=${encodeURIComponent(boundedText(query, "The search text", MAX_SEARCH_LENGTH))}`,
+        {},
+        user(userToken),
+      ),
+    fetchProjectMilestones: (projectId, userToken) =>
+      server.json(`${gitlab(projectId)}/milestones`, {}, user(userToken)),
+    previewIssueMarkdown: (projectId, markdown, userToken) =>
+      server.json(
+        `${gitlab(projectId)}/markdown`,
+        post({ text: boundedText(markdown, "The text", MAX_DESCRIPTION_LENGTH) }),
+        user(userToken),
+      ),
+    updateIssueAssignees: (projectId, iid, assigneeIds, userToken) =>
+      server.json(
+        `${issuePath(projectId, iid)}/assignees`,
+        put({ assignee_ids: idList(assigneeIds, "The assignees") }),
+        user(userToken),
+      ),
+    updateIssueMilestone: (projectId, iid, milestoneId, userToken) =>
+      server.json(
+        `${issuePath(projectId, iid)}/milestone`,
+        put({ milestone_id: optionalId(milestoneId, "The milestone id") }),
+        user(userToken),
+      ),
+    updateIssueDescription: (projectId, iid, description, updatedAt, userToken) =>
+      server.json(
+        `${issuePath(projectId, iid)}/description`,
+        put({
+          description: boundedText(description, "The description", MAX_DESCRIPTION_LENGTH),
+          updated_at: timestamp(updatedAt, "The updated_at timestamp"),
+        }),
+        user(userToken),
+      ),
+    syncProject: (projectId, userToken) =>
+      server.json(`${gitlab(projectId)}/sync`, { method: "POST" }, user(userToken)),
+  };
+
+  // Argument checks throw while the request is built; callers get a rejected promise either way.
+  return Object.fromEntries(
+    Object.entries(handlers).map(([name, handler]) => [
+      name,
+      async (...params: unknown[]) => (handler as (...args: unknown[]) => unknown)(...params),
+    ]),
+  ) as unknown as TransportHandlers;
+}
+

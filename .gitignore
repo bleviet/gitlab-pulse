@@ -8,9 +8,11 @@ data/state/*.json
 data/rules/
 
 # Frontend build & dependencies
-frontend/node_modules/
-frontend/dist/
-frontend/dist-demo/
+node_modules/
+packages/*/dist/
+apps/*/dist/
+packages/ui/dist-demo/
+packages/ui/dist-vscode/
 docs/demo/
 
 # Keep directory structure
@@ -67,3 +69,8 @@ htmlcov/
 # OS
 .DS_Store
 Thumbs.db
+
+# Desktop app (Tauri)
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/resources/

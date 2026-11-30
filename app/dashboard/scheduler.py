@@ -7,6 +7,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime, timedelta
 
 from app.dashboard.admin import run_pipeline_step
+from app.dashboard.data_loader import read_sync_state
 from app.dashboard.schemas import AdminJobResponse, SyncSchedulerStatus
 from app.dashboard.service import DashboardService
 
@@ -34,6 +35,7 @@ class SyncScheduler:
         service: DashboardService,
         interval_seconds: float,
         full_sync_interval_seconds: float | None,
+        last_full_sync: Callable[[], datetime | None] = lambda: None,
         runner: StepRunner = run_pipeline_step,
         clock: Callable[[], datetime] = _utc_now,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
@@ -44,7 +46,9 @@ class SyncScheduler:
             service: Dashboard service passed to each pipeline step
             interval_seconds: Delay between the end of one run and the next
             full_sync_interval_seconds: Minimum time between full syncs, or None
-                to run a full sync only for the first successful run
+                to run a full sync only when none has been recorded
+            last_full_sync: Returns the persisted time of the last full sync,
+                or None if there has been none
             runner: Pipeline step runner; the default shares the admin pipeline lock
             clock: Source of the current tz-aware UTC time
             sleep: Awaitable sleep function
@@ -52,6 +56,7 @@ class SyncScheduler:
         self._service = service
         self._interval = interval_seconds
         self._full_interval = full_sync_interval_seconds
+        self._last_full_sync = last_full_sync
         self._runner = runner
         self._clock = clock
         self._sleep = sleep
@@ -59,7 +64,6 @@ class SyncScheduler:
         self._last_started_at: datetime | None = None
         self._last_finished_at: datetime | None = None
         self._last_success: bool | None = None
-        self._last_full_sync_at: datetime | None = None
         self._next_run_at: datetime | None = None
 
     def status(self) -> SyncSchedulerStatus:
@@ -74,7 +78,7 @@ class SyncScheduler:
             last_started_at=self._last_started_at,
             last_finished_at=self._last_finished_at,
             last_success=self._last_success,
-            last_full_sync_at=self._last_full_sync_at,
+            last_full_sync_at=self._last_full_sync(),
             next_run_at=self._next_run_at,
         )
 
@@ -113,23 +117,23 @@ class SyncScheduler:
             self._running = False
             self._last_finished_at = self._clock()
             self._last_success = success
-            if success and full_sync:
-                self._last_full_sync_at = self._last_finished_at
 
     def _next_is_full(self) -> bool:
-        if self._last_full_sync_at is None:
+        last_full_sync = self._last_full_sync()
+        if last_full_sync is None:
             return True
         if self._full_interval is None:
             return False
-        elapsed = self._clock() - self._last_full_sync_at
+        elapsed = self._clock() - last_full_sync
         return elapsed >= timedelta(seconds=self._full_interval)
 
     async def run_forever(self) -> None:
         """Run the pipeline repeatedly until cancelled.
 
-        The first run is a full sync. Later runs are full once the full-sync
-        interval has elapsed since the last successful full sync. The interval
-        is slept after each run finishes, so runs never overlap.
+        The first run is full only when no full sync was recorded or the
+        full-sync interval has elapsed since the recorded one. Later runs are
+        full once that interval has elapsed again. The interval is slept after
+        each run finishes, so runs never overlap.
         """
         while True:
             try:
@@ -170,10 +174,17 @@ def scheduler_from_env(service: DashboardService) -> SyncScheduler | None:
     full_hours = _read_float_env(FULL_SYNC_INTERVAL_ENV, _DEFAULT_FULL_SYNC_HOURS)
     if minutes is None or minutes <= 0:
         return None
+    state_path = service.state_path
+
+    def last_full_sync() -> datetime | None:
+        state = read_sync_state(state_path)
+        return state.last_full_sync_at if state is not None else None
+
     return SyncScheduler(
         service,
         interval_seconds=minutes * 60,
         full_sync_interval_seconds=(
             full_hours * 3600 if full_hours is not None and full_hours > 0 else None
         ),
+        last_full_sync=last_full_sync,
     )

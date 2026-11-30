@@ -1,0 +1,66 @@
+import type { GitLabUser } from "./types";
+
+/**
+ * A saved connection. Tokens never appear here: the host keeps them in its
+ * own secret store (OS keychain, VS Code SecretStorage).
+ */
+export interface Profile {
+  id: string;
+  name: string;
+  kind: "local" | "remote";
+  gitlabUrl?: string;
+  projectIds?: number[];
+  syncIntervalMinutes?: number;
+  serverUrl?: string;
+}
+
+export interface DiscoveredProject {
+  id: number;
+  path_with_namespace: string;
+  name: string;
+}
+
+export interface HostCapabilities {
+  createBranch?: (projectId: number, iid: number, title: string) => Promise<string>;
+  /**
+   * Saves a text file through the host's save dialog, since a webview cannot
+   * download files. Resolves false when the user cancels.
+   */
+  saveTextFile?: (fileName: string, text: string) => Promise<boolean>;
+}
+
+/** What a desktop or VS Code shell offers beyond a data transport. */
+export interface PulseHost {
+  kind: "vscode" | "desktop";
+  listProfiles(): Promise<Profile[]>;
+  /** `token` is only sent for Local profiles that need a new or changed PAT; the host stores it. */
+  saveProfile(profile: Profile, token?: string): Promise<void>;
+  deleteProfile(id: string): Promise<void>;
+  activeProfileId(): Promise<string | null>;
+  switchProfile(id: string): Promise<void>;
+  validateGitLab(baseUrl: string, token: string): Promise<GitLabUser>;
+  discoverProjects(baseUrl: string, token: string, search: string): Promise<DiscoveredProject[]>;
+  capabilities: HostCapabilities;
+}
+
+let activeHost: PulseHost | null = null;
+
+export function setHost(host: PulseHost | null): void {
+  activeHost = host;
+}
+
+export function getHost(): PulseHost | null {
+  return activeHost;
+}
+
+/** Instance label shown in the top bar: "Local · Work" or "Remote · pulse.example.com". */
+export function profileBadge(profile: Profile): string {
+  if (profile.kind === "local") return `Local · ${profile.name}`;
+  let host = profile.serverUrl ?? profile.name;
+  try {
+    host = new URL(host).host;
+  } catch {
+    // keep the raw value when it is not an absolute URL
+  }
+  return `Remote · ${host}`;
+}

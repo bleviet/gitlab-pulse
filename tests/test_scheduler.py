@@ -1,6 +1,7 @@
 """Tests for the in-app periodic sync scheduler."""
 
 import asyncio
+import json
 import logging
 import threading
 from collections.abc import Sequence
@@ -36,10 +37,29 @@ def service(tmp_path: Path) -> DashboardService:
     )
 
 
+class _FullSyncStore:
+    """Stands in for the collector persisting ``last_full_sync_at``."""
+
+    def __init__(self, clock: "_Clock") -> None:
+        self._clock = clock
+        self.value: datetime | None = None
+
+    def __call__(self) -> datetime | None:
+        return self.value
+
+    def record(self) -> None:
+        self.value = self._clock()
+
+
 class _Runner:
-    def __init__(self, failing: frozenset[str] = frozenset()) -> None:
+    def __init__(
+        self,
+        failing: frozenset[str] = frozenset(),
+        store: _FullSyncStore | None = None,
+    ) -> None:
         self.calls: list[tuple[str, tuple[str, ...]]] = []
         self.failing = failing
+        self.store = store
 
     async def __call__(
         self,
@@ -50,6 +70,8 @@ class _Runner:
     ) -> AdminJobResponse:
         self.calls.append((script_path, tuple(args)))
         ok = script_path not in self.failing
+        if ok and self.store is not None and "--full-sync" in args:
+            self.store.record()
         return AdminJobResponse(
             step=step,
             returncode=0 if ok else 1,
@@ -77,6 +99,7 @@ def _scheduler(
         service,
         interval_seconds=60,
         full_sync_interval_seconds=full_seconds,
+        last_full_sync=runner.store or (lambda: None),
         runner=runner,
         clock=clock or _Clock(),
     )
@@ -118,8 +141,9 @@ def test_processor_skipped_when_collector_fails(
 def test_run_forever_alternates_full_and_incremental(
     service: DashboardService,
 ) -> None:
-    runner = _Runner()
     clock = _Clock()
+    store = _FullSyncStore(clock)
+    runner = _Runner(store=store)
     sleeps: list[float] = []
 
     async def fake_sleep(seconds: float) -> None:
@@ -132,6 +156,7 @@ def test_run_forever_alternates_full_and_incremental(
         service,
         interval_seconds=60,
         full_sync_interval_seconds=3600,
+        last_full_sync=store,
         runner=runner,
         clock=clock,
         sleep=fake_sleep,
@@ -189,8 +214,9 @@ def test_run_forever_survives_unexpected_exception(
 
 
 def test_full_sync_disabled_runs_full_only_first(service: DashboardService) -> None:
-    runner = _Runner()
     clock = _Clock()
+    store = _FullSyncStore(clock)
+    runner = _Runner(store=store)
     sleeps = 0
 
     async def fake_sleep(seconds: float) -> None:
@@ -201,13 +227,92 @@ def test_full_sync_disabled_runs_full_only_first(service: DashboardService) -> N
             raise asyncio.CancelledError
 
     scheduler = SyncScheduler(
-        service, 60, None, runner=runner, clock=clock, sleep=fake_sleep
+        service,
+        60,
+        None,
+        last_full_sync=store,
+        runner=runner,
+        clock=clock,
+        sleep=fake_sleep,
     )
     with pytest.raises(asyncio.CancelledError):
         asyncio.run(scheduler.run_forever())
 
     collector_args = [args for path, args in runner.calls if path == COLLECTOR]
     assert collector_args == [("--full-sync",), (), ()]
+
+
+def test_recent_persisted_full_sync_starts_incremental(
+    service: DashboardService,
+) -> None:
+    runner = _Runner()
+    clock = _Clock()
+    scheduler = SyncScheduler(
+        service,
+        interval_seconds=60,
+        full_sync_interval_seconds=3600,
+        last_full_sync=lambda: START - timedelta(minutes=10),
+        runner=runner,
+        clock=clock,
+    )
+
+    assert scheduler._next_is_full() is False
+
+
+def test_missing_persisted_full_sync_starts_full(service: DashboardService) -> None:
+    scheduler = SyncScheduler(
+        service,
+        interval_seconds=60,
+        full_sync_interval_seconds=3600,
+        last_full_sync=lambda: None,
+        runner=_Runner(),
+        clock=_Clock(),
+    )
+
+    assert scheduler._next_is_full() is True
+
+
+def test_elapsed_persisted_full_sync_starts_full(service: DashboardService) -> None:
+    scheduler = SyncScheduler(
+        service,
+        interval_seconds=60,
+        full_sync_interval_seconds=3600,
+        last_full_sync=lambda: START - timedelta(hours=2),
+        runner=_Runner(),
+        clock=_Clock(),
+    )
+
+    assert scheduler._next_is_full() is True
+
+
+def test_status_reports_persisted_full_sync(service: DashboardService) -> None:
+    recorded = START - timedelta(minutes=10)
+    scheduler = SyncScheduler(
+        service,
+        interval_seconds=60,
+        full_sync_interval_seconds=3600,
+        last_full_sync=lambda: recorded,
+        runner=_Runner(),
+        clock=_Clock(),
+    )
+
+    assert scheduler.status().last_full_sync_at == recorded
+
+
+def test_env_scheduler_reads_full_sync_from_state_file(
+    service: DashboardService, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("SYNC_INTERVAL_MINUTES", "5")
+    state_file = tmp_path / "state" / "sync_state.json"
+    state_file.parent.mkdir(parents=True)
+    state_file.write_text(
+        json.dumps({"last_full_sync_at": "2025-01-01T00:00:00Z"}), encoding="utf-8"
+    )
+
+    scheduler = scheduler_from_env(service)
+
+    assert scheduler is not None
+    assert scheduler.status().last_full_sync_at == START
 
 
 def test_env_disabled_by_default(
@@ -267,8 +372,9 @@ def test_status_endpoint_disabled(service: DashboardService, tmp_path: Path) -> 
 
 
 def test_status_endpoint_enabled(service: DashboardService, tmp_path: Path) -> None:
-    runner = _Runner()
-    scheduler = _scheduler(service, runner)
+    clock = _Clock()
+    runner = _Runner(store=_FullSyncStore(clock))
+    scheduler = _scheduler(service, runner, clock)
     asyncio.run(scheduler.run_once(full_sync=True))
     client = TestClient(
         create_app(

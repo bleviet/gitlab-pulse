@@ -77,6 +77,18 @@ class ThemePalettes(BaseModel):
     priority_order: list[str] = Field(default_factory=list)
 
 
+class ProjectSyncSummary(BaseModel):
+    """Per-project Layer 1 sync state."""
+
+    model_config = ConfigDict(frozen=True)
+
+    project_id: int
+    last_updated_at: datetime | None
+    last_sync_at: datetime | None
+    issue_count: int
+    last_error: str | None
+
+
 class SyncStatus(BaseModel):
     """Layer 1 collector sync summary."""
 
@@ -84,6 +96,9 @@ class SyncStatus(BaseModel):
 
     status: str
     last_sync: str
+    last_sync_at: datetime | None = None
+    last_full_sync_at: datetime | None = None
+    projects: list[ProjectSyncSummary] = Field(default_factory=list)
 
 
 class FilterOptions(BaseModel):
@@ -98,6 +113,15 @@ class FilterOptions(BaseModel):
     max_date: str | None = None
 
 
+class ProcessingError(BaseModel):
+    """A project missing from the dashboard because its rules failed."""
+
+    model_config = ConfigDict(frozen=True)
+
+    project_id: int
+    message: str
+
+
 class DashboardPayload(BaseModel):
     """Complete dataset and metadata served to the React dashboard."""
 
@@ -109,8 +133,9 @@ class DashboardPayload(BaseModel):
     stages: list[StageMeta] = Field(default_factory=list)
     palettes: ThemePalettes
     sync_status: SyncStatus
-    version: str = "0.1.0"
+    version: str = "2026.1.0"
     generated_at: str
+    processing_errors: list[ProcessingError] = Field(default_factory=list)
 
 
 class AdminLoginRequest(BaseModel):
@@ -347,12 +372,19 @@ class RuleTextResponse(BaseModel):
 
     path: str
     text: str
+    revision: str
 
 
 class RuleTextSaveRequest(BaseModel):
     """Request body for saving raw YAML text for an existing rule set."""
 
     revision: str
+    text: str
+
+
+class RuleTextImportRequest(BaseModel):
+    """Request body for creating or replacing a rule set from YAML text."""
+
     text: str
 
 

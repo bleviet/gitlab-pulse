@@ -62,7 +62,7 @@ install_dependencies() {
     uv sync
 
     # [COMMAND] Build React/TypeScript frontend
-    (cd frontend && npm ci && npm run build)
+    npm ci && npm run build:ui
 
     log_success "Dependencies installed and frontend built successfully."
 }

@@ -23,7 +23,9 @@ from app.processor.rule_store import RuleStore
 
 load_dotenv()
 
-_DEFAULT_FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+_DEFAULT_FRONTEND_DIST = (
+    Path(__file__).resolve().parents[2] / "packages" / "ui" / "dist"
+)
 
 
 _ASSET_SUFFIXES = frozenset(
@@ -41,7 +43,7 @@ def create_app(
 
     Args:
         service: Dashboard service; defaults to one reading the standard data paths
-        frontend_dist: Built SPA directory; defaults to ``frontend/dist``
+        frontend_dist: Built SPA directory; defaults to ``packages/ui/dist``
         rule_store: Rule store; defaults to the standard rules directory
         scheduler: Periodic sync scheduler; defaults to one built from the
             ``SYNC_INTERVAL_MINUTES`` environment variable, or none if unset
@@ -65,7 +67,9 @@ def create_app(
                 with contextlib.suppress(asyncio.CancelledError):
                     await task
 
-    application = FastAPI(title="GitLab Pulse API", version="0.1.0", lifespan=lifespan)
+    application = FastAPI(
+        title="GitLab Pulse API", version="2026.1.0", lifespan=lifespan
+    )
     application.add_middleware(GZipMiddleware, minimum_size=1000)
     application.add_middleware(
         CORSMiddleware,
@@ -144,7 +148,7 @@ def create_app(
             return JSONResponse(
                 status_code=200,
                 content={
-                    "message": "Frontend build not found. Run 'cd frontend && npm run build' or start Vite dev server ('cd frontend && npm run dev').",
+                    "message": "Frontend build not found. Run 'npm run build:ui' or start Vite dev server ('npm run dev:ui').",
                     "api": "/api/dashboard",
                 },
             )

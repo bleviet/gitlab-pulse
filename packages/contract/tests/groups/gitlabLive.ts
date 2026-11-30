@@ -1,0 +1,408 @@
+import { describe, expect, it } from "vitest";
+
+import { SECRETS, SERVER_TOKEN, USER_TOKEN } from "../../src/dataset.js";
+import { asObject, expectDetail, expectReply } from "../../src/context.js";
+import type { Ctx } from "../../src/context.js";
+import { rawRequest } from "../../src/http.js";
+import { itKnownDifference } from "../../src/known.js";
+import type { Target } from "../../src/servers.js";
+import { arr, bool, gitlabUser, issueDetail, obj, str, validationError } from "../../src/shapes.js";
+
+const TOKEN = "X-GitLab-Token";
+const user = { [TOKEN]: USER_TOKEN };
+const NEED_TOKEN = "A personal GitLab access token is required for this action.";
+const NEED_TOKEN_FOR_PROJECT = "A personal GitLab access token is required for this project.";
+
+interface DetailNote {
+  id: string;
+  body_html: string;
+  system: boolean;
+  created_at: string;
+}
+
+const notesOf = (body: unknown): DetailNote[] => asObject(body).notes as DetailNote[];
+
+/** Tokens the mock saw on the GraphQL requests since `since`. */
+function graphqlTokens(ctx: Ctx, since: number): (string | null)[] {
+  return ctx.mock.requests.slice(since).filter((r) => r.path === "/api/graphql").map((r) => r.token);
+}
+
+export function gitlabUserAndDetail(ctx: () => Ctx): void {
+  describe("GET /api/gitlab/user", () => {
+    it("requires a token", async () => {
+      expectDetail(await ctx().anon.get("/api/gitlab/user"), 401, NEED_TOKEN);
+      expectDetail(await ctx().anon.get("/api/gitlab/user", { headers: { [TOKEN]: "   " } }), 401, NEED_TOKEN);
+    });
+
+    it("validates the X-GitLab-Token header against GitLab", async () => {
+      const { anon, mock } = ctx();
+      const since = mock.requests.length;
+      const reply = await anon.get("/api/gitlab/user", { headers: user });
+      expectReply(reply, 200, gitlabUser);
+      expect(reply.json).toEqual({
+        name: "Alice Example",
+        username: "alice",
+        avatar_url: `${mock.url}/uploads/-/system/user/avatar/2/alice.png`,
+        web_url: `${mock.url}/alice`,
+      });
+      const seen = mock.requests.slice(since).filter((r) => r.path === "/api/v4/user");
+      expect(seen.map((r) => [r.token, r.authScheme])).toEqual([[USER_TOKEN, "bearer"]]);
+    });
+
+    it("maps a GitLab 401 to 'GitLab rejected the access token.'", async () => {
+      expectDetail(
+        await ctx().anon.get("/api/gitlab/user", { headers: { [TOKEN]: "bad-token" } }),
+        401,
+        "GitLab rejected the access token.",
+      );
+    });
+  });
+
+  describe("GET /api/gitlab/projects/{id}/issues/{iid}", () => {
+    it("returns the issue detail with the user's token, including internal notes", async () => {
+      const { anon, mock } = ctx();
+      const since = mock.requests.length;
+      const reply = await anon.get("/api/gitlab/projects/99/issues/2", { headers: user });
+      expectReply(reply, 200, issueDetail);
+      const body = asObject(reply.json);
+      expect(body).toMatchObject({
+        project_id: 99,
+        iid: 2,
+        title: "Fix crash on login",
+        state: "opened",
+        web_url: `${mock.url}/acme/web/-/issues/2`,
+        milestone: "v1.0",
+        notes_truncated: false,
+        server_write_enabled: false,
+      });
+      expect(body.author).toMatchObject({ username: "alice", avatar_url: `${mock.url}/uploads/-/system/user/avatar/2/alice.png` });
+      expect(body.assignees).toMatchObject([{ username: "bob", avatar_url: null }]);
+      expect(body.labels).toContainEqual({ name: "type::bug", color: "#d9534f", text_color: "#FFFFFF" });
+      expect(notesOf(body).map((note) => note.body_html)).toEqual([
+        "<p>Reproduced on staging.</p>",
+        "<p>Internal: customer escalation, do not share.</p>",
+        "<p>added ~type::bug label</p>",
+      ]);
+      const times = notesOf(body).map((note) => Date.parse(note.created_at));
+      expect(times).toEqual([...times].sort((a, b) => a - b));
+      expect(graphqlTokens(ctx(), since)).toEqual([USER_TOKEN]);
+    });
+
+    it("falls back to the server token for tracked projects and hides internal notes", async () => {
+      const { anon, mock } = ctx();
+      const since = mock.requests.length;
+      const reply = await anon.get("/api/gitlab/projects/99/issues/2");
+      expectReply(reply, 200, issueDetail);
+      expect(notesOf(reply.json).map((note) => note.body_html)).toEqual([
+        "<p>Reproduced on staging.</p>",
+        "<p>added ~type::bug label</p>",
+      ]);
+      expect(notesOf(reply.json).some((note) => note.system)).toBe(true);
+      expect(graphqlTokens(ctx(), since)).toEqual([SERVER_TOKEN]);
+    });
+
+    it("refuses confidential issues for the server token with 403", async () => {
+      expectDetail(
+        await ctx().anon.get("/api/gitlab/projects/99/issues/9"),
+        403,
+        "Connect your GitLab account to view this confidential issue.",
+      );
+    });
+
+    it("shows confidential issues to a user token", async () => {
+      const reply = await ctx().anon.get("/api/gitlab/projects/99/issues/9", { headers: user });
+      expectReply(reply, 200, issueDetail);
+      expect(reply.json).toMatchObject({ title: "Confidential: security audit", description_html: "<p>Findings are private.</p>" });
+    });
+
+    it("refuses the server token for projects Pulse does not track", async () => {
+      const { anon, mock } = ctx();
+      const since = mock.requests.length;
+      expectDetail(await anon.get("/api/gitlab/projects/103/issues/1"), 401, NEED_TOKEN_FOR_PROJECT);
+      expect(mock.requests.length, "no request reaches GitLab").toBe(since);
+    });
+
+    it("serves untracked projects to a user token", async () => {
+      const reply = await ctx().anon.get("/api/gitlab/projects/103/issues/1", { headers: user });
+      expectReply(reply, 200, issueDetail);
+      expect(reply.json).toMatchObject({ project_id: 103, iid: 1, title: "Secret roadmap" });
+    });
+
+    it("flags a truncated notes list", async () => {
+      const reply = await ctx().anon.get("/api/gitlab/projects/99/issues/12", { headers: user });
+      expect(asObject(reply.json).notes_truncated).toBe(true);
+    });
+
+    it("maps GitLab errors: 404 for unknown issues and projects, 401 for bad tokens", async () => {
+      const { anon } = ctx();
+      expectDetail(await anon.get("/api/gitlab/projects/99/issues/999", { headers: user }), 404, "Not found in GitLab.");
+      expectDetail(await anon.get("/api/gitlab/projects/998/issues/1", { headers: user }), 404, "Not found in GitLab.");
+      expectDetail(
+        await anon.get("/api/gitlab/projects/99/issues/2", { headers: { [TOKEN]: "bad-token" } }),
+        401,
+        "GitLab rejected the access token.",
+      );
+    });
+
+    it("rejects non-integer ids with a 422 validation error", async () => {
+      const { anon } = ctx();
+      expectReply(await anon.get("/api/gitlab/projects/abc/issues/1", { headers: user }), 422, validationError);
+      expectReply(await anon.get("/api/gitlab/projects/99/issues/xyz", { headers: user }), 422, validationError);
+    });
+  });
+
+  describe("GET /api/gitlab/projects/{id}/labels", () => {
+    it("lists every label page of a tracked project with the server token", async () => {
+      const { anon, mock } = ctx();
+      const since = mock.requests.length;
+      const reply = await anon.get("/api/gitlab/projects/99/labels");
+      expectReply(reply, 200, arr(obj({ name: str, color: str, text_color: str })));
+      const expected = mock.project(99).labels.map((l) => ({ name: l.name, color: l.color, text_color: l.textColor }));
+      expect(expected.length).toBeGreaterThan(mock.project(99).maxPerPage);
+      expect(reply.json).toEqual(expected);
+      const calls = mock.requests.slice(since).filter((r) => r.path === "/api/v4/projects/99/labels");
+      expect(calls.length, "label pages requested").toBeGreaterThan(1);
+      expect(new Set(calls.map((r) => r.token))).toEqual(new Set([SERVER_TOKEN]));
+    });
+
+    it("uses the user token when given", async () => {
+      const { anon, mock } = ctx();
+      const since = mock.requests.length;
+      expectReply(await anon.get("/api/gitlab/projects/103/labels", { headers: user }), 200);
+      expect(new Set(mock.requests.slice(since).map((r) => r.token))).toEqual(new Set([USER_TOKEN]));
+    });
+
+    it("requires a user token for untracked projects", async () => {
+      expectDetail(await ctx().anon.get("/api/gitlab/projects/103/labels"), 401, NEED_TOKEN_FOR_PROJECT);
+    });
+
+    it("maps GitLab 403, 404 and 5xx", async () => {
+      const { anon } = ctx();
+      expectDetail(
+        await anon.get("/api/gitlab/projects/104/labels", { headers: user }),
+        403,
+        "GitLab denied this action for your account.",
+      );
+      expectDetail(await anon.get("/api/gitlab/projects/998/labels", { headers: user }), 404, "Not found in GitLab.");
+      expectDetail(await anon.get("/api/gitlab/projects/105/labels", { headers: user }), 502, "GitLab request failed.");
+    });
+  });
+}
+
+interface UploadCase {
+  file: string;
+  secret: string;
+  status: number;
+  contentType?: string;
+  attachment?: boolean;
+  why: string;
+}
+
+const UPLOAD_CASES: UploadCase[] = [
+  { file: "screen.png", secret: SECRETS.png, status: 200, contentType: "image/png", why: "PNG magic bytes, octet-stream upstream" },
+  { file: "my%20pic.png", secret: SECRETS.png, status: 200, contentType: "image/png", why: "percent-encoded file name" },
+  { file: "typed.png", secret: SECRETS.png, status: 200, contentType: "image/png", why: "image type already set upstream" },
+  { file: "photo.jpg", secret: SECRETS.jpeg, status: 200, contentType: "image/jpeg", why: "JPEG magic bytes" },
+  { file: "anim.gif", secret: SECRETS.gif, status: 200, contentType: "image/gif", why: "GIF magic bytes" },
+  { file: "pic.webp", secret: SECRETS.webp, status: 200, contentType: "image/webp", why: "RIFF/WEBP magic bytes" },
+  { file: "diagram.svg", secret: SECRETS.svg, status: 200, contentType: "image/svg+xml", attachment: true, why: "SVG served as text/plain upstream" },
+  { file: "plain.svg", secret: SECRETS.svg, status: 200, contentType: "image/svg+xml", attachment: true, why: "SVG with xml prolog, octet-stream upstream" },
+  { file: "actually-jpeg.png", secret: SECRETS.spoof, status: 200, contentType: "image/jpeg", why: ".png name, JPEG content" },
+  { file: "actually-png.svg", secret: SECRETS.spoof, status: 200, contentType: "image/png", why: ".svg name, PNG content" },
+  { file: "script.svg", secret: SECRETS.spoof, status: 415, why: ".svg name, HTML content" },
+  { file: "notes.png", secret: SECRETS.spoof, status: 415, why: ".png name, text content" },
+  { file: "page.png", secret: SECRETS.spoof, status: 415, why: "text/html upstream" },
+  { file: "notes.txt", secret: SECRETS.spoof, status: 415, why: "text/plain upstream, not an SVG name" },
+];
+
+export function gitlabUploads(ctx: () => Ctx, target: Target): void {
+  describe("GET /api/gitlab/projects/{id}/uploads/{secret}/{filename}", () => {
+    it.each(UPLOAD_CASES)("$file ($why) -> $status", async ({ file, secret, status, contentType, attachment }) => {
+      const { anon, mock } = ctx();
+      const reply = await anon.get(`/api/gitlab/projects/99/uploads/${secret}/${file}`);
+      if (status === 415) {
+        expectDetail(reply, 415, "Only image uploads can be shown in GitLab Pulse.");
+        return;
+      }
+      expect(reply.status, reply.text.slice(0, 200)).toBe(200);
+      expect(reply.headers.get("content-type")).toBe(contentType);
+      expect(reply.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(reply.headers.get("content-security-policy")).toBe("sandbox; default-src 'none'");
+      expect(reply.headers.get("cache-control")).toBe("private, max-age=300");
+      if (attachment) expect(reply.headers.get("content-disposition")).toBe("attachment");
+      else expect(reply.headers.get("content-disposition")).toBeNull();
+      const stored = mock.project(99).uploads.find((u) => u.secret === secret && encodeURIComponent(u.filename) === encodeURIComponent(decodeURIComponent(file)));
+      expect(stored, "fixture exists in mock").toBeDefined();
+      expect(reply.bytes.equals(stored?.content ?? Buffer.alloc(0))).toBe(true);
+    });
+
+    it("downloads with the server token for tracked projects and the user token otherwise", async () => {
+      const { anon, mock } = ctx();
+      const upload = (token: string | null): Promise<unknown> =>
+        anon.get(`/api/gitlab/projects/99/uploads/${SECRETS.png}/screen.png`, { headers: token ? { [TOKEN]: token } : {} });
+      let since = mock.requests.length;
+      await upload(null);
+      expect(mock.requests.slice(since).map((r) => [r.path, r.token])).toEqual([
+        [`/api/v4/projects/99/uploads/${SECRETS.png}/screen.png`, SERVER_TOKEN],
+      ]);
+      since = mock.requests.length;
+      await upload(USER_TOKEN);
+      expect(mock.requests.slice(since).map((r) => r.token)).toEqual([USER_TOKEN]);
+    });
+
+    it("maps a missing upstream file to 404", async () => {
+      expectDetail(
+        await ctx().anon.get(`/api/gitlab/projects/99/uploads/${SECRETS.png}/missing.png`),
+        404,
+        "Not found in GitLab.",
+      );
+    });
+
+    it("rejects malformed secrets with a 422 validation error", async () => {
+      const reply = await ctx().anon.get("/api/gitlab/projects/99/uploads/not-a-secret/a.png");
+      expectReply(reply, 422, validationError);
+    });
+
+    const DOT_NAMES = ["..", "%2E%2E", "."];
+
+    it.each(DOT_NAMES)("never forwards the file name %s to GitLab", async (name) => {
+      const { server, mock } = ctx();
+      const since = mock.requests.length;
+      const reply = await rawRequest(server.baseUrl, "GET", `/api/gitlab/projects/99/uploads/${SECRETS.png}/${name}`);
+      expect(reply.status, reply.text.slice(0, 200)).toBeGreaterThanOrEqual(400);
+      expect(reply.status).toBeLessThan(500);
+      expect(mock.requests.length).toBe(since);
+    });
+
+    // KNOWN DIFFERENCE (ts): the server's URL normalization resolves `.` and `..` before routing,
+    // so the request ends in the unknown-API-path 404 instead of Python's 422 "Invalid upload filename."
+    itKnownDifference(target, "ts").each(DOT_NAMES)("answers the file name %s with 422", async (name) => {
+      const reply = await rawRequest(ctx().server.baseUrl, "GET", `/api/gitlab/projects/99/uploads/${SECRETS.png}/${name}`);
+      expect(reply.status, reply.text.slice(0, 200)).toBe(422);
+      expect(reply.json).toEqual({ detail: "Invalid upload filename." });
+    });
+
+    it("refuses untracked projects without a user token", async () => {
+      expectDetail(
+        await ctx().anon.get(`/api/gitlab/projects/103/uploads/${SECRETS.png}/a.png`),
+        401,
+        NEED_TOKEN_FOR_PROJECT,
+      );
+    });
+  });
+}
+
+export function gitlabWrites(ctx: () => Ctx): void {
+  describe("POST /api/gitlab/projects/{id}/issues/{iid}/notes", () => {
+    it("requires a user token even when a server token exists", async () => {
+      const { anon, mock } = ctx();
+      const since = mock.requests.length;
+      expectDetail(await anon.post("/api/gitlab/projects/99/issues/3/notes", { body: "hi" }), 401, NEED_TOKEN);
+      expect(mock.requests.length).toBe(since);
+    });
+
+    it("rejects blank comments with a 422 validation error", async () => {
+      const reply = await ctx().anon.post("/api/gitlab/projects/99/issues/3/notes", { body: "  " }, { headers: user });
+      expectReply(reply, 422, validationError);
+      expect(JSON.stringify(reply.json)).toContain("Comment body must not be blank.");
+    });
+
+    it("adds the note in GitLab and returns the refreshed detail", async () => {
+      const { anon, mock } = ctx();
+      const since = mock.requests.length;
+      const reply = await anon.post("/api/gitlab/projects/99/issues/3/notes", { body: "contract note" }, { headers: user });
+      expectReply(reply, 200, issueDetail);
+      expect(reply.json).toMatchObject({ iid: 3, server_write_enabled: false });
+      expect(notesOf(reply.json).at(-1)?.body_html).toBe("<p>contract note</p>");
+      const post = mock.requests.slice(since).find((r) => r.method === "POST" && r.path.endsWith("/issues/3/notes"));
+      expect(post).toMatchObject({ token: USER_TOKEN, body: { body: "contract note" } });
+    });
+
+    it("maps a missing issue to 404", async () => {
+      expectDetail(
+        await ctx().anon.post("/api/gitlab/projects/99/issues/999/notes", { body: "x" }, { headers: user }),
+        404,
+        "Not found in GitLab.",
+      );
+    });
+  });
+
+  describe("PUT /api/gitlab/projects/{id}/issues/{iid}/labels", () => {
+    it("requires a user token", async () => {
+      expectDetail(await ctx().anon.put("/api/gitlab/projects/99/issues/3/labels", { add: ["x"] }), 401, NEED_TOKEN);
+    });
+
+    it("requires at least one label to add or remove", async () => {
+      const reply = await ctx().anon.put("/api/gitlab/projects/99/issues/3/labels", { add: [], remove: [] }, { headers: user });
+      expectReply(reply, 422, validationError);
+      expect(JSON.stringify(reply.json)).toContain("Provide at least one label to add or remove.");
+    });
+
+    it("sends add_labels and remove_labels and returns the refreshed detail", async () => {
+      const { anon, mock } = ctx();
+      const since = mock.requests.length;
+      const reply = await anon.put(
+        "/api/gitlab/projects/99/issues/10/labels",
+        { add: ["backend", "frontend"], remove: ["workflow::implementation"] },
+        { headers: user },
+      );
+      expectReply(reply, 200, issueDetail);
+      const names = (asObject(reply.json).labels as { name: string }[]).map((label) => label.name);
+      expect(names).toContain("backend");
+      expect(names).not.toContain("workflow::implementation");
+      const put = mock.requests.slice(since).find((r) => r.method === "PUT");
+      expect(put).toMatchObject({
+        path: "/api/v4/projects/99/issues/10",
+        token: USER_TOKEN,
+        body: { add_labels: "backend,frontend", remove_labels: "workflow::implementation" },
+      });
+    });
+
+    it("omits empty add or remove lists from the GitLab request", async () => {
+      const { anon, mock } = ctx();
+      const since = mock.requests.length;
+      expectReply(await anon.put("/api/gitlab/projects/99/issues/10/labels", { remove: ["backend"] }, { headers: user }), 200);
+      const put = mock.requests.slice(since).find((r) => r.method === "PUT");
+      expect(put?.body).toEqual({ remove_labels: "backend" });
+    });
+  });
+
+  describe("POST /api/gitlab/projects/{id}/sync", () => {
+    it("requires a user token", async () => {
+      expectDetail(await ctx().anon.post("/api/gitlab/projects/99/sync"), 401, NEED_TOKEN);
+    });
+
+    it("404s for projects Pulse does not track", async () => {
+      expectDetail(
+        await ctx().anon.post("/api/gitlab/projects/103/sync", undefined, { headers: user }),
+        404,
+        "Project is not tracked by GitLab Pulse.",
+      );
+    });
+
+    it("checks project access with the user's token", async () => {
+      expectDetail(
+        await ctx().anon.post("/api/gitlab/projects/99/sync", undefined, { headers: { [TOKEN]: "bad-token" } }),
+        401,
+        "GitLab rejected the access token.",
+      );
+    });
+
+    it("re-syncs the project so the dashboard reflects an earlier write", async () => {
+      const { anon, mock } = ctx();
+      const dashboardIssue = async (): Promise<Record<string, unknown>> => {
+        const issues = asObject((await anon.get("/api/dashboard")).json).issues as Record<string, unknown>[];
+        const found = issues.find((issue) => issue.project_id === 99 && issue.iid === 10);
+        if (!found) throw new Error("issue 99#10 missing");
+        return found;
+      };
+      expect(mock.issue(99, 10).labels).not.toContain("workflow::implementation");
+      const reply = await anon.post("/api/gitlab/projects/99/sync", undefined, { headers: user });
+      expectReply(reply, 200, obj({ success: bool }));
+      expect(reply.json).toEqual({ success: true });
+      const labels = (await dashboardIssue()).labels as string[];
+      expect(labels).toContain("frontend");
+      expect(labels).not.toContain("workflow::implementation");
+    });
+  });
+}

@@ -1,0 +1,360 @@
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import type { DiscoveredProject, Profile, PulseHost } from "../lib/host";
+import type { GitLabUser } from "../lib/types";
+
+const DEFAULT_SYNC_INTERVAL_MINUTES = 5;
+const DEFAULT_GITLAB_URL = "https://gitlab.com";
+
+interface OnboardingModalProps {
+  host: PulseHost;
+  /** Profile being edited; absent when adding a new one. */
+  initial?: Profile;
+  /** First run: there is nothing to go back to, so the dialog cannot be dismissed. */
+  required?: boolean;
+  /** Switch to the saved profile after saving. */
+  activate: boolean;
+  onSaved: (profile: Profile) => void;
+  onClose?: () => void;
+}
+
+function newProfileId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url.trim();
+  }
+}
+
+export function OnboardingModal({
+  host,
+  initial,
+  required = false,
+  activate,
+  onSaved,
+  onClose,
+}: OnboardingModalProps) {
+  const [kind, setKind] = useState<Profile["kind"]>(initial?.kind ?? "local");
+  const [name, setName] = useState(initial?.name ?? "");
+  const [gitlabUrl, setGitlabUrl] = useState(initial?.gitlabUrl ?? DEFAULT_GITLAB_URL);
+  const [token, setToken] = useState("");
+  const [user, setUser] = useState<GitLabUser | null>(null);
+  const [validating, setValidating] = useState(false);
+  const [search, setSearch] = useState("");
+  const [found, setFound] = useState<DiscoveredProject[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [selected, setSelected] = useState<number[]>(initial?.projectIds ?? []);
+  const [interval, setIntervalMinutes] = useState(
+    String(initial?.syncIntervalMinutes ?? DEFAULT_SYNC_INTERVAL_MINUTES),
+  );
+  const [serverUrl, setServerUrl] = useState(initial?.serverUrl ?? "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const editing = initial !== undefined;
+
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    dialogRef.current?.querySelector<HTMLInputElement>("input")?.focus();
+    return () => opener?.focus();
+  }, []);
+
+  const validate = async () => {
+    setValidating(true);
+    setError(null);
+    try {
+      setUser(await host.validateGitLab(gitlabUrl.trim(), token));
+    } catch (err) {
+      setUser(null);
+      setError(err instanceof Error ? err.message : "Could not validate the token");
+    } finally {
+      setValidating(false);
+    }
+  };
+
+  const discover = async () => {
+    setSearching(true);
+    setError(null);
+    try {
+      setFound(await host.discoverProjects(gitlabUrl.trim(), token, search.trim()));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not search projects");
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const toggleProject = (id: number) =>
+    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
+  const intervalValue = Number(interval);
+  const intervalValid = Number.isInteger(intervalValue) && intervalValue >= 1;
+  const canSave =
+    !saving &&
+    (kind === "remote"
+      ? serverUrl.trim() !== ""
+      : gitlabUrl.trim() !== "" &&
+        selected.length > 0 &&
+        intervalValid &&
+        (token === "" ? editing : user !== null));
+
+  const sameUrl = (a: string, b: string) => a.trim().replace(/\/+$/, "") === b.trim().replace(/\/+$/, "");
+  const urlChanged =
+    editing &&
+    kind === "local" &&
+    initial?.kind === "local" &&
+    !sameUrl(gitlabUrl, initial.gitlabUrl ?? "");
+  const urlChangeNotice =
+    "Changing the GitLab URL removes this profile's stored issues and rules, because " +
+    "they belong to the previous GitLab instance. The next sync downloads everything again.";
+
+  const save = async () => {
+    if (urlChanged && !window.confirm(`${urlChangeNotice}\n\nContinue?`)) return;
+    const profile: Profile =
+      kind === "remote"
+        ? {
+            id: initial?.id ?? newProfileId(),
+            name: name.trim() || hostOf(serverUrl),
+            kind,
+            serverUrl: serverUrl.trim(),
+          }
+        : {
+            id: initial?.id ?? newProfileId(),
+            name: name.trim() || hostOf(gitlabUrl),
+            kind,
+            gitlabUrl: gitlabUrl.trim(),
+            projectIds: selected,
+            syncIntervalMinutes: intervalValue,
+          };
+    setSaving(true);
+    setError(null);
+    try {
+      await host.saveProfile(profile, kind === "local" && token ? token : undefined);
+      if (activate) await host.switchProfile(profile.id);
+      onSaved(profile);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Saving the profile failed");
+      setSaving(false);
+    }
+  };
+
+  const title = required ? "Connect GitLab Pulse" : editing ? "Edit profile" : "Add profile";
+
+  // Portalled: the top bar's backdrop-filter would otherwise become the containing block of the fixed backdrop.
+  return createPortal(
+    <div className="settings-modal-backdrop">
+      <div
+        ref={dialogRef}
+        className="settings-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="onboarding-title"
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && !required && !saving && onClose) {
+            e.preventDefault();
+            e.stopPropagation();
+            onClose();
+          }
+        }}
+      >
+        <h3 id="onboarding-title" className="settings-section-title">
+          {title}
+        </h3>
+        {required && (
+          <p className="settings-hint">
+            Choose where GitLab Pulse reads its data. Each profile keeps its own data and rules.
+          </p>
+        )}
+
+        {!editing && (
+          <div className="pulse-segmented" role="group" aria-label="Connection type">
+            <button
+              type="button"
+              aria-pressed={kind === "local"}
+              onClick={() => setKind("local")}
+            >
+              Connect directly to GitLab
+            </button>
+            <button
+              type="button"
+              aria-pressed={kind === "remote"}
+              onClick={() => setKind("remote")}
+            >
+              Connect to a Pulse server
+            </button>
+          </div>
+        )}
+
+        <div className="settings-field">
+          <label htmlFor="onboarding-name">Profile name</label>
+          <input
+            id="onboarding-name"
+            type="text"
+            className="settings-input"
+            value={name}
+            placeholder={kind === "remote" ? "Defaults to the server host" : "Defaults to the GitLab host"}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </div>
+
+        {kind === "remote" ? (
+          <div className="settings-field">
+            <label htmlFor="onboarding-server-url">Server URL</label>
+            <input
+              id="onboarding-server-url"
+              type="url"
+              className="settings-input"
+              value={serverUrl}
+              placeholder="https://pulse.example.com"
+              onChange={(e) => setServerUrl(e.target.value)}
+            />
+          </div>
+        ) : (
+          <>
+            <div className="settings-field">
+              <label htmlFor="onboarding-gitlab-url">GitLab URL</label>
+              <input
+                id="onboarding-gitlab-url"
+                type="url"
+                className="settings-input"
+                value={gitlabUrl}
+                onChange={(e) => {
+                  setGitlabUrl(e.target.value);
+                  setUser(null);
+                }}
+              />
+              {urlChanged && <p className="settings-hint">{urlChangeNotice}</p>}
+            </div>
+            <div className="settings-field">
+              <label htmlFor="onboarding-token">Personal access token</label>
+              <div className="onboarding-row">
+                <input
+                  id="onboarding-token"
+                  type="password"
+                  className="settings-input"
+                  autoComplete="off"
+                  value={token}
+                  placeholder={editing ? "Leave empty to keep the saved token" : "glpat-..."}
+                  onChange={(e) => {
+                    setToken(e.target.value);
+                    setUser(null);
+                  }}
+                />
+                <button
+                  type="button"
+                  className="pulse-btn-secondary"
+                  disabled={validating || token === "" || gitlabUrl.trim() === ""}
+                  onClick={() => void validate()}
+                >
+                  {validating ? "Checking…" : "Validate"}
+                </button>
+              </div>
+              {user && (
+                <p className="settings-hint" role="status">
+                  Signed in as {user.name} (@{user.username})
+                </p>
+              )}
+            </div>
+
+            <div className="settings-field">
+              <label htmlFor="onboarding-search">Projects</label>
+              <div className="onboarding-row">
+                <input
+                  id="onboarding-search"
+                  type="text"
+                  className="settings-input"
+                  value={search}
+                  placeholder="Search projects"
+                  disabled={user === null}
+                  onChange={(e) => setSearch(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      void discover();
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="pulse-btn-secondary"
+                  disabled={user === null || searching}
+                  onClick={() => void discover()}
+                >
+                  {searching ? "Searching…" : "Search"}
+                </button>
+              </div>
+              {found.length > 0 && (
+                <ul className="onboarding-projects" aria-label="Matching projects">
+                  {found.map((project) => (
+                    <li key={project.id}>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={selected.includes(project.id)}
+                          onChange={() => toggleProject(project.id)}
+                        />
+                        <span>{project.path_with_namespace}</span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="settings-hint">
+                {selected.length === 0
+                  ? "Select at least one project."
+                  : `${selected.length} ${selected.length === 1 ? "project" : "projects"} selected.`}
+              </p>
+            </div>
+
+            <div className="settings-field">
+              <label htmlFor="onboarding-interval">Sync every (minutes)</label>
+              <input
+                id="onboarding-interval"
+                type="number"
+                min={1}
+                className={`settings-input${intervalValid ? "" : " error"}`}
+                value={interval}
+                onChange={(e) => setIntervalMinutes(e.target.value)}
+              />
+            </div>
+          </>
+        )}
+
+        {error && (
+          <p className="settings-error-text" role="alert">
+            {error}
+          </p>
+        )}
+
+        <div className="settings-modal-actions">
+          {!required && onClose && (
+            <button
+              type="button"
+              className="pulse-btn-secondary"
+              disabled={saving}
+              onClick={onClose}
+            >
+              Cancel
+            </button>
+          )}
+          <button
+            type="button"
+            className="pulse-btn-primary"
+            disabled={!canSave}
+            onClick={() => void save()}
+          >
+            {saving ? "Saving…" : "Save"}
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}

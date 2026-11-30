@@ -1,0 +1,13 @@
+{
+  "extends": "../../packages/ui/tsconfig.json",
+  "compilerOptions": {
+    "types": ["vite/client"],
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "baseUrl": ".",
+    "paths": {
+      "@gitlab-pulse/core": ["../../packages/core/src/index.ts"]
+    }
+  },
+  "include": ["src/main.tsx"]
+}

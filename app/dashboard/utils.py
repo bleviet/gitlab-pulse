@@ -3,6 +3,7 @@
 import ast
 import math
 import re
+from collections.abc import Sequence
 from urllib.parse import parse_qs, urlparse
 
 import pandas as pd
@@ -10,6 +11,24 @@ import pandas as pd
 SIGNAL_UNASSIGNED_OWNER = "UNASSIGNED_OWNER"
 SIGNAL_MISSING_MILESTONE = "MISSING_MILESTONE"
 SIGNAL_MIXED_CLASSIFICATION = "MIXED_CLASSIFICATION"
+
+# Validator findings shown as hints. CONFLICTING_LABELS is left out: the mixed
+# classification hint already covers every issue it flags.
+SURFACED_FINDING_CODES: tuple[str, ...] = (
+    "MISSING_LABEL",
+    "MISSING_FIELD",
+    "ORPHAN_TASK",
+    "EXCEEDS_CYCLE_TIME",
+    "MISSING_CONTEXT",
+)
+
+# Built-in hints that a rule-based MISSING_FIELD finding for the same field
+# replaces, keyed by the field name in the finding message.
+_BUILTIN_FIELD_SIGNALS: dict[str, str] = {
+    "assignee": SIGNAL_UNASSIGNED_OWNER,
+    "milestone": SIGNAL_MISSING_MILESTONE,
+}
+_MISSING_FIELD_MESSAGE = re.compile(r"^Missing (\w+) \(required for ")
 
 _CLASSIFICATION_GROUPS: tuple[tuple[str, str], ...] = (
     ("type::", "Mixed type labels"),
@@ -103,23 +122,50 @@ def compute_issue_signals_and_hints(
     labels: list[str],
     assignee: str,
     milestone: object,
+    findings: Sequence[tuple[str, str]] = (),
 ) -> tuple[list[str], list[str]]:
-    """Compute quality signal codes and human-readable hint strings for an issue."""
-    if state != "opened":
-        return ([], [])
+    """Compute quality signal codes and human-readable hint strings for an issue.
 
+    Args:
+        state: Issue state; the built-in hygiene hints apply to opened issues only.
+        labels: Normalized issue labels.
+        assignee: Normalized assignee label.
+        milestone: Milestone value, possibly missing.
+        findings: Validator findings of the issue as (error code, message)
+            pairs, shown whatever the state. A MISSING_FIELD finding for
+            ``assignee`` or ``milestone`` replaces the built-in hint for it.
+
+    Returns:
+        Tuple of (signal codes, hint strings).
+    """
     signals: list[str] = []
-    hints = mixed_classification_hints(labels)
-    if hints:
-        signals.append(SIGNAL_MIXED_CLASSIFICATION)
+    hints: list[str] = []
 
-    if assignee == "Unassigned":
-        signals.append(SIGNAL_UNASSIGNED_OWNER)
-        hints.append("Unassigned owner")
+    covered = {
+        _BUILTIN_FIELD_SIGNALS[match.group(1)]
+        for code, message in findings
+        if code == "MISSING_FIELD"
+        and (match := _MISSING_FIELD_MESSAGE.match(message))
+        and match.group(1) in _BUILTIN_FIELD_SIGNALS
+    }
 
-    if is_missing_milestone(milestone):
-        signals.append(SIGNAL_MISSING_MILESTONE)
-        hints.append("Missing milestone")
+    if state == "opened":
+        hints = mixed_classification_hints(labels)
+        if hints:
+            signals.append(SIGNAL_MIXED_CLASSIFICATION)
+
+        if assignee == "Unassigned" and SIGNAL_UNASSIGNED_OWNER not in covered:
+            signals.append(SIGNAL_UNASSIGNED_OWNER)
+            hints.append("Unassigned owner")
+
+        if is_missing_milestone(milestone) and SIGNAL_MISSING_MILESTONE not in covered:
+            signals.append(SIGNAL_MISSING_MILESTONE)
+            hints.append("Missing milestone")
+
+    for code, message in findings:
+        if code not in signals:
+            signals.append(code)
+        hints.append(message)
 
     return (signals, hints)
 

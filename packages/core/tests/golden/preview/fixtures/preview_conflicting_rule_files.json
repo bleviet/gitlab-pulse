@@ -1,0 +1,119 @@
+{
+ "draft_text": "project_ids: [1]\nteam: c\n",
+ "edit": "c",
+ "effective_default": null,
+ "expected": null,
+ "expected_error": "ConfigurationConflictError",
+ "issues_by_project": {
+  "1": [
+   {
+    "assignee": "someone",
+    "child_ids": [],
+    "closed_at": null,
+    "created_at": "2024-12-31T12:00:00Z",
+    "description": null,
+    "id": 1,
+    "iid": 1,
+    "labels": [
+     "type::bug",
+     "workflow::review"
+    ],
+    "milestone": null,
+    "milestone_due_date": null,
+    "milestone_id": null,
+    "milestone_start_date": null,
+    "parent_id": null,
+    "project_id": 1,
+    "state": "opened",
+    "title": "Crash on start",
+    "updated_at": "2025-02-09T12:00:00Z",
+    "web_url": "https://gitlab.example.com/g/p/-/issues/1",
+    "work_item_type": "ISSUE"
+   },
+   {
+    "assignee": "someone",
+    "child_ids": [],
+    "closed_at": null,
+    "created_at": "2024-12-31T12:00:00Z",
+    "description": null,
+    "id": 2,
+    "iid": 2,
+    "labels": [
+     "kind::defect"
+    ],
+    "milestone": null,
+    "milestone_due_date": null,
+    "milestone_id": null,
+    "milestone_start_date": null,
+    "parent_id": null,
+    "project_id": 1,
+    "state": "opened",
+    "title": "Odd defect",
+    "updated_at": "2025-02-09T12:00:00Z",
+    "web_url": "https://gitlab.example.com/g/p/-/issues/2",
+    "work_item_type": "ISSUE"
+   },
+   {
+    "assignee": "someone",
+    "child_ids": [],
+    "closed_at": null,
+    "created_at": "2024-12-31T12:00:00Z",
+    "description": null,
+    "id": 3,
+    "iid": 3,
+    "labels": [
+     "workflow::review",
+     "workflow::test",
+     "project::A",
+     "project::B"
+    ],
+    "milestone": null,
+    "milestone_due_date": null,
+    "milestone_id": null,
+    "milestone_start_date": null,
+    "parent_id": null,
+    "project_id": 1,
+    "state": "opened",
+    "title": "Multi",
+    "updated_at": "2025-02-09T12:00:00Z",
+    "web_url": "https://gitlab.example.com/g/p/-/issues/3",
+    "work_item_type": "ISSUE"
+   },
+   {
+    "assignee": "someone",
+    "child_ids": [],
+    "closed_at": "2025-03-01T12:00:00Z",
+    "created_at": "2024-12-31T12:00:00Z",
+    "description": null,
+    "id": 4,
+    "iid": 4,
+    "labels": [
+     "type::bug"
+    ],
+    "milestone": null,
+    "milestone_due_date": null,
+    "milestone_id": null,
+    "milestone_start_date": null,
+    "parent_id": null,
+    "project_id": 1,
+    "state": "closed",
+    "title": "Old bug",
+    "updated_at": "2025-02-09T12:00:00Z",
+    "web_url": "https://gitlab.example.com/g/p/-/issues/4",
+    "work_item_type": "ISSUE"
+   }
+  ]
+ },
+ "name": "preview_conflicting_rule_files",
+ "now": "2025-03-01T12:00:00.000Z",
+ "rules": [
+  {
+   "name": "a.yaml",
+   "text": "project_ids: [1]\nteam: a\n"
+  },
+  {
+   "name": "b.yaml",
+   "text": "project_ids: [1]\nteam: b\n"
+  }
+ ]
+}

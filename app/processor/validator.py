@@ -35,6 +35,31 @@ class ErrorCodes:
     EXCEEDS_CYCLE_TIME = "EXCEEDS_CYCLE_TIME"
 
 
+def _require_issue_type(df: pd.DataFrame, setting: str) -> None:
+    """Raise a readable error when a rule needs types but none are classified."""
+    if "issue_type" not in df.columns:
+        raise ValueError(
+            f"{setting} needs a type classification, but the rule set defines none."
+        )
+
+
+def _exceeding_cycle_time(df: pd.DataFrame, rule: DomainRule | None) -> pd.DataFrame:
+    """Return the rows whose cycle time exceeds the rule's limit, as quality rows."""
+    if not rule or "cycle_time" not in df.columns:
+        return pd.DataFrame()
+    max_cycle = rule.validation.max_cycle_time_days
+    flagged = df[df["cycle_time"].notna() & (df["cycle_time"] > max_cycle)].copy()
+    if flagged.empty:
+        return pd.DataFrame()
+    flagged["error_code"] = ErrorCodes.EXCEEDS_CYCLE_TIME
+    flagged["error_message"] = (
+        "Cycle time "
+        + flagged["cycle_time"].astype("int64").astype(str)
+        + f" d exceeds {max_cycle} d"
+    )
+    return flagged.reset_index(drop=True)
+
+
 def validate_issues(
     df: pd.DataFrame,
     rule: Optional[DomainRule] = None,
@@ -43,8 +68,10 @@ def validate_issues(
 
     Collects validation hints while keeping all issues in the main output dataset.
 
-    Note: Only OPEN issues are validated. Closed issues are historical records
-    and hygiene checks are not actionable, so they pass through without validation.
+    Note: Hygiene checks (required labels and fields, conflicting labels, orphan
+    tasks) apply to OPEN issues only. Closed issues are historical records and
+    pass through those checks, but a CLOSED issue whose cycle time exceeds
+    ``max_cycle_time_days`` is flagged, since only a closed issue has a cycle time.
 
     Args:
         df: Enriched DataFrame with metrics
@@ -66,15 +93,18 @@ def validate_issues(
         open_df = df.copy()
         closed_df = pd.DataFrame()
 
+    cycle_df = _exceeding_cycle_time(df, rule)
+
     # If no open issues to validate, return all as valid
     if open_df.empty:
-        return ValidationResult(valid_df=df.copy(), quality_df=pd.DataFrame())
+        return ValidationResult(valid_df=df.copy(), quality_df=cycle_df)
 
     # Track validation errors per row (only for open issues)
     errors: list[tuple[int, str, str]] = []  # (index, error_code, message)
 
     # Validate required labels
     if rule and rule.validation.required_labels:
+        _require_issue_type(open_df, "required_labels")
         for issue_type, required_prefixes in rule.validation.required_labels.items():
             type_mask = open_df["issue_type"] == issue_type
             for pattern in required_prefixes:
@@ -86,11 +116,12 @@ def validate_issues(
                     errors.append((
                         idx,
                         ErrorCodes.MISSING_LABEL,
-                        f"{issue_type} missing required label: {pattern}",
+                        f"Missing required label: {pattern}",
                     ))
 
     # Validate required fields
     if rule and rule.validation.required_fields:
+        _require_issue_type(open_df, "required_fields")
         for issue_type, required_cols in rule.validation.required_fields.items():
             type_mask = open_df["issue_type"] == issue_type
             if not type_mask.any():
@@ -109,7 +140,7 @@ def validate_issues(
                     errors.append((
                         idx,
                         ErrorCodes.MISSING_FIELD,
-                        f"{issue_type} missing required field: {col}",
+                        f"Missing {col} (required for {issue_type})",
                     ))
 
     # Validate conflicting labels (e.g., both type::bug and type::feature)
@@ -136,29 +167,22 @@ def validate_issues(
         ))
 
     # Validate orphan tasks (parent_id refers to non-existent issue)
-    # Note: We check against ALL issues (open + closed) for valid parent IDs
+    # parent_id is the parent's project-scoped IID, so it is resolved against the
+    # (project_id, iid) pairs of ALL issues (open + closed), not global ids.
     if "parent_id" in open_df.columns:
         task_mask = open_df["work_item_type"] == "TASK"
         has_parent = open_df["parent_id"].notna()
-        valid_parent_ids = set(df["id"].tolist())  # Use full df for parent lookup
+        known_parents = pd.MultiIndex.from_frame(df[["project_id", "iid"]])
+        task_parents = pd.MultiIndex.from_arrays(
+            [open_df["project_id"], open_df["parent_id"]]
+        )
 
-        orphan_mask = task_mask & has_parent & ~open_df["parent_id"].isin(valid_parent_ids)
+        orphan_mask = task_mask & has_parent & ~task_parents.isin(known_parents)
         for idx in open_df[orphan_mask].index:
             errors.append((
                 idx,
                 ErrorCodes.ORPHAN_TASK,
-                f"Task references non-existent parent: {open_df.loc[idx, 'parent_id']}",
-            ))
-
-    # Validate cycle time threshold
-    if rule and "cycle_time" in open_df.columns:
-        max_cycle = rule.validation.max_cycle_time_days
-        exceeds_mask = open_df["cycle_time"].notna() & (open_df["cycle_time"] > max_cycle)
-        for idx in open_df[exceeds_mask].index:
-            errors.append((
-                idx,
-                ErrorCodes.EXCEEDS_CYCLE_TIME,
-                f"Cycle time ({open_df.loc[idx, 'cycle_time']} days) exceeds threshold ({max_cycle})",
+                f"Task references non-existent parent: {int(open_df.loc[idx, 'parent_id'])}",
             ))
 
     # Split open issues based on errors
@@ -174,6 +198,13 @@ def validate_issues(
         quality_df = pd.DataFrame(quality_rows)
     else:
         quality_df = pd.DataFrame()
+
+    if not cycle_df.empty:
+        quality_df = (
+            pd.concat([quality_df, cycle_df], ignore_index=True)
+            if not quality_df.empty
+            else cycle_df
+        )
 
     valid_open_df = open_df.copy()
 

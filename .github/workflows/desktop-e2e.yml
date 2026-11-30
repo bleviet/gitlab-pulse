@@ -1,0 +1,67 @@
+name: Desktop E2E
+
+# Launches the Linux build of the desktop app in Docker (tauri-driver, WebKitWebDriver,
+# Xvfb, gnome-keyring) and drives it against a mock GitLab and a Pulse server.
+on:
+  pull_request:
+    paths:
+      - "apps/desktop/**"
+      - "packages/core/**"
+      - "packages/ui/**"
+      - ".github/workflows/desktop-e2e.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache cargo and build output
+        uses: actions/cache@v4
+        with:
+          path: /tmp/pulse-e2e-cache
+          key: desktop-e2e-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock', 'apps/desktop/e2e/Dockerfile') }}
+          restore-keys: desktop-e2e-
+
+      - name: Restore cache directories into the named volumes
+        run: |
+          for name in cargo-registry cargo-git cargo-target npm-cache; do
+            docker volume create "pulse-e2e-$name" > /dev/null
+          done
+          if [ -d /tmp/pulse-e2e-cache ]; then
+            for name in cargo-registry cargo-git cargo-target npm-cache; do
+              [ -d "/tmp/pulse-e2e-cache/$name" ] || continue
+              docker run --rm -v "pulse-e2e-$name:/to" -v "/tmp/pulse-e2e-cache/$name:/from:ro" \
+                alpine sh -c 'cp -a /from/. /to/'
+            done
+          fi
+
+      - name: Run the desktop end-to-end test
+        run: apps/desktop/e2e/run-in-docker.sh
+
+      - name: Save the named volumes for the cache
+        if: always()
+        run: |
+          mkdir -p /tmp/pulse-e2e-cache
+          for name in cargo-registry cargo-git cargo-target npm-cache; do
+            mkdir -p "/tmp/pulse-e2e-cache/$name"
+            docker run --rm -v "pulse-e2e-$name:/from:ro" -v "/tmp/pulse-e2e-cache/$name:/to" \
+              alpine sh -c 'cp -a /from/. /to/'
+          done
+
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-e2e-artifacts
+          path: apps/desktop/e2e/artifacts/
+          if-no-files-found: ignore

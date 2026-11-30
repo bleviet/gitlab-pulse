@@ -1,6 +1,7 @@
 """Unit tests for the Layer 3 DashboardService and palette resolution."""
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pandas as pd
@@ -162,6 +163,55 @@ colors:
     return analytics_dir, processed_dir, state_file, rules_dir
 
 
+def test_dashboard_service_surfaces_rule_findings_as_hints(tmp_path: Path) -> None:
+    analytics_dir, processed_dir, state_file, rules_dir = _write_fixture_data(tmp_path)
+    findings = pd.DataFrame(
+        [
+            {"id": 1, "error_code": "MISSING_LABEL", "error_message": "Missing required label: priority"},
+            {"id": 1, "error_code": "MISSING_LABEL", "error_message": "Missing required label: priority"},
+            {"id": 1, "error_code": "MISSING_FIELD", "error_message": "Missing milestone (required for Bug)"},
+            {"id": 1, "error_code": "CONFLICTING_LABELS", "error_message": "Issue has conflicting type labels"},
+            {"id": 2, "error_code": "EXCEEDS_CYCLE_TIME", "error_message": "Cycle time 140 d exceeds 90 d"},
+        ]
+    )
+    findings.to_parquet(analytics_dir / "data_quality.parquet", engine="pyarrow")
+    service = DashboardService(
+        analytics_path=analytics_dir,
+        processed_path=processed_dir,
+        state_path=state_file,
+        rules_path=rules_dir,
+    )
+
+    first, second = service.get_dashboard_payload().issues
+
+    assert first.quality_signals == [
+        "MIXED_CLASSIFICATION",
+        "UNASSIGNED_OWNER",
+        "MISSING_LABEL",
+        "MISSING_FIELD",
+    ]
+    assert first.quality_hints[2:] == [
+        "Missing required label: priority",
+        "Missing milestone (required for Bug)",
+    ]
+    assert second.state == "closed"
+    assert second.quality_signals == ["EXCEEDS_CYCLE_TIME"]
+    assert second.quality_hints == ["Cycle time 140 d exceeds 90 d"]
+
+
+def test_dashboard_service_tolerates_empty_quality_file(tmp_path: Path) -> None:
+    analytics_dir, processed_dir, state_file, rules_dir = _write_fixture_data(tmp_path)
+    pd.DataFrame().to_parquet(analytics_dir / "data_quality.parquet", engine="pyarrow")
+    service = DashboardService(
+        analytics_path=analytics_dir,
+        processed_path=processed_dir,
+        state_path=state_file,
+        rules_path=rules_dir,
+    )
+
+    assert len(service.get_dashboard_payload().issues) == 2
+
+
 def test_dashboard_service_collapses_contexts_and_enriches_payload(tmp_path: Path) -> None:
     analytics_dir, processed_dir, state_file, rules_dir = _write_fixture_data(tmp_path)
     service = DashboardService(
@@ -203,6 +253,25 @@ def test_dashboard_service_collapses_contexts_and_enriches_payload(tmp_path: Pat
     assert [s.name for s in payload.stages] == ["Review"]
     assert payload.label_styles["project::A"].color == "#4facfe"
     assert payload.sync_status.status == "1 projects"
+
+
+def test_dashboard_service_reports_processing_errors(tmp_path: Path) -> None:
+    analytics_dir, processed_dir, state_file, rules_dir = _write_fixture_data(tmp_path)
+    service = DashboardService(
+        analytics_path=analytics_dir,
+        processed_path=processed_dir,
+        state_path=state_file,
+        rules_path=rules_dir,
+    )
+    assert service.get_dashboard_payload().processing_errors == []
+
+    (analytics_dir / "processing_errors.json").write_text(
+        json.dumps([{"project_id": 7, "message": "The rules failed."}]),
+        encoding="utf-8",
+    )
+
+    errors = service.get_dashboard_payload().processing_errors
+    assert [(e.project_id, e.message) for e in errors] == [(7, "The rules failed.")]
 
 
 def test_dashboard_service_caches_by_mtime_and_clears(tmp_path: Path) -> None:
@@ -251,3 +320,66 @@ def test_rules_without_default_keep_team_default_then_first_fallback() -> None:
     assert find_default_rule({}) is None
     assert resolve_palettes({6: first}).light["bug"] == "#444444"
     assert [s.name for s in _extract_stages({6: first, 5: named})] == ["Named", "Alpha"]
+
+
+def test_payload_sync_status_includes_structured_fields(tmp_path: Path) -> None:
+    analytics_dir, processed_dir, state_file, rules_dir = _write_fixture_data(tmp_path)
+    state_file.write_text(
+        json.dumps(
+            {
+                "projects": {
+                    "202": {
+                        "project_id": 202,
+                        "last_updated_at": "2026-11-01T09:00:00Z",
+                        "last_sync_at": "2026-11-01T12:00:00Z",
+                        "issue_count": 4,
+                        "last_error": "403 Forbidden",
+                    },
+                    "101": {
+                        "project_id": 101,
+                        "last_updated_at": "2026-11-02T09:00:00",
+                        "last_sync_at": "2026-11-02T12:30:00",
+                        "issue_count": 7,
+                    },
+                },
+                "last_full_sync_at": "2026-11-01T06:00:00Z",
+            }
+        ),
+        encoding="utf-8",
+    )
+    service = DashboardService(
+        analytics_path=analytics_dir,
+        processed_path=processed_dir,
+        state_path=state_file,
+        rules_path=rules_dir,
+    )
+
+    sync = service.get_dashboard_payload().sync_status
+
+    assert sync.status == "2 projects"
+    assert sync.last_sync == "2026-11-02 12:30"
+    assert sync.last_sync_at == datetime(2026, 11, 2, 12, 30, tzinfo=UTC)
+    assert sync.last_full_sync_at == datetime(2026, 11, 1, 6, tzinfo=UTC)
+    assert [p.project_id for p in sync.projects] == [101, 202]
+    assert sync.projects[0].issue_count == 7
+    assert sync.projects[1].last_error == "403 Forbidden"
+
+
+def test_payload_sync_status_without_state_file_has_empty_structured_fields(
+    tmp_path: Path,
+) -> None:
+    analytics_dir, processed_dir, state_file, rules_dir = _write_fixture_data(tmp_path)
+    state_file.unlink()
+    service = DashboardService(
+        analytics_path=analytics_dir,
+        processed_path=processed_dir,
+        state_path=state_file,
+        rules_path=rules_dir,
+    )
+
+    sync = service.get_dashboard_payload().sync_status
+
+    assert sync.last_sync == "Never"
+    assert sync.last_sync_at is None
+    assert sync.last_full_sync_at is None
+    assert sync.projects == []

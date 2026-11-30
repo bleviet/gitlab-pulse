@@ -1,0 +1,116 @@
+# Technical Specification: Hosted Server (Node + Hono)
+
+**Status:** Implemented; runs alongside the FastAPI server until the cutover checklist in `docs/plan/unified-multi-variant.md` is done  
+**Scope:** `apps/server` (`@gitlab-pulse/server`): endpoints, configuration, SSE, admin, static serving and PWA, data tools. Details and the full list of differences are in `apps/server/README.md`; rationale is in `docs/architecture/ARCH_Master.md`, sections 8.4 to 8.11.
+
+## 1. Goal and structure
+
+The server exposes the paths, request bodies, response shapes, status codes, and error messages of the FastAPI server (`TSD_Layer3_PresentationLayer.md`, section 2) on top of `PulseEngine` (`TSD_Core_TypeScript.md`). It is a thin shell: it holds no business logic and keeps no data outside `<DATA_DIR>`.
+
+| File | Responsibility |
+| :---- | :---- |
+| `src/index.ts` | Startup: config, engine, scheduler, `serve`, graceful shutdown |
+| `src/app.ts` | `createApp(engine, config)`, the Hono app; testable with `app.request(...)` |
+| `src/config.ts`, `src/dotenv.ts` | Environment parsing, `.env` loading, startup guard |
+| `src/admin.ts` | `/api/admin/*` session routes, `AdminSessions` |
+| `src/rules.ts`, `src/ruleBody.ts` | Rule endpoints; the `RuleSetBody` conversion shared with core |
+| `src/issues.ts` | `/api/gitlab/*` drawer endpoints |
+| `src/pipeline.ts` | Admin jobs and the lock that serializes them |
+| `src/static.ts`, `src/compress.ts` | SPA serving, gzip/brotli |
+| `src/validation.ts`, `src/errors.ts`, `src/methods.ts` | FastAPI-style 422 bodies, error envelope, 405 with `Allow` |
+| `src/tools/` | Data tools (section 7) |
+
+## 2. Endpoints
+
+Parity with FastAPI is the requirement; the contract suite (`packages/contract`) enforces it. Additions are marked.
+
+| Endpoint | Behavior |
+| :---- | :---- |
+| `GET /api/health` | `{"status":"ok","version","api_version"}` (**added**: `version`, `api_version`, currently `"1"`) |
+| `GET /api/sync/status` | `SyncSchedulerStatus` |
+| `GET /api/sync/events` | **New.** SSE, see section 4 |
+| `GET /api/dashboard` | `DashboardPayload` |
+| `GET /api/rules`, `GET /api/rules/{name}/text` | Rule sets and raw YAML; no authentication |
+| `POST /api/admin/rules`, `PUT /api/admin/rules/{name}`, `PUT /api/admin/rules/{name}/text`, `DELETE /api/admin/rules/{name}` | Admin only; `409` on a stale revision; a `.history` snapshot on every write |
+| `POST /api/admin/rules/{name}/preview` | `ImpactSummary` for a draft |
+| `POST /api/admin/rules/{name}/import`, `.../import/preview` | **New on both servers.** Create or replace a rule set from YAML text; the preview returns the `ImpactSummary` |
+| `GET /api/admin/rules/{name}/versions`, `.../versions/{id}` | Earlier versions |
+| `GET /api/admin/status`, `POST /api/admin/login`, `POST /api/admin/logout` | `pulse_admin_session` cookie |
+| `POST /api/admin/run/collector`, `POST /api/admin/run/processor`, `POST /api/admin/clear-cache` | Section 5 |
+| `GET /api/gitlab/user` | Validates `X-GitLab-Token` |
+| `GET /api/gitlab/projects/{id}/issues/{iid}`, `.../labels`, `.../uploads/{secret}/{filename}` | Live reads (section 6) |
+| `POST /api/gitlab/projects/{id}/issues/{iid}/notes`, `PUT .../labels` | Writes; need a user token. Adding a scoped label also removes the issue's other labels of the same scope |
+| `GET /api/gitlab/projects/{id}/issues/{iid}/edit`, `GET .../projects/{id}/members?query=`, `GET .../projects/{id}/milestones`, `POST .../projects/{id}/markdown`, `PUT .../issues/{iid}/assignees`, `PUT .../issues/{iid}/milestone`, `PUT .../issues/{iid}/description` | **New, TypeScript server only.** Issue editors, section 6; need a user token |
+| `POST /api/gitlab/projects/{id}/sync` | `engine.sync({projectIds: [id]})`; never reconciles |
+| `GET /`, `GET /*` | SPA fallback. Unknown `/api/*` is `404` JSON, a wrong method on a known path is `405` with `Allow` |
+
+Errors use `{"detail": ...}`. Validation errors of request bodies use FastAPI's `[{type, loc, msg, input}]` shape but are not coerced: a string where an integer is expected is rejected, and `msg` covers the common cases only. A body is parsed as JSON only for `application/json` and `application/*+json`, so a cross-site HTML form cannot post as `GITLAB_DEFAULT_USER_TOKEN`. CORS allows `http://localhost:5173` and `http://127.0.0.1:5173` (Vite dev) with credentials.
+
+## 3. Configuration inventory
+
+| Variable | Default | Meaning |
+| :---- | :---- | :---- |
+| `GITLAB_URL` | `https://gitlab.com` | GitLab base URL |
+| `GITLAB_TOKEN` | none | Server token for sync and for reads of tracked projects |
+| `GITLAB_DEFAULT_USER_TOKEN` | none | Server-side user token for drawer reads and writes |
+| `PROJECT_IDS` | none | Comma-separated project IDs; falls back to projects that already synced. Empty entries are ignored; a malformed value stops startup |
+| `ADMIN_PASSWORD` | `admin` | Admin password |
+| `HOST`, `PORT` | `127.0.0.1`, `8501` | Bind address |
+| `SYNC_INTERVAL_MINUTES` | unset | Enables the scheduler; unset, empty, or `<= 0` disables it; a non-number stops startup |
+| `FULL_SYNC_INTERVAL_HOURS` | `24` | Tier 2 reconcile interval, not a full re-download; `<= 0` reconciles only when never reconciled or forced |
+| `DATA_DIR` | `data` | `pulse.db` at `<DATA_DIR>/pulse.db`, rules at `<DATA_DIR>/rules` |
+| `PULSE_RULES_TEMPLATE` | `app/config/rules` | Template rules, used until the rules directory has a `*.yaml` |
+| `PULSE_UI_DIST` | `packages/ui/dist` | Built SPA |
+| `PULSE_ALLOW_DEFAULT_ADMIN_PASSWORD` | unset | `1` allows the default password on a non-loopback `HOST` |
+| `SEED_LOCAL_DATA` | unset | `true` seeds 1000 synthetic issues (projects 101 to 103) before listening, unless `pulse.db` has data, `data/processed/issues_*.parquet` exists, or `GITLAB_TOKEN` or `PROJECT_IDS` is set |
+
+A `.env` file in the working directory is loaded with `process.loadEnvFile()` (variables already in the environment win; no `${VAR}` interpolation; `HOST` and `PORT` from `.env` take effect). Startup guard: if `HOST` is not loopback and `ADMIN_PASSWORD` is unset, empty, or `admin`, the server refuses to start unless `PULSE_ALLOW_DEFAULT_ADMIN_PASSWORD=1`.
+
+On SIGINT or SIGTERM the server stops the scheduler, ends event streams, stops accepting connections, waits up to 10 s for requests and up to 30 s for a running sync, then closes the database. A second signal exits immediately.
+
+## 4. Server-sent events
+
+`GET /api/sync/events` streams `engine.subscribe(...)` as `event: <started|progress|finished>` with the engine event as JSON `data`, a `: connected` comment on open, and a `: heartbeat` comment every 15 s. Headers: `Content-Type: text/event-stream`, `Cache-Control: no-cache`, `X-Accel-Buffering: no`. Event streams are excluded from compression so they are not buffered, and are closed at shutdown through an abort signal.
+
+## 5. Admin
+
+- **Session.** `POST /api/admin/login` compares SHA-256 digests of both passwords with `timingSafeEqual` (so non-ASCII passwords work and lengths do not leak) and sets the `pulse_admin_session` cookie. Admin routes answer `401 "Admin authentication required."` without a valid session. Sessions are in memory.
+- **`run/collector`** runs a sync (Tier 0 and 1, plus Tier 2 when due) instead of a subprocess. The `AdminJobResponse` has `success: true`, `returncode: 0` and a per-project summary in `stdout`; a thrown error (no token, no projects) gives `success: false`, `returncode: 1` and the message in `stderr`. A project that fails does not fail the job, as in the Python collector.
+- **`run/processor`** and every rule write only drop the payload cache, because enrichment runs on read. `stdout` is a fixed sentence.
+- The collector job, the processor step (also run after each rule write), and the per-project sync run under one lock (`PipelineJobs`).
+
+## 6. GitLab drawer endpoints
+
+Same rules as `TSD_Layer3_PresentationLayer.md`: reads use the user token (`X-GitLab-Token`, else `GITLAB_DEFAULT_USER_TOKEN`), else the server token for tracked projects only; writes and `GET /api/gitlab/user` need a user token. Internal notes and confidential issues are served only with a user token; a confidential issue read with the server token is `403 "Connect your GitLab account to view this confidential issue."`. The issue detail carries `server_write_enabled` (true when `GITLAB_DEFAULT_USER_TOKEN` is set).
+
+**Issue editors (TypeScript server only).** All seven routes need a user token and never use the server token (`401` otherwise). Reads: `.../edit` returns `{description, updated_at, assignees: [{id, ...}], milestone_id}` from `GET /api/v4/projects/{id}/issues/{iid}` (raw Markdown, normalized `updated_at`); `.../members?query=` searches `GET /projects/{id}/members/all` (inherited members included) and keeps `state: active`, three pages of 100 at most; `.../milestones` lists `GET /projects/{id}/milestones` with `include_ancestors=true` only (GitLab rejects it together with the older `include_parent_milestones`; instances before 16.7 list project milestones only) for `state=active` and `state=closed`, active first by due date, each with `from_group`; `POST .../markdown` with `{text}` renders through `POST /api/v4/markdown` with `gfm: true` and the project's full path and returns `{html}`. Writes use `PUT /api/v4/projects/{id}/issues/{iid}` and return the refreshed `IssueDetailResponse` like the label write: `{assignee_ids}` (distinct positive ids, at most 100, empty list unassigns; GitLab Free keeps only the first, so the UI sends newly ticked people first, and the refreshed detail shows what it kept), `{milestone_id}` (positive id, or `null` sent to GitLab as `0` to clear), `{description, updated_at}` (at most 1,048,576 characters). The description write reads the issue first and answers `409 "This issue was changed in GitLab since you opened it. Reload to see the latest version."` when `updated_at` differs from the one the client loaded. Adding a scoped label (`scope::value`, scope = text before the last `::`) through `PUT .../labels` also removes the issue's other labels of that scope in the same request (two labels of one scope in `add` are `422`; the read and the update can race with a concurrent same-scope change). Milestones from the active and closed requests are de-duplicated by id. The Python server has none of these routes; the UI treats a failing `.../edit` as "no editors". Local and Remote profiles reach the same operations through the host handlers (`fetchIssueEditState`, `fetchProjectMembers`, `fetchProjectMilestones`, `previewIssueMarkdown`, `updateIssueAssignees`, `updateIssueMilestone`, `updateIssueDescription`), which validate ids, lists and lengths before any request.
+
+**Confidential issues in `/api/dashboard`.** Both servers include confidential issues that the server token can read in the dashboard payload; only the drawer withholds their detail from server-token reads. The behavior is the same in Python and TypeScript and is pinned by the contract suite (`packages/contract/tests/groups/public.ts`, "includes confidential issues collected with the server token").
+
+Uploads: the secret must be 32 lowercase hex characters, the file name one path segment. The content type is taken from GitLab's header or, for generic types, from magic bytes (PNG, JPEG, GIF, WebP, AVIF, BMP) or the SVG root element (`.svg` names only). Other content is `415`. Responses carry `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox; default-src 'none'`, `Cache-Control: private, max-age=300`, and `Content-Disposition: attachment` for SVG. User tokens are used for the request only and are never logged or stored.
+
+## 7. Static files, PWA, compression
+
+- `src/static.ts` serves `PULSE_UI_DIST`: `/assets/*` and `/static/*` from their directories (traversal is rejected), `index.html` with `Cache-Control: no-cache` for `/` and as the SPA fallback, other files as found, with weak `ETag` and `Last-Modified` validators and `304`. Missing files with an asset extension are `404`, not the SPA. Without a built UI, `/` answers a JSON notice.
+- PWA files come from the UI build: `manifest.webmanifest`, `sw.js`, and icons are served like any other file. The service worker is network-first for navigations, cache-first for `assets/` and `static/`, never handles `/api/*`, and registers only over HTTPS or on `localhost` (see `TSD_Layer3_PresentationLayer.md`, section 3.4).
+- `src/compress.ts` compresses text, JSON, JavaScript and SVG responses of at least 1000 bytes with brotli (quality 4) or gzip.
+
+## 8. Data tools
+
+Ports of `tools/seeder.py`, `tools/local_data_manager.py`, and `tools/export_demo_payload.py`, working on `<DATA_DIR>/pulse.db`. Run from the repository root; each builds core and server first.
+
+| Command | Purpose |
+| :---- | :---- |
+| `npm run seed -- --count 1000 --inject-errors --seed 42` | Seed synthetic issues (`--projects`, `--assignment-rate`, `--max-team-members`, `--dashboard-url-base`, `--force`, `--output <data dir>`) |
+| `npm run data` | Interactive menu; `-- --action list\|seed\|delete\|delete-all\|process\|reset` with `--project-ids`, `--data-path`, `--rules-path`, `--clear-state`, `--include-synced`, `--force` |
+| `npm run build:demo -w @gitlab-pulse/ui && npm run export-demo` | Writes the static `IS_DEMO` payload to `packages/ui/dist-demo/demo-data/dashboard.json` |
+
+Seeded projects get a `projects` row with path `local/project-<id>`. Projects synced from GitLab are protected: `seed` and `reset` refuse them without `--force`, and `delete-all` skips them without `--include-synced`. There is no analytics layer, so `process` re-derives the dashboard and prints counts. Text comes from built-in word lists, so seeded content differs from the Python seeder's Faker output.
+
+## 9. Differences from FastAPI
+
+The authoritative list is the "Known Differences" table in `docs/plan/unified-multi-variant.md` and `packages/contract/README.md`. In short: the admin job semantics and `FULL_SYNC_INTERVAL_HOURS` meaning above; `sync_status.projects[].issue_count` is the stored count; millisecond timestamp precision; uncoerced validation; compression and static validators; a few URL-normalization cases (`.`/`..` upload names answer `404`, an encoded traversal path under the SPA answers `index.html`).
+
+## 10. Tests
+
+`npm test -w @gitlab-pulse/server` calls `app.request(...)` on an engine with an in-memory database, temporary rule directories, and a mocked `fetch`; no port is opened. `npm run test:contract` runs the shared contract suite against both servers (needs `uv`).

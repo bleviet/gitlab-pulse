@@ -78,7 +78,7 @@ def test_generate_issues_populates_grouped_child_tasks_within_project() -> None:
         seed=42,
     )
 
-    by_id = df.set_index("id")
+    by_scope = df.set_index(["project_id", "iid"])
     parents_with_children = df[df["child_ids"].apply(lambda ids: len(ids) >= 2)]
     assert len(parents_with_children) > 0
     assert (parents_with_children["work_item_type"] == "ISSUE").all()
@@ -86,10 +86,9 @@ def test_generate_issues_populates_grouped_child_tasks_within_project() -> None:
     tasks_with_parent = df[df["parent_id"].notna()]
     assert len(tasks_with_parent) > 0
     for _, task in tasks_with_parent.iterrows():
-        parent_id = int(task["parent_id"])
-        assert parent_id in by_id.index
-        parent = by_id.loc[parent_id]
-        assert parent["project_id"] == task["project_id"]
+        parent_iid = int(task["parent_id"])
+        assert (task["project_id"], parent_iid) in by_scope.index
+        parent = by_scope.loc[(task["project_id"], parent_iid)]
         assert parent["work_item_type"] == "ISSUE"
         assert int(task["iid"]) in parent["child_ids"]
 
@@ -216,6 +215,101 @@ def test_compute_issue_signals_and_hints_only_flags_opened_issues() -> None:
     )
     assert closed_signals == []
     assert closed_hints == []
+
+
+def test_compute_issue_signals_and_hints_appends_rule_findings() -> None:
+    """Rule findings add their code as a signal and their message as a hint."""
+    findings = [
+        ("MISSING_LABEL", "Missing required label: priority"),
+        ("EXCEEDS_CYCLE_TIME", "Cycle time 140 d exceeds 90 d"),
+    ]
+    signals, hints = compute_issue_signals_and_hints(
+        state="opened",
+        labels=[],
+        assignee="ann",
+        milestone="M1",
+        findings=findings,
+    )
+    assert signals == ["MISSING_LABEL", "EXCEEDS_CYCLE_TIME"]
+    assert hints == ["Missing required label: priority", "Cycle time 140 d exceeds 90 d"]
+
+    closed_signals, closed_hints = compute_issue_signals_and_hints(
+        state="closed",
+        labels=[],
+        assignee="Unassigned",
+        milestone=None,
+        findings=findings[1:],
+    )
+    assert closed_signals == ["EXCEEDS_CYCLE_TIME"]
+    assert closed_hints == ["Cycle time 140 d exceeds 90 d"]
+
+
+def test_compute_issue_signals_and_hints_repeats_code_once() -> None:
+    """Two findings of one code give one signal and two hints."""
+    signals, hints = compute_issue_signals_and_hints(
+        state="opened",
+        labels=[],
+        assignee="ann",
+        milestone="M1",
+        findings=[("MISSING_FIELD", "Missing a (required for Bug)"), ("MISSING_FIELD", "Missing b (required for Bug)")],
+    )
+    assert signals == ["MISSING_FIELD"]
+    assert len(hints) == 2
+
+
+def test_compute_issue_signals_and_hints_rule_finding_replaces_builtin_hint() -> None:
+    """A MISSING_FIELD finding for milestone or assignee replaces the built-in hint."""
+    findings = [
+        ("MISSING_FIELD", "Missing milestone (required for Bug)"),
+        ("MISSING_FIELD", "Missing assignee (required for Bug)"),
+    ]
+    signals, hints = compute_issue_signals_and_hints(
+        state="opened",
+        labels=["type::bug", "type::feature"],
+        assignee="Unassigned",
+        milestone=None,
+        findings=findings,
+    )
+    assert signals == [SIGNAL_MIXED_CLASSIFICATION, "MISSING_FIELD"]
+    assert hints == [
+        "Mixed type labels: type::bug + type::feature",
+        "Missing milestone (required for Bug)",
+        "Missing assignee (required for Bug)",
+    ]
+
+
+def test_compute_issue_signals_and_hints_keeps_builtin_hint_for_other_fields() -> None:
+    """A finding for another field leaves the built-in milestone and owner hints."""
+    signals, hints = compute_issue_signals_and_hints(
+        state="opened",
+        labels=[],
+        assignee="Unassigned",
+        milestone=None,
+        findings=[("MISSING_FIELD", "Missing impact (required for Bug)")],
+    )
+    assert signals == [
+        SIGNAL_UNASSIGNED_OWNER,
+        SIGNAL_MISSING_MILESTONE,
+        "MISSING_FIELD",
+    ]
+    assert hints == [
+        "Unassigned owner",
+        "Missing milestone",
+        "Missing impact (required for Bug)",
+    ]
+
+    only_milestone, only_milestone_hints = compute_issue_signals_and_hints(
+        state="opened",
+        labels=[],
+        assignee="Unassigned",
+        milestone=None,
+        findings=[("MISSING_FIELD", "Missing milestone (required for Bug)")],
+    )
+    assert only_milestone == [SIGNAL_UNASSIGNED_OWNER, "MISSING_FIELD"]
+    assert only_milestone_hints == [
+        "Unassigned owner",
+        "Missing milestone (required for Bug)",
+    ]
 
 
 def test_discover_local_projects_reads_seeded_summaries(tmp_path: Path) -> None:

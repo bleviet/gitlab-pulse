@@ -9,7 +9,7 @@ GitLab Pulse is a local-first analytics application for GitLab issue data. It ex
 - **In-Dashboard Rule Editing**: Unlock edit mode directly on the dashboard to map labels to workflow stages, issue types, impact levels, priorities, contexts, and quality checks—or edit YAML directly while preserving comments.
 - **Personal Light & Dark Themes**: Every user can pick from Bahonavi Pulse, Catppuccin (Mocha/Latte), Dracula (Dark/Alucard), GitHub, Nord, Tokyo Night (Night/Day), and Gruvbox in the top bar without admin access.
 
-**Live demo:** <https://bleviet.github.io/gitlab-pulse/demo/> (read-only, synthetic data, rebuilt weekly). To build it locally, seed and process synthetic data first (see Quick Start), then run `cd frontend && npm run build:demo && cd ..`, write the payload from the repository root with `uv run python tools/export_demo_payload.py --output frontend/dist-demo/demo-data/dashboard.json`, and serve `frontend/dist-demo/` under the path `/gitlab-pulse/demo/` (for example, copy it to `site/gitlab-pulse/demo/` and run `python -m http.server` in `site/`).
+**Live demo:** <https://bleviet.github.io/gitlab-pulse/demo/> (read-only, synthetic data, rebuilt weekly). To build it locally, seed and process synthetic data first (see Quick Start), then run `npm run build:demo -w @gitlab-pulse/ui`, write the payload from the repository root with `uv run python tools/export_demo_payload.py --output packages/ui/dist-demo/demo-data/dashboard.json`, and serve `packages/ui/dist-demo/` under the path `/gitlab-pulse/demo/` (for example, copy it to `site/gitlab-pulse/demo/` and run `python -m http.server` in `site/`).
 
 ---
 
@@ -59,6 +59,8 @@ With Charts on, clicking a donut slice or legend item, a workflow-state bar segm
 
 ### Issue drawer and GitLab account
 A plain click on an issue title opens a drawer on the right with the issue's live GitLab details (description, labels, milestone, comments and system notes), fetched from GitLab when the drawer opens. Under the header a one-line Pulse strip shows the stage, days in stage, age, a stale marker, quality hints, and parent and children links. While the details load, when GitLab cannot be reached, and in the static demo, the strip is replaced by the full Pulse fact list (stage, age, priority, assignee, milestone, team, labels, hints, hierarchy). Local synthetic data has no live counterpart, so the drawer then shows an "unavailable" note and the full Pulse list. Images attached in GitLab are loaded through a Pulse proxy so they also show for private projects (GitLab 17.4 or later; otherwise the image falls back to its direct GitLab URL). Clicking an image in a description or comment enlarges it in a preview (close with the button, a click outside the image, or Escape; Ctrl/Cmd+click still opens the original in GitLab). The drawer has its own URL parameter (`issue=<id>`), so a link to it can be shared.
+
+Scoped labels (`type::bug`) are shown in two parts, as in GitLab, in the drawer, the label pickers and the Context column of the table. On the Node server, with a token, the drawer can also edit the assignees (a search over the project's members, several at once; GitLab Free keeps one), the milestone (project and group milestones) and the description (Markdown with an Edit/Preview toggle rendered by GitLab). Adding a scoped label replaces the issue's other label of that scope. A description save is refused with a "changed in GitLab since you opened it" message when someone changed the issue meanwhile. The Python server stays read-only for assignees, milestone and description; the drawer hides those editors there. See [Edit an issue from Pulse](docs/variants/how-to/edit-an-issue-from-pulse.md).
 
 To comment or change labels, enter a GitLab personal access token with the `api` scope under **Connect GitLab account** in the drawer. The token is stored in your browser's `localStorage` and sent to the Pulse backend in an `X-GitLab-Token` header on each request; the backend uses it for that request only and never persists or logs it. Writes are made with your own token, so GitLab attributes them to you. Without a token, the drawer is read-only and, for projects Pulse already tracks, uses the server's `GITLAB_TOKEN` (internal notes are hidden, and confidential issues ask you to connect your account). For other projects a token is required. After a write, Pulse checks that your token can read the project and re-syncs that one (tracked) project in the background so the board and the stale flag follow. **Disconnect** removes the token from the browser.
 
@@ -139,7 +141,7 @@ To evaluate the dashboard without configuring API access to a live GitLab instan
 ### Prerequisites
 - **Python**: `>=3.11`
 - **Package Manager**: [`uv`](https://docs.astral.sh/uv/)
-- **Node.js**: `>=20` (for building the React/TypeScript frontend)
+- **Node.js**: `>=22.5` (see `.nvmrc`; builds the React/TypeScript UI in `packages/ui`)
 
 ### Native Setup (Mac/Linux/WSL)
 Run the automated setup script. It will verify prerequisites, install dependencies, and offer to generate local test data automatically.
@@ -149,13 +151,56 @@ Run the automated setup script. It will verify prerequisites, install dependenci
 ```
 
 ### Docker Evaluation
-If you prefer not to install Python locally, you can spin up the entire stack, including synthetic data generation, via Docker:
+If you prefer not to install Python locally, you can spin up the entire stack, including synthetic data generation, via Docker. `docker compose` builds the default `Dockerfile`, a `node:22-alpine` image that runs `apps/server` (Node 22, SQLite) and serves the built UI:
 
 ```bash
 cp .env.example .env
+echo 'ADMIN_PASSWORD=choose-a-secret' >> .env   # required, see below
 docker compose up --build
 ```
 *Your dashboard will be available at `http://localhost:8501`.*
+
+The image listens on `0.0.0.0`, so the server refuses to start with the default admin password: `ADMIN_PASSWORD` must be set to a secret value (in `.env` for compose, or `-e ADMIN_PASSWORD=...` for `docker run`). Set `SEED_LOCAL_DATA=true` in `.env` (see `.env.example`) to seed 1000 synthetic issues into a fresh evaluation instance. It is skipped when `pulse.db` has a project or an issue, when `data/processed/issues_*.parquet` exists, or when `GITLAB_TOKEN` or `PROJECT_IDS` is set, so it never mixes synthetic data into a real deployment.
+
+Without compose:
+
+```bash
+docker build -t gitlab-pulse:node .
+docker run --rm -p 8501:8501 -e ADMIN_PASSWORD=choose-a-secret -e SEED_LOCAL_DATA=true \
+  -v "$PWD/data:/app/data" gitlab-pulse:node
+```
+
+The image sets `HOST=0.0.0.0`, `PORT=8501`, `DATA_DIR=/app/data`, `PULSE_UI_DIST=/app/packages/ui/dist`, and `PULSE_RULES_TEMPLATE=/app/app/config/rules`; the data volume holds `pulse.db` and `rules/`. The container runs as the non-root `node` user (uid 1000), so a bind-mounted `./data` must be writable by that user.
+
+**Python image (rollback).** The previous Python (FastAPI) image stays available as `Dockerfile.python` until the cutover checklist in `docs/plan/unified-multi-variant.md` is done:
+
+```bash
+docker build -f Dockerfile.python -t gitlab-pulse:python .
+docker run --rm -p 8501:8501 -e SEED_LOCAL_DATA=true -v "$PWD/data:/app/data" gitlab-pulse:python
+```
+
+To make `docker compose` use it, switch `dockerfile:` to `Dockerfile.python` in `docker-compose.yml` (the alternative is commented there).
+
+**Migrating an existing data directory to the Node image.** `data/rules/*.yaml` is used as is. `data/pulse.db` is created on first start, and the Parquet files and `data/state/sync_state.json` of the Python server are ignored, so the new database starts empty. The first start does not sync by itself: set `SYNC_INTERVAL_MINUTES` (the scheduler runs immediately) or run a sync as admin. Do not set `SEED_LOCAL_DATA=true` on such a deployment (it is ignored when Parquet files or GitLab settings are present). They stay on disk, which keeps the Python image usable for rollback.
+
+**Install as an app (PWA).** A hosted instance served over HTTPS (or `localhost`) can be installed from the browser (install icon in the address bar, or *Add to Home Screen*). The service worker caches the app shell only; `/api/*` is never cached, so data always comes from the server.
+
+---
+
+## Variants
+
+The TypeScript workspaces ship the dashboard in four forms from one code base (`packages/core` and `packages/ui`). Each instance owns its data and rules; nothing is shared between instances.
+
+User and admin documentation for all variants (tutorials, how-to guides, reference, explanation): [`docs/variants/README.md`](docs/variants/README.md).
+
+| Variant | What it is | Docs |
+|---|---|---|
+| Server (Docker) | Node 22 + Hono server with SQLite, the same API as the FastAPI server. The default `Dockerfile` builds it | [`apps/server/README.md`](apps/server/README.md) |
+| PWA | A hosted server over HTTPS can be installed from the browser; the app shell is cached, data is not | [Install as an app](#docker-evaluation) |
+| VS Code extension | Dashboard in a webview with an Activity Bar issue tree and a status bar age. A Local profile syncs with your own token into SQLite; a Remote profile shows a hosted server | [`apps/vscode/README.md`](apps/vscode/README.md) |
+| Desktop app | Tauri v2 app (Windows, macOS, Linux) with Local and Remote profiles, tray, and OS keychain | [`apps/desktop/README.md`](apps/desktop/README.md) |
+
+The Python pipeline (`app/`) remains in the repository until the cutover checklist in `docs/plan/unified-multi-variant.md` is complete. Architecture and rationale: [`docs/architecture/ARCH_Master.md`](docs/architecture/ARCH_Master.md), section 8.
 
 ---
 
@@ -173,13 +218,13 @@ Ensure you provide a Personal Access Token with the `read_api` scope, and specif
 ### 2. Configure Your Rules
 Rules determine how issues are classified (Bug, Feature, etc.), which labels place an issue in which workflow stage, how issues are grouped into contexts, and which quality checks apply.
 
-**In the dashboard (no file editing):** click **Edit** (`Lock`) in the top bar and enter the admin password (`ADMIN_PASSWORD`, default `admin`) to unlock direct edit mode. Rule-backed panels (**Open Mix**, **Workflow State**, **Issue Quality Signals**, and the **ScopeBar**) display an **Edit** button that opens an anchored popover right next to the chart, while the edit bar at the top gives quick access to **Impact**, **Contexts**, **Projects**, **YAML** (direct YAML editor preserving comments), **Rule colours**, and **Earlier versions**. Each row shows live before/after issue counts and an inline colour swatch for the active theme. **Save & apply** writes the rules, re-runs the processor, and reloads the dashboard.
+**In the dashboard (no file editing):** click **Edit** (`Lock`) in the top bar and enter the admin password (`ADMIN_PASSWORD`, default `admin`) to unlock direct edit mode. Rule-backed panels (**Open Mix**, **Workflow State**, **Issue Quality Signals**, and the **ScopeBar**) display an **Edit** button that opens an anchored popover right next to the chart, while the edit bar at the top gives quick access to **Impact**, **Contexts**, **Projects**, **YAML** (direct YAML editor preserving comments), **Rule colours**, and **Earlier versions**. Each row shows live before/after issue counts and an inline colour swatch for the active theme. **Save & apply** writes the rules, re-runs the processor, and reloads the dashboard. If a rule file cannot be read, or is valid but has no effect (a project claimed twice, or a second file for all other projects), the edit bar lists it with the reason, and **Edit YAML** next to an unreadable file opens it for repair. If a project's rules cannot be applied, the project is left out of the dashboard and a banner below the top bar names the team and the reason.
 
 **Personal appearance themes:** click the palette button in the top bar (no admin login needed) to switch between **Dark / Light** mode and popular personal themes (**Bahonavi Pulse**, **Catppuccin Mocha/Latte**, **Dracula / Alucard**, **GitHub**, **Nord**, **Tokyo Night / Day**, and **Gruvbox**). Choices are saved in your browser (`localStorage`) and do not affect other users.
 
 **Several teams:** **More -> New team rule set** creates rules for one team and the projects you tick; all other projects keep using the default rule set. **Projects** changes the assignment later, and **Earlier versions** loads a previous version (or the version shipped with GitLab Pulse) back into the editor, where you can check its effect before saving.
 
-**Starting from existing labels:** if your projects already use scoped labels such as `type::bug`, `impact::high` (or `severity::high`), `priority::1`, or `workflow::review`, **Suggest** in the type, impact, priority, and stage popovers proposes the matching rows. Inline swatches and **More -> Rule colours** change the default colours used for types, impacts, priorities, and stages in both themes.
+**Starting from existing labels:** if your projects already use scoped labels such as `type::bug`, `impact::high` (or `severity::high`), `priority::1`, or `workflow::review`, **Suggest** in the type, impact, priority, and stage popovers proposes the matching rows. Labels that only mean "not started" (`To Do`, `todo`, `Backlog`, `open`) get no stage, because issues without a stage are in `Backlog` already. Inline swatches and **More -> Rule colours** change the default colours used for types, impacts, priorities, and stages in both themes.
 
 **Where rules are stored:** `app/config/rules/default.yaml` is a read-only template. The first save from the dashboard copies the template rules to `data/rules/` and writes there from then on. `data/rules/` is gitignored and sits on the Docker data volume, so saved rules survive image rebuilds. The previous version of a file is kept in `data/rules/.history/` on every save.
 
@@ -195,14 +240,14 @@ uv run python app/collector/orchestrator.py
 # 2. Transform into Parquet analytics
 uv run python app/processor/main.py
 
-# 3. Build frontend (first time or after UI edits)
-(cd frontend && npm ci && npm run build)
+# 3. Build the UI (first time or after UI edits)
+npm ci && npm run build:ui
 
 # 4. Launch the dashboard
 uv run python -m app.dashboard
 ```
 
-On a hosted instance you can skip running steps 1 and 2 by hand: set `SYNC_INTERVAL_MINUTES` (for example `60`) in `.env` and the dashboard process runs the collector and processor itself on that interval. The first run is a full sync, and further full syncs run every `FULL_SYNC_INTERVAL_HOURS` (default 24). The scheduler is off by default; see [Operations Guide](docs/guidelines/GUIDE_Operations.md) section 6.
+On a hosted instance you can skip running steps 1 and 2 by hand: set `SYNC_INTERVAL_MINUTES` (for example `60`) in `.env` and the dashboard process runs the collector and processor itself on that interval. The first run is a full sync only if no full sync is recorded in `data/state/sync_state.json` or the last one is older than `FULL_SYNC_INTERVAL_HOURS` (default 24), so a restart does not force one; further full syncs run every `FULL_SYNC_INTERVAL_HOURS`. The scheduler is off by default; see [Operations Guide](docs/guidelines/GUIDE_Operations.md) section 6.
 
 ---
 
@@ -222,7 +267,7 @@ This CLI allows you to reseed specific projects, clear data lakes, and adjust th
 ## Security & Deployment
 
 - **Least Privilege**: The `GITLAB_TOKEN` only requires `read_api`. The collector never requests write permissions. Writes from the issue drawer use each user's own personal access token (`api` scope), which the server never stores or logs; the server token is never used for writes. Run Pulse behind HTTPS or a trusted network, because the token travels in a request header.
-- **Persistent Storage**: If deploying via Docker, ensure the `./data` directory is mapped to a persistent volume. This holds your compiled Parquet data and sync state.
+- **Persistent Storage**: If deploying via Docker, ensure the `./data` directory is mapped to a persistent volume. It holds `pulse.db` (Node image) or the Parquet data and sync state (Python image), plus the saved rules in `data/rules/`.
 - **Intranet Ready**: The FastAPI + React dashboard is designed for internal team use or corporate VPNs. It contains an optional `ADMIN_PASSWORD` (set in `.env`) for administrative actions like manually extracting data from GitLab API and transforming it into Parquet analytics.
 
 ---
@@ -232,6 +277,7 @@ This CLI allows you to reseed specific projects, clear data lakes, and adjust th
 For deep technical insights, system architecture, and operational procedures, please refer to the comprehensive guides located in the `docs/guidelines/` directory:
 
 - **[Layer 3 Rewrite Documentation (docs/layer3-rewrite/README.md)](docs/layer3-rewrite/README.md)**: Diataxis guide (tutorial, how-to guides, reference, and architectural explanation) for the FastAPI + React/TypeScript Layer 3 rewrite.
+- **[TypeScript specs (docs/spec/)](docs/spec/)**: `TSD_Core_TypeScript.md` (engine, store, sync, rule engine), `TSD_Server_Node.md` (hosted server), and `TSD_Hosts.md` (VS Code extension and desktop app).
 - **[Developer Guidelines (docs/guidelines/GUIDE_Developer.md)](docs/guidelines/GUIDE_Developer.md)**: Details the core philosophy, coding standards, design patterns (Strategy, Factory, Singleton), and contribution conventions.
 - **[Operations Guide (docs/guidelines/GUIDE_Operations.md)](docs/guidelines/GUIDE_Operations.md)**: Explains the data update lifecycle, caching mechanisms, the UI-based Admin Panel, project auto-discovery, and how to automate pipeline runs using cron.
 

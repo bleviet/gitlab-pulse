@@ -1,0 +1,1006 @@
+import type { HttpFetcher } from "../adapters.js";
+import type { RawIssue, RawLabel, RawMilestone } from "../types.js";
+import { labelScope, replacedScopedLabels } from "./scopedLabels.js";
+import type {
+  ConditionalList,
+  GitLabUser,
+  IssueDetail,
+  IssueEditState,
+  IssueLabel,
+  IssueMember,
+  IssueMilestone,
+  IssueSweepEntry,
+  WorkItemHierarchy,
+} from "./types.js";
+
+const PER_PAGE = "100";
+/** Live drawer operations fail on 429 like the Python client; only sync calls retry. */
+const LIVE = { retry: false } as const;
+const REQUEST_TIMEOUT_MS = 30_000;
+const MAX_RETRIES = 3;
+const MAX_RETRY_AFTER_SECONDS = 60;
+/** Pages of 100 read for a member or milestone picker; more rows are not offered. */
+const MAX_PICKER_PAGES = 3;
+const NETWORK_ERROR_STATUS = 502;
+/** Projects per aliased Tier 0 query, kept well under GitLab's complexity limit. */
+export const PREFLIGHT_CHUNK_SIZE = 20;
+/** Work item IIDs per hierarchy query (`gql_client.py` batch size). */
+export const HIERARCHY_BATCH_SIZE = 100;
+
+const WORK_ITEMS_QUERY = `
+query GetWorkItems($fullPath: ID!, $iids: [String!]) {
+  project(fullPath: $fullPath) {
+    workItems(iids: $iids, first: 100) {
+      nodes {
+        iid
+        workItemType {
+          name
+        }
+        widgets {
+          ... on WorkItemWidgetHierarchy {
+            parent {
+              iid
+            }
+            children {
+              nodes {
+                iid
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+`;
+
+const ISSUE_DETAIL_QUERY = `
+query($ids: [ID!], $iid: String!) {
+  projects(ids: $ids) {
+    nodes {
+      issue(iid: $iid) {
+        iid
+        title
+        state
+        webUrl
+        confidential
+        descriptionHtml
+        createdAt
+        updatedAt
+        closedAt
+        author { name username avatarUrl webUrl }
+        assignees { nodes { name username avatarUrl webUrl } }
+        labels { nodes { title color textColor } }
+        milestone { title dueDate }
+        notes(last: 100) {
+          pageInfo { hasPreviousPage }
+          nodes {
+            id
+            bodyHtml
+            system
+            internal
+            createdAt
+            author { name username avatarUrl webUrl }
+          }
+        }
+      }
+    }
+  }
+}
+`;
+
+const ISSUE_GID = /^gid:\/\/gitlab\/Issue\/(\d+)$/;
+
+const ISSUE_SWEEP_QUERY = `
+query IssueSweep($fullPath: ID!, $after: String) {
+  project(fullPath: $fullPath) {
+    issues(first: 100, after: $after) {
+      nodes { id iid updatedAt }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+}
+`;
+
+type JsonObject = Record<string, unknown>;
+
+/** A GitLab request failed. `status` is 502 for network and malformed responses. */
+export class GitLabApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly detail: string,
+  ) {
+    super(`GitLab API error ${status}: ${detail}`);
+    this.name = "GitLabApiError";
+  }
+}
+
+/** A confidential issue was requested without the user's own token. */
+export class ConfidentialIssueError extends GitLabApiError {
+  constructor() {
+    super(403, "Confidential issue.");
+    this.name = "ConfidentialIssueError";
+  }
+}
+
+export const ISSUE_CHANGED_MESSAGE =
+  "This issue was changed in GitLab since you opened it. Reload to see the latest version.";
+
+/** The issue's `updated_at` is not the one the caller loaded, so a save would overwrite newer edits. */
+export class IssueChangedError extends GitLabApiError {
+  constructor() {
+    super(409, ISSUE_CHANGED_MESSAGE);
+    this.name = "IssueChangedError";
+  }
+}
+
+export interface GitLabClientOptions {
+  baseUrl: string;
+  token: string;
+  fetch: HttpFetcher;
+  /** Waits between 429 retries; injected so tests do not sleep. */
+  sleep?: (ms: number) => Promise<void>;
+  /** Cancels in-flight requests when aborted (see {@link GitLabClient.withSignal}). */
+  signal?: AbortSignal;
+}
+
+export interface IssueDetailOptions {
+  includeInternalNotes: boolean;
+  /** When false, confidential issues raise `ConfidentialIssueError`. Default true. */
+  allowConfidential?: boolean;
+}
+
+function isObject(value: unknown): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+const NO_TIMEZONE = /^\d{4}-\d{2}-\d{2}T[\d:.]+$/;
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Normalizes a GitLab timestamp or date to a UTC ISO 8601 string. Date-only
+ * values and timestamps without an offset are read as UTC (architecture rule 5).
+ */
+function toUtcIso(value: unknown, field: string): string {
+  if (typeof value !== "string") throw new Error(`${field}: expected a date string`);
+  const text = value.trim();
+  const iso = DATE_ONLY.test(text)
+    ? `${text}T00:00:00Z`
+    : NO_TIMEZONE.test(text)
+      ? `${text}Z`
+      : text;
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) throw new Error(`${field}: invalid date "${value}"`);
+  return new Date(ms).toISOString();
+}
+
+function optUtcIso(value: unknown, field: string): string | null {
+  return value === null || value === undefined ? null : toUtcIso(value, field);
+}
+
+function requireInt(obj: JsonObject, key: string): number {
+  const value = obj[key];
+  if (typeof value !== "number" || !Number.isInteger(value)) {
+    throw new Error(`${key}: expected an integer`);
+  }
+  return value;
+}
+
+function optInt(obj: JsonObject, key: string): number | null {
+  return obj[key] === null || obj[key] === undefined ? null : requireInt(obj, key);
+}
+
+function requireString(obj: JsonObject, key: string): string {
+  const value = obj[key];
+  if (typeof value !== "string") throw new Error(`${key}: expected a string`);
+  return value;
+}
+
+function optString(obj: JsonObject, key: string): string | null {
+  return obj[key] === null || obj[key] === undefined ? null : requireString(obj, key);
+}
+
+/**
+ * Maps one REST issue to `RawIssue`, as `RestClient._issue_to_dict` plus
+ * `RawIssue` validation do. Hierarchy fields get their defaults; the sync
+ * engine fills them from GraphQL. Throws when the row would fail validation.
+ */
+export function parseRestIssue(raw: unknown): RawIssue {
+  if (!isObject(raw)) throw new Error("expected an object");
+  const state = raw.state;
+  if (state !== "opened" && state !== "closed") throw new Error("state: expected opened or closed");
+  const labels = raw.labels === undefined ? [] : raw.labels;
+  if (!Array.isArray(labels) || !labels.every((l) => typeof l === "string")) {
+    throw new Error("labels: expected a list of strings");
+  }
+  const assignee = isObject(raw.assignee) ? raw.assignee : null;
+  const milestone = isObject(raw.milestone) ? raw.milestone : null;
+  return {
+    id: requireInt(raw, "id"),
+    iid: requireInt(raw, "iid"),
+    project_id: requireInt(raw, "project_id"),
+    title: requireString(raw, "title"),
+    state,
+    created_at: toUtcIso(raw.created_at, "created_at"),
+    updated_at: toUtcIso(raw.updated_at, "updated_at"),
+    closed_at: optUtcIso(raw.closed_at, "closed_at"),
+    labels: labels as string[],
+    description: optString(raw, "description"),
+    work_item_type: "ISSUE",
+    parent_id: null,
+    child_ids: [],
+    web_url: optString(raw, "web_url"),
+    assignee: assignee ? optString(assignee, "username") : null,
+    milestone: milestone ? optString(milestone, "title") : null,
+    milestone_id: milestone ? optInt(milestone, "id") : null,
+    milestone_due_date: milestone ? optUtcIso(milestone.due_date, "milestone_due_date") : null,
+    milestone_start_date: milestone ? optUtcIso(milestone.start_date, "milestone_start_date") : null,
+  };
+}
+
+function parseRestMilestone(raw: JsonObject, projectId: number): RawMilestone {
+  const state = raw.state;
+  if (state !== "active" && state !== "closed") throw new Error("state: expected active or closed");
+  return {
+    id: requireInt(raw, "id"),
+    iid: requireInt(raw, "iid"),
+    project_id: projectId,
+    title: requireString(raw, "title"),
+    description: optString(raw, "description"),
+    state,
+    due_date: optUtcIso(raw.due_date, "due_date"),
+    start_date: optUtcIso(raw.start_date, "start_date"),
+    created_at: toUtcIso(raw.created_at, "created_at"),
+    updated_at: toUtcIso(raw.updated_at, "updated_at"),
+    web_url: optString(raw, "web_url"),
+  };
+}
+
+function parseRestLabel(raw: JsonObject, projectId: number): RawLabel {
+  return {
+    id: requireInt(raw, "id"),
+    name: requireString(raw, "name"),
+    color: requireString(raw, "color"),
+    description: optString(raw, "description"),
+    project_id: projectId,
+    text_color: raw.text_color === undefined ? "#FFFFFF" : optString(raw, "text_color"),
+  };
+}
+
+function parseValid<T>(rows: JsonObject[], kind: string, parse: (row: JsonObject) => T): T[] {
+  const valid: T[] = [];
+  for (const row of rows) {
+    try {
+      valid.push(parse(row));
+    } catch (error) {
+      console.warn(`Validation error for ${kind} ${String(row.id ?? row.name)}: ${errorText(error)}`);
+    }
+  }
+  return valid;
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function shapeError(): GitLabApiError {
+  return new GitLabApiError(NETWORK_ERROR_STATUS, "Unexpected response shape.");
+}
+
+function objectOrThrow(value: unknown): JsonObject {
+  if (!isObject(value)) throw shapeError();
+  return value;
+}
+
+/** Runs a response parser; a malformed field becomes the 502 shape error instead of a bare `Error`. */
+function parsed<T>(parse: () => T): T {
+  try {
+    return parse();
+  } catch (error) {
+    throw error instanceof GitLabApiError ? error : shapeError();
+  }
+}
+
+async function errorDetail(response: Response): Promise<string> {
+  const body: unknown = await response.json().catch(() => null);
+  if (isObject(body)) {
+    const detail = body.message || body.error;
+    if (typeof detail === "string") return detail;
+  }
+  return response.statusText;
+}
+
+async function apiError(response: Response): Promise<GitLabApiError> {
+  return new GitLabApiError(response.status, await errorDetail(response));
+}
+
+async function jsonObject(response: Response): Promise<JsonObject> {
+  const body: unknown = await response.json().catch(() => {
+    throw new GitLabApiError(NETWORK_ERROR_STATUS, "Invalid JSON response.");
+  });
+  if (!isObject(body)) throw shapeError();
+  return body;
+}
+
+async function jsonList(response: Response): Promise<JsonObject[]> {
+  const body: unknown = await response.json().catch(() => {
+    throw new GitLabApiError(NETWORK_ERROR_STATUS, "Invalid JSON response.");
+  });
+  if (!Array.isArray(body) || !body.every(isObject)) throw shapeError();
+  return body;
+}
+
+function hasErrors(payload: JsonObject): boolean {
+  const errors = payload.errors;
+  return Array.isArray(errors) ? errors.length > 0 : Boolean(errors);
+}
+
+function nextPage(response: Response): string {
+  return response.headers.get("X-Next-Page")?.trim() ?? "";
+}
+
+function retryDelayMs(response: Response, attempt: number): number {
+  const header = response.headers.get("Retry-After")?.trim();
+  const seconds = header ? Number(header) : Number.NaN;
+  if (Number.isFinite(seconds) && seconds >= 0) {
+    return Math.min(seconds, MAX_RETRY_AFTER_SECONDS) * 1000;
+  }
+  return 1000 * 2 ** attempt;
+}
+
+/** Python `urllib.parse.quote(value, safe="")`. */
+function quoteSegment(value: string): string {
+  return encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+
+function chunks<T>(items: readonly T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
+  return out;
+}
+
+function firstString(...values: unknown[]): string | null {
+  for (const value of values) if (typeof value === "string" && value) return value;
+  return null;
+}
+
+/** REST and GraphQL access to one GitLab instance with one token. */
+export class GitLabClient {
+  private readonly baseUrl: string;
+  private readonly token: string;
+  private readonly fetcher: HttpFetcher;
+  private readonly sleep: (ms: number) => Promise<void>;
+  private readonly signal: AbortSignal | undefined;
+
+  constructor(private readonly options: GitLabClientOptions) {
+    this.signal = options.signal;
+    this.baseUrl = options.baseUrl.replace(/\/+$/, "");
+    this.token = options.token;
+    this.fetcher = options.fetch;
+    this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  }
+
+  /** Returns a client with the same configuration whose requests abort with `signal`. */
+  withSignal(signal: AbortSignal): GitLabClient {
+    return new GitLabClient({ ...this.options, signal });
+  }
+
+  // ---- Collection (Layer 1) -------------------------------------------------
+
+  /** Returns the project's full path and name (`RestClient.get_project_path`). */
+  async getProject(projectId: number): Promise<{ path_with_namespace: string; name: string }> {
+    const body = await jsonObject(await this.request("GET", `/api/v4/projects/${projectId}`));
+    try {
+      return {
+        path_with_namespace: requireString(body, "path_with_namespace"),
+        name: requireString(body, "name"),
+      };
+    } catch {
+      throw shapeError();
+    }
+  }
+
+  /**
+   * Yields one validated page of issues at a time, ordered by `updated_at`
+   * ascending. `updatedAfter` is sent unchanged: GitLab's filter is inclusive,
+   * so the boundary issue is fetched again and upserted by id. Rows that fail
+   * validation are skipped with a logged warning.
+   */
+  async *listIssuePages(projectId: number, updatedAfter?: string): AsyncGenerator<RawIssue[]> {
+    const params: Record<string, string> = {
+      state: "all",
+      per_page: PER_PAGE,
+      order_by: "updated_at",
+      sort: "asc",
+    };
+    if (updatedAfter) params.updated_after = updatedAfter;
+    yield* this.issuePages(projectId, params);
+  }
+
+  /** Fetches the given issues by IID (batches of 100); IIDs GitLab does not return are absent. */
+  async listIssuesByIids(projectId: number, iids: readonly number[]): Promise<RawIssue[]> {
+    const issues: RawIssue[] = [];
+    for (const batch of chunks(iids, HIERARCHY_BATCH_SIZE)) {
+      const params = { state: "all", per_page: PER_PAGE, "iids[]": batch.map(String) };
+      for await (const page of this.issuePages(projectId, params)) issues.push(...page);
+    }
+    return issues;
+  }
+
+  private async *issuePages(
+    projectId: number,
+    params: Record<string, string | string[]>,
+  ): AsyncGenerator<RawIssue[]> {
+    let page = "1";
+    while (page) {
+      const response = await this.request("GET", `/api/v4/projects/${projectId}/issues`, {
+        params: { ...params, page },
+      });
+      yield parseValid(await jsonList(response), "issue", parseRestIssue);
+      page = nextPage(response);
+    }
+  }
+
+  /** Fetches one issue (write-through after a drawer edit). */
+  async getIssue(projectId: number, iid: number): Promise<RawIssue> {
+    const response = await this.request("GET", `/api/v4/projects/${projectId}/issues/${iid}`);
+    return parseRestIssue(await jsonObject(response));
+  }
+
+  /**
+   * Lists all milestones (active and closed in one request; the Python
+   * collector issues one request per state and merges them). The returned ETag
+   * is null when the list spans several pages.
+   */
+  async listMilestones(
+    projectId: number,
+    etag?: string | null,
+  ): Promise<ConditionalList<RawMilestone>> {
+    const result = await this.listConditional(`/api/v4/projects/${projectId}/milestones`, etag);
+    if (result.status === "not-modified") return result;
+    const items = parseValid(result.rows, "milestone", (row) => parseRestMilestone(row, projectId));
+    return { status: "ok", etag: result.etag, items };
+  }
+
+  /** Lists project labels. The returned ETag is null when the list spans several pages. */
+  async listLabels(projectId: number, etag?: string | null): Promise<ConditionalList<RawLabel>> {
+    const result = await this.listConditional(`/api/v4/projects/${projectId}/labels`, etag);
+    if (result.status === "not-modified") return result;
+    const items = parseValid(result.rows, "label", (row) => parseRestLabel(row, projectId));
+    return { status: "ok", etag: result.etag, items };
+  }
+
+  /**
+   * Resolves hierarchy for issue IIDs in batches of 100. HTTP and network
+   * failures throw, so the caller does not store issues with missing
+   * hierarchy (`GqlClient` returns nothing instead). A GraphQL response with
+   * `errors` (HTTP 200) is logged and yields no entries for the batch, as in
+   * `GqlClient`; this is what GitLab versions without work items return.
+   */
+  async fetchHierarchy(
+    fullPath: string,
+    iids: readonly number[],
+  ): Promise<Map<number, WorkItemHierarchy>> {
+    const results = new Map<number, WorkItemHierarchy>();
+    for (const batch of chunks(iids, HIERARCHY_BATCH_SIZE)) {
+      const payload = await this.graphql(WORK_ITEMS_QUERY, {
+        fullPath,
+        iids: batch.map(String),
+      });
+      if (hasErrors(payload)) {
+        console.warn(`GraphQL errors: ${JSON.stringify(payload.errors)}`);
+        continue;
+      }
+      const data = isObject(payload.data) ? payload.data : {};
+      for (const [iid, hierarchy] of parseHierarchy(data)) results.set(iid, hierarchy);
+    }
+    return results;
+  }
+
+  /**
+   * Tier 0 pre-flight: the latest issue `updatedAt` for each project path in
+   * one aliased query. The caller chunks `fullPaths` to at most
+   * {@link PREFLIGHT_CHUNK_SIZE}. A path maps to null when the project has no
+   * issues and is absent when GitLab returns no project for it.
+   */
+  async latestIssueUpdates(fullPaths: readonly string[]): Promise<Map<string, string | null>> {
+    const latest = new Map<string, string | null>();
+    const declarations = fullPaths.map((_, i) => `$p${i}: ID!`).join(", ");
+    const fields = fullPaths
+      .map(
+        (_, i) =>
+          `p${i}: project(fullPath: $p${i}) { issues(first: 1, sort: UPDATED_DESC) { nodes { updatedAt } } }`,
+      )
+      .join("\n  ");
+    const variables = Object.fromEntries(fullPaths.map((path, i) => [`p${i}`, path]));
+    const data = await this.graphqlData(`query Preflight(${declarations}) {\n  ${fields}\n}`, variables);
+    fullPaths.forEach((path, i) => {
+      const project = data[`p${i}`];
+      if (!isObject(project)) return;
+      const nodes = (isObject(project.issues) ? project.issues.nodes : null) ?? [];
+      const first = Array.isArray(nodes) ? nodes[0] : undefined;
+      const updatedAt = isObject(first) ? first.updatedAt : null;
+      latest.set(path, updatedAt ? toUtcIso(updatedAt, "updatedAt") : null);
+    });
+    return latest;
+  }
+
+  /**
+   * Tier 2 sweep: `id`, `iid` and `updatedAt` of every issue in a project,
+   * 100 per GraphQL page. GraphQL returns only those fields, whereas the REST
+   * list has no field selection and would download every issue body. Any
+   * failing or malformed page throws, so the caller never sees a partial list.
+   * `updated_at` has the second precision GraphQL serializes.
+   */
+  async listIssueSweep(fullPath: string): Promise<IssueSweepEntry[]> {
+    const entries: IssueSweepEntry[] = [];
+    let after: string | null = null;
+    for (;;) {
+      const data = await this.graphqlData(ISSUE_SWEEP_QUERY, { fullPath, after });
+      if (!isObject(data.project)) throw new GitLabApiError(404, "Project not found.");
+      const connection = data.project.issues;
+      if (!isObject(connection) || !Array.isArray(connection.nodes)) throw shapeError();
+      for (const node of connection.nodes) {
+        if (!isObject(node) || typeof node.id !== "string" || typeof node.iid !== "string") {
+          throw shapeError();
+        }
+        const match = ISSUE_GID.exec(node.id);
+        if (!match?.[1] || !/^\d+$/.test(node.iid)) throw shapeError();
+        entries.push({
+          id: Number(match[1]),
+          iid: Number(node.iid),
+          updated_at: toUtcIso(node.updatedAt, "updatedAt"),
+        });
+      }
+      const pageInfo = connection.pageInfo;
+      if (!isObject(pageInfo) || typeof pageInfo.hasNextPage !== "boolean") throw shapeError();
+      if (!pageInfo.hasNextPage) return entries;
+      if (typeof pageInfo.endCursor !== "string") throw shapeError();
+      after = pageInfo.endCursor;
+    }
+  }
+
+  // ---- Live issue operations (Layer 3, `app/dashboard/gitlab_client.py`) ----
+
+  async getCurrentUser(): Promise<GitLabUser> {
+    return this.parseUser(await jsonObject(await this.request("GET", "/api/v4/user", LIVE)));
+  }
+
+  /** Throws `GitLabApiError` when the token cannot read the project. */
+  async checkProjectAccess(projectId: number): Promise<void> {
+    await this.request("GET", `/api/v4/projects/${projectId}`, LIVE);
+  }
+
+  /** Downloads a project upload (needs GitLab 17.4 or later). */
+  async downloadUpload(
+    projectId: number,
+    secret: string,
+    filename: string,
+  ): Promise<{ content: Uint8Array; contentType: string }> {
+    const response = await this.request(
+      "GET",
+      `/api/v4/projects/${projectId}/uploads/${secret}/${quoteSegment(filename)}`,
+      LIVE,
+    );
+    return {
+      content: new Uint8Array(await response.arrayBuffer()),
+      contentType: response.headers.get("content-type") ?? "",
+    };
+  }
+
+  /**
+   * Fetches one issue with description HTML, labels and the newest 100 notes
+   * (sorted by creation time ascending) via GraphQL. Throws 404 when the
+   * issue does not exist.
+   */
+  async fetchIssueDetail(
+    projectId: number,
+    iid: number,
+    options: IssueDetailOptions,
+  ): Promise<IssueDetail> {
+    const payload = await this.graphql(
+      ISSUE_DETAIL_QUERY,
+      { ids: [`gid://gitlab/Project/${projectId}`], iid: String(iid) },
+      false,
+    );
+    if (hasErrors(payload)) {
+      throw new GitLabApiError(NETWORK_ERROR_STATUS, "GraphQL request failed.");
+    }
+    const projects = isObject(payload.data) ? payload.data.projects : null;
+    const nodes = isObject(projects) && Array.isArray(projects.nodes) ? projects.nodes : [];
+    const first: unknown = nodes[0];
+    const issue = isObject(first) ? first.issue : null;
+    if (!isObject(issue)) throw new GitLabApiError(404, "Issue not found.");
+    if (issue.confidential && options.allowConfidential === false) {
+      throw new ConfidentialIssueError();
+    }
+    return this.parseIssueDetail(projectId, issue, options.includeInternalNotes);
+  }
+
+  /** Lists all labels available to a project, including group labels. */
+  async listProjectLabels(projectId: number): Promise<IssueLabel[]> {
+    const labels: IssueLabel[] = [];
+    let page = "1";
+    while (page) {
+      const response = await this.request("GET", `/api/v4/projects/${projectId}/labels`, {
+        params: { per_page: PER_PAGE, page, include_ancestor_groups: "true" },
+        retry: false,
+      });
+      for (const item of await jsonList(response)) {
+        labels.push({
+          name: this.str(item, "name"),
+          color: this.str(item, "color"),
+          text_color: this.str(item, "text_color"),
+        });
+      }
+      page = nextPage(response);
+    }
+    return labels;
+  }
+
+  async addNote(projectId: number, iid: number, body: string): Promise<void> {
+    await this.request("POST", `/api/v4/projects/${projectId}/issues/${iid}/notes`, {
+      json: { body },
+      retry: false,
+    });
+  }
+
+  /**
+   * Adds and removes labels in one update. Adding a scoped label (`scope::value`)
+   * also removes the issue's other labels of that scope: Pulse enforces one
+   * label per scope on each update, whatever the GitLab tier does. It reads the
+   * labels first, so a same-scope change made in GitLab between the read and
+   * the update is not seen.
+   */
+  async updateLabels(
+    projectId: number,
+    iid: number,
+    add: readonly string[],
+    remove: readonly string[],
+  ): Promise<void> {
+    const replaced = add.some((name) => labelScope(name) !== null)
+      ? replacedScopedLabels(await this.currentLabelNames(projectId, iid), add)
+      : [];
+    const removals = [...new Set([...remove, ...replaced])];
+    const data: Record<string, string> = {};
+    if (add.length > 0) data.add_labels = add.join(",");
+    if (removals.length > 0) data.remove_labels = removals.join(",");
+    await this.updateIssue(projectId, iid, data);
+  }
+
+  /** The raw issue fields the editors start from. Throws 404 when the issue does not exist. */
+  async getIssueEditState(projectId: number, iid: number): Promise<IssueEditState> {
+    const raw = await this.getRawIssue(projectId, iid);
+    const milestone = isObject(raw.milestone) ? raw.milestone : null;
+    return parsed(() => ({
+      description: typeof raw.description === "string" ? raw.description : "",
+      updated_at: toUtcIso(raw.updated_at, "updated_at"),
+      assignees: (Array.isArray(raw.assignees) ? raw.assignees : []).map((user: unknown) =>
+        this.parseMember(objectOrThrow(user)),
+      ),
+      milestone_id: milestone ? requireInt(milestone, "id") : null,
+    }));
+  }
+
+  /**
+   * Searches the project's members, inherited ones included, and keeps the
+   * active users. `members/all` matches `query` against name and username.
+   */
+  async listProjectMembers(projectId: number, query: string): Promise<IssueMember[]> {
+    const params: Record<string, string> = { per_page: PER_PAGE };
+    if (query.trim() !== "") params.query = query.trim();
+    const rows = await this.pickerRows(`/api/v4/projects/${projectId}/members/all`, params);
+    return parsed(() => rows.filter((row) => row.state === "active").map((row) => this.parseMember(row)));
+  }
+
+  /**
+   * Lists the milestones an issue of the project can be moved to: the
+   * project's own and its parent groups', active ones first (by due date),
+   * then closed ones. Only `include_ancestors` is sent: GitLab rejects it
+   * together with the older `include_parent_milestones` ("mutually
+   * exclusive"), and instances older than 16.7 ignore it and list project
+   * milestones only.
+   */
+  async listIssueMilestones(projectId: number): Promise<IssueMilestone[]> {
+    const path = `/api/v4/projects/${projectId}/milestones`;
+    const common = { per_page: PER_PAGE, include_ancestors: "true" };
+    const rows = [
+      ...(await this.pickerRows(path, { ...common, state: "active" })),
+      ...(await this.pickerRows(path, { ...common, state: "closed" })),
+    ];
+    const unique = [...new Map(rows.map((row) => [row.id, row])).values()];
+    const milestones = parsed(() =>
+      unique.map((row): IssueMilestone => ({
+        id: requireInt(row, "id"),
+        title: requireString(row, "title"),
+        state: row.state === "closed" ? "closed" : "active",
+        due_date: optString(row, "due_date"),
+        from_group: row.group_id !== undefined && row.group_id !== null,
+      })),
+    );
+    const rank = (m: IssueMilestone): number => (m.state === "active" ? 0 : 1);
+    return milestones.sort(
+      (a, b) =>
+        rank(a) - rank(b) ||
+        (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999") ||
+        a.title.localeCompare(b.title),
+    );
+  }
+
+  /** Replaces the assignees; an empty list unassigns. GitLab may keep fewer than asked (Free allows one). */
+  async updateAssignees(projectId: number, iid: number, assigneeIds: readonly number[]): Promise<void> {
+    await this.updateIssue(projectId, iid, { assignee_ids: assigneeIds });
+  }
+
+  /** Sets the milestone; null clears it (GitLab's `milestone_id: 0`). */
+  async updateMilestone(projectId: number, iid: number, milestoneId: number | null): Promise<void> {
+    await this.updateIssue(projectId, iid, { milestone_id: milestoneId ?? 0 });
+  }
+
+  /**
+   * Saves the description unless the issue changed since `expectedUpdatedAt`
+   * (throws `IssueChangedError`). GitLab has no conditional update, so an edit
+   * landing between the check and the write is not detected.
+   */
+  async updateDescription(
+    projectId: number,
+    iid: number,
+    description: string,
+    expectedUpdatedAt: string,
+  ): Promise<void> {
+    const current = await this.getIssueEditState(projectId, iid);
+    if (Date.parse(expectedUpdatedAt) !== Date.parse(current.updated_at)) {
+      throw new IssueChangedError();
+    }
+    await this.updateIssue(projectId, iid, { description });
+  }
+
+  /** Renders Markdown with GitLab's own renderer, so references, emoji and task lists match GitLab. */
+  async renderMarkdown(projectId: number, text: string): Promise<string> {
+    const project = await jsonObject(await this.request("GET", `/api/v4/projects/${projectId}`, LIVE));
+    const response = await this.request("POST", "/api/v4/markdown", {
+      json: { text, gfm: true, project: this.str(project, "path_with_namespace") },
+      retry: false,
+    });
+    return this.str(await jsonObject(response), "html");
+  }
+
+  private async updateIssue(projectId: number, iid: number, data: JsonObject): Promise<void> {
+    await this.request("PUT", `/api/v4/projects/${projectId}/issues/${iid}`, { json: data, retry: false });
+  }
+
+  private async getRawIssue(projectId: number, iid: number): Promise<JsonObject> {
+    return jsonObject(await this.request("GET", `/api/v4/projects/${projectId}/issues/${iid}`, LIVE));
+  }
+
+  private async currentLabelNames(projectId: number, iid: number): Promise<string[]> {
+    const { labels } = await this.getRawIssue(projectId, iid);
+    return Array.isArray(labels) ? labels.filter((l): l is string => typeof l === "string") : [];
+  }
+
+  /** Up to {@link MAX_PICKER_PAGES} pages of a list endpoint. */
+  private async pickerRows(path: string, params: Record<string, string>): Promise<JsonObject[]> {
+    const rows: JsonObject[] = [];
+    let page = "1";
+    for (let fetched = 0; page && fetched < MAX_PICKER_PAGES; fetched++) {
+      const response = await this.request("GET", path, { params: { ...params, page }, retry: false });
+      rows.push(...(await jsonList(response)));
+      page = nextPage(response);
+    }
+    return rows;
+  }
+
+  // ---- Transport ------------------------------------------------------------
+
+  /**
+   * Sends one request, retrying on 429 (unless `retry` is false) up to
+   * {@link MAX_RETRIES} times after the `Retry-After` delay (seconds, capped at 60). Network failures become
+   * `GitLabApiError(502)`. Non-2xx responses are returned to the caller.
+   */
+  private async send(
+    method: string,
+    path: string,
+    options: {
+      json?: unknown;
+      params?: Record<string, string | string[]>;
+      headers?: Record<string, string>;
+      retry?: boolean;
+    } = {},
+  ): Promise<Response> {
+    const search = new URLSearchParams();
+    for (const [key, value] of Object.entries(options.params ?? {})) {
+      for (const item of Array.isArray(value) ? value : [value]) search.append(key, item);
+    }
+    const query = search.size > 0 ? `?${search.toString()}` : "";
+    const url = `${this.baseUrl}${path}${query}`;
+    for (let attempt = 0; ; attempt++) {
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${this.token}`,
+        ...options.headers,
+      };
+      if (options.json !== undefined) headers["Content-Type"] = "application/json";
+      let response: Response;
+      try {
+        response = await this.fetcher(url, {
+          method,
+          headers,
+          body: options.json === undefined ? undefined : JSON.stringify(options.json),
+          signal: this.signal
+            ? AbortSignal.any([this.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)])
+            : AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        });
+      } catch (error) {
+        const name = error instanceof Error ? error.name : "Error";
+        throw new GitLabApiError(NETWORK_ERROR_STATUS, `Request failed: ${name}`);
+      }
+      if (response.status !== 429 || options.retry === false || attempt >= MAX_RETRIES) {
+        return response;
+      }
+      await this.sleep(retryDelayMs(response, attempt));
+    }
+  }
+
+  private async request(
+    method: string,
+    path: string,
+    options: { json?: unknown; params?: Record<string, string | string[]>; retry?: boolean } = {},
+  ): Promise<Response> {
+    const response = await this.send(method, path, options);
+    if (!response.ok) throw await apiError(response);
+    return response;
+  }
+
+  /** Pages through a list endpoint, sending `If-None-Match` on the first page. */
+  private async listConditional(
+    path: string,
+    etag: string | null | undefined,
+  ): Promise<{ status: "not-modified" } | { status: "ok"; etag: string | null; rows: JsonObject[] }> {
+    const rows: JsonObject[] = [];
+    let responseEtag: string | null = null;
+    let page = "1";
+    while (page) {
+      const first = page === "1";
+      const response = await this.send("GET", path, {
+        params: { per_page: PER_PAGE, page },
+        headers: first && etag ? { "If-None-Match": etag } : undefined,
+      });
+      if (first && response.status === 304) return { status: "not-modified" };
+      if (!response.ok) throw await apiError(response);
+      rows.push(...(await jsonList(response)));
+      page = nextPage(response);
+      // The ETag validates the first page only, so it is only usable for a one-page list.
+      if (first && !page) responseEtag = response.headers.get("ETag");
+    }
+    return { status: "ok", etag: responseEtag, rows };
+  }
+
+  private async graphql(query: string, variables: JsonObject, retry = true): Promise<JsonObject> {
+    return jsonObject(
+      await this.request("POST", "/api/graphql", { json: { query, variables }, retry }),
+    );
+  }
+
+  /** Runs a query and returns `data`; GraphQL errors raise `GitLabApiError(502)`. */
+  private async graphqlData(query: string, variables: JsonObject): Promise<JsonObject> {
+    const payload = await this.graphql(query, variables);
+    if (hasErrors(payload) || !isObject(payload.data)) {
+      throw new GitLabApiError(NETWORK_ERROR_STATUS, "GraphQL request failed.");
+    }
+    return payload.data;
+  }
+
+  // ---- Issue detail parsing ---------------------------------------------------
+
+  private str(obj: JsonObject, key: string): string {
+    const value = obj[key];
+    if (typeof value !== "string") throw shapeError();
+    return value;
+  }
+
+  private absolute(url: string | null): string | null {
+    return url?.startsWith("/") ? `${this.baseUrl}${url}` : url;
+  }
+
+  private parseUser(raw: JsonObject): GitLabUser {
+    const username = this.str(raw, "username");
+    return {
+      name: firstString(raw.name) ?? username,
+      username,
+      avatar_url: this.absolute(firstString(raw.avatar_url, raw.avatarUrl)),
+      web_url: firstString(raw.web_url, raw.webUrl),
+    };
+  }
+
+  private parseMember(raw: JsonObject): IssueMember {
+    return { ...this.parseUser(raw), id: requireInt(raw, "id") };
+  }
+
+  private parseOptionalUser(raw: unknown): GitLabUser | null {
+    return isObject(raw) ? this.parseUser(raw) : null;
+  }
+
+  private nodes(connection: unknown): JsonObject[] {
+    const nodes = isObject(connection) ? connection.nodes : null;
+    if (nodes === null || nodes === undefined) return [];
+    if (!Array.isArray(nodes) || !nodes.every(isObject)) throw shapeError();
+    return nodes;
+  }
+
+  private parseIssueDetail(
+    projectId: number,
+    issue: JsonObject,
+    includeInternalNotes: boolean,
+  ): IssueDetail {
+    const notesConnection = isObject(issue.notes) ? issue.notes : {};
+    const notes = this.nodes(notesConnection)
+      .filter((note) => includeInternalNotes || !note.internal)
+      .sort((a, b) => {
+        const left = this.str(a, "createdAt");
+        const right = this.str(b, "createdAt");
+        return left < right ? -1 : left > right ? 1 : 0;
+      });
+    const milestone = isObject(issue.milestone) ? issue.milestone : {};
+    const pageInfo = isObject(notesConnection.pageInfo) ? notesConnection.pageInfo : {};
+    return {
+      project_id: projectId,
+      iid: Number(issue.iid),
+      title: this.str(issue, "title"),
+      state: this.str(issue, "state"),
+      web_url: firstString(issue.webUrl),
+      description_html: firstString(issue.descriptionHtml) ?? "",
+      author: this.parseOptionalUser(issue.author),
+      assignees: this.nodes(issue.assignees).map((user) => this.parseUser(user)),
+      labels: this.nodes(issue.labels).map((label) => ({
+        name: this.str(label, "title"),
+        color: this.str(label, "color"),
+        text_color: this.str(label, "textColor"),
+      })),
+      milestone: firstString(milestone.title),
+      milestone_due_date: firstString(milestone.dueDate),
+      created_at: this.str(issue, "createdAt"),
+      updated_at: this.str(issue, "updatedAt"),
+      closed_at: firstString(issue.closedAt),
+      notes: notes.map((note) => ({
+        id: this.str(note, "id"),
+        author: this.parseOptionalUser(note.author),
+        body_html: firstString(note.bodyHtml) ?? "",
+        system: Boolean(note.system),
+        created_at: this.str(note, "createdAt"),
+      })),
+      notes_truncated: Boolean(pageInfo.hasPreviousPage),
+    };
+  }
+}
+
+/** Port of `GqlClient._parse_response`. */
+function parseHierarchy(data: JsonObject): Map<number, WorkItemHierarchy> {
+  const results = new Map<number, WorkItemHierarchy>();
+  const project = data.project;
+  if (!isObject(project)) return results;
+  const workItems = isObject(project.workItems) ? project.workItems : {};
+  const nodes = Array.isArray(workItems.nodes) ? workItems.nodes : [];
+  for (const item of nodes) {
+    if (!isObject(item)) continue;
+    const type = isObject(item.workItemType) ? item.workItemType.name : undefined;
+    let parentId: number | null = null;
+    let childIds: number[] = [];
+    for (const widget of Array.isArray(item.widgets) ? item.widgets : []) {
+      if (!isObject(widget)) continue;
+      if ("parent" in widget && isObject(widget.parent)) {
+        parentId = Number(widget.parent.iid ?? 0);
+      }
+      if ("children" in widget) {
+        const children = isObject(widget.children) ? widget.children : {};
+        childIds = (Array.isArray(children.nodes) ? children.nodes : []).map((child) =>
+          Number(isObject(child) ? (child.iid ?? 0) : 0),
+        );
+      }
+    }
+    results.set(Number(item.iid ?? 0), {
+      work_item_type: typeof type === "string" ? type : "ISSUE",
+      parent_id: parentId,
+      child_ids: childIds,
+    });
+  }
+  return results;
+}

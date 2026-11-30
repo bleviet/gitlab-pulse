@@ -16,7 +16,10 @@ from app.dashboard.data_loader import (
     DEFAULT_STATE_PATH,
     get_sync_status,
     load_labels,
+    load_processing_errors,
+    load_quality_findings,
     load_valid_issues,
+    read_sync_state,
 )
 from app.dashboard.palettes import find_default_rule, resolve_palettes
 from app.dashboard.schemas import (
@@ -24,10 +27,13 @@ from app.dashboard.schemas import (
     FilterOptions,
     IssueItem,
     LabelStyle,
+    ProcessingError,
+    ProjectSyncSummary,
     StageMeta,
     SyncStatus,
 )
 from app.dashboard.utils import (
+    SURFACED_FINDING_CODES,
     compute_issue_signals_and_hints,
     normalize_assignee_labels,
     normalize_issue_labels,
@@ -39,7 +45,7 @@ def _app_version() -> str:
     try:
         return pkg_version("gitlab-pulse")
     except PackageNotFoundError:
-        return "0.1.0"
+        return "2026.1.0"
 
 
 def _is_missing(value: object) -> bool:
@@ -125,6 +131,19 @@ def _collapse_contexts_map(df: pd.DataFrame) -> dict[int, list[str]]:
     return result
 
 
+def _findings_by_id(df: pd.DataFrame) -> dict[int, list[tuple[str, str]]]:
+    """Distinct surfaced validator findings per issue id, in validator order."""
+    surfaced = df[df["error_code"].isin(SURFACED_FINDING_CODES)].drop_duplicates()
+    result: dict[int, list[tuple[str, str]]] = {}
+    for raw_id, code, message in zip(
+        surfaced["id"], surfaced["error_code"], surfaced["error_message"], strict=True
+    ):
+        issue_id = _to_opt_int(raw_id)
+        if issue_id is not None:
+            result.setdefault(issue_id, []).append((str(code), str(message)))
+    return result
+
+
 def _normalize_priority_series(df: pd.DataFrame) -> list[str]:
     if "priority" not in df.columns:
         return ["Unset"] * len(df)
@@ -182,6 +201,11 @@ class DashboardService:
         self._cached_payload: DashboardPayload | None = None
 
     @property
+    def state_path(self) -> Path:
+        """Path of the collector sync state JSON file."""
+        return self._state_path
+
+    @property
     def processed_path(self) -> Path:
         """Directory holding the Layer 1 processed Parquet files."""
         return self._processed_path
@@ -198,6 +222,8 @@ class DashboardService:
     def _compute_mtime_key(self) -> tuple[tuple[str, int], ...]:
         paths: list[Path] = [
             self._analytics_path / "issues_valid.parquet",
+            self._analytics_path / "data_quality.parquet",
+            self._analytics_path / "processing_errors.json",
             self._state_path,
         ]
         if self._processed_path.exists():
@@ -233,6 +259,10 @@ class DashboardService:
         raw_labels = load_labels(self._processed_path)
         sync_raw = get_sync_status(self._state_path)
         rules = RuleLoader(self._active_rules_path()).rules
+        processing_errors = [
+            ProcessingError.model_validate(item)
+            for item in load_processing_errors(self._analytics_path)
+        ]
 
         palettes = resolve_palettes(rules)
         stages = _extract_stages(rules)
@@ -240,9 +270,30 @@ class DashboardService:
             name: LabelStyle(color=style["color"], text_color=style["text_color"])
             for name, style in raw_labels.items()
         }
+        sync_state = read_sync_state(self._state_path)
+        project_states = (
+            sorted(sync_state.projects.values(), key=lambda p: p.project_id)
+            if sync_state is not None
+            else []
+        )
+        synced_at = [p.last_sync_at for p in project_states if p.last_sync_at]
         sync_status = SyncStatus(
             status=sync_raw.get("status", "Unknown"),
             last_sync=sync_raw.get("last_sync", "Unknown"),
+            last_sync_at=max(synced_at) if synced_at else None,
+            last_full_sync_at=(
+                sync_state.last_full_sync_at if sync_state is not None else None
+            ),
+            projects=[
+                ProjectSyncSummary(
+                    project_id=p.project_id,
+                    last_updated_at=p.last_updated_at,
+                    last_sync_at=p.last_sync_at,
+                    issue_count=p.issue_count,
+                    last_error=p.last_error,
+                )
+                for p in project_states
+            ],
         )
 
         if df.empty:
@@ -255,6 +306,7 @@ class DashboardService:
                 sync_status=sync_status,
                 version=_app_version(),
                 generated_at=datetime.now(UTC).isoformat(),
+                processing_errors=processing_errors,
             )
 
         teams = (
@@ -281,6 +333,7 @@ class DashboardService:
                 max_date = str(valid_created.max().date().isoformat())
 
         contexts_by_id = _collapse_contexts_map(df)
+        findings_by_id = _findings_by_id(load_quality_findings(self._analytics_path))
         unique_df = df.drop_duplicates(subset=["id"]).copy() if "id" in df.columns else df.copy()
         assignees = (
             normalize_assignee_labels(unique_df["assignee"]).tolist()
@@ -364,7 +417,11 @@ class DashboardService:
             labels_list = normalize_issue_labels(raw_issue_labels)
             milestone_val = _to_opt_str(raw_milestone)
             signals, hints = compute_issue_signals_and_hints(
-                state_literal, labels_list, str(assignee), milestone_val
+                state_literal,
+                labels_list,
+                str(assignee),
+                milestone_val,
+                findings_by_id.get(issue_id, ()),
             )
             created_iso = _to_iso_utc(raw_created) or datetime.now(UTC).isoformat()
             updated_iso = _to_iso_utc(raw_updated) or created_iso
@@ -423,4 +480,5 @@ class DashboardService:
             sync_status=sync_status,
             version=_app_version(),
             generated_at=datetime.now(UTC).isoformat(),
+            processing_errors=processing_errors,
         )

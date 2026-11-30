@@ -4,9 +4,9 @@ Task-focused recipes for working with the FastAPI + React/TypeScript dashboard.
 
 ## Run the Built Dashboard Locally
 
-1. Ensure `frontend/dist/` has been built:
+1. Ensure `packages/ui/dist/` has been built:
    ```bash
-   cd frontend && npm ci && npm run build && cd ..
+   npm ci && npm run build:ui
    ```
 2. Start the FastAPI server (defaults to `127.0.0.1:8501`):
    ```bash
@@ -27,9 +27,9 @@ Use two terminals so API and UI changes reload independently:
    ```
 2. Terminal 2 — Vite dev server on `:5173` (proxies `/api/*` to `:8501`):
    ```bash
-   cd frontend && npm run dev
+   npm run dev:ui
    ```
-3. Open `http://127.0.0.1:5173`. Rebuild `frontend/dist/` with `npm run build` before serving directly from `:8501`.
+3. Open `http://127.0.0.1:5173`. Rebuild `packages/ui/dist/` with `npm run build` before serving directly from `:8501`.
 
 ## Run All Tests, Linters, and Type Checks
 
@@ -40,11 +40,11 @@ uv run ruff check app/dashboard/ tests/test_dashboard_api.py tests/test_dashboar
 uv run mypy app/dashboard/
 ```
 
-Frontend (from `frontend/`):
+Frontend (from the repository root):
 ```bash
-npm run typecheck
-npm test
-npm run build
+npm run typecheck -w @gitlab-pulse/ui
+npm test -w @gitlab-pulse/ui
+npm run build:ui
 ```
 
 ## Expose a New Parquet Column in the API and UI
@@ -52,16 +52,16 @@ npm run build
 1. Verify Layer 2 emits the column in `data/analytics/issues_valid.parquet`.
 2. Add the typed field to `IssueItem` in `app/dashboard/schemas.py`.
 3. Extract and pass the column in `DashboardService._build_payload()` inside `app/dashboard/service.py` using `_col_list(unique_df, "<column_name>")`.
-4. Add the matching property to `IssueItem` in `frontend/src/lib/types.ts`.
-5. Render or sort on the field in `frontend/src/components/IssueTable.tsx` or `IssueBoard.tsx`.
-6. Add coverage in `tests/test_dashboard_service.py` and rebuild `frontend/dist/`.
+4. Add the matching property to `IssueItem` in `packages/ui/src/lib/types.ts`.
+5. Render or sort on the field in `packages/ui/src/components/IssueTable.tsx` or `IssueBoard.tsx`.
+6. Add coverage in `tests/test_dashboard_service.py` and rebuild `packages/ui/dist/`.
 
 ## Add a New Filter Facet and URL Parameter
 
-1. Add the field to `IssueFacets` in `frontend/src/lib/types.ts`.
-2. Register the key in `FACET_KEYS`, validate it inside `cleanFacets()`, apply the filter predicate in `applyFacets()`, and emit a chip label in `buildFacetChips()` inside `frontend/src/lib/facets.ts`.
+1. Add the field to `IssueFacets` in `packages/ui/src/lib/types.ts`.
+2. Register the key in `FACET_KEYS`, validate it inside `cleanFacets()`, apply the filter predicate in `applyFacets()`, and emit a chip label in `buildFacetChips()` inside `packages/ui/src/lib/facets.ts`.
 3. Trigger updates via `onChangeFacets` (in `IssuePanel.tsx`) or `onSetChartFilter` (in `OverviewWorkspace.tsx`).
-4. Add unit tests in `frontend/src/lib/__tests__/facets.test.ts` verifying filtering, URL serialization (`f_<key>`), and malformed-value rejection.
+4. Add unit tests in `packages/ui/src/lib/__tests__/facets.test.ts` verifying filtering, URL serialization (`f_<key>`), and malformed-value rejection.
 
 ## Override Semantic Data Colors via YAML Rules
 
@@ -84,4 +84,4 @@ cp .env.example .env
 docker compose up --build
 ```
 
-The multi-stage `Dockerfile` builds `frontend/dist/` in `node:22-slim`, copies it into the `python:3.11-slim` runtime image, seeds synthetic data when `SEED_LOCAL_DATA=true` and `data/processed/` is empty, and starts Uvicorn on port `8501`.
+`Dockerfile.python` is the Python image (the default `Dockerfile` runs the Node server, see the README). Its multi-stage build builds `packages/ui/dist/` in `node:22-slim`, copies it into the `python:3.11-slim` runtime image, seeds synthetic data when `SEED_LOCAL_DATA=true` and `data/processed/` is empty, and starts Uvicorn on port `8501`.

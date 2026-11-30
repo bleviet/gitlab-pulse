@@ -3,6 +3,7 @@
 Loads processed data, enriches with metrics, validates, and outputs to analytics.
 """
 
+import json
 import logging
 from pathlib import Path
 
@@ -93,6 +94,7 @@ class Processor:
         """
         all_valid: list[pd.DataFrame] = []
         all_quality: list[pd.DataFrame] = []
+        failures: list[dict[str, int | str]] = []
 
         # Find all processed parquet files
         parquet_files = list(self.processed_path.glob("issues_*.parquet"))
@@ -113,6 +115,7 @@ class Processor:
                     all_quality.append(quality_df)
             except Exception as e:
                 logger.error(f"Failed to process project {project_id}: {e}")
+                failures.append({"project_id": project_id, "message": str(e)})
 
         # Combine and write output
         # Always write both files so stale output is cleared when the latest
@@ -124,6 +127,8 @@ class Processor:
         combined_quality = pd.concat(all_quality, ignore_index=True) if all_quality else pd.DataFrame()
         self._write_parquet(combined_quality, self.analytics_path / "data_quality.parquet")
         quality_count = len(combined_quality)
+
+        self._write_processing_errors(failures)
 
         logger.info(f"Processed: {valid_count} valid, {quality_count} quality issues")
         return {"valid": valid_count, "quality": quality_count}
@@ -152,7 +157,12 @@ class Processor:
             rule = self.rule_loader.get_default_rule()
             logger.debug(f"Using default rule for project {project_id}")
 
-        return process_issues(df, rule)
+        try:
+            return process_issues(df, rule)
+        except Exception as e:
+            raise RuntimeError(
+                f"The rules of team '{rule.team}' could not be applied: {e}"
+            ) from e
 
     def _extract_project_id(self, filepath: Path) -> int | None:
         """Extract project ID from filename (issues_{project_id}.parquet)."""
@@ -161,6 +171,14 @@ class Processor:
             return int(name.split("_")[1])
         except (IndexError, ValueError):
             return None
+
+    def _write_processing_errors(self, failures: list[dict[str, int | str]]) -> None:
+        """Write the projects dropped by this run, so the dashboard can show them."""
+        filepath = self.analytics_path / "processing_errors.json"
+        tmp_filepath = filepath.with_suffix(".tmp")
+        ordered = sorted(failures, key=lambda failure: int(failure["project_id"]))
+        tmp_filepath.write_text(json.dumps(ordered), encoding="utf-8")
+        tmp_filepath.replace(filepath)
 
     def _write_parquet(self, df: pd.DataFrame, filepath: Path) -> None:
         """Write DataFrame to Parquet atomically."""

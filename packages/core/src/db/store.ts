@@ -1,0 +1,313 @@
+import type { SqlDriver, SqlParam } from "../adapters.js";
+import type {
+  IssueDetailsCacheRow,
+  ProjectSyncRow,
+  RawIssue,
+  RawLabel,
+  RawMilestone,
+} from "../types.js";
+
+type IssueRow = Omit<RawIssue, "labels" | "child_ids"> & { labels_json: string };
+
+type ProjectPatch = Partial<Omit<ProjectSyncRow, "id" | "issue_count">>;
+
+const PROJECT_PATCH_COLUMNS = [
+  "path_with_namespace",
+  "name",
+  "last_issue_updated_at",
+  "last_sync_at",
+  "last_reconciled_at",
+  "labels_etag",
+  "milestones_etag",
+  "last_delta_count",
+  "last_error",
+] as const satisfies readonly (keyof ProjectPatch)[];
+
+const UPSERT_ISSUE_SQL = `
+INSERT INTO issues (
+  id, iid, project_id, title, description, state, created_at, updated_at,
+  closed_at, labels_json, work_item_type, parent_id, web_url, assignee,
+  milestone, milestone_id, milestone_due_date, milestone_start_date
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(id) DO UPDATE SET
+  iid = excluded.iid,
+  project_id = excluded.project_id,
+  title = excluded.title,
+  description = excluded.description,
+  state = excluded.state,
+  created_at = excluded.created_at,
+  updated_at = excluded.updated_at,
+  closed_at = excluded.closed_at,
+  labels_json = excluded.labels_json,
+  work_item_type = excluded.work_item_type,
+  parent_id = excluded.parent_id,
+  web_url = excluded.web_url,
+  assignee = excluded.assignee,
+  milestone = excluded.milestone,
+  milestone_id = excluded.milestone_id,
+  milestone_due_date = excluded.milestone_due_date,
+  milestone_start_date = excluded.milestone_start_date`;
+
+function issueParams(i: RawIssue): SqlParam[] {
+  return [
+    i.id,
+    i.iid,
+    i.project_id,
+    i.title,
+    i.description,
+    i.state,
+    i.created_at,
+    i.updated_at,
+    i.closed_at,
+    JSON.stringify(i.labels),
+    i.work_item_type,
+    i.parent_id,
+    i.web_url,
+    i.assignee,
+    i.milestone,
+    i.milestone_id,
+    i.milestone_due_date,
+    i.milestone_start_date,
+  ];
+}
+
+async function ensureProject(db: SqlDriver, projectId: number): Promise<void> {
+  await db.run("INSERT OR IGNORE INTO projects (id) VALUES (?)", [projectId]);
+}
+
+async function refreshIssueCount(db: SqlDriver, projectId: number): Promise<void> {
+  await ensureProject(db, projectId);
+  await db.run(
+    `UPDATE projects
+     SET issue_count = (SELECT COUNT(*) FROM issues WHERE project_id = ?)
+     WHERE id = ?`,
+    [projectId, projectId],
+  );
+}
+
+async function upsertIssuesOn(db: SqlDriver, issues: RawIssue[]): Promise<void> {
+  const affected = new Set<number>();
+  for (const issue of issues) {
+    const prior = await db.query<{ project_id: number }>(
+      "SELECT project_id FROM issues WHERE id = ?",
+      [issue.id],
+    );
+    if (prior[0]) affected.add(prior[0].project_id);
+    affected.add(issue.project_id);
+    // A row with a new id but an existing (project_id, iid) replaces the old one.
+    await db.run("DELETE FROM issues WHERE project_id = ? AND iid = ? AND id <> ?", [
+      issue.project_id,
+      issue.iid,
+      issue.id,
+    ]);
+    await db.run(UPSERT_ISSUE_SQL, issueParams(issue));
+  }
+  for (const projectId of affected) {
+    await refreshIssueCount(db, projectId);
+  }
+}
+
+async function upsertProjectOn(
+  db: SqlDriver,
+  projectId: number,
+  patch: ProjectPatch,
+): Promise<void> {
+  await ensureProject(db, projectId);
+  const columns = PROJECT_PATCH_COLUMNS.filter((c) => patch[c] !== undefined);
+  if (columns.length === 0) return;
+  const assignments = columns.map((c) => `${c} = ?`).join(", ");
+  const params = columns.map((c) => patch[c] as SqlParam);
+  await db.run(`UPDATE projects SET ${assignments} WHERE id = ?`, [...params, projectId]);
+}
+
+function toIssue(row: IssueRow, childIds: number[]): RawIssue {
+  const { labels_json, ...rest } = row;
+  return { ...rest, labels: JSON.parse(labels_json) as string[], child_ids: childIds };
+}
+
+export class PulseStore {
+  constructor(private readonly driver: SqlDriver) {}
+
+  /** Inserts or updates issues by global `id`. */
+  async upsertIssues(issues: RawIssue[]): Promise<void> {
+    if (issues.length === 0) return;
+    await this.driver.transaction((tx) => upsertIssuesOn(tx, issues));
+  }
+
+  async deleteIssues(projectId: number, ids: number[]): Promise<void> {
+    await this.driver.transaction(async (tx) => {
+      for (const id of ids) {
+        await tx.run("DELETE FROM issues WHERE project_id = ? AND id = ?", [projectId, id]);
+      }
+      await refreshIssueCount(tx, projectId);
+    });
+  }
+
+  /**
+   * Lists issues ordered by `id`. `parent_id` and `child_ids` are
+   * project-scoped IIDs, as in the Python collector. `child_ids` is derived
+   * from `parent_id` within the same project, sorted ascending. Children in
+   * other projects are not listed: the Python collector lists them from
+   * GraphQL with ambiguous IIDs, and this store does not reproduce that.
+   */
+  async listIssues(projectId?: number): Promise<RawIssue[]> {
+    const scoped = projectId !== undefined;
+    const params: SqlParam[] = scoped ? [projectId] : [];
+    const rows = await this.driver.query<IssueRow>(
+      `SELECT id, iid, project_id, title, description, state, created_at, updated_at,
+              closed_at, labels_json, work_item_type, parent_id, web_url, assignee,
+              milestone, milestone_id, milestone_due_date, milestone_start_date
+       FROM issues ${scoped ? "WHERE project_id = ?" : ""} ORDER BY id`,
+      params,
+    );
+    const links = await this.driver.query<{
+      project_id: number;
+      parent_iid: number;
+      child_iid: number;
+    }>(
+      `SELECT p.project_id AS project_id, p.iid AS parent_iid, c.iid AS child_iid
+       FROM issues c
+       JOIN issues p ON c.project_id = p.project_id AND c.parent_id = p.iid
+       ${scoped ? "WHERE p.project_id = ?" : ""}
+       ORDER BY c.iid`,
+      params,
+    );
+    const children = new Map<string, number[]>();
+    for (const { project_id, parent_iid, child_iid } of links) {
+      const key = `${project_id}:${parent_iid}`;
+      const list = children.get(key);
+      if (list) list.push(child_iid);
+      else children.set(key, [child_iid]);
+    }
+    return rows.map((row) => toIssue(row, children.get(`${row.project_id}:${row.iid}`) ?? []));
+  }
+
+  async replaceLabels(projectId: number, labels: RawLabel[]): Promise<void> {
+    await this.driver.transaction(async (tx) => {
+      await tx.run("DELETE FROM labels WHERE project_id = ?", [projectId]);
+      for (const l of labels) {
+        await tx.run(
+          `INSERT INTO labels (project_id, id, name, color, text_color, description)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [projectId, l.id, l.name, l.color, l.text_color ?? "#FFFFFF", l.description],
+        );
+      }
+    });
+  }
+
+  async listLabels(projectId?: number): Promise<RawLabel[]> {
+    const scoped = projectId !== undefined;
+    return this.driver.query<RawLabel>(
+      `SELECT id, name, color, description, project_id, text_color
+       FROM labels ${scoped ? "WHERE project_id = ?" : ""} ORDER BY project_id, name`,
+      scoped ? [projectId] : [],
+    );
+  }
+
+  async replaceMilestones(projectId: number, milestones: RawMilestone[]): Promise<void> {
+    await this.driver.transaction(async (tx) => {
+      await tx.run("DELETE FROM milestones WHERE project_id = ?", [projectId]);
+      for (const m of milestones) {
+        await tx.run(
+          `INSERT INTO milestones (
+             id, iid, project_id, title, description, state, start_date, due_date,
+             created_at, updated_at, web_url
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            m.id,
+            m.iid,
+            projectId,
+            m.title,
+            m.description,
+            m.state,
+            m.start_date,
+            m.due_date,
+            m.created_at,
+            m.updated_at,
+            m.web_url,
+          ],
+        );
+      }
+    });
+  }
+
+  async listMilestones(projectId?: number): Promise<RawMilestone[]> {
+    const scoped = projectId !== undefined;
+    return this.driver.query<RawMilestone>(
+      `SELECT id, iid, project_id, title, description, state, due_date, start_date,
+              created_at, updated_at, web_url
+       FROM milestones ${scoped ? "WHERE project_id = ?" : ""} ORDER BY id`,
+      scoped ? [projectId] : [],
+    );
+  }
+
+  async getProject(projectId: number): Promise<ProjectSyncRow | null> {
+    const rows = await this.driver.query<ProjectSyncRow>(
+      "SELECT * FROM projects WHERE id = ?",
+      [projectId],
+    );
+    return rows[0] ?? null;
+  }
+
+  /** Lists every project row ordered by id. */
+  async listProjects(): Promise<ProjectSyncRow[]> {
+    return this.driver.query<ProjectSyncRow>("SELECT * FROM projects ORDER BY id");
+  }
+
+  /** Whether the project has at least one stored issue. */
+  async hasIssues(projectId: number): Promise<boolean> {
+    const rows = await this.driver.query<{ found: number }>(
+      "SELECT 1 AS found FROM issues WHERE project_id = ? LIMIT 1",
+      [projectId],
+    );
+    return rows.length > 0;
+  }
+
+  /**
+   * Creates the project row if missing and applies the given fields. Fields
+   * left `undefined` are untouched; `null` clears nullable fields.
+   * `issue_count` is maintained from the stored issues and cannot be set.
+   */
+  async upsertProject(projectId: number, patch: ProjectPatch): Promise<void> {
+    await upsertProjectOn(this.driver, projectId, patch);
+  }
+
+  /**
+   * Upserts one page of issues and advances the project's
+   * `last_issue_updated_at` cursor in a single transaction: either both are
+   * stored or neither is.
+   */
+  async commitIssuePage(
+    projectId: number,
+    issues: RawIssue[],
+    cursor: string,
+  ): Promise<void> {
+    await this.driver.transaction(async (tx) => {
+      await upsertIssuesOn(tx, issues);
+      await upsertProjectOn(tx, projectId, { last_issue_updated_at: cursor });
+    });
+  }
+
+  async getIssueDetails(
+    projectId: number,
+    iid: number,
+  ): Promise<IssueDetailsCacheRow | null> {
+    const rows = await this.driver.query<IssueDetailsCacheRow>(
+      `SELECT project_id, iid, payload_json, fetched_at
+       FROM issue_details_cache WHERE project_id = ? AND iid = ?`,
+      [projectId, iid],
+    );
+    return rows[0] ?? null;
+  }
+
+  async putIssueDetails(row: IssueDetailsCacheRow): Promise<void> {
+    await this.driver.run(
+      `INSERT INTO issue_details_cache (project_id, iid, payload_json, fetched_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(project_id, iid) DO UPDATE SET
+         payload_json = excluded.payload_json,
+         fetched_at = excluded.fetched_at`,
+      [row.project_id, row.iid, row.payload_json, row.fetched_at],
+    );
+  }
+}

@@ -111,9 +111,9 @@ def test_admin_auth_and_operations(tmp_path: Path, monkeypatch) -> None:
 
 def test_favicon_assets_and_missing_icon_do_not_return_html(tmp_path: Path) -> None:
     repo_root = Path(__file__).resolve().parents[1]
-    favicon_png = repo_root / "frontend" / "public" / "static" / "favicon.png"
-    favicon_32 = repo_root / "frontend" / "public" / "static" / "favicon-32x32.png"
-    favicon_ico = repo_root / "frontend" / "public" / "favicon.ico"
+    favicon_png = repo_root / "packages" / "ui" / "public" / "static" / "favicon.png"
+    favicon_32 = repo_root / "packages" / "ui" / "public" / "static" / "favicon-32x32.png"
+    favicon_ico = repo_root / "packages" / "ui" / "public" / "favicon.ico"
 
     for png_path in (favicon_png, favicon_32):
         assert png_path.is_file()
@@ -431,6 +431,41 @@ def test_get_rules_reports_malformed_file(
     assert list(body["load_errors"]) == ["broken.yaml"]
 
 
+def test_broken_rule_file_can_be_read_and_fixed_as_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, rules_dir = _rules_client(tmp_path, monkeypatch)
+    rules_dir.joinpath("broken.yaml").write_text("project_ids: [unclosed\n", encoding="utf-8")
+    _login(client)
+
+    read = client.get("/api/rules/broken/text")
+
+    assert read.status_code == 200
+    assert read.json()["text"] == "project_ids: [unclosed\n"
+    saved = client.put(
+        "/api/admin/rules/broken/text",
+        json={"revision": read.json()["revision"], "text": "project_ids: [9]\nteam: fixed\n"},
+    )
+    assert saved.status_code == 200
+    body = client.get("/api/rules").json()
+    assert body["load_errors"] == {}
+    assert [i["name"] for i in body["rule_sets"]] == ["broken", "default"]
+
+
+def test_get_rules_flags_a_file_that_shares_a_project(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, rules_dir = _rules_client(tmp_path, monkeypatch)
+    rules_dir.joinpath("a.yaml").write_text("project_ids: [5]\nteam: a\n", encoding="utf-8")
+    rules_dir.joinpath("b.yaml").write_text("project_ids: [5]\nteam: b\n", encoding="utf-8")
+
+    body = client.get("/api/rules").json()
+
+    assert [i["name"] for i in body["rule_sets"]] == ["a", "b", "default"]
+    assert list(body["load_errors"]) == ["b.yaml"]
+    assert "Project 5 is claimed by both 'a.yaml' and 'b.yaml'" in body["load_errors"]["b.yaml"]
+
+
 def test_preview_requires_login_and_known_name(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -665,15 +700,12 @@ def test_rule_versions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         item = res.json()["rule_set"]
 
     versions = client.get("/api/admin/rules/default/versions").json()["versions"]
-    assert [v["kind"] for v in versions] == ["history", "history", "template"]
-    assert versions[0]["id"] > versions[1]["id"]
-    assert versions[0]["saved_at"].endswith("+00:00") and versions[2]["saved_at"] is None
+    assert [v["kind"] for v in versions] == ["history", "template"]
+    assert versions[0]["saved_at"].endswith("+00:00") and versions[1]["saved_at"] is None
     assert client.get("/api/admin/rules/nope/versions").status_code == 404
 
     newest = client.get(f"/api/admin/rules/default/versions/{versions[0]['id']}")
     assert newest.json()["rule"]["team"] == "one"
-    oldest = client.get(f"/api/admin/rules/default/versions/{versions[1]['id']}")
-    assert oldest.json()["rule"]["team"] == "shipped"
     shipped = client.get("/api/admin/rules/default/versions/template")
     assert shipped.json()["rule"]["team"] == "shipped"
     assert client.get("/api/admin/rules/default/versions/not-an-id").status_code == 404
@@ -846,3 +878,215 @@ def test_put_rule_text_saves_valid_yaml_and_preserves_comments(
     stored_text = rules_dir.joinpath("default.yaml").read_text(encoding="utf-8")
     assert "# Custom team comment" in stored_text
     assert "Coding" in stored_text
+
+
+def test_import_rule_text_creates_and_replaces_with_history(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, rules_dir = _rules_client(tmp_path, monkeypatch)
+    text = "# Imported comment\nteam: platform\nproject_ids: [77]\n"
+
+    assert client.post("/api/admin/rules/platform/import", json={"text": text}).status_code == 401
+
+    _login(client)
+
+    created = client.post("/api/admin/rules/platform/import", json={"text": text})
+    assert created.status_code == 200
+    assert created.json()["rule_set"]["name"] == "platform"
+    assert created.json()["rule_set"]["rule"]["project_ids"] == [77]
+    assert created.json()["job"]["success"] is True
+    assert "# Imported comment" in rules_dir.joinpath("platform.yaml").read_text(encoding="utf-8")
+    assert not list(rules_dir.joinpath(".history").glob("platform-*.yaml"))
+
+    replaced = client.post(
+        "/api/admin/rules/platform/import",
+        json={"text": "team: platform\nproject_ids: [77]\nvalidation:\n  stale_threshold_days: 9\n"},
+    )
+    assert replaced.status_code == 200
+    assert replaced.json()["rule_set"]["rule"]["validation"]["stale_threshold_days"] == 9
+    snapshots = list(rules_dir.joinpath(".history").glob("platform-*.yaml"))
+    assert len(snapshots) == 1
+    assert "# Imported comment" in snapshots[0].read_text(encoding="utf-8")
+    names = [r["name"] for r in client.get("/api/rules").json()["rule_sets"]]
+    assert "platform" in names
+
+
+def test_import_rule_text_rejects_bad_input(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, rules_dir = _rules_client(tmp_path, monkeypatch)
+    _login(client)
+    before = sorted(p.name for p in rules_dir.glob("*.yaml"))
+
+    syntax = client.post("/api/admin/rules/new/import", json={"text": "team: [unclosed\n"})
+    assert syntax.status_code == 422
+    assert "YAML syntax error" in syntax.json()["detail"]
+
+    invalid = client.post("/api/admin/rules/new/import", json={"text": "team: ''\n"})
+    assert invalid.status_code == 422
+    assert invalid.json()["detail"]["problems"][0]["path"] == "team"
+
+    bad_name = client.post("/api/admin/rules/Bad Name/import", json={"text": "team: x\n"})
+    assert bad_name.status_code == 422
+
+    traversal = client.post("/api/admin/rules/..%2Fescape/import", json={"text": "team: x\n"})
+    assert traversal.status_code in (404, 422)
+
+    assert sorted(p.name for p in rules_dir.glob("*.yaml")) == before
+
+
+def test_import_rule_text_replaces_unreadable_file_and_scopes_colour_exemption(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, rules_dir = _rules_client(tmp_path, monkeypatch)
+    _login(client)
+
+    broken = rules_dir.joinpath("broken.yaml")
+    broken.write_text("team: [unclosed\n", encoding="utf-8")
+    fixed = client.post(
+        "/api/admin/rules/broken/import", json={"text": "team: fixed\nproject_ids: [66]\n"}
+    )
+    assert fixed.status_code == 200
+    snapshots = list(rules_dir.joinpath(".history").glob("broken-*.yaml"))
+    assert len(snapshots) == 1
+    assert snapshots[0].read_text(encoding="utf-8") == "team: [unclosed\n"
+
+    legacy = "team: legacy\nproject_ids: [55]\ncolors:\n  light:\n    bug: blue\n"
+    rules_dir.joinpath("legacy.yaml").write_text(legacy, encoding="utf-8")
+    replaced = client.post("/api/admin/rules/legacy/import", json={"text": legacy})
+    assert replaced.status_code == 200
+
+    created = client.post("/api/admin/rules/legacy-copy/import", json={"text": legacy})
+    assert created.status_code == 422
+    assert "colors.light.bug" in [p["path"] for p in created.json()["detail"]["problems"]]
+    assert not rules_dir.joinpath("legacy-copy.yaml").exists()
+
+
+def _template_client(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[TestClient, Path, Path]:
+    monkeypatch.setenv("ADMIN_PASSWORD", "secret-pass")
+    template = tmp_path / "template"
+    user = tmp_path / "user"
+    template.mkdir()
+    template.joinpath("default.yaml").write_text("team: default\n", encoding="utf-8")
+    service = DashboardService(
+        analytics_path=tmp_path / "analytics",
+        processed_path=tmp_path / "processed",
+        state_path=tmp_path / "state.json",
+        rules_path=user,
+    )
+    client = TestClient(
+        create_app(
+            service=service,
+            frontend_dist=tmp_path / "missing_dist",
+            rule_store=RuleStore(user_path=user, template_path=template),
+        )
+    )
+    monkeypatch.setattr(
+        "app.dashboard.admin.subprocess.run",
+        lambda cmd, **_kw: subprocess.CompletedProcess(cmd, 0, "ok", ""),
+    )
+    _login(client)
+    return client, template, user
+
+
+def test_import_rule_text_checks_name_before_content(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, _ = _rules_client(tmp_path, monkeypatch)
+    _login(client)
+
+    for suffix in ("import", "import/preview"):
+        res = client.post(f"/api/admin/rules/Bad Name/{suffix}", json={"text": "team: [unclosed\n"})
+        assert res.status_code == 422
+        assert "Rule set names may only use" in res.json()["detail"]
+
+
+def test_import_preview_returns_impact_without_writing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, rules_dir = _rules_client(tmp_path, monkeypatch)
+    text = "team: platform\nproject_ids: [77]\n"
+    before = sorted(p.name for p in rules_dir.glob("*.yaml"))
+
+    assert (
+        client.post("/api/admin/rules/platform/import/preview", json={"text": text}).status_code
+        == 401
+    )
+    _login(client)
+
+    created = client.post("/api/admin/rules/platform/import/preview", json={"text": text})
+    assert created.status_code == 200
+    assert created.json()["problems"] == []
+    assert created.json()["impact"] is not None
+
+    replaced = client.post(
+        "/api/admin/rules/default/import/preview",
+        json={"text": "team: default\nvalidation:\n  stale_threshold_days: 3\n"},
+    )
+    assert replaced.status_code == 200
+    assert replaced.json()["impact"] is not None
+
+    broken = client.post("/api/admin/rules/platform/import/preview", json={"text": "team: ''\n"})
+    assert broken.status_code == 422
+    assert broken.json()["detail"]["problems"][0]["path"] == "team"
+    syntax = client.post(
+        "/api/admin/rules/platform/import/preview", json={"text": "team: [unclosed\n"}
+    )
+    assert syntax.status_code == 422
+
+    assert sorted(p.name for p in rules_dir.glob("*.yaml")) == before
+    assert not rules_dir.joinpath(".history").exists()
+
+
+def test_import_keeps_unchanged_project_ids_on_replace_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, rules_dir = _rules_client(tmp_path, monkeypatch)
+    _login(client)
+    text = "team: dup\nproject_ids: [5]\n"
+    rules_dir.joinpath("dup1.yaml").write_text(text, encoding="utf-8")
+    rules_dir.joinpath("dup2.yaml").write_text(text, encoding="utf-8")
+
+    replaced = client.post("/api/admin/rules/dup1/import", json={"text": text})
+    assert replaced.status_code == 200
+
+    created = client.post("/api/admin/rules/dup3/import", json={"text": text})
+    assert created.status_code == 422
+    assert {p["path"] for p in created.json()["detail"]["problems"]} == {"project_ids"}
+
+    changed = client.post(
+        "/api/admin/rules/dup1/import", json={"text": "team: dup\nproject_ids: [5, 6]\n"}
+    )
+    assert changed.status_code == 422
+
+
+def test_import_from_template_source_seeds_user_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, template, user = _template_client(tmp_path, monkeypatch)
+    before = template.joinpath("default.yaml").read_bytes()
+    assert client.get("/api/rules").json()["source"] == "template"
+
+    preview = client.post(
+        "/api/admin/rules/extra/import/preview", json={"text": "team: extra\nproject_ids: [8]\n"}
+    )
+    assert preview.status_code == 200
+    assert not user.exists()
+
+    created = client.post(
+        "/api/admin/rules/extra/import", json={"text": "team: extra\nproject_ids: [8]\n"}
+    )
+    assert created.status_code == 200
+    assert client.get("/api/rules").json()["source"] == "user"
+    assert user.joinpath("default.yaml").is_file()
+    assert user.joinpath("extra.yaml").is_file()
+    assert not list(user.joinpath(".history").glob("*.yaml"))
+
+    replaced = client.post("/api/admin/rules/default/import", json={"text": "team: renamed\n"})
+    assert replaced.status_code == 200
+    snapshots = list(user.joinpath(".history").glob("default-*.yaml"))
+    assert len(snapshots) == 1
+    assert snapshots[0].read_text(encoding="utf-8") == "team: default\n"
+    assert template.joinpath("default.yaml").read_bytes() == before

@@ -1,0 +1,662 @@
+/**
+ * A real HTTP server that implements the GitLab REST v4 and GraphQL endpoints
+ * both collectors (python-gitlab / httpx and the TypeScript `GitLabClient`)
+ * and both live drawer clients use, backed by the in-memory dataset.
+ */
+
+import { createHash } from "node:crypto";
+import { createServer } from "node:http";
+import type { IncomingMessage, Server, ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+
+import { buildDataset } from "./dataset.js";
+import type {
+  MockDataset,
+  MockIssue,
+  MockLabel,
+  MockMilestone,
+  MockNote,
+  MockProject,
+  MockUser,
+} from "./dataset.js";
+
+type JsonObject = Record<string, unknown>;
+
+export interface LoggedRequest {
+  method: string;
+  path: string;
+  params: URLSearchParams;
+  /** Token from `Authorization: Bearer` or `PRIVATE-TOKEN`, if any. */
+  token: string | null;
+  /** `bearer`, `private-token`, or null when unauthenticated. */
+  authScheme: "bearer" | "private-token" | null;
+  body: unknown;
+}
+
+interface Reply {
+  status: number;
+  body?: unknown;
+  raw?: Buffer;
+  headers?: Record<string, string>;
+}
+
+const json = (status: number, body: unknown, headers: Record<string, string> = {}): Reply => ({
+  status,
+  body,
+  headers,
+});
+
+const NOT_FOUND = (what = "404 Not Found"): Reply => json(404, { message: what });
+const UNAUTHORIZED: Reply = json(401, { message: "401 Unauthorized" });
+
+function isObject(value: unknown): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Second-precision timestamp, as GraphQL `Time` serializes it. */
+const gqlTime = (iso: string): string => iso.replace(/\.\d{3}Z$/, "Z");
+
+function etagOf(body: unknown): string {
+  return `W/"${createHash("sha1").update(JSON.stringify(body)).digest("hex")}"`;
+}
+
+export interface IssuePatch {
+  title?: string;
+  description?: string | null;
+  labels?: string[];
+  state?: "opened" | "closed";
+  assigneeUsername?: string | null;
+  milestoneId?: number | null;
+}
+
+export class MockGitLab {
+  readonly requests: LoggedRequest[] = [];
+  readonly dataset: MockDataset;
+  private readonly server: Server;
+  private clockMs: number;
+  private noteSeq = 5000;
+
+  private constructor(dataset: MockDataset, server: Server) {
+    this.dataset = dataset;
+    this.server = server;
+    // Mutations are stamped after everything in the dataset, one minute apart.
+    this.clockMs = dataset.anchor - 2 * 3_600_000;
+  }
+
+  /** Starts the server on a random localhost port. */
+  static async start(anchor?: number): Promise<MockGitLab> {
+    const dataset = buildDataset(anchor);
+    const server = createServer();
+    const mock = new MockGitLab(dataset, server);
+    server.on("request", (req, res) => {
+      void mock.handle(req, res).catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        mock.send(res, json(500, { message: `mock failure: ${message}` }));
+      });
+    });
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(0, "127.0.0.1", resolve);
+    });
+    return mock;
+  }
+
+  get url(): string {
+    const address = this.server.address() as AddressInfo;
+    return `http://127.0.0.1:${address.port}`;
+  }
+
+  async stop(): Promise<void> {
+    this.server.closeAllConnections();
+    await new Promise<void>((resolve) => this.server.close(() => resolve()));
+  }
+
+  // ---- Test helpers -----------------------------------------------------------
+
+  project(id: number): MockProject {
+    const project = this.dataset.projects.find((p) => p.id === id);
+    if (!project) throw new Error(`mock project ${id} does not exist`);
+    return project;
+  }
+
+  issue(projectId: number, iid: number): MockIssue {
+    const issue = this.project(projectId).issues.find((i) => i.iid === iid);
+    if (!issue) throw new Error(`mock issue ${projectId}#${iid} does not exist`);
+    return issue;
+  }
+
+  /** Advances the mock clock and returns the new instant as an ISO string. */
+  tick(): string {
+    this.clockMs += 60_000;
+    return new Date(this.clockMs).toISOString();
+  }
+
+  /** Applies a patch and stamps `updated_at` with the next clock tick. */
+  updateIssue(projectId: number, iid: number, patch: IssuePatch): MockIssue {
+    const issue = this.issue(projectId, iid);
+    const now = this.tick();
+    if (patch.title !== undefined) issue.title = patch.title;
+    if (patch.description !== undefined) issue.description = patch.description;
+    if (patch.labels !== undefined) issue.labels = [...patch.labels];
+    if (patch.assigneeUsername !== undefined) issue.assigneeUsername = patch.assigneeUsername;
+    if (patch.milestoneId !== undefined) issue.milestoneId = patch.milestoneId;
+    if (patch.state !== undefined && patch.state !== issue.state) {
+      issue.state = patch.state;
+      issue.closedAt = patch.state === "closed" ? now : null;
+    }
+    issue.updatedAt = now;
+    return issue;
+  }
+
+  /** Removes an issue as if it was deleted in GitLab. */
+  deleteIssue(projectId: number, iid: number): void {
+    const project = this.project(projectId);
+    const index = project.issues.findIndex((i) => i.iid === iid);
+    if (index < 0) throw new Error(`mock issue ${projectId}#${iid} does not exist`);
+    project.issues.splice(index, 1);
+    for (const other of project.issues) {
+      other.childIids = other.childIids.filter((child) => child !== iid);
+      if (other.parentIid === iid) other.parentIid = null;
+    }
+  }
+
+  requestsTo(pattern: RegExp): LoggedRequest[] {
+    return this.requests.filter((r) => pattern.test(r.path));
+  }
+
+  clearRequests(): void {
+    this.requests.length = 0;
+  }
+
+  // ---- HTTP plumbing -----------------------------------------------------------
+
+  private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const url = new URL(req.url ?? "/", this.url);
+    const chunks: Buffer[] = [];
+    for await (const chunk of req) chunks.push(chunk as Buffer);
+    const text = Buffer.concat(chunks).toString("utf8");
+    let body: unknown = null;
+    if (text) {
+      try {
+        body = JSON.parse(text) as unknown;
+      } catch {
+        this.send(res, json(400, { message: "400 Bad request - invalid JSON" }));
+        return;
+      }
+    }
+    const bearer = /^Bearer (.+)$/i.exec(req.headers.authorization ?? "")?.[1] ?? null;
+    const privateToken = req.headers["private-token"];
+    const token = bearer ?? (typeof privateToken === "string" ? privateToken : null);
+    const logged: LoggedRequest = {
+      method: req.method ?? "GET",
+      path: url.pathname,
+      params: url.searchParams,
+      token,
+      authScheme: bearer !== null ? "bearer" : token !== null ? "private-token" : null,
+      body,
+    };
+    this.requests.push(logged);
+    this.send(res, this.route(logged, req, url));
+  }
+
+  private send(res: ServerResponse, reply: Reply): void {
+    if (res.headersSent) return;
+    const headers: Record<string, string> = { ...reply.headers };
+    let payload: Buffer | string = "";
+    if (reply.raw !== undefined) {
+      payload = reply.raw;
+    } else if (reply.body !== undefined) {
+      payload = JSON.stringify(reply.body);
+      headers["Content-Type"] ??= "application/json";
+    }
+    res.writeHead(reply.status, headers);
+    res.end(payload);
+  }
+
+  private userFor(token: string | null): MockUser | null {
+    const username = token ? this.dataset.tokens.get(token) : undefined;
+    return this.dataset.users.find((u) => u.username === username) ?? null;
+  }
+
+  private route(request: LoggedRequest, req: IncomingMessage, url: URL): Reply {
+    const user = this.userFor(request.token);
+    if (!user) return UNAUTHORIZED;
+    if (request.path === "/api/graphql" && request.method === "POST") return this.graphql(request, user);
+    if (request.path === "/api/v4/user" && request.method === "GET") {
+      return json(200, this.restUser(user));
+    }
+    if (request.path === "/api/v4/markdown" && request.method === "POST") return this.markdown(request);
+    const match = /^\/api\/v4\/projects\/(\d+)(?:\/(.*))?$/.exec(request.path);
+    if (!match?.[1]) return NOT_FOUND();
+    const project = this.dataset.projects.find((p) => p.id === Number(match[1]));
+    if (!project) return NOT_FOUND("404 Project Not Found");
+    if (project.failStatus !== null) {
+      return json(project.failStatus, { message: `${project.failStatus} forced failure` });
+    }
+    if (project.onlyUsers && !project.onlyUsers.includes(user.username)) {
+      return NOT_FOUND("404 Project Not Found");
+    }
+    return this.projectRoute(project, match[2] ?? "", request, user, req, url);
+  }
+
+  private projectRoute(
+    project: MockProject,
+    rest: string,
+    request: LoggedRequest,
+    user: MockUser,
+    req: IncomingMessage,
+    url: URL,
+  ): Reply {
+    const method = request.method;
+    if (rest === "" && method === "GET") return json(200, this.restProject(project));
+    if (rest === "issues" && method === "GET") return this.listIssues(project, request, req, url);
+    if (rest === "milestones" && method === "GET") return this.listMilestones(project, request, req, url);
+    if (rest === "labels" && method === "GET") return this.listLabels(project, request, req, url);
+    if (rest === "members/all" && method === "GET") return this.listMembers(project, request, req, url);
+
+    const issueMatch = /^issues\/(\d+)(?:\/(notes))?$/.exec(rest);
+    if (issueMatch?.[1]) {
+      const issue = project.issues.find((i) => i.iid === Number(issueMatch[1]));
+      if (!issue) return NOT_FOUND("404 Not found");
+      if (!issueMatch[2]) {
+        if (method === "GET") return json(200, this.restIssue(project, issue));
+        if (method === "PUT") return this.putIssue(project, issue, request);
+      } else {
+        if (method === "GET") {
+          return json(200, issue.notes.map((note) => this.restNote(note)));
+        }
+        if (method === "POST") return this.postNote(issue, request, user);
+      }
+    }
+
+    const upload = /^uploads\/([^/]+)\/(.+)$/.exec(rest);
+    if (upload?.[1] && upload[2] && method === "GET") {
+      const filename = decodeURIComponent(upload[2]);
+      const found = project.uploads.find((u) => u.secret === upload[1] && u.filename === filename);
+      if (!found) return NOT_FOUND("404 File Not Found");
+      return { status: 200, raw: found.content, headers: { "Content-Type": found.contentType } };
+    }
+    return NOT_FOUND();
+  }
+
+  // ---- REST: serialization ------------------------------------------------------
+
+  private restUser(user: MockUser): JsonObject {
+    return {
+      id: user.id,
+      username: user.username,
+      name: user.name,
+      state: "active",
+      avatar_url: user.avatarPath,
+      web_url: `${this.url}/${user.username}`,
+    };
+  }
+
+  private restProject(project: MockProject): JsonObject {
+    return {
+      id: project.id,
+      name: project.name,
+      path: project.path.split("/").pop(),
+      path_with_namespace: project.path,
+      web_url: `${this.url}/${project.path}`,
+    };
+  }
+
+  private labelFor(project: MockProject, name: string): MockLabel | undefined {
+    return project.labels.find((label) => label.name === name);
+  }
+
+  private milestoneFor(project: MockProject, id: number | null): MockMilestone | null {
+    return id === null ? null : (project.milestones.find((m) => m.id === id) ?? null);
+  }
+
+  private restMilestone(project: MockProject, milestone: MockMilestone): JsonObject {
+    return {
+      id: milestone.id,
+      iid: milestone.iid,
+      project_id: project.id,
+      title: milestone.title,
+      description: milestone.description,
+      state: milestone.state,
+      due_date: milestone.dueDate,
+      start_date: milestone.startDate,
+      created_at: milestone.createdAt,
+      updated_at: milestone.updatedAt,
+      web_url: `${this.url}/${project.path}/-/milestones/${milestone.iid}`,
+    };
+  }
+
+  private restIssue(project: MockProject, issue: MockIssue): JsonObject {
+    const assignee = this.dataset.users.find((u) => u.username === issue.assigneeUsername);
+    const author = this.dataset.users.find((u) => u.username === issue.authorUsername);
+    const milestone = this.milestoneFor(project, issue.milestoneId);
+    return {
+      id: issue.id,
+      iid: issue.iid,
+      project_id: project.id,
+      title: issue.title,
+      description: issue.description,
+      state: issue.state,
+      created_at: issue.createdAt,
+      updated_at: issue.updatedAt,
+      closed_at: issue.closedAt,
+      labels: issue.labels,
+      milestone: milestone ? this.restMilestone(project, milestone) : null,
+      assignees: assignee ? [this.restUser(assignee)] : [],
+      assignee: assignee ? this.restUser(assignee) : null,
+      author: author ? this.restUser(author) : null,
+      confidential: issue.confidential,
+      web_url: `${this.url}/${project.path}/-/issues/${issue.iid}`,
+    };
+  }
+
+  private restNote(note: MockNote): JsonObject {
+    const author = this.dataset.users.find((u) => u.username === note.authorUsername);
+    return {
+      id: note.id,
+      body: note.body,
+      author: author ? this.restUser(author) : null,
+      created_at: note.createdAt,
+      system: note.system,
+      internal: note.internal,
+    };
+  }
+
+  // ---- REST: lists -------------------------------------------------------------
+
+  /** Paginates `items` with the headers GitLab and python-gitlab rely on. */
+  private paginate(
+    project: MockProject,
+    items: readonly unknown[],
+    req: IncomingMessage,
+    url: URL,
+    etag = false,
+  ): Reply {
+    const requested = Number(url.searchParams.get("per_page") ?? "20");
+    const perPage = Math.max(1, Math.min(Number.isFinite(requested) ? requested : 20, project.maxPerPage));
+    const page = Math.max(1, Number(url.searchParams.get("page") ?? "1") || 1);
+    const totalPages = Math.max(1, Math.ceil(items.length / perPage));
+    const slice = items.slice((page - 1) * perPage, page * perPage);
+    const link = (target: number, rel: string): string => {
+      const next = new URL(url.toString());
+      next.searchParams.set("page", String(target));
+      next.searchParams.set("per_page", String(perPage));
+      return `<${next.toString()}>; rel="${rel}"`;
+    };
+    const links = [link(1, "first"), link(totalPages, "last")];
+    if (page < totalPages) links.unshift(link(page + 1, "next"));
+    if (page > 1) links.push(link(page - 1, "prev"));
+    const headers: Record<string, string> = {
+      "X-Page": String(page),
+      "X-Per-Page": String(perPage),
+      "X-Total": String(items.length),
+      "X-Total-Pages": String(totalPages),
+      "X-Next-Page": page < totalPages ? String(page + 1) : "",
+      "X-Prev-Page": page > 1 ? String(page - 1) : "",
+      Link: links.join(", "),
+    };
+    if (etag) {
+      const tag = etagOf(slice);
+      headers.ETag = tag;
+      if (page === 1 && req.headers["if-none-match"] === tag) return { status: 304, headers };
+    }
+    return json(200, slice, headers);
+  }
+
+  private listIssues(project: MockProject, request: LoggedRequest, req: IncomingMessage, url: URL): Reply {
+    const params = request.params;
+    let issues = [...project.issues];
+    const state = params.get("state");
+    if (state === "opened" || state === "closed") issues = issues.filter((i) => i.state === state);
+    const updatedAfter = params.get("updated_after");
+    if (updatedAfter) {
+      const threshold = Date.parse(updatedAfter);
+      if (Number.isNaN(threshold)) return json(400, { error: "updated_after is invalid" });
+      issues = issues.filter((i) => Date.parse(i.updatedAt) >= threshold);
+    }
+    const iids = params.getAll("iids[]");
+    if (iids.length > 0) issues = issues.filter((i) => iids.includes(String(i.iid)));
+    const orderBy = params.get("order_by") === "created_at" ? "createdAt" : "updatedAt";
+    const direction = params.get("sort") === "asc" ? 1 : -1;
+    issues.sort((a, b) => {
+      const diff = Date.parse(a[orderBy]) - Date.parse(b[orderBy]);
+      return (diff !== 0 ? diff : a.id - b.id) * direction;
+    });
+    return this.paginate(
+      project,
+      issues.map((issue) => this.restIssue(project, issue)),
+      req,
+      url,
+    );
+  }
+
+  private listMilestones(project: MockProject, request: LoggedRequest, req: IncomingMessage, url: URL): Reply {
+    if (request.params.has("include_ancestors") && request.params.has("include_parent_milestones")) {
+      // Real GitLab rejects the old and the new parameter together.
+      return json(400, { error: "include_ancestors, include_parent_milestones are mutually exclusive" });
+    }
+    const state = request.params.get("state");
+    const milestones = project.milestones
+      .filter((m) => state === null || m.state === state)
+      .map((m) => this.restMilestone(project, m));
+    return this.paginate(project, milestones, req, url, true);
+  }
+
+  private listLabels(project: MockProject, _request: LoggedRequest, req: IncomingMessage, url: URL): Reply {
+    const labels = project.labels.map((label) => ({
+      id: label.id,
+      name: label.name,
+      color: label.color,
+      text_color: label.textColor,
+      description: label.description,
+    }));
+    return this.paginate(project, labels, req, url, true);
+  }
+
+  /** Every mock user is an active member; `query` matches name and username like GitLab. */
+  private listMembers(project: MockProject, request: LoggedRequest, req: IncomingMessage, url: URL): Reply {
+    const query = (request.params.get("query") ?? "").toLowerCase();
+    const members = this.dataset.users
+      .filter((u) => `${u.name} ${u.username}`.toLowerCase().includes(query))
+      .map((u) => ({ ...this.restUser(u), access_level: 30 }));
+    return this.paginate(project, members, req, url);
+  }
+
+  // ---- REST: writes --------------------------------------------------------------
+
+  /** Stands in for GitLab's renderer: the text escaped in a paragraph, tagged with the project context. */
+  private markdown(request: LoggedRequest): Reply {
+    const body = isObject(request.body) ? request.body : {};
+    if (typeof body.text !== "string") return json(400, { error: "text is missing" });
+    const escaped = body.text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    return json(201, { html: `<p data-gfm="${String(body.gfm)}" data-project="${String(body.project)}">${escaped}</p>` });
+  }
+
+  private postNote(issue: MockIssue, request: LoggedRequest, user: MockUser): Reply {
+    const body = isObject(request.body) ? request.body.body : undefined;
+    if (typeof body !== "string" || !body.trim()) {
+      return json(400, { error: "body is missing" });
+    }
+    const note: MockNote = {
+      id: this.noteSeq++,
+      body,
+      bodyHtml: `<p>${body}</p>`,
+      system: false,
+      internal: false,
+      createdAt: this.tick().replace(/\.\d{3}Z$/, "Z"),
+      authorUsername: user.username,
+    };
+    issue.notes.push(note);
+    issue.updatedAt = this.tick();
+    return json(201, this.restNote(note));
+  }
+
+  /**
+   * `assignee_ids` keeps only the first user, as GitLab Free does; `milestone_id` 0 clears the
+   * milestone; `description` replaces the text.
+   */
+  private putIssue(project: MockProject, issue: MockIssue, request: LoggedRequest): Reply {
+    const body = isObject(request.body) ? request.body : {};
+    const split = (value: unknown): string[] =>
+      typeof value === "string" ? value.split(",").filter(Boolean) : [];
+    const remove = new Set(split(body.remove_labels));
+    const labels = issue.labels.filter((label) => !remove.has(label));
+    for (const label of split(body.add_labels)) if (!labels.includes(label)) labels.push(label);
+    const patch: IssuePatch = { labels };
+    const assigneeIds = body.assignee_ids;
+    if (Array.isArray(assigneeIds)) {
+      patch.assigneeUsername = this.dataset.users.find((u) => u.id === assigneeIds[0])?.username ?? null;
+    }
+    if (typeof body.milestone_id === "number") {
+      patch.milestoneId = body.milestone_id === 0 ? null : body.milestone_id;
+    }
+    if (typeof body.description === "string") patch.description = body.description;
+    this.updateIssue(project.id, issue.iid, patch);
+    return json(200, this.restIssue(project, issue));
+  }
+
+  // ---- GraphQL -------------------------------------------------------------------
+
+  private graphql(request: LoggedRequest, user: MockUser): Reply {
+    const body = isObject(request.body) ? request.body : {};
+    const query = typeof body.query === "string" ? body.query : "";
+    const variables = isObject(body.variables) ? body.variables : {};
+    if (query.includes("workItems(")) return this.gqlHierarchy(variables, user);
+    if (query.includes("issues(first: 100, after")) return this.gqlSweep(variables, user);
+    if (/\bp0: project\(/.test(query)) return this.gqlPreflight(variables, user);
+    if (query.includes("projects(ids:")) return this.gqlIssueDetail(variables, user);
+    return json(200, { errors: [{ message: "mock: unsupported query" }] });
+  }
+
+  private readableProject(path: unknown, user: MockUser): MockProject | null {
+    const project = this.dataset.projects.find((p) => p.path === path);
+    if (!project || project.failStatus !== null) return null;
+    if (project.onlyUsers && !project.onlyUsers.includes(user.username)) return null;
+    return project;
+  }
+
+  private gqlHierarchy(variables: JsonObject, user: MockUser): Reply {
+    const project = this.readableProject(variables.fullPath, user);
+    if (!project) return json(200, { data: { project: null } });
+    const iids = Array.isArray(variables.iids) ? variables.iids.map(String) : [];
+    const nodes = project.issues
+      .filter((issue) => iids.includes(String(issue.iid)))
+      .map((issue) => ({
+        iid: String(issue.iid),
+        workItemType: { name: issue.workItemType },
+        widgets: [
+          {},
+          {
+            parent: issue.parentIid === null ? null : { iid: String(issue.parentIid) },
+            children: { nodes: issue.childIids.map((iid) => ({ iid: String(iid) })) },
+          },
+        ],
+      }));
+    return json(200, { data: { project: { workItems: { nodes } } } });
+  }
+
+  private gqlSweep(variables: JsonObject, user: MockUser): Reply {
+    const project = this.readableProject(variables.fullPath, user);
+    if (!project) return json(200, { data: { project: null } });
+    const start = typeof variables.after === "string" ? Number(variables.after) : 0;
+    const ordered = [...project.issues].sort((a, b) => a.id - b.id);
+    const page = ordered.slice(start, start + 100);
+    const end = start + page.length;
+    return json(200, {
+      data: {
+        project: {
+          issues: {
+            nodes: page.map((issue) => ({
+              id: `gid://gitlab/Issue/${issue.id}`,
+              iid: String(issue.iid),
+              updatedAt: gqlTime(issue.updatedAt),
+            })),
+            pageInfo: { hasNextPage: end < ordered.length, endCursor: end < ordered.length ? String(end) : null },
+          },
+        },
+      },
+    });
+  }
+
+  private gqlPreflight(variables: JsonObject, user: MockUser): Reply {
+    const data: JsonObject = {};
+    for (const [alias, path] of Object.entries(variables)) {
+      const project = this.readableProject(path, user);
+      if (!project) {
+        data[alias] = null;
+        continue;
+      }
+      const latest = [...project.issues].sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))[0];
+      data[alias] = { issues: { nodes: latest ? [{ updatedAt: gqlTime(latest.updatedAt) }] : [] } };
+    }
+    return json(200, { data });
+  }
+
+  private gqlUser(username: string): JsonObject | null {
+    const found = this.dataset.users.find((u) => u.username === username);
+    if (!found) return null;
+    return {
+      name: found.name,
+      username: found.username,
+      avatarUrl: found.avatarPath,
+      webUrl: `${this.url}/${found.username}`,
+    };
+  }
+
+  private gqlIssueDetail(variables: JsonObject, user: MockUser): Reply {
+    const ids = Array.isArray(variables.ids) ? variables.ids.map(String) : [];
+    const projectId = /^gid:\/\/gitlab\/Project\/(\d+)$/.exec(ids[0] ?? "")?.[1];
+    const project = this.dataset.projects.find((p) => String(p.id) === projectId);
+    const visible =
+      project !== undefined &&
+      project.failStatus === null &&
+      (!project.onlyUsers || project.onlyUsers.includes(user.username));
+    const issue = visible ? project.issues.find((i) => String(i.iid) === String(variables.iid)) : undefined;
+    if (!visible || !issue) {
+      return json(200, { data: { projects: { nodes: visible ? [{ issue: null }] : [] } } });
+    }
+    const milestone = this.milestoneFor(project, issue.milestoneId);
+    const notes = issue.notes.slice(-100);
+    return json(200, {
+      data: {
+        projects: {
+          nodes: [
+            {
+              issue: {
+                iid: String(issue.iid),
+                title: issue.title,
+                state: issue.state,
+                webUrl: `${this.url}/${project.path}/-/issues/${issue.iid}`,
+                confidential: issue.confidential,
+                descriptionHtml: issue.description === null ? null : `<p>${issue.description}</p>`,
+                createdAt: gqlTime(issue.createdAt),
+                updatedAt: gqlTime(issue.updatedAt),
+                closedAt: issue.closedAt === null ? null : gqlTime(issue.closedAt),
+                author: this.gqlUser(issue.authorUsername),
+                assignees: { nodes: issue.assigneeUsername ? [this.gqlUser(issue.assigneeUsername)] : [] },
+                labels: {
+                  nodes: issue.labels.map((name) => {
+                    const label = this.labelFor(project, name);
+                    return { title: name, color: label?.color ?? "#428bca", textColor: label?.textColor ?? "#FFFFFF" };
+                  }),
+                },
+                milestone: milestone ? { title: milestone.title, dueDate: milestone.dueDate } : null,
+                notes: {
+                  pageInfo: { hasPreviousPage: issue.notesTruncated || issue.notes.length > 100 },
+                  nodes: notes.map((note) => ({
+                    id: `gid://gitlab/Note/${note.id}`,
+                    bodyHtml: note.bodyHtml,
+                    system: note.system,
+                    internal: note.internal,
+                    createdAt: note.createdAt,
+                    author: this.gqlUser(note.authorUsername),
+                  })),
+                },
+              },
+            },
+          ],
+        },
+      },
+    });
+  }
+}

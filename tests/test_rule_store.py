@@ -264,6 +264,29 @@ def test_list_rule_sets_reports_malformed_file(tmp_path: Path) -> None:
     assert list(errors) == ["broken.yaml"]
 
 
+def test_list_rule_sets_flags_files_that_have_no_effect(tmp_path: Path) -> None:
+    store, _, template = _make_store(tmp_path)
+    template.joinpath("a-team.yaml").write_text(
+        "project_ids: [5, 6]\nteam: a\n", encoding="utf-8"
+    )
+    template.joinpath("zz-default.yaml").write_text("team: zz\n", encoding="utf-8")
+
+    rule_sets, errors = store.list_rule_sets()
+
+    assert [s.name for s in rule_sets] == ["a-team", "default", "other", "zz-default"]
+    assert errors == {
+        "other.yaml": (
+            "Project 5 is claimed by both 'a-team.yaml' and 'other.yaml'. "
+            "'other.yaml' has no effect until the conflict is resolved."
+        ),
+        "zz-default.yaml": (
+            "'zz-default.yaml' applies to all other projects, like 'default.yaml', "
+            "which comes first. 'zz-default.yaml' has no effect until it lists "
+            "project ids or 'default.yaml' does."
+        ),
+    }
+
+
 def test_rule_loader_records_load_errors(tmp_path: Path) -> None:
     tmp_path.joinpath("good.yaml").write_text("team: good\n", encoding="utf-8")
     tmp_path.joinpath("bad.yaml").write_text("project_ids: [unclosed\n", encoding="utf-8")
@@ -359,11 +382,22 @@ def test_list_versions_newest_first_then_template(tmp_path: Path) -> None:
 
     versions = store.list_versions("default")
 
-    assert [v.kind for v in versions] == ["history", "history", "template"]
-    assert versions[0].id > versions[1].id
+    assert [v.kind for v in versions] == ["history", "template"]
     assert versions[0].saved_at is not None and versions[0].saved_at.tzinfo is not None
-    assert versions[2].id == "template" and versions[2].saved_at is None
+    assert versions[1].id == "template" and versions[1].saved_at is None
     assert [v.kind for v in store.list_versions("other")] == ["template"]
+
+
+def test_list_versions_hides_history_copies_equal_to_the_template(
+    tmp_path: Path,
+) -> None:
+    store, user, _ = _make_store(tmp_path)
+    _two_saves(store)
+
+    assert len(list((user / ".history").glob("default-*.yaml"))) == 2
+    versions = store.list_versions("default")
+    assert [v.kind for v in versions] == ["history", "template"]
+    assert store.read_version("default", versions[0].id).team == "v1"
 
 
 def test_list_versions_without_template_entry_and_no_name_bleed(tmp_path: Path) -> None:
@@ -371,7 +405,8 @@ def test_list_versions_without_template_entry_and_no_name_bleed(tmp_path: Path) 
     template.joinpath("a.yaml").write_text("team: a\n", encoding="utf-8")
     template.joinpath("a-b.yaml").write_text("team: ab\n", encoding="utf-8")
     sets = {s.name: s for s in store.list_rule_sets()[0]}
-    store.write("a-b", DomainRule(team="ab2"), sets["a-b"].revision)
+    stored = store.write("a-b", DomainRule(team="ab2"), sets["a-b"].revision)
+    store.write("a-b", DomainRule(team="ab3"), stored.revision)
     template.joinpath("a.yaml").unlink()
 
     versions = store.list_versions("a")
@@ -450,12 +485,13 @@ def test_read_text_returns_path_and_bytes_for_both_sources(
     template.joinpath("default.yaml").write_text("team: \u00fcber\n", encoding="utf-8")
     monkeypatch.chdir(tmp_path)
 
-    path, text = store.read_text("default")
+    path, text, template_revision = store.read_text("default")
     assert (path, text) == ("template/default.yaml", "team: \u00fcber\n")
+    assert template_revision == _revision(store, "default")
 
     revision = _revision(store, "default")
     store.write("default", DomainRule(team="saved"), revision)
-    path, text = store.read_text("default")
+    path, text, _ = store.read_text("default")
     assert path == "user/default.yaml"
     assert text == user.joinpath("default.yaml").read_text(encoding="utf-8")
 

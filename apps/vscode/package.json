@@ -1,0 +1,122 @@
+{
+  "name": "@gitlab-pulse/vscode",
+  "displayName": "GitLab Pulse",
+  "description": "GitLab issue analytics in VS Code: local SQLite sync or a GitLab Pulse server, with a status bar freshness indicator and an issue tree.",
+  "version": "2026.1.0",
+  "publisher": "bleviet",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "main": "./dist/extension.cjs",
+  "icon": "media/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bleviet/gitlab-pulse"
+  },
+  "categories": [
+    "Visualization",
+    "Other"
+  ],
+  "engines": {
+    "node": ">=22.5",
+    "vscode": "^1.101.0"
+  },
+  "extensionKind": [
+    "workspace",
+    "ui"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "gitlabPulse.openDashboard",
+        "title": "Open Dashboard",
+        "category": "GitLab Pulse",
+        "icon": "$(graph)"
+      },
+      {
+        "command": "gitlabPulse.syncNow",
+        "title": "Sync Now",
+        "category": "GitLab Pulse",
+        "icon": "$(sync)"
+      },
+      {
+        "command": "gitlabPulse.fullReconcile",
+        "title": "Full Check",
+        "category": "GitLab Pulse"
+      },
+      {
+        "command": "gitlabPulse.switchProfile",
+        "title": "Switch Profile",
+        "category": "GitLab Pulse"
+      },
+      {
+        "command": "gitlabPulse.configureConnection",
+        "title": "Configure Connection",
+        "category": "GitLab Pulse"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "gitlabPulse",
+          "title": "GitLab Pulse",
+          "icon": "media/pulse.svg"
+        }
+      ]
+    },
+    "views": {
+      "gitlabPulse": [
+        {
+          "id": "gitlabPulse.issuesView",
+          "name": "Issues"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "gitlabPulse.issuesView",
+        "contents": "No GitLab Pulse connection yet.\n[Configure Connection](command:gitlabPulse.configureConnection)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "gitlabPulse.syncNow",
+          "when": "view == gitlabPulse.issuesView",
+          "group": "navigation"
+        },
+        {
+          "command": "gitlabPulse.openDashboard",
+          "when": "view == gitlabPulse.issuesView",
+          "group": "navigation"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "build": "npm run build -w @gitlab-pulse/core && npm run build:vscode -w @gitlab-pulse/ui && node scripts/build.mjs",
+    "package": "node scripts/package.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "build:integration": "node test-integration/run.mjs --prepare-only",
+    "test:integration": "node test-integration/run.mjs"
+  },
+  "dependencies": {
+    "@gitlab-pulse/core": "^2026.1.0"
+  },
+  "devDependencies": {
+    "@types/mocha": "10.0.10",
+    "@types/node": "^22.15.0",
+    "@types/vscode": "1.101.0",
+    "@vscode/test-electron": "3.1.0",
+    "@vscode/vsce": "^3.6.0",
+    "esbuild": "^0.28.0",
+    "mocha": "12.0.3",
+    "ovsx": "^1.4.0",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.3"
+  }
+}

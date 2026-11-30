@@ -1,6 +1,6 @@
 ---
 name: frontend-design
-description: Create distinctive, production-grade frontend interfaces with high design quality anchored to bahonavi's brand. Use this skill when the user asks to build web components, pages, artifacts, posters, or applications (examples include websites, landing pages, dashboards, React components, HTML/CSS layouts, or when styling/beautifying any web UI). Generates creative, polished code and UI design that avoids generic AI aesthetics and stays on-brand for bahonavi. In GitLab Pulse this applies to the React/TypeScript SPA (frontend/src/), custom SVG charts (frontend/src/components/charts/), and standalone pages like docs/index.html.
+description: Create distinctive, production-grade frontend interfaces with high design quality anchored to bahonavi's brand. Use this skill when the user asks to build web components, pages, artifacts, posters, or applications (examples include websites, landing pages, dashboards, React components, HTML/CSS layouts, or when styling/beautifying any web UI). Generates creative, polished code and UI design that avoids generic AI aesthetics and stays on-brand for bahonavi. In GitLab Pulse this applies to the React/TypeScript SPA (packages/ui/src/), custom SVG charts (packages/ui/src/components/charts/), and standalone pages like docs/index.html.
 ---
 
 This skill guides creation of distinctive, production-grade frontend interfaces for bahonavi that avoid generic "AI slop" aesthetics. Implement real working code with exceptional attention to aesthetic details and creative choices, always grounded in the bahonavi brand identity.
@@ -9,21 +9,21 @@ This skill guides creation of distinctive, production-grade frontend interfaces 
 
 ## GitLab Pulse: FastAPI + React/TypeScript dashboard constraints
 
-When editing the dashboard (`frontend/src/`), follow these repository rules:
+When editing the dashboard (`packages/ui/src/`), follow these repository rules:
 
 - **Theme chrome** (backgrounds, text, borders, surfaces, fonts) belongs in
-  `frontend/src/styles/tokens.css` under `:root` and `[data-theme="light"]`, and
-  layout/component rules go in `frontend/src/styles/global.css`. Never hardcode
+  `packages/ui/src/styles/tokens.css` under `:root` and `[data-theme="light"]`, and
+  layout/component rules go in `packages/ui/src/styles/global.css`. Never hardcode
   off-brand hex colors in React components.
 - **Semantic data colors** come from `app/dashboard/palettes.py`
   (`_SEMANTIC_LIGHT` / `_SEMANTIC_DARK`, merged with YAML overrides) and are
-  consumed on the client via `frontend/src/lib/colors.ts`.
+  consumed on the client via `packages/ui/src/lib/colors.ts`.
 - **Charts** are responsive React SVG components in
-  `frontend/src/components/charts/` using `ResizeObserver` and CSS variables; do
+  `packages/ui/src/components/charts/` using `ResizeObserver` and CSS variables; do
   not introduce heavy third-party charting bundles or external font requests.
 - **Fonts** (`Manrope`, `Space Grotesk`, `Space Mono`) are self-hosted in
-  `frontend/public/static/` and declared in `frontend/src/styles/fonts.css`.
-- Verify changes with `cd frontend && npm run typecheck && npm test && npm run build`
+  `packages/ui/public/static/` and declared in `packages/ui/src/styles/fonts.css`.
+- Verify changes with `npm run typecheck -w @gitlab-pulse/ui && npm test -w @gitlab-pulse/ui && npm run build:ui`
   and visually check both dark and light themes against seeded data
   (`tools/local_data_manager.py`). Update both `_dark` and light screenshots in
   `docs/images/screenshots/` when visible workspace layout changes.
