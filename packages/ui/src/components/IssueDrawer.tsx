@@ -1169,7 +1169,7 @@ function IssueGitLab({
                 {edit && editor !== "assignees" && (
                   <button
                     type="button"
-                    className="issue-drawer-link"
+                    className="issue-drawer-link issue-drawer-edit"
                     onClick={() => openEditor("assignees")}
                   >
                     <Pencil size={12} aria-hidden="true" /> Edit assignees
@@ -1192,7 +1192,7 @@ function IssueGitLab({
                 {account.canWrite && editor !== "labels" && (
                   <button
                     type="button"
-                    className="issue-drawer-link"
+                    className="issue-drawer-link issue-drawer-edit"
                     onClick={() => openEditor("labels")}
                   >
                     <Tag size={12} aria-hidden="true" /> Edit labels
@@ -1213,7 +1213,7 @@ function IssueGitLab({
                     {edit && editor !== "milestone" && (
                       <button
                         type="button"
-                        className="issue-drawer-link"
+                        className="issue-drawer-link issue-drawer-edit"
                         onClick={() => openEditor("milestone")}
                       >
                         <Pencil size={12} aria-hidden="true" /> Edit milestone

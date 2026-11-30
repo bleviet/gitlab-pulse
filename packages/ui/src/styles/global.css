@@ -3792,6 +3792,11 @@ select {
   text-decoration: underline;
 }
 
+/* Field edit buttons sit at the right edge of their row, in line with Edit description. */
+.issue-drawer-edit {
+  margin-left: auto;
+}
+
 .issue-drawer-unavailable {
   display: flex;
   flex-direction: column;
