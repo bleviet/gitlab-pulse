@@ -8,5 +8,5 @@ Check the change against the specification and the rules in AGENTS.md for:
 - Over-engineering or unnecessary defensive code.
 - Edge cases from the spec or schema that are not handled.
 - Missing regression tests.
-- Architecture rule violations: upward-layer imports (collector importing processor/dashboard, processor importing dashboard), schemas redefined outside `app/shared/schemas.py`, `iterrows()` or row loops over DataFrames, tz-naive date arithmetic, non-atomic file writes, hardcoded colors instead of `app/dashboard/palettes.py` / `packages/ui/src/styles/tokens.css`, broken URL facet/view contracts, new ruff/mypy findings in touched files, generated `data/` files or `.env` added.
+- Architecture rule violations: upward imports (`packages/core` importing `ui` or `apps/*`, `ui` importing `core`, `node:*` imports in the core entry), types or columns redefined outside `packages/core`, `any` or unchecked casts at boundaries, non-UTC date arithmetic, non-atomic file writes, hardcoded colors instead of `packages/core/src/dashboard/palettes.ts` / `packages/ui/src/styles/tokens.css`, broken URL facet/view contracts, new `npm run typecheck` errors in touched files, generated `data/` files or `.env` added.
 Report each finding with file:line, classified as [BLOCKER], [MAJOR], or [NIT].

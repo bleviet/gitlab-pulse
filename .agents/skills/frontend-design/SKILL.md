@@ -7,7 +7,7 @@ This skill guides creation of distinctive, production-grade frontend interfaces 
 
 > **Brand reference**: Always consult `.agents/skills/brand-guidelines/SKILL.md` for the full bahonavi color system, typography, gradients, and design tokens before generating any UI.
 
-## GitLab Pulse: FastAPI + React/TypeScript dashboard constraints
+## GitLab Pulse: React/TypeScript dashboard constraints
 
 When editing the dashboard (`packages/ui/src/`), follow these repository rules:
 
@@ -15,8 +15,8 @@ When editing the dashboard (`packages/ui/src/`), follow these repository rules:
   `packages/ui/src/styles/tokens.css` under `:root` and `[data-theme="light"]`, and
   layout/component rules go in `packages/ui/src/styles/global.css`. Never hardcode
   off-brand hex colors in React components.
-- **Semantic data colors** come from `app/dashboard/palettes.py`
-  (`_SEMANTIC_LIGHT` / `_SEMANTIC_DARK`, merged with YAML overrides) and are
+- **Semantic data colors** come from `packages/core/src/dashboard/palettes.ts`
+  (the light and dark semantic palettes, merged with YAML overrides) and are
   consumed on the client via `packages/ui/src/lib/colors.ts`.
 - **Charts** are responsive React SVG components in
   `packages/ui/src/components/charts/` using `ResizeObserver` and CSS variables; do
@@ -25,7 +25,7 @@ When editing the dashboard (`packages/ui/src/`), follow these repository rules:
   `packages/ui/public/static/` and declared in `packages/ui/src/styles/fonts.css`.
 - Verify changes with `npm run typecheck -w @gitlab-pulse/ui && npm test -w @gitlab-pulse/ui && npm run build:ui`
   and visually check both dark and light themes against seeded data
-  (`tools/local_data_manager.py`). Update both `_dark` and light screenshots in
+  (`npm run seed`). Update both `_dark` and light screenshots in
   `docs/images/screenshots/` when visible workspace layout changes.
 
 The rest of this skill applies fully to standalone web output (e.g.

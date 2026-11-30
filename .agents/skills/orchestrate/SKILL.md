@@ -35,21 +35,21 @@ How to dispatch a role depends on the tool:
    existing tests). Do not edit source code.
 2. If the contract is ambiguous or conflicts with the architecture in
    AGENTS.md, ask the user before planning.
-3. Record the baseline lint and type-check output for the files you expect to
-   touch (`uv run ruff check <files>`, `uv run mypy <files>`); the repository
-   has pre-existing findings, and the audit must only flag new ones.
+3. Record the baseline `npm run typecheck` output for the workspaces you
+   expect to touch; if it already reports errors, the audit must only flag new
+   ones.
 4. Write a concise implementation spec:
    - Target files and functions, including changes the architecture rules
      require (layer boundaries, shared schemas, pure domain helpers, theme
      tokens/palettes, characterization tests).
    - Required inputs, outputs, and edge cases (from the spec, schema, or rule
      YAML, not speculative guards).
-   - Exact verification commands: targeted `uv run pytest ...`,
-     `uv run pytest`, `uv run ruff check <files>`, `uv run mypy <files>`, and
-     for frontend changes `npm run typecheck -w @gitlab-pulse/ui && npm test -w @gitlab-pulse/ui && npm run build:ui`.
+   - Exact verification commands: `npm run typecheck`, the targeted
+     `npm test -w <workspace>` (add `-- <file>` for one test file), `npm run test:contract` when
+     an API response changes, and for frontend changes
+     `npm run typecheck -w @gitlab-pulse/ui && npm test -w @gitlab-pulse/ui && npm run build:ui`.
      For dashboard changes, add a visual check against seeded data
-     (`uv run python tools/local_data_manager.py`, then
-     `uv run python -m app.dashboard`) in light and dark mode.
+     (`npm run seed`, then `npm run start:server`) in light and dark mode.
    - Minimal surface area: no speculative abstractions.
 
 ## Phase 2: Implementation (`coder`)
@@ -62,15 +62,15 @@ Dispatch `coder` with this handoff:
 ```text
 TASK: <actionable task name>
 SPEC:
-- Modify `path/to/file.py` to implement <concrete logic>
+- Modify `path/to/file.ts` to implement <concrete logic>
 CONSTRAINTS:
 - Do not modify interfaces outside the listed files.
 - Follow existing patterns in <reference file>.
 - If the spec is ambiguous or conflicts with the code, stop and report back; do not guess.
 VERIFICATION:
-- Run: <targeted test>, `uv run pytest`, `uv run ruff check <files>`, `uv run mypy <files>`
-- Baseline lint/type findings: <from Phase 1>
-- Success criteria: tests pass; no ruff/mypy findings beyond the baseline.
+- Run: <targeted test>, `npm run typecheck`, `npm test -w <workspace>`
+- Baseline type-check findings: <from Phase 1>
+- Success criteria: tests pass; no type errors beyond the baseline.
 ```
 
 `coder` must run the verification and report the result, plus the list of
@@ -79,7 +79,7 @@ files it created, modified, or deleted, before returning.
 ## Phase 3: Audit (`reviewer`)
 
 Dispatch `reviewer` with the Phase 1 spec, the baseline `git status --short`,
-the baseline lint/type findings, and `coder`'s file list. The reviewer audits
+the baseline type-check findings, and `coder`'s file list. The reviewer audits
 exactly those files (tracked changes via `git diff -- <files>`, new untracked
 files read in full) and flags any entry in the current `git status --short`
 that is neither in the baseline nor in the list. It checks for:
