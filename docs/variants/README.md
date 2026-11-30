@@ -104,6 +104,7 @@ the background.
 - [Change colours](how-to/change-colours.md)
 - [Edit the rules YAML directly](how-to/edit-the-yaml-directly.md)
 - [Sync and run a full check](how-to/sync-and-full-check.md)
+- [Edit an issue from Pulse](how-to/edit-an-issue-from-pulse.md)
 - [Create a branch from an issue](how-to/create-branch-from-issue.md)
 - [Build from source](how-to/build-from-source.md)
 - [Troubleshooting](how-to/troubleshooting.md)

@@ -19,7 +19,8 @@ Pulse uses the two for different jobs:
 - **Syncing** needs only `read_api`. The server's `GITLAB_TOKEN`, and the token of
   a Local profile, are only used to read when they sync. Pulse's sync code never
   writes to GitLab.
-- **Comments and label changes** from the issue drawer need `api`.
+- **Comments and changes to labels, assignees, milestone and description** from
+  the issue drawer need `api`.
   - On the server, and in a Remote profile, each person connects their own token
     in the drawer, so GitLab shows the change as made by that person.
   - In a Local profile, the drawer uses the token you typed into the drawer. If

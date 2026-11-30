@@ -75,9 +75,9 @@ projects.
 - If `PROJECT_IDS` is empty, the server syncs the projects it already knows.
   On a fresh database it then has nothing to sync, and the collector reports an
   error.
-- `GITLAB_DEFAULT_USER_TOKEN` lets the issue drawer comment and edit labels
-  without each person connecting their own token. Use it only on a private,
-  single-user server. On a shared dashboard everyone would write as that user.
+- `GITLAB_DEFAULT_USER_TOKEN` lets the issue drawer comment and edit labels,
+  assignees, milestone and description without each person connecting their
+  own token. Use it only on a private, single-user server. On a shared dashboard everyone would write as that user.
 - Each person can connect their own token under **Connect GitLab account** in
-  the drawer (scope `api`). Then comments and label changes are made as that
-  person.
+  the drawer (scope `api`). Then comments and edits are made as that
+  person. See [Edit an issue from Pulse](edit-an-issue-from-pulse.md).

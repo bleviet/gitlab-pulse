@@ -73,6 +73,33 @@ until the keychain works.
 The Windows and macOS keychain paths have not been tested on real machines yet.
 If you see an error there, please report it.
 
+## "This issue was changed in GitLab since you opened it"
+
+You see this under the description editor:
+
+```text
+This issue was changed in GitLab since you opened it. Reload to see the latest version.
+```
+
+Someone, or something such as a bot, changed the issue after you started
+editing, so Pulse did not save your text. Nothing was overwritten. Copy your
+draft if it is long, click **Reload** next to the message, and open the editor
+again. See [Edit an issue from Pulse](edit-an-issue-from-pulse.md#when-someone-else-changed-the-issue).
+
+## The panel has no Edit assignees, Edit milestone or Edit description
+
+These buttons need a token and a server that supports editing. Connect your
+token in the drawer. If the buttons stay hidden, the server runs the older
+Python image, which is read-only for these fields. Update it as described in
+[Deploy, update and roll back](deploy-update-rollback.md). See [Edit an issue
+from Pulse](edit-an-issue-from-pulse.md#what-you-need).
+
+## Saving two assignees keeps only one
+
+`GitLab kept 1 of 2 assignees.` GitLab Free allows one assignee per issue and
+saves the first. The panel shows what GitLab kept. This is the GitLab plan, not
+a Pulse setting.
+
 ## Data looks stale
 
 1. Look at the freshness pill. Click it. See [Freshness indicator](../reference/freshness-indicator.md).
