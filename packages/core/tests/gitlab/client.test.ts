@@ -359,7 +359,7 @@ describe("429 handling", () => {
 });
 
 describe("live issue operations", () => {
-  it("does not retry 429 for drawer operations (Python parity)", async () => {
+  it("does not retry 429 for drawer operations ", async () => {
     const gitlab = new MockGitLab();
     gitlab.addProject(7, []);
     const { client, sleep } = makeClient(gitlab);

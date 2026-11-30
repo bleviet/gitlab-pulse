@@ -1,8 +1,9 @@
 /**
- * Port of `tests/test_rule_preview.py` plus golden parity: fixtures in
- * `golden/preview/fixtures/` hold the `ImpactSummary` the real Python
- * `summarize_impact` returns for synthetic issues and rule files (written by
- * `golden/preview/generate.py`). Values are compared after the normalization
+ * Rule preview tests plus golden parity: fixtures in
+ * `golden/preview/fixtures/` hold the `ImpactSummary` the Python
+ * `summarize_impact` returned for synthetic issues and rule files. They were
+ * generated once from the Python implementation before it was removed and are
+ * frozen expectations, not regenerated. Values are compared after the normalization
  * `golden/parity.test.ts` uses: sorted keys, NaN as null, floats within 1e-9.
  */
 
@@ -423,7 +424,7 @@ function firstDifference(actual: unknown, expected: unknown, path: string): stri
     const e = expected as Record<string, unknown>;
     for (const key of [...new Set([...Object.keys(a), ...Object.keys(e)])].sort()) {
       if (!(key in a)) return `${path}.${key}: missing in TypeScript`;
-      if (!(key in e)) return `${path}.${key}: not in Python`;
+      if (!(key in e)) return `${path}.${key}: not in the fixture`;
       const diff = firstDifference(a[key], e[key], `${path}.${key}`);
       if (diff !== null) return diff;
     }
@@ -454,14 +455,14 @@ function runFixture(fixture: Fixture): ImpactSummary {
   });
 }
 
-describe("golden parity with the Python preview", () => {
+describe("golden parity with the recorded Python preview", () => {
   it("has fixtures", () => {
     expect(fixtures.length).toBeGreaterThanOrEqual(15);
   });
 
   for (const fixture of fixtures) {
     if (fixture.expected === null) {
-      it(`${fixture.name}: fails like Python (${fixture.expected_error})`, () => {
+      it(`${fixture.name}: fails like the recorded Python run (${fixture.expected_error})`, () => {
         expect(fixture.expected_error).toBe("ConfigurationConflictError");
         expect(() => runFixture(fixture)).toThrow(ConfigurationConflictError);
       });

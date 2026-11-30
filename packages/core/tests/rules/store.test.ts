@@ -1,11 +1,10 @@
 /**
- * Port of `tests/test_rule_store.py` plus parity with the Python store:
- * fixtures from `golden/preview/generate.py` (dump output, validation
- * problems, parse errors, files left by a real Python `RuleStore`) and a live
- * check that Python reads what this store writes.
+ * Rule store tests plus the frozen fixtures in `golden/preview/` (dump output,
+ * validation problems, parse errors, and files left by the retired Python
+ * `RuleStore`). The fixtures were generated once from the Python
+ * implementation and are not regenerated.
  */
 
-import { spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -17,7 +16,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -200,7 +199,7 @@ describe("parse_rule_yaml", () => {
   );
 
   for (const c of cases) {
-    it(`matches Python for ${JSON.stringify(c.text.slice(0, 40))}`, () => {
+    it(`matches the recorded output for ${JSON.stringify(c.text.slice(0, 40))}`, () => {
       if (c.error === null) {
         expect(parseRuleYaml(c.text).team).toBe(c.team);
         return;
@@ -241,7 +240,7 @@ describe("validate_rule_set", () => {
   >("validate_cases.json");
 
   for (const c of cases) {
-    it(`matches Python: ${c.name}`, () => {
+    it(`matches the recorded output: ${c.name}`, () => {
       const others = new Map(
         Object.entries(c.others).map(([name, text]) => [name, parseRuleYaml(text)]),
       );
@@ -742,8 +741,8 @@ classification:
   });
 });
 
-describe("compatibility with the Python store", () => {
-  interface PythonState {
+describe("compatibility with files written by the Python store", () => {
+  interface StoreState {
     revisions: Record<string, string>;
     teams: Record<string, string>;
     errors: string[];
@@ -756,7 +755,7 @@ describe("compatibility with the Python store", () => {
   const compat = json<{
     template_files: Record<string, string>;
     user_files: Record<string, string>;
-    final: PythonState;
+    final: StoreState;
   }>("store_compat.json");
 
   function place(root: string, tree: Record<string, string>): void {
@@ -767,7 +766,7 @@ describe("compatibility with the Python store", () => {
     }
   }
 
-  it("reports the revisions, versions, and teams Python computed", async () => {
+  it("reports the revisions, versions, and teams recorded from the Python store", async () => {
     place(template, compat.template_files);
     place(user, compat.user_files);
     const store = makeStore();
@@ -789,39 +788,5 @@ describe("compatibility with the Python store", () => {
         expect((await store.readVersion(name, version.id)).team).toBe(version.team);
       }
     }
-  });
-
-  const uv = spawnSync("uv", ["--version"], { encoding: "utf8" });
-  const hasUv = uv.status === 0;
-
-  it.skipIf(!hasUv)("lists and reads what this store wrote, in Python", async () => {
-    const store = makeStore();
-    const current = await firstRule(store);
-    let revision = await revisionOf(store, "default");
-    revision = (await store.write("default", { ...current, team: "ts-1 é" }, revision)).revision;
-    revision = (
-      await store.writeText("default", "# ts comment\nteam: ts-2\nproject_ids: []\n", revision)
-    ).revision;
-    await store.create("fresh", rule({ team: "Fresh: team", project_ids: [11], colors: { light: { bug: "#abc" } } }));
-    await store.importRuleSet("imported", "# imp\nproject_ids: [12]\nteam: Imp\n");
-
-    const script = relative(repoRoot, join(goldenDir, "check_store.py"));
-    const run = spawnSync(
-      "uv",
-      ["run", "python", script, user, template],
-      { cwd: repoRoot, encoding: "utf8" },
-    );
-    expect(run.status, run.stderr).toBe(0);
-    const python = JSON.parse(run.stdout) as PythonState;
-
-    const { ruleSets } = await store.listRuleSets();
-    expect(python.revisions).toEqual(Object.fromEntries(ruleSets.map((s) => [s.name, s.revision])));
-    expect(python.errors).toEqual([]);
-    expect(python.source).toBe("user");
-    const versions = await store.listVersions("default");
-    expect(python.versions.default?.map((v) => v.id)).toEqual(versions.map((v) => v.id));
-    expect(python.versions.default?.map((v) => v.saved_at)).toEqual(versions.map((v) => v.savedAt));
-    expect(python.versions.default?.map((v) => v.team)).toEqual(["ts-1 é", "default"]);
-    expect(python.teams.fresh).toBe("Fresh: team");
   });
 });

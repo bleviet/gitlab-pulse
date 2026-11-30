@@ -141,7 +141,7 @@ validation:
     ]);
   });
 
-  it("returns every issue twice when all issues are orphans (Python behavior)", () => {
+  it("returns every issue twice when all issues are orphans", () => {
     const r = rule(`
 contexts:
   require_assignment: true
@@ -256,7 +256,7 @@ validation:
     ]);
   });
 
-  it("throws when required_labels is set without a type classification (Python KeyError)", () => {
+  it("throws when required_labels is set without a type classification", () => {
     const r = rule(`
 classification:
   priority: {P1: {labels: [p1]}}
