@@ -266,10 +266,6 @@ function PulseSection({
         </dd>
         <dt>Assignee</dt>
         <dd>{issue.assignee}</dd>
-        <dt>Milestone</dt>
-        <dd>{issue.milestone ?? "None"}</dd>
-        <dt>Team</dt>
-        <dd>{issue.team ?? "None"}</dd>
         {issue.labels.length > 0 && (
           <>
             <dt>Labels</dt>
@@ -285,6 +281,10 @@ function PulseSection({
             </dd>
           </>
         )}
+        <dt>Milestone</dt>
+        <dd>{issue.milestone ?? "None"}</dd>
+        <dt>Team</dt>
+        <dd>{issue.team ?? "None"}</dd>
         {issue.quality_hints.length > 0 && (
           <>
             <dt>Quality</dt>
@@ -1026,29 +1026,6 @@ function IssueGitLab({
               <dd>{detail.author ? `${detail.author.name} (@${detail.author.username})` : "Unknown"}</dd>
               <dt>Created</dt>
               <dd>{formatDate(detail.created_at, true)}</dd>
-              {(detail.milestone || edit) && (
-                <>
-                  <dt>Milestone</dt>
-                  <dd>
-                    {detail.milestone ?? <span className="issue-drawer-dim">None</span>}
-                    {detail.milestone_due_date && (
-                      <span className="issue-drawer-dim">
-                        {" "}
-                        · due {formatDate(detail.milestone_due_date)}
-                      </span>
-                    )}
-                    {edit && editor !== "milestone" && (
-                      <button
-                        type="button"
-                        className="issue-drawer-link"
-                        onClick={() => openEditor("milestone")}
-                      >
-                        <Pencil size={12} aria-hidden="true" /> Edit milestone
-                      </button>
-                    )}
-                  </dd>
-                </>
-              )}
               <dt>Assignees</dt>
               <dd>
                 {detail.assignees.length > 0
@@ -1087,6 +1064,29 @@ function IssueGitLab({
                   </button>
                 )}
               </dd>
+              {(detail.milestone || edit) && (
+                <>
+                  <dt>Milestone</dt>
+                  <dd>
+                    {detail.milestone ?? <span className="issue-drawer-dim">None</span>}
+                    {detail.milestone_due_date && (
+                      <span className="issue-drawer-dim">
+                        {" "}
+                        · due {formatDate(detail.milestone_due_date)}
+                      </span>
+                    )}
+                    {edit && editor !== "milestone" && (
+                      <button
+                        type="button"
+                        className="issue-drawer-link"
+                        onClick={() => openEditor("milestone")}
+                      >
+                        <Pencil size={12} aria-hidden="true" /> Edit milestone
+                      </button>
+                    )}
+                  </dd>
+                </>
+              )}
             </dl>
             {assigneeNotice && <p className="issue-drawer-dim">{assigneeNotice}</p>}
             {editError && (
