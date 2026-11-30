@@ -29,11 +29,16 @@ export interface TimelineModel {
   hiddenLaterCount: number;
   /** Dated milestones outside the one-year window, in either mode. */
   outOfWindowCount: number;
+  /** Lowest window offset that keeps the window overlapping the dated milestones; at most 0. */
+  minOffsetMs: number;
+  /** Highest window offset that keeps the window overlapping the dated milestones; at least 0. */
+  maxOffsetMs: number;
 }
 
 const DAY_MS = 86_400_000;
 const WINDOW_BEFORE_MS = 182 * DAY_MS;
 const WINDOW_AFTER_MS = 183 * DAY_MS;
+const PAN_MARGIN_MS = 30 * DAY_MS;
 
 export function naturalCompare(a: string, b: string): number {
   const partsA = a.split(/(\d+)/).filter(Boolean);
@@ -62,15 +67,20 @@ export function naturalCompare(a: string, b: string): number {
  * Builds the release rail model for milestones with a due date.
  *
  * By default the scale covers a one-year window around now and milestones
- * outside it are counted instead of placed. The highlighted milestone always
- * stays visible and widens the window if needed. With showAll the scale fits
- * every dated milestone.
+ * outside it are counted instead of placed. The window can be shifted by
+ * windowOffsetMs to pan through time; the counts then refer to the shifted
+ * window. The highlighted milestone always stays visible and widens the window
+ * if needed, except when the window is shifted. With showAll the scale fits
+ * every dated milestone and the offset is ignored. minOffsetMs and maxOffsetMs
+ * bound the offsets that still leave the window within 30 days of the dated
+ * milestones, and always include 0; windowOffsetMs is clamped to them.
  *
  * @param issues Issues before the milestone filter is applied.
  * @param palette Resolved palette used for status colors.
  * @param highlightMilestone Title of the selected milestone, if any.
  * @param now Reference instant for status and the window.
  * @param showAll Fit the scale to every dated milestone.
+ * @param windowOffsetMs Shift of the one-year window in milliseconds; negative looks into the past.
  * @returns The rail model, or null when no milestone has a due date.
  */
 export function buildMilestoneTimelineData(
@@ -79,6 +89,7 @@ export function buildMilestoneTimelineData(
   highlightMilestone: string | null,
   now: Date = new Date(),
   showAll = false,
+  windowOffsetMs = 0,
 ): TimelineModel | null {
   const grouped = new Map<
     string,
@@ -170,8 +181,13 @@ export function buildMilestoneTimelineData(
   }
 
   const hasHighlight = Boolean(highlightMilestone && highlightMilestone !== "All");
-  const windowMin = nowMs - WINDOW_BEFORE_MS;
-  const windowMax = nowMs + WINDOW_AFTER_MS;
+  const earliestDueMs = dated.reduce((min, p) => Math.min(min, p.dueDateMs), Infinity);
+  const latestDueMs = dated.reduce((max, p) => Math.max(max, p.dueDateMs), -Infinity);
+  const minOffsetMs = Math.min(0, earliestDueMs - PAN_MARGIN_MS - (nowMs + WINDOW_AFTER_MS));
+  const maxOffsetMs = Math.max(0, latestDueMs + PAN_MARGIN_MS - (nowMs - WINDOW_BEFORE_MS));
+  const offsetMs = showAll ? 0 : Math.min(Math.max(windowOffsetMs, minOffsetMs), maxOffsetMs);
+  const windowMin = nowMs - WINDOW_BEFORE_MS + offsetMs;
+  const windowMax = nowMs + WINDOW_AFTER_MS + offsetMs;
   const isEarlier = (p: RawPoint): boolean => p.dueDateMs < windowMin;
   const isLater = (p: RawPoint): boolean => p.dueDateMs > windowMax;
   const outOfWindowCount = dated.filter((p) => isEarlier(p) || isLater(p)).length;
@@ -187,7 +203,8 @@ export function buildMilestoneTimelineData(
     const earliestDated = dated.reduce((min, p) => Math.min(min, p.dueDateMs), nowMs - 270 * DAY_MS);
     minTimeMs = Math.min(nowMs - 270 * DAY_MS, earliestDated - 14 * DAY_MS);
   } else {
-    const isPinned = (p: RawPoint): boolean => hasHighlight && p.title === highlightMilestone;
+    const isPinned = (p: RawPoint): boolean =>
+      hasHighlight && offsetMs === 0 && p.title === highlightMilestone;
     visible = dated.filter((p) => isPinned(p) || (!isEarlier(p) && !isLater(p)));
     hiddenEarlierCount = dated.filter((p) => !isPinned(p) && isEarlier(p)).length;
     hiddenLaterCount = dated.filter((p) => !isPinned(p) && isLater(p)).length;
@@ -224,6 +241,8 @@ export function buildMilestoneTimelineData(
     hiddenEarlierCount,
     hiddenLaterCount,
     outOfWindowCount,
+    minOffsetMs,
+    maxOffsetMs,
   };
 }
 

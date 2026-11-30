@@ -1,4 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type RefObject,
+} from "react";
 import { formatShare } from "../../lib/analytics";
 import { buildMilestoneTimelineData, buildMonthTicks } from "../../lib/timeline";
 import type { IssueItem } from "../../lib/types";
@@ -27,12 +36,22 @@ const TRAY_COMPACT_BELOW = 520;
 const CONTROL_CHAR_WIDTH = 5.6;
 const TICK_LABEL_HALF_WIDTH = 16;
 const CONTROL_GAP = 4;
+const DRAG_THRESHOLD_PX = 4;
+const KEY_PAN_MS = 30 * 86_400_000;
 
 interface EdgeControl {
   label: string;
   ariaLabel: string;
   side: "start" | "end";
   onActivate: () => void;
+}
+
+interface DragState {
+  pointerId: number;
+  startX: number;
+  startOffsetMs: number;
+  msPerPx: number;
+  moved: boolean;
 }
 
 interface UnscheduledTrayProps {
@@ -170,10 +189,14 @@ export function ReleaseTimeline({
   const [width, setWidth] = useState(900);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const [offsetMs, setOffsetMs] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const dragRef = useRef<DragState | null>(null);
+  const suppressClickRef = useRef(false);
 
   const model = useMemo(
-    () => buildMilestoneTimelineData(issues, palette, highlightMilestone, undefined, showAll),
-    [issues, palette, highlightMilestone, showAll],
+    () => buildMilestoneTimelineData(issues, palette, highlightMilestone, undefined, showAll, offsetMs),
+    [issues, palette, highlightMilestone, showAll, offsetMs],
   );
   const hasModel = model !== null;
 
@@ -280,6 +303,64 @@ export function ReleaseTimeline({
     padX + ((ms - model.minTimeMs) / span) * Math.max(scaleWidth - padX * 2, 40);
 
   const nowX = xFor(model.nowTimeMs);
+  const nowVisible = model.nowTimeMs >= model.minTimeMs && model.nowTimeMs <= model.maxTimeMs;
+  const canPan = !showAll;
+  const clampOffset = (ms: number): number => Math.min(Math.max(ms, model.minOffsetMs), model.maxOffsetMs);
+  const viewOffsetMs = canPan ? clampOffset(offsetMs) : 0;
+  const msPerPx = span / Math.max(scaleWidth - padX * 2, 40);
+
+  const handlePointerDown = (e: ReactPointerEvent<SVGSVGElement>): void => {
+    suppressClickRef.current = false;
+    if (!canPan || e.button !== 0) return;
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startOffsetMs: viewOffsetMs,
+      msPerPx,
+      moved: false,
+    };
+  };
+  const handlePointerMove = (e: ReactPointerEvent<SVGSVGElement>): void => {
+    const drag = dragRef.current;
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    if ((e.buttons & 1) === 0) {
+      dragRef.current = null;
+      setDragging(false);
+      return;
+    }
+    const dx = e.clientX - drag.startX;
+    if (!drag.moved) {
+      if (Math.abs(dx) <= DRAG_THRESHOLD_PX) return;
+      drag.moved = true;
+      suppressClickRef.current = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setDragging(true);
+      setTooltip(null);
+    }
+    setOffsetMs(clampOffset(drag.startOffsetMs - dx * drag.msPerPx));
+  };
+  const endDrag = (e: ReactPointerEvent<SVGSVGElement>): void => {
+    if (dragRef.current?.pointerId !== e.pointerId) return;
+    dragRef.current = null;
+    setDragging(false);
+  };
+  const handleKeyDown = (e: ReactKeyboardEvent<SVGSVGElement>): void => {
+    if (!canPan) return;
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      setOffsetMs(clampOffset(viewOffsetMs + (e.key === "ArrowLeft" ? -KEY_PAN_MS : KEY_PAN_MS)));
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      setOffsetMs(0);
+    }
+  };
+  const selectMilestone = (title: string): void => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
+    onSelectMilestone(title);
+  };
   const nowColor = palette.now_marker ?? "#dd2476";
   const highlightRing = palette.ms_highlight ?? "#f4a44a";
 
@@ -294,20 +375,33 @@ export function ReleaseTimeline({
       });
     }
   } else {
-    if (model.hiddenEarlierCount > 0) {
+    const todaySide = viewOffsetMs === 0 ? null : viewOffsetMs < 0 ? "end" : "start";
+    if (todaySide) {
+      controls.push({
+        label: todaySide === "end" ? "Today ›" : "‹ Today",
+        ariaLabel: "Return to today",
+        side: todaySide,
+        onActivate: () => setOffsetMs(0),
+      });
+    }
+    const showAllEverything = (): void => {
+      setOffsetMs(0);
+      setShowAll(true);
+    };
+    if (model.hiddenEarlierCount > 0 && todaySide !== "start") {
       controls.push({
         label: `‹ ${model.hiddenEarlierCount} earlier`,
         ariaLabel: `Show ${model.hiddenEarlierCount} earlier releases`,
         side: "start",
-        onActivate: () => setShowAll(true),
+        onActivate: showAllEverything,
       });
     }
-    if (model.hiddenLaterCount > 0) {
+    if (model.hiddenLaterCount > 0 && todaySide !== "end") {
       controls.push({
         label: `${model.hiddenLaterCount} later ›`,
         ariaLabel: `Show ${model.hiddenLaterCount} later releases`,
         side: "end",
-        onActivate: () => setShowAll(true),
+        onActivate: showAllEverything,
       });
     }
   }
@@ -346,9 +440,26 @@ export function ReleaseTimeline({
           width="100%"
           height={height}
           viewBox={`0 0 ${width} ${height}`}
-          aria-label="Milestone release timeline"
+          aria-label={
+            canPan
+              ? "Milestone release timeline. Drag or use the arrow keys to move through time; Home returns to today."
+              : "Milestone release timeline"
+          }
           role="img"
-          style={{ display: "block", overflow: "visible" }}
+          tabIndex={canPan ? 0 : undefined}
+          className="release-timeline-svg"
+          style={{
+            display: "block",
+            overflow: "visible",
+            cursor: canPan ? (dragging ? "grabbing" : "grab") : undefined,
+            touchAction: "pan-y",
+            userSelect: "none",
+          }}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+          onKeyDown={handleKeyDown}
         >
           {/* Background track band */}
           <rect
@@ -400,25 +511,29 @@ export function ReleaseTimeline({
           />
 
           {/* NOW vertical line */}
-          <line
-            x1={nowX}
-            y1={bandTop}
-            x2={nowX}
-            y2={bandBottom}
-            stroke={nowColor}
-            strokeWidth={2}
-          />
-          <text
-            x={nowX}
-            y={height - 4}
-            textAnchor="middle"
-            fill={nowColor}
-            fontSize={9}
-            fontWeight={700}
-            fontFamily="var(--font-mono)"
-          >
-            NOW
-          </text>
+          {nowVisible && (
+            <>
+              <line
+                x1={nowX}
+                y1={bandTop}
+                x2={nowX}
+                y2={bandBottom}
+                stroke={nowColor}
+                strokeWidth={2}
+              />
+              <text
+                x={nowX}
+                y={height - 4}
+                textAnchor="middle"
+                fill={nowColor}
+                fontSize={9}
+                fontWeight={700}
+                fontFamily="var(--font-mono)"
+              >
+                NOW
+              </text>
+            </>
+          )}
 
           {controls.map((c) => (
             <text
@@ -464,14 +579,15 @@ export function ReleaseTimeline({
                   opacity: pt.isDimmed ? 0.28 : 1,
                   transition: "opacity 0.16s ease",
                 }}
-                onClick={() => onSelectMilestone(pt.title)}
+                onClick={() => selectMilestone(pt.title)}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
                     onSelectMilestone(pt.title);
                   }
                 }}
-                onMouseEnter={(e) =>
+                onMouseEnter={(e) => {
+                  if (dragRef.current?.moved) return;
                   setTooltip({
                     x: e.clientX,
                     y: e.clientY,
@@ -485,10 +601,10 @@ export function ReleaseTimeline({
                         <div>Status: {pt.status}</div>
                       </div>
                     ),
-                  })
-                }
+                  });
+                }}
                 onMouseMove={(e) =>
-                  setTooltip((prev) => (prev ? { ...prev, x: e.clientX, y: e.clientY } : null))
+                  setTooltip((prev) => (prev && !dragRef.current?.moved ? { ...prev, x: e.clientX, y: e.clientY } : null))
                 }
                 onMouseLeave={() => setTooltip(null)}
               >

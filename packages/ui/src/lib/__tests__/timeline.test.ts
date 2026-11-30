@@ -129,6 +129,72 @@ describe("timeline", () => {
       expect(model.outOfWindowCount).toBe(3);
     });
 
+    it("shifts the window by the offset and counts hidden releases against it", () => {
+      const model = buildMilestoneTimelineData(issues, {}, null, now, false, -500 * DAY)!;
+      expect(model.minTimeMs).toBe(nowMs - 682 * DAY);
+      expect(model.maxTimeMs).toBe(nowMs - 317 * DAY);
+      expect(model.points.map((p) => p.title)).toEqual(["v0.5"]);
+      expect(model.hiddenEarlierCount).toBe(1);
+      expect(model.hiddenLaterCount).toBe(4);
+      expect(model.outOfWindowCount).toBe(5);
+
+      const future = buildMilestoneTimelineData(issues, {}, null, now, false, 150 * DAY)!;
+      expect(future.points.map((p) => p.title)).toEqual(["v1.1", "v2.0"]);
+      expect(future.hiddenEarlierCount).toBe(3);
+      expect(future.hiddenLaterCount).toBe(1);
+    });
+
+    it("does not pin the selected milestone while the window is shifted", () => {
+      const model = buildMilestoneTimelineData(issues, {}, "v0.1", now, false, -500 * DAY)!;
+      expect(model.points.map((p) => p.title)).toEqual(["v0.5"]);
+      expect(model.points[0].isDimmed).toBe(true);
+      expect(model.hiddenEarlierCount).toBe(1);
+      expect(model.minTimeMs).toBe(nowMs - 682 * DAY);
+    });
+
+    it("ignores the offset in show-all mode", () => {
+      const plain = buildMilestoneTimelineData(issues, {}, null, now, true)!;
+      const shifted = buildMilestoneTimelineData(issues, {}, null, now, true, -500 * DAY)!;
+      expect(shifted).toEqual(plain);
+    });
+
+    it("bounds the offset to keep the window within 30 days of the dated releases", () => {
+      const model = buildMilestoneTimelineData(issues, {}, null, now)!;
+      const earliest = Date.parse("2024-03-01T00:00:00Z");
+      const latest = Date.parse("2100-01-01T00:00:00Z");
+      expect(model.minOffsetMs).toBe(earliest - 30 * DAY - (nowMs + 183 * DAY));
+      expect(model.maxOffsetMs).toBe(latest + 30 * DAY - (nowMs - 182 * DAY));
+
+      const minModel = buildMilestoneTimelineData(issues, {}, null, now, false, model.minOffsetMs)!;
+      expect(minModel.maxTimeMs).toBe(earliest - 30 * DAY);
+      const maxModel = buildMilestoneTimelineData(issues, {}, null, now, false, model.maxOffsetMs)!;
+      expect(maxModel.minTimeMs).toBe(latest + 30 * DAY);
+    });
+
+    it("clamps an offset beyond the bounds", () => {
+      const bounds = buildMilestoneTimelineData(issues, {}, null, now)!;
+      const atMax = buildMilestoneTimelineData(issues, {}, null, now, false, bounds.maxOffsetMs)!;
+      const beyond = buildMilestoneTimelineData(issues, {}, null, now, false, bounds.maxOffsetMs + 100 * DAY)!;
+      expect(beyond).toEqual(atMax);
+      const beyondMin = buildMilestoneTimelineData(issues, {}, null, now, false, bounds.minOffsetMs - 100 * DAY)!;
+      expect(beyondMin.minTimeMs).toBe(nowMs - 182 * DAY + bounds.minOffsetMs);
+    });
+
+    it("always includes offset 0 in the bounds", () => {
+      const future = [
+        makeMsIssue({ id: 1, milestone: "a", milestone_due_date: "2028-01-01T00:00:00Z" }),
+        makeMsIssue({ id: 2, milestone: "b", milestone_due_date: "2028-06-01T00:00:00Z" }),
+      ];
+      const model = buildMilestoneTimelineData(future, {}, null, now)!;
+      expect(model.minOffsetMs).toBe(0);
+      expect(model.maxOffsetMs).toBeGreaterThan(0);
+
+      const past = [makeMsIssue({ id: 3, milestone: "c", milestone_due_date: "2020-01-01T00:00:00Z" })];
+      const pastModel = buildMilestoneTimelineData(past, {}, null, now)!;
+      expect(pastModel.maxOffsetMs).toBe(0);
+      expect(pastModel.minOffsetMs).toBeLessThan(0);
+    });
+
     it("returns an empty rail with counts when every release is outside the window", () => {
       const model = buildMilestoneTimelineData([issues[0], issues[5]], {}, null, now)!;
       expect(model.points).toEqual([]);

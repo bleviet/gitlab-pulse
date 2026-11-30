@@ -74,6 +74,10 @@ select {
   outline-offset: 3px;
 }
 
+.release-timeline-svg:focus:not(:focus-visible) {
+  outline: none;
+}
+
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
