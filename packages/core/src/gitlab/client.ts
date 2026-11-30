@@ -1,6 +1,5 @@
 import type { HttpFetcher } from "../adapters.js";
 import type { RawIssue, RawLabel, RawMilestone } from "../types.js";
-import { labelScope, replacedScopedLabels } from "./scopedLabels.js";
 import type {
   ConditionalList,
   GitLabUser,
@@ -652,11 +651,9 @@ export class GitLabClient {
   }
 
   /**
-   * Adds and removes labels in one update. Adding a scoped label (`scope::value`)
-   * also removes the issue's other labels of that scope: Pulse enforces one
-   * label per scope on each update, whatever the GitLab tier does. It reads the
-   * labels first, so a same-scope change made in GitLab between the read and
-   * the update is not seen.
+   * Adds and removes labels in one update, as given. Pulse does not enforce
+   * one label per scope: GitLab decides (Free allows several, paid tiers keep
+   * one and reject or replace the others).
    */
   async updateLabels(
     projectId: number,
@@ -664,13 +661,9 @@ export class GitLabClient {
     add: readonly string[],
     remove: readonly string[],
   ): Promise<void> {
-    const replaced = add.some((name) => labelScope(name) !== null)
-      ? replacedScopedLabels(await this.currentLabelNames(projectId, iid), add)
-      : [];
-    const removals = [...new Set([...remove, ...replaced])];
     const data: Record<string, string> = {};
     if (add.length > 0) data.add_labels = add.join(",");
-    if (removals.length > 0) data.remove_labels = removals.join(",");
+    if (remove.length > 0) data.remove_labels = remove.join(",");
     await this.updateIssue(projectId, iid, data);
   }
 
@@ -777,11 +770,6 @@ export class GitLabClient {
 
   private async getRawIssue(projectId: number, iid: number): Promise<JsonObject> {
     return jsonObject(await this.request("GET", `/api/v4/projects/${projectId}/issues/${iid}`, LIVE));
-  }
-
-  private async currentLabelNames(projectId: number, iid: number): Promise<string[]> {
-    const { labels } = await this.getRawIssue(projectId, iid);
-    return Array.isArray(labels) ? labels.filter((l): l is string => typeof l === "string") : [];
   }
 
   /** Up to {@link MAX_PICKER_PAGES} pages of a list endpoint. */

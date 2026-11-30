@@ -506,17 +506,8 @@ describe("local handlers: issue editing", () => {
     expect(gitlab.requests).toEqual([]);
   });
 
-  it("rejects two labels of one scope in the add list before any request", async () => {
-    gitlab.requests.length = 0;
-    await expect(handlers.updateIssueLabels(1, 2, ["type::bug", "type::feature"], [])).rejects.toMatchObject({
-      status: 422,
-      message: "Add only one label per scope: type::bug and type::feature both have the scope type.",
-    });
-    expect(gitlab.requests).toEqual([]);
-  });
-
-  it("removes the other labels of a scope in the label update", async () => {
-    await handlers.updateIssueLabels(1, 2, ["type::bug"], []);
-    expect(writes().map((r) => r.body)).toEqual([{ add_labels: "type::bug", remove_labels: "type::feature" }]);
+  it("sends two labels of one scope as given and keeps the issue's other labels of that scope", async () => {
+    await handlers.updateIssueLabels(1, 2, ["type::bug", "type::task"], []);
+    expect(writes().map((r) => r.body)).toEqual([{ add_labels: "type::bug,type::task" }]);
   });
 });

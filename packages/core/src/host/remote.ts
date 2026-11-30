@@ -15,7 +15,6 @@ import {
   boundedText,
   httpUrl,
   idList,
-  labelsToAdd,
   optionalId,
   optionalToken,
   positiveId,
@@ -268,7 +267,7 @@ export function createRemoteHandlers(options: RemoteHandlerOptions): TransportHa
     updateIssueLabels: (projectId, iid, add, remove, userToken) =>
       server.json(
         `${issuePath(projectId, iid)}/labels`,
-        put({ add: labelsToAdd(add, "The labels to add"), remove: stringList(remove, "The labels to remove") }),
+        put({ add: stringList(add, "The labels to add"), remove: stringList(remove, "The labels to remove") }),
         user(userToken),
       ),
     fetchIssueEditState: (projectId, iid, userToken) =>

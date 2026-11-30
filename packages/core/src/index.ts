@@ -18,7 +18,6 @@ export type {
   RawMilestone,
 } from "./types.js";
 export * from "./gitlab/client.js";
-export * from "./gitlab/scopedLabels.js";
 export * from "./gitlab/sync.js";
 export * from "./gitlab/types.js";
 export * from "./gitlab/uploads.js";

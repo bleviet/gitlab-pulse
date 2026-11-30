@@ -956,9 +956,10 @@ const CASES: Case[] = [
   },
   {
     method: "updateIssueLabels",
-    title: "refuses two labels of one scope with 422",
-    call: (t) => t.updateIssueLabels(99, 3, ["type::bug", "type::task"], []),
-    expect: { status: 422, message: "Add only one label per scope: type::bug and type::task both have the scope type." },
+    title: "adds two labels of one scope and returns the refreshed detail",
+    call: (t) => t.updateIssueLabels(99, 10, ["sprint::1126", "sprint::1226"], []),
+    expect: "ok",
+    local: serverWriteFlag(),
   },
   {
     method: "updateIssueLabels",

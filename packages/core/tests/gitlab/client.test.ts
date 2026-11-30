@@ -617,43 +617,24 @@ describe("scoped labels", () => {
     return { gitlab, client: makeClient(gitlab).client };
   }
 
-  it("removes the other labels of the same scope in the same update", async () => {
-    const { gitlab, client } = clientWithLabels(["type::feature", "priority::1", "bug"]);
+  it("leaves the other labels of the same scope alone and does not read the issue", async () => {
+    const { gitlab, client } = clientWithLabels(["sprint::1126", "priority::1", "bug"]);
 
-    await client.updateLabels(7, 12, ["type::bug"], []);
+    await client.updateLabels(7, 12, ["sprint::1226"], []);
 
-    expect(labelRequests(gitlab)).toHaveLength(1);
-    expect(labelRequests(gitlab)[0]?.body).toEqual({ add_labels: "type::bug", remove_labels: "type::feature" });
+    expect(gitlab.requests.map((r) => r.method)).toEqual(["PUT"]);
+    expect(labelRequests(gitlab)[0]?.body).toEqual({ add_labels: "sprint::1226" });
   });
 
-  it("merges the replaced labels with the ones the caller removes", async () => {
+  it("sends several labels of one scope and the removals as given", async () => {
     const { gitlab, client } = clientWithLabels(["type::feature", "priority::1", "bug"]);
 
-    await client.updateLabels(7, 12, ["type::bug", "priority::2"], ["bug", "type::feature"]);
+    await client.updateLabels(7, 12, ["sprint::1126", "sprint::1226"], ["bug"]);
 
     expect(labelRequests(gitlab)[0]?.body).toEqual({
-      add_labels: "type::bug,priority::2",
-      remove_labels: "bug,type::feature,priority::1",
+      add_labels: "sprint::1126,sprint::1226",
+      remove_labels: "bug",
     });
-  });
-
-  it("uses the last separator as the scope boundary", async () => {
-    const { gitlab, client } = clientWithLabels(["team::core::x", "team::core", "team::other::y"]);
-
-    await client.updateLabels(7, 12, ["team::core::z"], []);
-
-    expect(labelRequests(gitlab)[0]?.body).toEqual({ add_labels: "team::core::z", remove_labels: "team::core::x" });
-  });
-
-  it("keeps a scoped label that is already set and does not read the issue for ordinary labels", async () => {
-    const { gitlab, client } = clientWithLabels(["type::bug"]);
-
-    await client.updateLabels(7, 12, ["type::bug"], []);
-    expect(labelRequests(gitlab)[0]?.body).toEqual({ add_labels: "type::bug" });
-
-    gitlab.requests.length = 0;
-    await client.updateLabels(7, 12, ["plain"], []);
-    expect(gitlab.requests.map((r) => r.method)).toEqual(["PUT"]);
   });
 });
 

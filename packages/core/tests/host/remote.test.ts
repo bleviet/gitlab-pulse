@@ -396,12 +396,10 @@ describe("remote handlers: argument validation", () => {
     expect(s.calls).toEqual([]);
   });
 
-  it("rejects two labels of one scope in the add list before any request", async () => {
+  it("forwards two labels of one scope in the add list unchanged", async () => {
     const { s, handlers } = guarded();
-    await expect(handlers.updateIssueLabels(1, 2, ["type::bug", "type::feature"], [])).rejects.toMatchObject({
-      status: 422,
-    });
-    expect(s.calls).toEqual([]);
+    await handlers.updateIssueLabels(1, 2, ["type::bug", "type::feature"], []);
+    expect(s.calls.at(-1)?.body).toEqual({ add: ["type::bug", "type::feature"], remove: [] });
   });
 
   it("rejects bad issue editor arguments before any request", async () => {

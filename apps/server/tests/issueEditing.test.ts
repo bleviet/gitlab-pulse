@@ -279,14 +279,13 @@ describe("validation", () => {
     expect(h.gitlab.requests).toEqual([]);
   });
 
-  it("rejects two labels of one scope in the add list", async () => {
+  it("accepts two labels of one scope in the add list and sends them as given", async () => {
     await harness();
     const res = await h.request(`${ISSUE}/labels`, { method: "PUT", json: { add: ["type::bug", "type::feature"] }, headers });
-    expect(res.status).toBe(422);
-    expect(JSON.stringify(await res.json())).toContain(
-      "Add only one label per scope: type::bug and type::feature both have the scope type.",
-    );
-    expect(h.gitlab.requests).toEqual([]);
+    expect(res.status).toBe(200);
+    expect(h.gitlab.requests.filter((r) => r.method === "PUT").map((r) => r.body)).toEqual([
+      { add_labels: "type::bug,type::feature" },
+    ]);
   });
 
   it.each([

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sameScopeLabels, splitScopedLabel } from "../scopedLabels";
+import { splitScopedLabel } from "../scopedLabels";
 
 describe("splitScopedLabel", () => {
   it("splits at the last separator", () => {
@@ -15,20 +15,5 @@ describe("splitScopedLabel", () => {
     for (const name of ["bug", "type:bug", "::bug", "type::", "::", ""]) {
       expect(splitScopedLabel(name), name).toBeNull();
     }
-  });
-});
-
-describe("sameScopeLabels", () => {
-  const selected = ["type::feature", "priority::1", "bug", "team::core::x"];
-
-  it("lists the other labels of the same scope", () => {
-    expect(sameScopeLabels("type::bug", selected)).toEqual(["type::feature"]);
-    expect(sameScopeLabels("team::core::y", selected)).toEqual(["team::core::x"]);
-  });
-
-  it("ignores the label itself, other scopes and ordinary labels", () => {
-    expect(sameScopeLabels("type::feature", selected)).toEqual([]);
-    expect(sameScopeLabels("team::other", selected)).toEqual([]);
-    expect(sameScopeLabels("bug", selected)).toEqual([]);
   });
 });

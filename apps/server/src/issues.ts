@@ -11,7 +11,6 @@ import {
   checks,
   mapGitLabError,
   resolveImageMediaType,
-  sameScopeConflict,
 } from "@gitlab-pulse/core";
 import type { GitLabClient, PulseEngine } from "@gitlab-pulse/core";
 
@@ -59,18 +58,6 @@ const assigneeIds: Parser<number[]> = (value, loc, issues) => {
     return undefined;
   }
   return ids;
-};
-
-const uniqueScopes: Parser<string[]> = (value, loc, issues) => {
-  const names = list(str)(value, loc, issues);
-  const conflict = names === undefined ? null : sameScopeConflict(names);
-  if (names === undefined || conflict !== null) {
-    if (conflict !== null) {
-      issues.push({ type: "value_error", loc, msg: `Value error, ${conflict}`, input: value, ctx: { error: {} } });
-    }
-    return undefined;
-  }
-  return names;
 };
 
 function limitedStr(max: number): Parser<string> {
@@ -243,7 +230,7 @@ export function createIssuesRoutes(
     const projectId = intParam("project_id", c.req.param("projectId"));
     const iid = intParam("iid", c.req.param("iid"));
     const payload = await parseBody(c, (o, loc, issues) => {
-      const add = field(o, "add", loc, issues, uniqueScopes, () => []);
+      const add = field(o, "add", loc, issues, list(str), () => []);
       const remove = field(o, "remove", loc, issues, list(str), () => []);
       if (add === undefined || remove === undefined) return undefined;
       if (add.length === 0 && remove.length === 0) {

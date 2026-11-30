@@ -141,10 +141,10 @@ describe("scoped labels in the drawer", () => {
     expect(await screen.findByText("type: feature")).toBeInTheDocument();
   });
 
-  it("lets one scoped label replace the other of its scope and sends both changes in one update", async () => {
+  it("lets two labels of one scope be selected and sends both changes in one update", async () => {
     const labels = [
-      { name: "type::feature", color: "#428bca", text_color: "#ffffff" },
-      { name: "type::bug", color: "#d9534f", text_color: "#ffffff" },
+      { name: "sprint::1126", color: "#428bca", text_color: "#ffffff" },
+      { name: "sprint::1226", color: "#d9534f", text_color: "#ffffff" },
       { name: "priority::1", color: "#5cb85c", text_color: "#ffffff" },
     ];
     const fetchMock = mockFetch({
@@ -152,28 +152,26 @@ describe("scoped labels in the drawer", () => {
       [DETAIL]: () => json(makeDetail({ labels: [labels[0]] })),
       [EDIT_ROUTE]: () => json({}, 404),
       [`GET ${P}/labels`]: () => json(labels),
-      [`PUT ${P}/issues/7/labels`]: () => json(makeDetail({ labels: [labels[1]] })),
+      [`PUT ${P}/issues/7/labels`]: () => json(makeDetail({ labels })),
       [SYNC]: () => json({ success: true }),
     });
     renderDrawer();
 
     fireEvent.click(await screen.findByRole("button", { name: /edit labels/i }));
-    const bug = await screen.findByRole("checkbox", { name: /type: bug/ });
-    expect(screen.getByRole("checkbox", { name: /type: feature/ })).toBeChecked();
-    expect(screen.getByText("replaces type::feature")).toBeInTheDocument();
-    expect(screen.queryByText(/replaces priority/)).not.toBeInTheDocument();
+    const next = await screen.findByRole("checkbox", { name: /sprint: 1226/ });
+    expect(screen.getByRole("checkbox", { name: /sprint: 1126/ })).toBeChecked();
 
-    fireEvent.click(bug);
-    expect(bug).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: /type: feature/ })).not.toBeChecked();
+    fireEvent.click(next);
+    expect(next).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /sprint: 1126/ })).toBeChecked();
     fireEvent.click(screen.getByRole("checkbox", { name: /priority: 1/ }));
     expect(screen.getByRole("checkbox", { name: /priority: 1/ })).toBeChecked();
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
 
     await waitFor(() => expect(screen.queryByRole("button", { name: "Apply" })).toBeNull());
     expect(body(fetchMock, "PUT", "/issues/7/labels")).toEqual({
-      add: ["type::bug", "priority::1"],
-      remove: ["type::feature"],
+      add: ["sprint::1226", "priority::1"],
+      remove: [],
     });
   });
 });

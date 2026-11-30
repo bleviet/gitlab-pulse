@@ -42,23 +42,14 @@ scope is `a::b` and the value is `c`. Pulse shows a scoped label in two parts,
 as GitLab does: the scope on the label's colour, the value next to it with the
 label's colour as the frame. A screen reader reads it as `type: bug`.
 
-An issue keeps one label per scope. When you tick `type::bug` while
-`type::feature` is ticked, `type::feature` is unticked, and the picker shows
-`replaces type::feature` next to the labels that would swap. Both changes go to
-GitLab in the same update. Pulse does this on every GitLab plan. GitLab itself
-enforces one label per scope only on its paid plans.
+Pulse sends the labels as you chose them. Ticking `type::bug` does not untick
+`type::feature`, and Pulse does not remove any label you did not untick. GitLab
+decides what happens to several labels of one scope: GitLab Free keeps them
+all, while the paid plans keep one label per scope.
 
 Pulse treats a name with an empty part (`::bug` or `type::`) as an ordinary
 label. GitLab's own pattern treats `type::` as scoped, so such a label can look
 different in GitLab.
-
-Pulse reads the issue's labels just before it sends the update. If someone sets
-another label of the same scope in GitLab in the few moments between the two, Pulse
-does not see it and both labels can end up on the issue. This is rare. Fix it
-by editing the labels again.
-
-If you tick two labels of one scope in a request to the server (the picker does
-not allow it), the request is refused with `Add only one label per scope`.
 
 ## Assignees
 

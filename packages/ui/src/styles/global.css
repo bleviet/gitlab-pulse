@@ -3760,11 +3760,6 @@ textarea.issue-drawer-input {
   background: var(--bg-card);
 }
 
-.issue-label-hint {
-  color: var(--muted);
-  font-size: 0.72rem;
-}
-
 .issue-drawer-section-head {
   display: flex;
   align-items: center;

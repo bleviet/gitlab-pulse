@@ -33,7 +33,6 @@ import { hexWithAlpha } from "../lib/colors";
 import { getHost } from "../lib/host";
 import { clearGitLabToken, getGitLabToken, setGitLabToken } from "../lib/gitlabToken";
 import { sanitizeGitLabHtml, sanitizeSvg } from "../lib/gitlabHtml";
-import { sameScopeLabels } from "../lib/scopedLabels";
 import { buildMermaidPreviewSvg, findMermaidBlocks, renderMermaidSvg } from "../lib/mermaidRender";
 import type {
   GitLabUser,
@@ -806,12 +805,8 @@ function LabelPicker({ current, projectId, onApply, onCancel }: LabelPickerProps
   const toggle = (name: string) => {
     setSelected((prev) => {
       const next = new Set(prev);
-      if (next.has(name)) {
-        next.delete(name);
-      } else {
-        for (const other of sameScopeLabels(name, next)) next.delete(other);
-        next.add(name);
-      }
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
       return next;
     });
   };
@@ -844,24 +839,18 @@ function LabelPicker({ current, projectId, onApply, onCancel }: LabelPickerProps
       )}
       {available === null && !loadError && <span className="issue-drawer-dim">Loading labels...</span>}
       <ul className="issue-label-options">
-        {visible.map((label) => {
-          const replaces = selected.has(label.name) ? [] : sameScopeLabels(label.name, selected);
-          return (
-            <li key={label.name}>
-              <label className="settings-check">
-                <input
-                  type="checkbox"
-                  checked={selected.has(label.name)}
-                  onChange={() => toggle(label.name)}
-                />
-                <LabelPill name={label.name} color={label.color} textColor={label.text_color} />
-                {replaces.length > 0 && (
-                  <span className="issue-label-hint">replaces {replaces.join(", ")}</span>
-                )}
-              </label>
-            </li>
-          );
-        })}
+        {visible.map((label) => (
+          <li key={label.name}>
+            <label className="settings-check">
+              <input
+                type="checkbox"
+                checked={selected.has(label.name)}
+                onChange={() => toggle(label.name)}
+              />
+              <LabelPill name={label.name} color={label.color} textColor={label.text_color} />
+            </label>
+          </li>
+        ))}
       </ul>
       {error && (
         <span className="issue-drawer-error" role="alert">
