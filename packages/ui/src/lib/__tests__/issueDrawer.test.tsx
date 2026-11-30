@@ -65,6 +65,7 @@ function makeDetail(overrides: Partial<IssueDetail> = {}): IssueDetail {
     created_at: "2026-01-01T00:00:00Z",
     updated_at: "2026-01-02T00:00:00Z",
     closed_at: null,
+    linked_items: [],
     notes: [],
     notes_truncated: false,
     ...overrides,
@@ -151,12 +152,72 @@ describe("IssueDrawer", () => {
     expect(strip).toHaveTextContent("4d in stage");
     expect(strip).toHaveTextContent("12d old");
     expect(strip).toHaveTextContent("Missing estimate");
-    expect(strip).toHaveTextContent("1 not in the current dataset");
+    expect(strip).not.toHaveTextContent("Children");
+    expect(strip).not.toHaveTextContent("not in the current dataset");
 
-    fireEvent.click(screen.getByRole("button", { name: "#5 Epic login" }));
+    const children = screen.getByRole("region", { name: "Child items" });
+    expect(children).toHaveTextContent("1 not in the current dataset");
+
+    fireEvent.click(within(strip).getByRole("button", { name: "#5 Epic login" }));
     expect(props.onShowIssue).toHaveBeenCalledWith(201);
-    fireEvent.click(screen.getByRole("button", { name: "#9 Fix cookie" }));
+    fireEvent.click(within(children).getByRole("button", { name: "#9 Fix cookie" }));
     expect(props.onShowIssue).toHaveBeenCalledWith(202);
+  });
+
+  it("shows an empty Child items section when the issue has no children", async () => {
+    mockFetch({ [DETAIL_ROUTE]: () => jsonResponse(makeDetail()) });
+    renderDrawer();
+
+    expect(await screen.findByText("Steps to reproduce")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Child items" })).toHaveTextContent("No child items.");
+    expect(screen.getByRole("region", { name: "Linked items" })).toHaveTextContent("No linked items.");
+  });
+
+  it("orders the sections description, Child items, Linked items, Activity", async () => {
+    mockFetch({ [DETAIL_ROUTE]: () => jsonResponse(makeDetail()) });
+    renderDrawer();
+
+    expect(await screen.findByText("Steps to reproduce")).toBeInTheDocument();
+    const names = ["GitLab", "Child items", "Linked items", "Activity"];
+    const sections = names.map((name) => screen.getByRole("region", { name }));
+    sections.slice(1).forEach((section, index) => {
+      const previous = sections[index] as HTMLElement;
+      expect(previous.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+  });
+
+  it("shows a note instead of the list when the linked items could not be loaded", async () => {
+    mockFetch({ [DETAIL_ROUTE]: () => jsonResponse(makeDetail({ linked_items: null })) });
+    renderDrawer();
+
+    const section = await screen.findByRole("region", { name: "Linked items" });
+    expect(section).toHaveTextContent("Linked items could not be loaded.");
+    expect(section).not.toHaveTextContent("No linked items.");
+    expect(within(section).getByRole("heading")).toHaveTextContent(/^Linked items$/);
+  });
+
+  it("groups linked items by type and opens in-dataset ones in the drawer", async () => {
+    const blocker: IssueItem = { ...issue, id: 301, iid: 15, title: "Rollout" };
+    const links = [
+      { project_id: 3, iid: 20, title: "Related one", state: "opened", web_url: "https://gitlab.example.com/g/p/-/issues/20", reference: "g/p#20", link_type: "relates_to" },
+      { project_id: 3, iid: 15, title: "Rollout", state: "opened", web_url: "https://gitlab.example.com/g/p/-/issues/15", reference: "g/p#15", link_type: "blocks" },
+      { project_id: 4, iid: 2, title: "Upstream", state: "closed", web_url: "https://gitlab.example.com/g/q/-/issues/2", reference: "g/q#2", link_type: "is_blocked_by" },
+    ];
+    mockFetch({ [DETAIL_ROUTE]: () => jsonResponse(makeDetail({ linked_items: links })) });
+    const props = renderDrawer({ issues: [issue, blocker] });
+
+    const section = await screen.findByRole("region", { name: "Linked items" });
+    const groups = within(section).getAllByText(/^(Blocks|Is blocked by|Relates to)$/);
+    expect(groups.map((g) => g.textContent)).toEqual(["Blocks", "Is blocked by", "Relates to"]);
+
+    fireEvent.click(within(section).getByRole("button", { name: "g/p#15 Rollout" }));
+    expect(props.onShowIssue).toHaveBeenCalledWith(301);
+
+    const external = within(section).getByRole("link", { name: "g/q#2 Upstream" });
+    expect(external).toHaveAttribute("href", "https://gitlab.example.com/g/q/-/issues/2");
+    expect(external).toHaveAttribute("target", "_blank");
+    expect(external.closest("li")).toHaveTextContent("closed");
+    expect(within(section).getByRole("link", { name: "g/p#20 Related one" }).closest("li")).not.toHaveTextContent("closed");
   });
 
   it("shows the GitLab milestone with its due date", async () => {

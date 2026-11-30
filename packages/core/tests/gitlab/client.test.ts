@@ -363,10 +363,11 @@ describe("live issue operations", () => {
     const gitlab = new MockGitLab();
     gitlab.addProject(7, []);
     const { client, sleep } = makeClient(gitlab);
+    const fetchDetail = () => client.fetchIssueDetail(7, 1, { includeInternalNotes: false });
     const operations: Array<() => Promise<unknown>> = [
       () => client.getCurrentUser(),
       () => client.checkProjectAccess(7),
-      () => client.fetchIssueDetail(7, 1, { includeInternalNotes: false }),
+      fetchDetail,
       () => client.listProjectLabels(7),
       () => client.downloadUpload(7, "abc", "a.png"),
       () => client.addNote(7, 1, "x"),
@@ -383,7 +384,7 @@ describe("live issue operations", () => {
       gitlab.requests.length = 0;
       gitlab.rateLimit = { count: 5, retryAfter: "1" };
       await expect(operation()).rejects.toMatchObject({ status: 429 });
-      expect(gitlab.requests).toHaveLength(1);
+      expect(gitlab.requests).toHaveLength(operation === fetchDetail ? 2 : 1);
     }
     expect(sleep).not.toHaveBeenCalled();
   });
@@ -470,12 +471,51 @@ describe("live issue operations", () => {
 
   it("parses issue detail, sorting notes and hiding internal notes unless requested", async () => {
     const gitlab = new MockGitLab();
-    gitlab.override = (r) => (r.path === "/api/graphql" ? Response.json(detailPayload()) : undefined);
+    gitlab.override = (r) => {
+      if (r.path === "/api/graphql") return Response.json(detailPayload());
+      if (r.path === "/api/v4/projects/7/issues/12/links") {
+        return Response.json([
+          {
+            id: 90,
+            iid: 3,
+            project_id: 8,
+            title: "Blocker",
+            state: "closed",
+            web_url: "https://gitlab.example.com/g/p/-/issues/3",
+            references: { full: "g/p#3" },
+            issue_link_id: 5,
+            link_type: "is_blocked_by",
+          },
+          { id: 91, iid: 4, project_id: 7, title: "Related", state: "opened", link_type: "relates_to" },
+        ]);
+      }
+      return undefined;
+    };
     const { client } = makeClient(gitlab);
 
     const detail = await client.fetchIssueDetail(7, 12, { includeInternalNotes: false });
 
     expect(gitlab.requests[0]?.body?.variables).toEqual({ ids: ["gid://gitlab/Project/7"], iid: "12" });
+    expect(detail.linked_items).toEqual([
+      {
+        project_id: 8,
+        iid: 3,
+        title: "Blocker",
+        state: "closed",
+        web_url: "https://gitlab.example.com/g/p/-/issues/3",
+        reference: "g/p#3",
+        link_type: "is_blocked_by",
+      },
+      {
+        project_id: 7,
+        iid: 4,
+        title: "Related",
+        state: "opened",
+        web_url: null,
+        reference: "#4",
+        link_type: "relates_to",
+      },
+    ]);
     expect(detail).toMatchObject({
       project_id: 7,
       iid: 12,
@@ -496,7 +536,7 @@ describe("live issue operations", () => {
     const gitlab = new MockGitLab();
     const { client } = makeClient(gitlab);
     const respond = (body: unknown) => {
-      gitlab.override = () => Response.json(body);
+      gitlab.override = (r) => Response.json(r.path.endsWith("/links") ? [] : body);
     };
 
     respond({ data: { projects: { nodes: [{ issue: null }] } } });
@@ -512,6 +552,23 @@ describe("live issue operations", () => {
 
     respond({ errors: [{ message: "x" }] });
     await expect(client.fetchIssueDetail(7, 12, { includeInternalNotes: false })).rejects.toMatchObject({ status: 502 });
+
+    gitlab.override = (r) =>
+      r.path.endsWith("/links")
+        ? new Response("{}", { status: 500 })
+        : Response.json({ data: { projects: { nodes: [{ issue: null }] } } });
+    await expect(client.fetchIssueDetail(7, 1, { includeInternalNotes: false })).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("gives linked_items null when the links request fails while the detail succeeds", async () => {
+    const gitlab = new MockGitLab();
+    const { client } = makeClient(gitlab);
+    for (const failure of [new Response("{}", { status: 404 }), new Response("not a list", { status: 200 })]) {
+      gitlab.override = (r) => (r.path.endsWith("/links") ? failure.clone() : Response.json(detailPayload()));
+      const detail = await client.fetchIssueDetail(7, 12, { includeInternalNotes: false });
+      expect(detail.linked_items).toBeNull();
+      expect(detail.title).toBeDefined();
+    }
   });
 
   it("lists project labels across pages and posts notes and label updates", async () => {

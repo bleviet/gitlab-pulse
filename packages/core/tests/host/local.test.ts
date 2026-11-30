@@ -403,6 +403,7 @@ describe("local handlers: issue editing", () => {
   beforeEach(() => {
     gitlab.override = (request) => {
       if (request.path === "/api/graphql") return json(DETAIL);
+      if (request.path === "/api/v4/projects/1/issues/2/links") return json([]);
       if (request.path === "/api/v4/projects/1/issues/2") return json(EDITED);
       if (request.path === "/api/v4/projects/1") return json({ path_with_namespace: "g/p1", name: "P" });
       if (request.path === "/api/v4/markdown") return json({ html: "<p>x</p>" }, 201);

@@ -9,6 +9,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import { ExternalLink, Pencil, Tag, X } from "lucide-react";
@@ -40,6 +41,7 @@ import type {
   IssueEditState,
   IssueItem,
   IssueLabel,
+  IssueLink,
   IssueNote,
   LabelStyle,
 } from "../lib/types";
@@ -179,10 +181,6 @@ function PulseSection({
     issue.parent_id === null
       ? null
       : issues.find((i) => i.project_id === issue.project_id && i.iid === issue.parent_id);
-  const childIds = issue.child_ids;
-  const children = issues.filter(
-    (i) => i.project_id === issue.project_id && childIds.includes(i.iid),
-  );
   const priorityColor = palette[issue.priority.trim().toLowerCase()];
 
   if (compact) {
@@ -210,27 +208,6 @@ function PulseSection({
               </button>
             ) : (
               <span>#{issue.parent_id}</span>
-            )}
-          </p>
-        )}
-        {childIds.length > 0 && (
-          <p className="issue-drawer-strip-links">
-            <span className="issue-drawer-dim">Children</span>
-            {children.map((child) => (
-              <button
-                key={child.id}
-                type="button"
-                className="issue-drawer-link"
-                onClick={() => onShowIssue(child.id)}
-              >
-                #{child.iid} {child.title}
-              </button>
-            ))}
-            {childIds.length > children.length && (
-              <span className="issue-drawer-dim">
-                {children.length > 0 ? "+ " : ""}
-                {childIds.length - children.length} not in the current dataset
-              </span>
             )}
           </p>
         )}
@@ -309,30 +286,109 @@ function PulseSection({
             </dd>
           </>
         )}
-        {childIds.length > 0 && (
-          <>
-            <dt>Children</dt>
-            <dd className="issue-drawer-children">
-              {children.map((child) => (
-                <button
-                  key={child.id}
-                  type="button"
-                  className="issue-drawer-link"
-                  onClick={() => onShowIssue(child.id)}
-                >
-                  #{child.iid} {child.title}
-                </button>
-              ))}
-              {childIds.length > children.length && (
-                <span className="issue-drawer-dim">
-                  {children.length > 0 ? "+ " : ""}
-                  {childIds.length - children.length} not in the current dataset
-                </span>
-              )}
-            </dd>
-          </>
-        )}
       </dl>
+    </section>
+  );
+}
+
+function ChildItemsSection({
+  issue,
+  issues,
+  onShowIssue,
+}: Pick<IssueDrawerProps, "issue" | "issues" | "onShowIssue">) {
+  const childIds = issue.child_ids;
+  const children = issues.filter(
+    (i) => i.project_id === issue.project_id && childIds.includes(i.iid),
+  );
+  return (
+    <section className="issue-drawer-section" aria-label="Child items">
+      <h3 className="issue-drawer-label">
+        Child items <span className="issue-drawer-dim">{childIds.length}</span>
+      </h3>
+      {childIds.length === 0 && <p className="issue-drawer-dim">No child items.</p>}
+      {childIds.length > 0 && (
+        <div className="issue-drawer-children">
+          {children.map((child) => (
+            <button
+              key={child.id}
+              type="button"
+              className="issue-drawer-link"
+              onClick={() => onShowIssue(child.id)}
+            >
+              #{child.iid} {child.title}
+            </button>
+          ))}
+          {childIds.length > children.length && (
+            <span className="issue-drawer-dim">
+              {children.length > 0 ? "+ " : ""}
+              {childIds.length - children.length} not in the current dataset
+            </span>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+const LINK_GROUPS: { type: string; title: string }[] = [
+  { type: "blocks", title: "Blocks" },
+  { type: "is_blocked_by", title: "Is blocked by" },
+  { type: "relates_to", title: "Relates to" },
+];
+
+function LinkedItemsSection({
+  links,
+  issues,
+  onShowIssue,
+}: { links: IssueLink[] | null } & Pick<IssueDrawerProps, "issues" | "onShowIssue">) {
+  const renderLink = (link: IssueLink) => {
+    const label = (
+      <>
+        {link.reference} {link.title}
+      </>
+    );
+    const local = issues.find((i) => i.project_id === link.project_id && i.iid === link.iid);
+    return (
+      <li key={`${link.link_type}:${link.project_id}:${link.iid}`}>
+        {local ? (
+          <button type="button" className="issue-drawer-link" onClick={() => onShowIssue(local.id)}>
+            {label}
+          </button>
+        ) : link.web_url ? (
+          <a href={link.web_url} target="_blank" rel="noreferrer" className="issue-drawer-link">
+            {label}
+          </a>
+        ) : (
+          <span>{label}</span>
+        )}
+        {link.state === "closed" && <span className="issue-drawer-dim"> closed</span>}
+      </li>
+    );
+  };
+  if (links === null) {
+    return (
+      <section className="issue-drawer-section" aria-label="Linked items">
+        <h3 className="issue-drawer-label">Linked items</h3>
+        <p className="issue-drawer-dim">Linked items could not be loaded.</p>
+      </section>
+    );
+  }
+  return (
+    <section className="issue-drawer-section" aria-label="Linked items">
+      <h3 className="issue-drawer-label">
+        Linked items <span className="issue-drawer-dim">{links.length}</span>
+      </h3>
+      {links.length === 0 && <p className="issue-drawer-dim">No linked items.</p>}
+      {LINK_GROUPS.map(({ type, title }) => {
+        const group = links.filter((link) => link.link_type === type);
+        if (group.length === 0) return null;
+        return (
+          <div key={type}>
+            <span className="issue-drawer-dim">{title}</span>
+            <ul className="issue-drawer-children">{group.map(renderLink)}</ul>
+          </div>
+        );
+      })}
     </section>
   );
 }
@@ -831,7 +887,10 @@ function LabelPicker({ current, projectId, onApply, onCancel }: LabelPickerProps
 
 interface IssueGitLabProps {
   issue: IssueItem;
+  issues: IssueItem[];
+  childItems: ReactNode;
   account: GitLabAccount;
+  onShowIssue: (issueId: number) => void;
   onDataChanged: () => void;
   onLoadedChange: (loaded: boolean) => void;
   onServerWriteChange: (enabled: boolean) => void;
@@ -846,7 +905,10 @@ type DetailState =
 
 function IssueGitLab({
   issue,
+  issues,
+  childItems,
   account,
+  onShowIssue,
   onDataChanged,
   onLoadedChange,
   onServerWriteChange,
@@ -1164,6 +1226,12 @@ function IssueGitLab({
         )}
       </section>
 
+      {childItems}
+
+      {detail && (
+        <LinkedItemsSection links={detail.linked_items} issues={issues} onShowIssue={onShowIssue} />
+      )}
+
       {detail && (
         <section className="issue-drawer-section" aria-label="Activity">
           <h3 className="issue-drawer-label">Activity</h3>
@@ -1250,9 +1318,13 @@ function IssueGitLab({
 
 function GitLabSection({
   issue,
+  issues,
+  childItems,
+  onShowIssue,
   onDataChanged,
   onLoadedChange,
-}: Pick<IssueDrawerProps, "issue" | "onDataChanged"> & {
+}: Pick<IssueDrawerProps, "issue" | "issues" | "onShowIssue" | "onDataChanged"> & {
+  childItems: ReactNode;
   onLoadedChange: (loaded: boolean) => void;
 }) {
   const [serverWriteEnabled, setServerWriteEnabled] = useState(false);
@@ -1261,7 +1333,10 @@ function GitLabSection({
     <IssueGitLab
       key={`${issue.project_id}:${issue.iid}`}
       issue={issue}
+      issues={issues}
+      childItems={childItems}
       account={account}
+      onShowIssue={onShowIssue}
       onDataChanged={onDataChanged}
       onLoadedChange={onLoadedChange}
       onServerWriteChange={setServerWriteEnabled}
@@ -1380,6 +1455,7 @@ export function IssueDrawer({
   }, [onClose]);
 
   const host = getHost();
+  const childItems = <ChildItemsSection issue={issue} issues={issues} onShowIssue={onShowIssue} />;
 
   return (
     <aside
@@ -1433,9 +1509,14 @@ export function IssueDrawer({
           compact={detailLoaded}
           onShowIssue={onShowIssue}
         />
-        {!IS_DEMO && (
+        {IS_DEMO ? (
+          childItems
+        ) : (
           <GitLabSection
             issue={issue}
+            issues={issues}
+            childItems={childItems}
+            onShowIssue={onShowIssue}
             onDataChanged={onDataChanged}
             onLoadedChange={setDetailLoaded}
           />

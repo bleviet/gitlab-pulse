@@ -7,6 +7,7 @@ import type {
   IssueDetail,
   IssueEditState,
   IssueLabel,
+  IssueLink,
   IssueMember,
   IssueMilestone,
   IssueSweepEntry,
@@ -589,19 +590,25 @@ export class GitLabClient {
 
   /**
    * Fetches one issue with description HTML, labels and the newest 100 notes
-   * (sorted by creation time ascending) via GraphQL. Throws 404 when the
-   * issue does not exist.
+   * (sorted by creation time ascending) via GraphQL, plus its linked items via
+   * the REST issue links API (not paginated). Throws 404 when the issue does
+   * not exist.
    */
   async fetchIssueDetail(
     projectId: number,
     iid: number,
     options: IssueDetailOptions,
   ): Promise<IssueDetail> {
-    const payload = await this.graphql(
+    const detailRequest = this.graphql(
       ISSUE_DETAIL_QUERY,
       { ids: [`gid://gitlab/Project/${projectId}`], iid: String(iid) },
       false,
     );
+    // Any links failure becomes null so it cannot fail the detail; the GraphQL outcome decides first.
+    const linksRequest = this.request("GET", `/api/v4/projects/${projectId}/issues/${iid}/links`, LIVE)
+      .then(async (response) => (await jsonList(response)).map((link) => this.parseIssueLink(link)))
+      .catch(() => null);
+    const payload = await detailRequest;
     if (hasErrors(payload)) {
       throw new GitLabApiError(NETWORK_ERROR_STATUS, "GraphQL request failed.");
     }
@@ -613,7 +620,7 @@ export class GitLabClient {
     if (issue.confidential && options.allowConfidential === false) {
       throw new ConfidentialIssueError();
     }
-    return this.parseIssueDetail(projectId, issue, options.includeInternalNotes);
+    return this.parseIssueDetail(projectId, issue, options.includeInternalNotes, await linksRequest);
   }
 
   /** Lists all labels available to a project, including group labels. */
@@ -910,6 +917,19 @@ export class GitLabClient {
     };
   }
 
+  private parseIssueLink(raw: JsonObject): IssueLink {
+    const references = isObject(raw.references) ? raw.references : {};
+    return {
+      project_id: requireInt(raw, "project_id"),
+      iid: requireInt(raw, "iid"),
+      title: this.str(raw, "title"),
+      state: this.str(raw, "state"),
+      web_url: firstString(raw.web_url),
+      reference: firstString(references.full) ?? `#${requireInt(raw, "iid")}`,
+      link_type: this.str(raw, "link_type"),
+    };
+  }
+
   private parseMember(raw: JsonObject): IssueMember {
     return { ...this.parseUser(raw), id: requireInt(raw, "id") };
   }
@@ -929,6 +949,7 @@ export class GitLabClient {
     projectId: number,
     issue: JsonObject,
     includeInternalNotes: boolean,
+    linkedItems: IssueLink[] | null,
   ): IssueDetail {
     const notesConnection = isObject(issue.notes) ? issue.notes : {};
     const notes = this.nodes(notesConnection)
@@ -959,6 +980,7 @@ export class GitLabClient {
       created_at: this.str(issue, "createdAt"),
       updated_at: this.str(issue, "updatedAt"),
       closed_at: firstString(issue.closedAt),
+      linked_items: linkedItems,
       notes: notes.map((note) => ({
         id: this.str(note, "id"),
         author: this.parseOptionalUser(note.author),

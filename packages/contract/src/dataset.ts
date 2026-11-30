@@ -58,6 +58,8 @@ export interface MockIssue {
   notes: MockNote[];
   /** Forces `notes.pageInfo.hasPreviousPage` in the detail query. */
   notesTruncated: boolean;
+  /** Issues linked to this one, served by the issue links API. */
+  links: { projectId: number; iid: number; linkType: "relates_to" | "blocks" | "is_blocked_by" }[];
 }
 
 export interface MockMilestone {
@@ -153,6 +155,7 @@ interface IssueSpec {
   parentIid?: number;
   notes?: Omit<MockNote, "id">[];
   notesTruncated?: boolean;
+  links?: MockIssue["links"];
 }
 
 /** Builds the dataset. `anchor` is rounded to the second. */
@@ -214,6 +217,7 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
         childIids: [],
         notes: (spec.notes ?? []).map((n) => ({ ...n, id: noteId++ })),
         notesTruncated: spec.notesTruncated ?? false,
+        links: spec.links ?? [],
       };
     });
 
@@ -257,6 +261,10 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
         milestoneId: 5001,
         parentIid: 1,
         workItemType: "Task",
+        links: [
+          { projectId: 99, iid: 4, linkType: "is_blocked_by" },
+          { projectId: 99, iid: 5, linkType: "relates_to" },
+        ],
         notes: [
           note(30, "alice", "Reproduced on staging."),
           note(29, "bob", "Internal: customer escalation, do not share.", { internal: true }),

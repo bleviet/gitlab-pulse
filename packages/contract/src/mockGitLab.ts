@@ -254,13 +254,15 @@ export class MockGitLab {
     if (rest === "labels" && method === "GET") return this.listLabels(project, request, req, url);
     if (rest === "members/all" && method === "GET") return this.listMembers(project, request, req, url);
 
-    const issueMatch = /^issues\/(\d+)(?:\/(notes))?$/.exec(rest);
+    const issueMatch = /^issues\/(\d+)(?:\/(notes|links))?$/.exec(rest);
     if (issueMatch?.[1]) {
       const issue = project.issues.find((i) => i.iid === Number(issueMatch[1]));
       if (!issue) return NOT_FOUND("404 Not found");
       if (!issueMatch[2]) {
         if (method === "GET") return json(200, this.restIssue(project, issue));
         if (method === "PUT") return this.putIssue(project, issue, request);
+      } else if (issueMatch[2] === "links") {
+        if (method === "GET") return json(200, this.restLinks(issue));
       } else {
         if (method === "GET") {
           return json(200, issue.notes.map((note) => this.restNote(note)));
@@ -348,6 +350,22 @@ export class MockGitLab {
       confidential: issue.confidential,
       web_url: `${this.url}/${project.path}/-/issues/${issue.iid}`,
     };
+  }
+
+  private restLinks(issue: MockIssue): JsonObject[] {
+    const links: JsonObject[] = [];
+    issue.links.forEach((link, index) => {
+      const target = this.dataset.projects.find((p) => p.id === link.projectId);
+      const linked = target?.issues.find((i) => i.iid === link.iid);
+      if (!target || !linked) return;
+      links.push({
+        ...this.restIssue(target, linked),
+        references: { short: `#${linked.iid}`, relative: `#${linked.iid}`, full: `${target.path}#${linked.iid}` },
+        issue_link_id: issue.id * 100 + index,
+        link_type: link.linkType,
+      });
+    });
+    return links;
   }
 
   private restNote(note: MockNote): JsonObject {

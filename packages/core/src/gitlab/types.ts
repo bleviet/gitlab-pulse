@@ -26,6 +26,20 @@ export interface IssueNote {
   created_at: string;
 }
 
+/** An issue linked to another one (GitLab "Linked items"). */
+export interface IssueLink {
+  project_id: number;
+  iid: number;
+  title: string;
+  /** GitLab REST state: "opened" or "closed". */
+  state: string;
+  web_url: string | null;
+  /** `references.full`, for example "group/project#12". */
+  reference: string;
+  /** "relates_to", "blocks" or "is_blocked_by". */
+  link_type: string;
+}
+
 /** `IssueDetailResponse` without `server_write_enabled`, which the host adds. */
 export interface IssueDetail {
   project_id: number;
@@ -42,6 +56,8 @@ export interface IssueDetail {
   created_at: string;
   updated_at: string;
   closed_at: string | null;
+  /** `null` when the links request failed; the rest of the detail is still valid. */
+  linked_items: IssueLink[] | null;
   notes: IssueNote[];
   notes_truncated: boolean;
 }

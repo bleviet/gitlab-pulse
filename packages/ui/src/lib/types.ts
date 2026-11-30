@@ -149,6 +149,16 @@ export interface IssueNote {
   created_at: string;
 }
 
+export interface IssueLink {
+  project_id: number;
+  iid: number;
+  title: string;
+  state: string;
+  web_url: string | null;
+  reference: string;
+  link_type: string;
+}
+
 export interface IssueDetail {
   project_id: number;
   iid: number;
@@ -164,6 +174,7 @@ export interface IssueDetail {
   created_at: string;
   updated_at: string;
   closed_at: string | null;
+  linked_items: IssueLink[] | null;
   notes: IssueNote[];
   notes_truncated: boolean;
   server_write_enabled?: boolean;

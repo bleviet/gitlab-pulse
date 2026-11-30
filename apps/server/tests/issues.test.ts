@@ -150,12 +150,14 @@ describe("GitLab error mapping", () => {
   it("answers a confidential issue with 403 unless a user token is used", async () => {
     h = await makeHarness();
     await h.syncProject();
-    h.gitlab.override = (request) =>
-      request.path === "/api/graphql" && request.body?.query?.includes("projects(ids")
+    h.gitlab.override = (request) => {
+      if (request.path.endsWith("/links")) return Response.json([]);
+      return request.path === "/api/graphql" && request.body?.query?.includes("projects(ids")
         ? Response.json({
             data: { projects: { nodes: [{ issue: { iid: "1", title: "T", state: "opened", confidential: true, descriptionHtml: "", createdAt: "2025-01-01T00:00:00Z", updatedAt: "2025-01-01T00:00:00Z", notes: { nodes: [] } } }] } },
           })
         : undefined;
+    };
     const denied = await h.request(DETAIL);
     expect(denied.status).toBe(403);
     expect(await denied.json()).toEqual({ detail: "Connect your GitLab account to view this confidential issue." });

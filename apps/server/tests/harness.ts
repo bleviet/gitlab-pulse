@@ -125,6 +125,7 @@ export async function makeHarness(options: HarnessOptions = {}): Promise<Harness
       request.path === "/api/v4/user" ||
       /\/uploads\//.test(request.path) ||
       (/\/issues\/\d+(\/notes)?$/.test(request.path) && request.method !== "GET") ||
+      /\/issues\/\d+\/links$/.test(request.path) ||
       (request.path === "/api/graphql" && request.body?.query?.includes("projects(ids"));
     if (!isLive) return undefined;
     live.push(request);
@@ -139,6 +140,7 @@ export async function makeHarness(options: HarnessOptions = {}): Promise<Harness
       return new Response(upload.body, { headers: { "Content-Type": upload.contentType } });
     }
     if (request.path === "/api/graphql") return Response.json(detailPayload(NOTES));
+    if (request.path.endsWith("/links")) return Response.json([]);
     return Response.json({ id: 9 }, { status: request.method === "POST" ? 201 : 200 });
   };
 

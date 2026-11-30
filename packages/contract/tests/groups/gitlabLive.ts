@@ -76,6 +76,26 @@ export function gitlabUserAndDetail(ctx: () => Ctx): void {
       expect(body.author).toMatchObject({ username: "alice", avatar_url: `${mock.url}/uploads/-/system/user/avatar/2/alice.png` });
       expect(body.assignees).toMatchObject([{ username: "bob", avatar_url: null }]);
       expect(body.labels).toContainEqual({ name: "type::bug", color: "#d9534f", text_color: "#FFFFFF" });
+      expect(body.linked_items).toEqual([
+        {
+          project_id: 99,
+          iid: 4,
+          title: "Refactor auth module",
+          state: "opened",
+          web_url: `${mock.url}/acme/web/-/issues/4`,
+          reference: "acme/web#4",
+          link_type: "is_blocked_by",
+        },
+        {
+          project_id: 99,
+          iid: 5,
+          title: "Error handling on upload",
+          state: "closed",
+          web_url: `${mock.url}/acme/web/-/issues/5`,
+          reference: "acme/web#5",
+          link_type: "relates_to",
+        },
+      ]);
       expect(notesOf(body).map((note) => note.body_html)).toEqual([
         "<p>Reproduced on staging.</p>",
         "<p>Internal: customer escalation, do not share.</p>",

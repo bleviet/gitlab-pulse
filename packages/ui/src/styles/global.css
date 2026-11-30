@@ -3586,8 +3586,16 @@ select {
 }
 
 .issue-drawer-children {
+  display: flex;
   flex-direction: column;
   align-items: flex-start;
+  gap: 0.35rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.84rem;
+  overflow-wrap: anywhere;
 }
 
 .issue-drawer-chips {
