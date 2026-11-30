@@ -55,9 +55,7 @@ The dev server opens on port 5173 and passes `/api` requests to
 docker build -t gitlab-pulse:node .
 ```
 
-This is the default `Dockerfile`: a multi-stage build on `node:22-alpine`. The
-older Python image is built with `docker build -f Dockerfile.python -t
-gitlab-pulse:python .`.
+This is the `Dockerfile`: a multi-stage build on `node:22-alpine`.
 
 ## VS Code extension
 
@@ -108,7 +106,7 @@ npm run tauri dev                          # run the app in development mode
 npm run tauri build                        # build installers for this system
 ```
 
-`dev` and `build` first copy the template rules from `app/config/rules/` into
+`dev` and `build` first copy the template rules from `packages/core/templates/rules/` into
 `apps/desktop/src-tauri/resources/rules/`.
 
 `tauri build` builds installers for the system you run it on only. The
@@ -136,7 +134,7 @@ To prepare a release:
 
 ```bash
 node scripts/version.mjs set 2026.02     # updates every package.json, the lock files,
-                                         # tauri.conf.json, Cargo.toml, pyproject.toml, ...
+                                         # tauri.conf.json, Cargo.toml, ...
 git commit -am "chore: release v2026.02"
 git tag v2026.02
 git push origin v2026.02
@@ -168,10 +166,8 @@ creates no release and publishes nothing.
 ## Tests for the contract between server and clients
 
 ```bash
-uv sync
 npm run test:contract
 ```
 
-This builds core and the server and runs one test suite against both the
-Python server and the Node server. It needs `uv` and the Python environment. It
-is not part of `npm test`. It is for people who change the server API.
+This builds core and the server and runs the contract test suite against the
+Node server and a mock GitLab. It is not part of `npm test`. It is for people who change the server API.

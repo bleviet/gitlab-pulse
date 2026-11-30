@@ -23,7 +23,7 @@ substitution in `.env`.
 | `SYNC_INTERVAL_MINUTES` | unset | Turns on the automatic sync. The first sync runs at start, and the next one this many minutes after each sync ends. Unset, empty or 0 or less turns it off. A value that is not a number stops startup. |
 | `FULL_SYNC_INTERVAL_HOURS` | `24` | How often each project gets a full check (the slower check that finds deleted issues). 0 or less: only a project that never had a full check gets one, or a forced run. |
 | `DATA_DIR` | `data` (the Docker image sets `/app/data`) | Folder with the database `pulse.db` and the `rules` folder. |
-| `PULSE_RULES_TEMPLATE` | `app/config/rules` in the repository (the image sets `/app/app/config/rules`) | Template rules, used until `<DATA_DIR>/rules` holds a `*.yaml` file. |
+| `PULSE_RULES_TEMPLATE` | `packages/core/templates/rules` in the repository (the image sets `/app/packages/core/templates/rules`) | Template rules, used until `<DATA_DIR>/rules` holds a `*.yaml` file. |
 | `PULSE_UI_DIST` | `packages/ui/dist` in the repository (the image sets `/app/packages/ui/dist`) | The built web page. |
 | `PULSE_ALLOW_DEFAULT_ADMIN_PASSWORD` | unset | `1` allows the default password even when `HOST` is not local. For local tests only. |
 | `SEED_LOCAL_DATA` | unset | `true` (exactly) creates 1000 made-up issues in projects 101, 102 and 103 at start, with some errors on purpose. See the rules below. |
@@ -44,14 +44,14 @@ reason.
 
 - The database has a project.
 - The database has an issue.
-- `<DATA_DIR>/processed/issues_*.parquet` exists (an older Python deployment).
+- `<DATA_DIR>/processed/issues_*.parquet` exists (left by a deployment from before the TypeScript server).
 - `GITLAB_TOKEN` or `PROJECT_IDS` is set.
 
 ### Docker image defaults
 
 The image sets `NODE_ENV=production`, `HOST=0.0.0.0`, `PORT=8501`,
 `DATA_DIR=/app/data`, `PULSE_UI_DIST=/app/packages/ui/dist` and
-`PULSE_RULES_TEMPLATE=/app/app/config/rules`. It runs as the user `node` (ID
+`PULSE_RULES_TEMPLATE=/app/packages/core/templates/rules`. It runs as the user `node` (ID
 1000) and exposes port 8501. A health check calls `/api/health` every 30
 seconds.
 

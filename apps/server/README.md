@@ -1,11 +1,11 @@
 # @gitlab-pulse/server
 
 Node 22 + [Hono](https://hono.dev) HTTP server that exposes the GitLab Pulse
-API from `@gitlab-pulse/core`'s `PulseEngine`. It replaces the FastAPI server in
-`app/dashboard/` with the same paths, request bodies, response shapes, status
-codes, and error messages, plus two additions (`GET /api/sync/events`,
-`POST /api/admin/rules/{name}/import`). See
-`docs/plan/unified-multi-variant.md` (Behavioral Parity) for the contract.
+API from `@gitlab-pulse/core`'s `PulseEngine`. The paths, request bodies,
+response shapes, status codes, and error messages are pinned by the contract
+suite in `packages/contract`. It replaced an earlier FastAPI server, whose
+API it keeps; `docs/plan/unified-multi-variant.md` (Behavioral Parity) records
+the contract.
 
 ## Run
 
@@ -18,10 +18,8 @@ npm run dev:server        # same, with tsc --watch and node --watch
 ```
 
 The server loads a `.env` file from the working directory if there is one
-(variables already in the environment win, like python-dotenv). Node's parser
-differs from python-dotenv: there is no `${VAR}` interpolation, and a `.env`
-file now also sets `HOST` and `PORT` (the Python CLI read those from the
-environment only, because `load_dotenv()` ran after its argument parsing).
+(variables already in the environment win). There is no `${VAR}`
+interpolation, and a `.env` file also sets `HOST` and `PORT`.
 
 It logs one line with the bound URL. On SIGINT/SIGTERM it stops the scheduler,
 ends event streams, stops accepting connections, waits up to 10 s for requests
@@ -41,7 +39,7 @@ A second signal exits at once.
 | `SYNC_INTERVAL_MINUTES` | unset | Enables the scheduler; unset, empty, or `<= 0` disables it; a non-number stops startup |
 | `FULL_SYNC_INTERVAL_HOURS` | `24` | Hours between full checks of each project (Tier 2, see differences); `<= 0` runs a full check only for a project that never had one, or when forced |
 | `DATA_DIR` | `data` | Database at `<DATA_DIR>/pulse.db`, rules at `<DATA_DIR>/rules` |
-| `PULSE_RULES_TEMPLATE` | `app/config/rules` of the repository | Template rules used until the rules directory has a `*.yaml` |
+| `PULSE_RULES_TEMPLATE` | `packages/core/templates/rules` of the repository | Template rules used until the rules directory has a `*.yaml` |
 | `PULSE_UI_DIST` | `packages/ui/dist` of the repository | Built SPA |
 | `PULSE_ALLOW_DEFAULT_ADMIN_PASSWORD` | unset | `1` allows the default password on a non-loopback `HOST` |
 
@@ -50,18 +48,18 @@ Team-deployment guard: if `HOST` is not a loopback address (`127.x`, `::1`,
 refuses to start unless `PULSE_ALLOW_DEFAULT_ADMIN_PASSWORD=1`.
 
 `SEED_LOCAL_DATA=true` seeds `--count 1000 --inject-errors` synthetic issues
-(projects 101, 102, 103) at startup, before the server listens
-(`scripts/docker-entrypoint.sh` does the same for the Python server). It is
+(projects 101, 102, 103) at startup, before the server listens. It is
 skipped, with the reason logged, when `pulse.db` has a project or an issue,
-when `<DATA_DIR>/processed/issues_*.parquet` exists (a Python deployment that
-has not been migrated), or when `GITLAB_TOKEN` or `PROJECT_IDS` is set.
+when `<DATA_DIR>/processed/issues_*.parquet` exists (the Parquet files of a
+deployment from before the TypeScript server, which has not been migrated), or
+when `GITLAB_TOKEN` or `PROJECT_IDS` is set.
 
 ## Data tools
 
-Ports of `tools/seeder.py`, `tools/local_data_manager.py`, and
-`tools/export_demo_payload.py`. They work on `<data dir>/pulse.db` (the data
-dir is `DATA_DIR`, default `data`) instead of Parquet files. From the
-repository root, with Node 22; each command builds core and server first.
+Command line tools to seed, inspect, and reset synthetic data and to export the
+demo payload. They work on `<data dir>/pulse.db` (the data dir is `DATA_DIR`,
+default `data`). From the repository root, with Node 22; each command builds
+core and server first.
 
 ```bash
 npm run seed -- --count 1000 --inject-errors --seed 42       # seed synthetic issues
@@ -76,21 +74,21 @@ npm run data -- --action seed --project-ids 7 --force         # replace a synced
 npm run build:demo -w @gitlab-pulse/ui && npm run export-demo   # static demo payload, see below
 ```
 
-`npm run seed` options (same as `seeder.py`): `--count`, `--projects` (default
+`npm run seed` options: `--count`, `--projects` (default
 `101,102,103`), `--inject-errors`, `--seed`, `--assignment-rate`,
 `--max-team-members`, `--dashboard-url-base`, `--force`. `--output` is the data directory
-that holds `pulse.db` (default `DATA_DIR` or `data`), not a Parquet directory.
+that holds `pulse.db` (default `DATA_DIR` or `data`).
 
 `npm run data` takes `--action menu|list|seed|delete|delete-all|process|reset`
-and the flags of `local_data_manager.py`: `--project-ids`, the seed options
+and the flags `--project-ids`, the seed options
 above, `--data-path` (default `DATA_DIR` or `data`), `--rules-path` (default
-`<data dir>/rules`, falling back to `app/config/rules`), `--clear-analytics`,
-`--clear-state`, `--include-synced`, and `--force`. Like the Python tool, the command-line actions do not ask
+`<data dir>/rules`, falling back to `packages/core/templates/rules`), `--clear-analytics`,
+`--clear-state`, `--include-synced`, and `--force`. The command-line actions do not ask
 for confirmation; only the interactive menu prompts (including "Also clear ...?"
 for delete-all). Equivalent binaries are declared in `package.json`
 (`pulse-seed`, `pulse-data`, `pulse-export-demo`).
 
-How it differs from the Python tools:
+How the tools behave:
 
 - Seeded issues have `id == iid`, and `parent_id` is the parent's iid. Seeding
   a project replaces that project's rows; new IDs start above every issue of
@@ -98,7 +96,7 @@ How it differs from the Python tools:
 - Each seeded project gets a `projects` row (`path_with_namespace`
   `local/project-<id>`, cursor and sync times set to the seeding time), so the
   freshness UI shows a recent sync. The `list` output has a `source` column
-  (`local` or `gitlab`); like the Python tool it lists every project with
+  (`local` or `gitlab`); it lists every project with
   issues, synced ones included.
 - Synced projects are protected. A project counts as synced when its
   `projects` row has a path other than `local/project-<id>`, or when it has
@@ -115,12 +113,12 @@ How it differs from the Python tools:
   sync cursors (`last_issue_updated_at`, `last_sync_at`, `last_reconciled_at`,
   ETags, `last_error`) of the remaining projects, so the next sync starts over.
 - Seeded issues carry no activity notes: the schema stores none. Text comes
-  from small built-in word lists instead of Faker, so the content differs from
-  the Python output; `--seed` makes the output reproducible for a given time.
+  from small built-in word lists; `--seed` makes the output reproducible for a
+  given time.
 
 `npm run export-demo` seeds 1000 issues (`--seed 42`, `--inject-errors`) into a
 temporary database, builds the dashboard payload with the template rules in
-`app/config/rules`, and writes it to `packages/ui/dist-demo/demo-data/dashboard.json`
+`packages/core/templates/rules`, and writes it to `packages/ui/dist-demo/demo-data/dashboard.json`
 (override with `--output`; `--count`, `--projects`, `--seed`,
 `--dashboard-url-base` are available). Run `npm run build:demo -w @gitlab-pulse/ui`
 first, because the Vite build empties `packages/ui/dist-demo/`. The file is
@@ -132,69 +130,59 @@ generated and gitignored.
 - `src/app.ts`: `createApp(engine, config)`, the Hono app; testable with
   `app.request(...)`.
 - `src/config.ts`: environment parsing and the startup guard.
-- `src/admin.ts`, `src/rules.ts`, `src/issues.ts`: the route groups of
-  `admin.py`, `rules_api.py`, `issues_api.py`.
+- `src/admin.ts`, `src/rules.ts`, `src/issues.ts`: the route groups for
+  admin, rule sets, and the live GitLab operations.
 - `src/pipeline.ts`: admin jobs and the lock that serializes them.
 - `src/static.ts`, `src/compress.ts`: SPA serving, gzip/brotli.
 - `src/tools/`: `seed.ts`, `data.ts`, `exportDemo.ts` (the data tools),
   `seedIfEmpty.ts` (`SEED_LOCAL_DATA`).
-- `src/validation.ts`, `src/ruleBody.ts`: FastAPI-style 422 validation and the
-  `RuleSetBody` conversion.
+- `src/validation.ts`, `src/ruleBody.ts`: 422 validation of request bodies and
+  the `RuleSetBody` conversion.
 
-## Differences from the FastAPI server
+## API behavior notes
 
-Everything not listed here is meant to behave identically.
+Paths, bodies, and response shapes are pinned by `packages/contract`. Details
+that are easy to get wrong:
 
-Intentional:
-
-- `GET /api/health` adds `version` and `api_version` (`"1"`).
-- `GET /api/sync/events` (SSE, new): `event: <started|progress|finished>` with
-  the engine event as JSON, a `: heartbeat` comment every 15 s.
+- `GET /api/health` reports `version` and `api_version` (`"1"`).
+- `GET /api/sync/events` (SSE): `event: <started|progress|finished>` with the
+  engine event as JSON, a `: heartbeat` comment every 15 s.
 - `POST /api/admin/rules/{name}/import` and
   `POST /api/admin/rules/{name}/import/preview` follow `RuleStore.importRuleSet`.
 - `POST /api/gitlab/projects/{id}/sync` runs `engine.sync({ projectIds: [id] })`,
   which never reconciles.
-- `run/collector` runs a sync (Tier 0/1, plus Tier 2 when due) instead of a
-  subprocess. `AdminJobResponse` fields: `success: true`, `returncode: 0`, a
-  per-project summary in `stdout`; a thrown error (for example no token or no
-  projects) gives `success: false`, `returncode: 1`, the message in `stderr`.
-  Like the Python collector, a project that fails does not fail the job.
+- `run/collector` runs a sync (Tier 0/1, plus Tier 2 when due).
+  `AdminJobResponse` fields: `success: true`, `returncode: 0`, a per-project
+  summary in `stdout`; a thrown error (for example no token or no projects)
+  gives `success: false`, `returncode: 1`, the message in `stderr`. A project
+  that fails does not fail the job.
 - `run/processor` and every rule write re-derive the dashboard (cache drop);
   nothing is processed on disk, so `stdout` is a fixed sentence.
 - `PROJECT_IDS`: empty entries are ignored, and a malformed value (`1,abc`)
-  stops the server at startup. Python only failed when the collector ran.
+  stops the server at startup.
 - `FULL_SYNC_INTERVAL_HOURS` is the Tier 2 reconcile interval, not a full
   re-download; `last_full_sync_at` is the oldest per-project reconcile time.
-- Validation errors of malformed request bodies use FastAPI's
-  `{"detail": [{type, loc, msg, input}]}` shape, but values are not coerced
-  (a string where an int is expected is rejected) and `msg` texts cover only
-  the common cases.
+- Validation errors of malformed request bodies use the
+  `{"detail": [{type, loc, msg, input}]}` shape. Values are not coerced (a
+  string where an int is expected is rejected) and `msg` texts cover only the
+  common cases. A JSON syntax error is `json_invalid` with `loc: ["body", 0]`
+  when V8 does not report the position, and `ctx.error` has V8's wording.
 - The password compare hashes both sides with SHA-256 before
-  `timingSafeEqual`, so non-ASCII passwords work (Python's `compare_digest`
-  raises on them).
-- Datetimes in `/api/sync/status` have millisecond precision (`toISOString()`);
-  Pydantic emits six fractional digits. Covered by the plan's "Timestamp
-  precision" row.
-- Static files get a weak validator pair (`ETag`, `Last-Modified`) like
-  Starlette's, with different tag values. Responses ≥ 1000 bytes of text, JSON,
-  JavaScript, or SVG are compressed with brotli (quality 4) or gzip; Starlette
-  gzips every type.
+  `timingSafeEqual`, so non-ASCII passwords work.
+- Datetimes in `/api/sync/status` have millisecond precision
+  (`toISOString()`).
+- Static files get a weak validator pair (`ETag`, `Last-Modified`). Responses
+  of 1000 bytes or more of text, JSON, JavaScript, or SVG are compressed with
+  brotli (quality 4) or gzip.
 - `Access-Control-Allow-Credentials: true` is sent on all responses, not only
   cross-origin ones.
-- A JSON syntax error in a body is `json_invalid` with `loc: ["body", 0]` when
-  V8 does not report the position (Python always gives it), and `ctx.error` has
-  V8's wording.
-
-Same as FastAPI, on purpose:
-
 - A body is parsed as JSON only for `application/json` and `application/*+json`
-  (FastAPI's `strict_content_type`; a request without a Content-Type is not
-  parsed either). Anything else, such as the `text/plain` and
-  `application/x-www-form-urlencoded` a cross-site HTML form can send, fails
-  validation with 422 `model_attributes_type`, so such a form cannot post notes
-  or labels as `GITLAB_DEFAULT_USER_TOKEN`. `POST /api/gitlab/projects/{id}/sync`
-  has no body to validate; as in Python, with `GITLAB_DEFAULT_USER_TOKEN` set,
-  any caller can trigger a sync.
+  (a request without a Content-Type is not parsed either). Anything else, such
+  as the `text/plain` and `application/x-www-form-urlencoded` a cross-site HTML
+  form can send, fails validation with 422 `model_attributes_type`, so such a
+  form cannot post notes or labels as `GITLAB_DEFAULT_USER_TOKEN`.
+  `POST /api/gitlab/projects/{id}/sync` has no body to validate; with
+  `GITLAB_DEFAULT_USER_TOKEN` set, any caller can trigger a sync.
 - A wrong method on a path that exists is `405 {"detail": "Method Not Allowed"}`
   with an `Allow` header. When the UI is built, the SPA catch-all is a GET
   route, so any non-GET to an unknown path is 405 as well.

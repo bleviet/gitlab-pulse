@@ -103,7 +103,7 @@ npm run data -- --action seed --project-ids 7 --force
 | `--project-ids <ids>` | Project IDs for `seed`, `delete` and `reset`. |
 | `--count`, `--inject-errors`, `--seed`, `--assignment-rate`, `--max-team-members`, `--dashboard-url-base` | As for `seed`. |
 | `--data-path <dir>` | Data folder. Default `DATA_DIR` or `data`. |
-| `--rules-path <dir>` | Rules folder. Default `<data folder>/rules`, then `app/config/rules`. |
+| `--rules-path <dir>` | Rules folder. Default `<data folder>/rules`, then `packages/core/templates/rules`. |
 | `--clear-analytics` | Accepted only for compatibility. It prints a note. |
 | `--clear-state` | Also resets the sync cursors of the remaining projects, so the next sync starts over. |
 | `--include-synced` | `delete-all` also deletes projects synced from GitLab. |
@@ -128,5 +128,4 @@ touch them without `--force`.
 | Command | What it does |
 |---|---|
 | `docker build -t gitlab-pulse:node .` | Builds the server image. |
-| `docker build -f Dockerfile.python -t gitlab-pulse:python .` | Builds the older Python image (rollback). |
 | `docker compose up --build -d` | Builds and starts the server in the background. Needs `.env`. |

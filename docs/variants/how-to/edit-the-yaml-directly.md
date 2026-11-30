@@ -91,7 +91,7 @@ Rules for files on disk:
 - Pulse reads only the files directly in the folder. The folder `.history` is
   ignored.
 - Until the folder has a `*.yaml` file, Pulse uses the shipped template
-  (`app/config/rules/default.yaml`). As soon as it has one, the template is not
+  (`packages/core/templates/rules/default.yaml`). As soon as it has one, the template is not
   used at all. To start from the template, copy it into the folder as
   `default.yaml`. The first time you save in the app, Pulse does this copy for
   you.

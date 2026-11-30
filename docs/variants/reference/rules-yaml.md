@@ -353,7 +353,7 @@ calculated. Ask the person who maintains the rule files to fix this.` Both cases
 are shown in the edit bar. See [Files with no effect](#files-with-no-effect).
 
 Until the rules folder has a `*.yaml` file, Pulse uses the template
-`app/config/rules/default.yaml`.
+`packages/core/templates/rules/default.yaml`.
 
 ## What the shipped template sets
 

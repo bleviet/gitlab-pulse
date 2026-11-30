@@ -16,9 +16,9 @@ See `docs/plan/unified-multi-variant.md` for where this package fits.
 - `src/adapters.ts`: adapter interfaces only.
 - `src/db/schema.ts`: schema SQL as a string constant and `migrate(driver)`.
 - `src/db/store.ts`: `PulseStore`. `parent_id` and `child_ids` are
-  project-scoped IIDs, as in the Python collector. `child_ids` is derived from
+  project-scoped IIDs. `child_ids` is derived from
   `parent_id` within the same project on read; cross-project children (which
-  the Python collector lists from GraphQL with ambiguous IIDs) are not listed; `commitIssuePage` upserts a page and advances the
+  GraphQL reports with ambiguous IIDs) are not listed; `commitIssuePage` upserts a page and advances the
   project cursor in one transaction.
 - `src/drivers/nodeSqlite.ts`: `NodeSqliteDriver` over `node:sqlite`
   (Node >= 22.5). Exposed as `@gitlab-pulse/core/drivers/node-sqlite` so hosts
@@ -32,7 +32,7 @@ See `docs/plan/unified-multi-variant.md` for where this package fits.
   here; hosts assign it to their own bridge type). Arguments are checked first
   (`checks`: positive integer ids, 32-hex upload secrets, one-segment file names,
   http(s) URLs, string lists), and failures are a `HostError` with the status and
-  message of `rules_api.py` / `issues_api.py` (`mapStoreError`, `mapGitLabError`,
+  message of the rule and issue endpoints (`mapStoreError`, `mapGitLabError`,
   `problemsError`). `ruleToBody`, `bodyToRule`, and the `ruleSetBody` parser
   (`parse`) are shared with `apps/server`, which wraps a `HostError` in its
   `{"detail": ...}` envelope.
@@ -55,7 +55,7 @@ import { NodeRuleFileStore } from "@gitlab-pulse/core/fs/node";
 const engine = new PulseEngine({
   driver: new NodeSqliteDriver("data/pulse.db"),
   ruleFiles: new NodeRuleFileStore("data/rules"),
-  templateRules: new NodeRuleFileStore("app/config/rules"),
+  templateRules: new NodeRuleFileStore("packages/core/templates/rules"),
   fetch: globalThis.fetch,
   gitlab: { baseUrl: "https://gitlab.example.com", token: process.env.GITLAB_TOKEN ?? null },
   projectIds: [101, 102],      // empty: use projects that already synced
@@ -78,7 +78,7 @@ engine.startScheduler({ intervalMs: 5 * 60_000, reconcileIntervalMs: 24 * 3_600_
   tracked, no token is set, or the store fails. `subscribe(listener)` receives `started`, `progress`, and
   `finished` events.
 - Tracked projects are `projectIds`, else the stored projects with a successful
-  sync (the `PROJECT_IDS` fallback of the Python collector).
+  sync.
 - Reconcile (the old full sync) runs for a project when forced, when it was
   never reconciled, or when `reconcileIntervalMs` has elapsed since its
   `last_reconciled_at` (a null interval means only the first two). The
@@ -95,7 +95,7 @@ engine.startScheduler({ intervalMs: 5 * 60_000, reconcileIntervalMs: 24 * 3_600_
   a new rule set, for the import preview). `gitlabClient(userToken?)`, `isTracked(projectId)`, and
   `syncSingleIssue(projectId, iid)` back the live issue endpoints.
 - `schedulerStatus()` returns the `SyncSchedulerStatus` shape of
-  `app/dashboard/schemas.py`. `last_success` is false only when a run threw;
+  `GET /api/sync/status`. `last_success` is false only when a run threw;
   per-project failures do not change it. `stopScheduler()` restores the
   reconcile interval that `startScheduler` replaced.
 

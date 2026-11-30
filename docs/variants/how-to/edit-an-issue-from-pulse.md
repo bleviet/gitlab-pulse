@@ -13,8 +13,8 @@ issue, and understanding why a change is refused or shortened.
   See [Security in plain words](../explanation/security-in-plain-words.md).
 - Edit rights in the project. GitLab decides what your token may change. If it
   refuses, Pulse shows `GitLab denied this action for your account.`
-- A Pulse server that supports editing. The Node server does. A server that
-  still runs the older Python image does not, and the drawer then shows only
+- A Pulse server that supports editing. The Node server does. A server from
+  before the TypeScript server does not, and the drawer then shows only
   **Edit labels**. A Local profile in VS Code or the desktop app always
   supports it. A Remote profile supports it when the server it points to does.
 
@@ -130,5 +130,5 @@ save. GitLab offers no way to make that part atomic.
 | `Not found in GitLab.` | The issue or project no longer exists, or your token cannot see it. |
 | `GitLab request failed.` | GitLab refused the change or could not be reached. Try again, or make the change in GitLab. |
 | `This issue was changed in GitLab since you opened it. Reload to see the latest version.` | See [When someone else changed the issue](#when-someone-else-changed-the-issue). |
-| No **Edit assignees**, **Edit milestone** or **Edit description** | The server does not support editing (the older Python image), or the token is missing. See [What you need](#what-you-need). |
+| No **Edit assignees**, **Edit milestone** or **Edit description** | The server does not support editing (an older server), or the token is missing. See [What you need](#what-you-need). |
 | `Editing assignees, milestone and description is unavailable: <reason>` | The server could not read the issue for editing. Read the reason: a rejected token, missing rights, or GitLab not answering. Labels can still be edited. |

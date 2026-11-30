@@ -134,7 +134,7 @@ Fit measures the available viewport height below the panel head via a `ResizeObs
 
 ### 4.6 Reactive Execution Model
 
-The FastAPI endpoint `/api/dashboard` returns the collapsed issue dataset once (cached by file mtime in `DashboardService`). All filtering, sorting, paging, summary counts, and SVG chart rendering run synchronously in React `useMemo` hooks without server round-trips.
+The endpoint `/api/dashboard` returns the collapsed issue dataset once (cached in `PulseEngine`). All filtering, sorting, paging, summary counts, and SVG chart rendering run synchronously in React `useMemo` hooks without server round-trips.
 
 ## 5. Notes on Scope
 

@@ -27,8 +27,8 @@ The address does not answer `/api/health` with an `api_version`. Check:
 2. Is the URL the Pulse server itself, not a login page or another site? If the
    server sits behind a reverse proxy under a sub-path, the URL must include
    that path.
-3. Does the server run the older Python image? That image does not report an
-   API version. Update the server to the image built from the current
+3. Is the server older than the TypeScript server? Those servers do not report
+   an API version. Update the server to the image built from the current
    `Dockerfile`. See [Deploy, update and roll back](deploy-update-rollback.md).
 
 Two other messages come from the same check:
@@ -89,8 +89,8 @@ again. See [Edit an issue from Pulse](edit-an-issue-from-pulse.md#when-someone-e
 ## The panel has no Edit assignees, Edit milestone or Edit description
 
 These buttons need a token and a server that supports editing. Connect your
-token in the drawer. If the buttons stay hidden, the server runs the older
-Python image, which is read-only for these fields. Update it as described in
+token in the drawer. If the buttons stay hidden, the server is an older one
+that is read-only for these fields. Update it as described in
 [Deploy, update and roll back](deploy-update-rollback.md). See [Edit an issue
 from Pulse](edit-an-issue-from-pulse.md#what-you-need).
 
@@ -140,8 +140,8 @@ This is on purpose. The server never mixes demo data into real data.
 - For a demo, start without `GITLAB_TOKEN` and `PROJECT_IDS`. Do not copy
   `.env.example` to `.env`; it contains a placeholder token.
 - If the database already has data, use a new data folder or volume.
-- The log also skips seeding when old Parquet files exist at
-  `data/processed/issues_*.parquet`.
+- The log also skips seeding when Parquet files from an older
+  deployment exist at `data/processed/issues_*.parquet`.
 
 ## The server refuses to start because of ADMIN_PASSWORD
 
