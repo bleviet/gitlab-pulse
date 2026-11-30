@@ -1,8 +1,7 @@
 /**
- * Request validation that answers like FastAPI/Pydantic: HTTP 422 with
+ * Request validation that answers HTTP 422 with
  * `{"detail": [{type, loc, msg, input}]}`. Only the cases the API can hit are
- * covered, and values are not coerced (Pydantic's lax mode accepts `"5"` for an
- * int; this does not).
+ * covered, and values are not coerced (`"5"` is not an int).
  */
 
 import type { Context } from "hono";
@@ -20,14 +19,14 @@ export function fail(issues: Issue[]): never {
   throw new HttpError(422, issues);
 }
 
-/** FastAPI (`strict_content_type`) parses a body as JSON only for `application/json` and `application/*+json`. */
+/** A body is parsed as JSON only for `application/json` and `application/*+json`. */
 function isJsonContentType(header: string | undefined): boolean {
   const [type = "", subtype = ""] = (header ?? "").split(";", 1)[0]?.trim().toLowerCase().split("/") ?? [];
   return type === "application" && (subtype === "json" || subtype.endsWith("+json"));
 }
 
 /**
- * Reads the request body the way FastAPI does for a body model: an empty body
+ * Reads the request body of a body model: an empty body
  * is missing, JSON is parsed, and any other content type (a cross-site HTML
  * form can only send `text/plain` or `application/x-www-form-urlencoded`) is
  * returned as raw text, which then fails model validation.
@@ -45,7 +44,7 @@ export async function readJsonBody(c: Context): Promise<unknown> {
     return fail([
       {
         type: "json_invalid",
-        // V8 reports the position only in some messages; Python always has it.
+        // V8 reports the position only in some messages.
         loc: ["body", Number(/position (\d+)/.exec(message)?.[1] ?? 0)],
         msg: "JSON decode error",
         input: {},

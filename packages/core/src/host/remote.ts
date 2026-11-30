@@ -42,7 +42,7 @@ export const SUPPORTED_API_VERSION = "1";
 
 const ADMIN_COOKIE = "pulse_admin_session";
 
-/** pydantic prefixes the message of a failed `@field_validator`; the UI shows the bare message. */
+/** A failed field validator prefixes its message with "Value error, "; the UI shows the bare message. */
 const VALIDATION_PREFIX = /^Value error, /;
 
 export interface RemoteHandlerOptions {

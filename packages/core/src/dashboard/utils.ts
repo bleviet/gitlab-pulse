@@ -1,7 +1,5 @@
 /**
- * Data-normalization and quality-hint helpers. Port of the parts of
- * `app/dashboard/utils.py` and the private coercion helpers of
- * `app/dashboard/service.py` that the dashboard payload uses.
+ * Data-normalization and quality-hint helpers that the dashboard payload uses.
  *
  * Values arrive from SQLite/JSON rather than Parquet, so "missing" is `null`,
  * `undefined`, or `NaN` (pandas also has `NA`/`NaT`, which do not occur here).
@@ -50,12 +48,12 @@ const CLASSIFICATION_GROUPS: readonly (readonly [string, string])[] = [
 const MISSING_LABEL_TEXT = new Set(["", "nan", "none", "<na>"]);
 const UNASSIGNED_TEXT = new Set(["", "nan", "<NA>", "None"]);
 
-/** True for `null`, `undefined`, and `NaN` (`_is_missing` in service.py). */
+/** True for `null`, `undefined`, and `NaN` (a missing value in the stored data). */
 export function isMissing(value: unknown): boolean {
   return value === null || value === undefined || (typeof value === "number" && Number.isNaN(value));
 }
 
-/** Compares strings by Unicode code point, like Python's `sorted`. */
+/** Compares strings by Unicode code point (JavaScript compares UTF-16 units). */
 export function compareCodePoints(a: string, b: string): number {
   const left = Array.from(a);
   const right = Array.from(b);
@@ -111,8 +109,7 @@ export function toIntList(value: unknown): number[] {
 }
 
 /**
- * Formats epoch milliseconds like Python's `datetime.isoformat()` for a UTC
- * value: `2025-03-01T12:00:00+00:00`, with a fraction only when non-zero.
+ * Formats epoch milliseconds like `datetime.isoformat()` for a UTC value: `2025-03-01T12:00:00+00:00`, with a fraction only when non-zero.
  */
 export function isoUtc(ms: number): string {
   const iso = new Date(ms).toISOString();
@@ -162,8 +159,7 @@ function cleanLabels(values: readonly unknown[]): string[] {
  * Normalizes labels into a clean list. Arrays are the normal input. Strings
  * handle the legacy numpy-style form (`"['a' 'b']"`): two or more quoted
  * values are split out, and a single quoted value counts only inside
- * brackets. Python also evaluates other list literals with `ast.literal_eval`;
- * those are not supported and fall back to the raw string.
+ * brackets. Other list literals are not supported and fall back to the raw string.
  */
 export function normalizeIssueLabels(raw: unknown): string[] {
   if (raw === null || raw === undefined) {

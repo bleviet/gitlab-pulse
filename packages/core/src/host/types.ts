@@ -1,7 +1,7 @@
 /**
  * The handler map a bridge host answers: one method per `PulseTransport`
  * operation of the frontend (`packages/ui/src/lib/transport.ts`), with the wire
- * types of `app/dashboard/schemas.py`. The map is defined here, structurally,
+ * types of the HTTP API. The map is defined here, structurally,
  * so core does not depend on the UI; a host assigns it to its own
  * bridge type and the compiler checks the two agree.
  *

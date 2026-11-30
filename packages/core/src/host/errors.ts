@@ -1,8 +1,7 @@
 /**
  * Framework-neutral errors for the host handlers and the HTTP server. The
- * statuses and messages are the contract of `app/dashboard/rules_api.py` and
- * `issues_api.py`; `apps/server` wraps a `HostError` in its FastAPI-style
- * `{"detail": ...}` envelope and the bridge hosts send it over RPC unchanged.
+ * statuses and messages are the contract of the rule and issue endpoints;
+ * `apps/server` wraps a `HostError` in its `{"detail": ...}` envelope and the bridge hosts send it over RPC unchanged.
  */
 
 import { GitLabApiError, ISSUE_CHANGED_MESSAGE, IssueChangedError } from "../gitlab/client.js";
@@ -29,7 +28,7 @@ const PASSTHROUGH_MESSAGES: Readonly<Record<number, string>> = {
   404: "Not found in GitLab.",
 };
 
-/** An error with the HTTP status the Python API would answer with. */
+/** An error with the HTTP status the API answers with. */
 export class HostError extends Error {
   constructor(
     readonly status: number,
@@ -66,7 +65,7 @@ export function mapStoreError(error: unknown): unknown {
   return error;
 }
 
-/** Maps GitLab failures to the pass-through statuses of `issues_api.py`; other errors stay as they are. */
+/** Maps GitLab failures to the pass-through statuses of the issue endpoints; other errors stay as they are. */
 export function mapGitLabError(error: unknown): unknown {
   if (!(error instanceof GitLabApiError)) return error;
   if (error instanceof IssueChangedError) return new HostError(409, ISSUE_CHANGED_MESSAGE);

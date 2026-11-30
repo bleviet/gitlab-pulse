@@ -1,8 +1,7 @@
 /**
- * Request-body parsers that report problems the way FastAPI/Pydantic does
- * (`{type, loc, msg, input}`). Only the cases the API can hit are covered, and
- * values are not coerced (Pydantic's lax mode accepts `"5"` for an int; this
- * does not). Shared by `apps/server` (HTTP bodies) and the host handlers
+ * Request-body parsers that report problems as `{type, loc, msg, input}`.
+ * Only the cases the API can hit are covered, and values are not coerced
+ * (`"5"` is not an int). Shared by `apps/server` (HTTP bodies) and the host handlers
  * (bridge arguments).
  */
 

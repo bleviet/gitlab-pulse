@@ -1,6 +1,6 @@
 import { HostError } from "@gitlab-pulse/core";
 
-/** An error answered with FastAPI's `{"detail": ...}` envelope. */
+/** An error answered with the `{"detail": ...}` envelope. */
 export class HttpError extends Error {
   constructor(
     readonly status: 400 | 401 | 403 | 404 | 409 | 415 | 422 | 502,

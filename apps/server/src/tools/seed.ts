@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Synthetic data generator (port of `tools/seeder.py`). Writes issues and
+ * Synthetic data generator. Writes issues and
  * project sync rows into a `pulse.db` so the dashboard can be tested without
  * GitLab access. Seeded `id`s live in a reserved range at and above 2^40 that
  * real GitLab ids never reach; `iid` counts 1..n per project and `parent_id`

@@ -891,8 +891,8 @@ function IssueGitLab({
   const detail = state.status === "loaded" ? state.detail : null;
   const { canWrite } = account;
 
-  // Only the Node server answers this. A 404 or 405 means a server without the editors (a Python
-  // server) and hides them silently; any other failure hides them too but says why. Read again
+  // Only the Node server answers this. A 404 or 405 means a server without the editors and
+  // hides them silently; any other failure hides them too but says why. Read again
   // after every write, which moves `updated_at`.
   useEffect(() => {
     if (!detail || !canWrite) {

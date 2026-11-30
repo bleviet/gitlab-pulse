@@ -1,6 +1,5 @@
 /**
- * Semantic color palette and priority-order resolution from YAML rules. Port
- * of `app/dashboard/palettes.py`.
+ * Semantic color palette and priority-order resolution from YAML rules.
  */
 
 import type { DomainRule } from "../rules/index.js";

@@ -93,7 +93,7 @@ export type PulseEvent =
 
 export type PulseListener = (event: PulseEvent) => void;
 
-/** Same fields as `SyncSchedulerStatus` in `app/dashboard/schemas.py`; datetimes are ISO strings. */
+/** The scheduler status of `GET /api/sync/status`; datetimes are ISO strings. */
 export interface SchedulerStatus {
   enabled: boolean;
   interval_minutes: number;
@@ -242,8 +242,8 @@ export class PulseEngine {
   // ---- Dashboard ------------------------------------------------------------
 
   /**
-   * Returns the dashboard payload, rebuilt only when its inputs changed. Like
-   * the Python service's mtime key, every call compares the active rule source
+   * Returns the dashboard payload, rebuilt only when its inputs changed. Every
+   * call compares the active rule source
    * and file contents plus SQLite's `data_version` (which moves when another
    * connection or process commits) with the cached build. Writes through this
    * engine's own connection (sync commits, reconcile, single-issue sync) do not
@@ -298,8 +298,7 @@ export class PulseEngine {
 
   /**
    * An empty `projects` table means no sync ever ran, which maps to
-   * `buildSyncStatus(null, ...)` ("No sync data"), like a missing
-   * `sync_state.json`. Any rows (even failed projects) map to a project list.
+   * `buildSyncStatus(null, ...)` ("No sync data"). Any rows (even failed projects) map to a project list.
    */
   private toSyncStatus(projects: readonly ProjectSyncRow[]): SyncStatus {
     if (projects.length === 0) return buildSyncStatus(null, null);
@@ -318,9 +317,8 @@ export class PulseEngine {
   /**
    * The oldest `last_reconciled_at` across the tracked projects that have
    * stored issues, or null when any of them was never reconciled (or none
-   * qualifies). Python recorded one `last_full_sync_at` per `--full-sync` run;
-   * here reconcile is per project, and the data is only as verified as its
-   * least recently verified project. A project without issues has nothing to
+   * qualifies). Reconcile is per project, and the data is only as verified as
+   * its least recently verified project. A project without issues has nothing to
    * verify and is ignored.
    */
   private lastFullSyncAt(projects: readonly ProjectSyncRow[]): string | null {
@@ -601,8 +599,7 @@ export class PulseEngine {
   }
 
   /**
-   * A project is due when forced, when it was never reconciled (Python runs a
-   * full sync whenever none is recorded), or when the reconcile interval has
+   * A project is due when forced, when it was never reconciled, or when the reconcile interval has
    * elapsed since its last reconcile.
    */
   private async dueForReconcile(
@@ -650,7 +647,7 @@ export class PulseEngine {
    * Replaces a running scheduler. `reconcileIntervalMs` becomes the engine's
    * reconcile interval until `stopScheduler`; runs reconcile the projects whose
    * interval elapsed. `last_success` means the run did not throw: per-project
-   * failures are in the summary and `projects.last_error`, as in Python.
+   * failures are in the summary and `projects.last_error`.
    */
   startScheduler(options: SchedulerOptions): void {
     if (!(options.intervalMs > 0)) throw new RangeError("intervalMs must be positive.");

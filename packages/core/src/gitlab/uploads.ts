@@ -1,7 +1,5 @@
 /**
- * Content-type sniffing for GitLab upload proxying. Port of
- * `_sniff_image_media_type` / `_resolve_image_media_type` in
- * `app/dashboard/issues_api.py`.
+ * Content-type sniffing for GitLab upload proxying.
  */
 
 export const IMAGE_MEDIA_TYPES: ReadonlySet<string> = new Set([

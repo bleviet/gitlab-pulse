@@ -145,10 +145,9 @@ export class PulseStore {
 
   /**
    * Lists issues ordered by `id`. `parent_id` and `child_ids` are
-   * project-scoped IIDs, as in the Python collector. `child_ids` is derived
-   * from `parent_id` within the same project, sorted ascending. Children in
-   * other projects are not listed: the Python collector lists them from
-   * GraphQL with ambiguous IIDs, and this store does not reproduce that.
+   * project-scoped IIDs. `child_ids` is derived from `parent_id` within the same
+   * project, sorted ascending. Children in other projects are not listed:
+   * GraphQL reports them with ambiguous IIDs.
    */
   async listIssues(projectId?: number): Promise<RawIssue[]> {
     const scoped = projectId !== undefined;

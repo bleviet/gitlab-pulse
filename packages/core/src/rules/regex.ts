@@ -2,7 +2,7 @@
  * Translation of Python `re` patterns (as used in `regex:` rule matchers) to
  * JavaScript `RegExp`.
  *
- * The Python processor evaluates `re.search(pattern, text)` with no flags other
+ * Rule patterns follow Python's `re.search(pattern, text)` with no flags other
  * than those embedded in the pattern. The translation therefore targets
  * `search` semantics on a Unicode `RegExp` (`u` flag) and rewrites the
  * constructs whose meaning differs between the two engines:

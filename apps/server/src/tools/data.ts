@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Terminal manager for local synthetic project data (port of
- * `tools/local_data_manager.py`), operating on `<data dir>/pulse.db`.
+ * Terminal manager for local synthetic project data, operating on
+ * `<data dir>/pulse.db`.
  */
 
 import "./quietWarnings.js";
@@ -34,7 +34,7 @@ export { discoverLocalProjects } from "./projectData.js";
 export type { LocalProjectSummary } from "./projectData.js";
 
 export interface DeleteOptions {
-  /** Python's `--clear-analytics`: analytics are derived on read here, so this only adds a note. */
+  /** `--clear-analytics`: analytics are derived on read, so this only adds a note. */
   clearAnalytics?: boolean;
   /** Reset the sync cursors of every remaining project, so the next sync starts from scratch. */
   clearState?: boolean;

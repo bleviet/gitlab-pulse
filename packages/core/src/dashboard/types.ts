@@ -1,7 +1,6 @@
 /**
- * Response contract of `GET /api/dashboard`. Mirrors `DashboardPayload` and
- * its child models in `app/dashboard/schemas.py`. Every field is always
- * present in the JSON (Pydantic serializes defaults), so none is optional;
+ * Response contract of `GET /api/dashboard`: `DashboardPayload` and its child
+ * models. Every field is always present in the JSON, so none is optional;
  * nullable fields are `T | null`.
  *
  * Timestamps are ISO 8601 strings in UTC.

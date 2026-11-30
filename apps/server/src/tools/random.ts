@@ -1,4 +1,4 @@
-/** Small seedable PRNG (mulberry32) with the helpers of Python's `random` the seeder uses. */
+/** Small seedable PRNG (mulberry32) with the helpers the seeder uses. */
 
 export class Random {
   private state: number;

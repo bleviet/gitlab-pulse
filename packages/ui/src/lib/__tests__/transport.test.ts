@@ -111,7 +111,7 @@ describe("HttpTransport", () => {
     expect((err as ApiError).problems).toEqual(problems);
   });
 
-  it("reads the message of a validation list without pydantic's prefix", async () => {
+  it("reads the message of a validation list without the Value error prefix", async () => {
     fetchMock.mockResolvedValue(
       jsonResponse({ detail: [{ msg: "Value error, Comment body must not be blank." }] }, 422),
     );

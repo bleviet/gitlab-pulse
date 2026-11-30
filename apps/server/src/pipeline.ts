@@ -1,8 +1,7 @@
 /**
- * Admin pipeline jobs on top of `PulseEngine`. The Python server ran the
- * collector and the processor as subprocesses under one lock
- * (`_pipeline_lock`); the engine has one pipeline, so `run/collector` is a
- * sync and `run/processor` re-derives the dashboard from stored data.
+ * Admin pipeline jobs on top of `PulseEngine`. The engine has one pipeline
+ * and one lock, so `run/collector` is a sync and `run/processor` re-derives
+ * the dashboard from stored data.
  */
 
 import type { PulseEngine, SyncSummary } from "@gitlab-pulse/core";
@@ -31,7 +30,7 @@ export class Mutex {
   }
 }
 
-/** Mirrors the "Sync Results" listing the Python collector prints. */
+/** The "Sync Results" listing returned as the job output. */
 export function summaryText(summary: SyncSummary): string {
   const lines = ["Sync Results:"];
   for (const id of summary.synced_projects) lines.push(`  Project ${id}: synced`);

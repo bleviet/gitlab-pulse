@@ -1,7 +1,7 @@
 /**
  * Handlers for a Local profile: every transport operation answered by a
- * `PulseEngine` in this process. Statuses and messages follow
- * `app/dashboard/rules_api.py` and `issues_api.py`, as `apps/server` does.
+ * `PulseEngine` in this process. Statuses and messages are those of
+ * `apps/server`.
  *
  * A Local profile has one user: the person who owns the host and the token. So
  * there is no admin login (the profile counts as authenticated) and the
@@ -82,7 +82,7 @@ class Mutex {
   }
 }
 
-/** Mirrors the "Sync Results" listing the Python collector prints. */
+/** The "Sync Results" listing returned as the job output. */
 export function summaryText(summary: SyncSummary): string {
   const lines = ["Sync Results:"];
   for (const id of summary.synced_projects) lines.push(`  Project ${id}: synced`);
