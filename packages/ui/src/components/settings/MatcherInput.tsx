@@ -1,6 +1,7 @@
 import { useMemo, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { X } from "lucide-react";
 import type { LabelInventoryItem } from "../../lib/labelInventory";
+import { LabelPill } from "../LabelPill";
 import {
   countMatchingLabels,
   describePattern,
@@ -265,12 +266,11 @@ export function MatcherInput({
                     {option.kind === "label" && (
                       <>
                         <span className="settings-option-name">
-                          <span
-                            className="settings-swatch"
-                            style={option.item.color ? { background: option.item.color } : undefined}
-                            aria-hidden="true"
+                          <LabelPill
+                            name={option.item.name}
+                            color={option.item.color}
+                            textColor={option.item.textColor}
                           />
-                          <span className="scope-option-label">{option.item.name}</span>
                         </span>
                         <span className="scope-option-count">{option.item.count}</span>
                       </>

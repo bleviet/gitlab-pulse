@@ -13,6 +13,7 @@ import { sortIssuesDefault, sortIssuesHierarchy, type HierarchyRow } from "../li
 import { isPlainLeftClick } from "../lib/clicks";
 import { getPriorityColor, hexWithAlpha } from "../lib/colors";
 import type { IssueFacets, IssueItem, LabelStyle, ThemeMode } from "../lib/types";
+import { LabelPill } from "./LabelPill";
 
 interface IssueTableProps {
   issues: IssueItem[];
@@ -180,27 +181,15 @@ export function IssueTable({
             const contexts = info.row.original.issue.contexts;
             if (contexts.length === 0) return null;
             return (
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "2px" }}>
-                {contexts.map((ctx) => {
-                  const style = labelStyles[ctx];
-                  return (
-                    <span
-                      key={ctx}
-                      className="context-pill"
-                      style={
-                        style
-                          ? {
-                              backgroundColor: style.color,
-                              color: style.text_color,
-                              borderColor: "transparent",
-                            }
-                          : { backgroundColor: "var(--surface)", color: "var(--text)" }
-                      }
-                    >
-                      {ctx}
-                    </span>
-                  );
-                })}
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>
+                {contexts.map((ctx) => (
+                  <LabelPill
+                    key={ctx}
+                    name={ctx}
+                    color={labelStyles[ctx]?.color}
+                    textColor={labelStyles[ctx]?.text_color}
+                  />
+                ))}
               </div>
             );
           },

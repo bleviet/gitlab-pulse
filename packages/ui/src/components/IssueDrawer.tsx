@@ -11,33 +11,41 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { createPortal } from "react-dom";
-import { ExternalLink, Tag, X } from "lucide-react";
+import { ExternalLink, Pencil, Tag, X } from "lucide-react";
 import {
   ApiError,
   fetchGitLabUser,
   fetchIssueDetail,
+  fetchIssueEditState,
   fetchIssueUpload,
   fetchProjectLabels,
   IS_DEMO,
   postIssueNote,
   syncProject,
+  updateIssueAssignees,
+  updateIssueDescription,
   updateIssueLabels,
+  updateIssueMilestone,
 } from "../lib/api";
 import { isPlainLeftClick } from "../lib/clicks";
 import { hexWithAlpha } from "../lib/colors";
 import { getHost } from "../lib/host";
 import { clearGitLabToken, getGitLabToken, setGitLabToken } from "../lib/gitlabToken";
 import { sanitizeGitLabHtml, sanitizeSvg } from "../lib/gitlabHtml";
+import { sameScopeLabels } from "../lib/scopedLabels";
 import { buildMermaidPreviewSvg, findMermaidBlocks, renderMermaidSvg } from "../lib/mermaidRender";
 import type {
   GitLabUser,
   IssueDetail,
+  IssueEditState,
   IssueItem,
   IssueLabel,
   IssueNote,
   LabelStyle,
 } from "../lib/types";
+import { AssigneePicker, DescriptionEditor, MilestonePicker } from "./IssueEditors";
 import { IssueHostActions } from "./IssueHostActions";
+import { LabelPill } from "./LabelPill";
 
 interface IssueDrawerProps {
   issue: IssueItem;
@@ -266,18 +274,14 @@ function PulseSection({
           <>
             <dt>Labels</dt>
             <dd>
-              {issue.labels.map((name) => {
-                const style = labelStyles[name];
-                return (
-                  <span
-                    key={name}
-                    className="issue-drawer-chip"
-                    style={style ? { backgroundColor: style.color, color: style.text_color } : undefined}
-                  >
-                    {name}
-                  </span>
-                );
-              })}
+              {issue.labels.map((name) => (
+                <LabelPill
+                  key={name}
+                  name={name}
+                  color={labelStyles[name]?.color}
+                  textColor={labelStyles[name]?.text_color}
+                />
+              ))}
             </dd>
           </>
         )}
@@ -746,8 +750,12 @@ function LabelPicker({ current, projectId, onApply, onCancel }: LabelPickerProps
   const toggle = (name: string) => {
     setSelected((prev) => {
       const next = new Set(prev);
-      if (next.has(name)) next.delete(name);
-      else next.add(name);
+      if (next.has(name)) {
+        next.delete(name);
+      } else {
+        for (const other of sameScopeLabels(name, next)) next.delete(other);
+        next.add(name);
+      }
       return next;
     });
   };
@@ -780,23 +788,24 @@ function LabelPicker({ current, projectId, onApply, onCancel }: LabelPickerProps
       )}
       {available === null && !loadError && <span className="issue-drawer-dim">Loading labels...</span>}
       <ul className="issue-label-options">
-        {visible.map((label) => (
-          <li key={label.name}>
-            <label className="settings-check">
-              <input
-                type="checkbox"
-                checked={selected.has(label.name)}
-                onChange={() => toggle(label.name)}
-              />
-              <span
-                className="issue-drawer-chip"
-                style={{ backgroundColor: label.color, color: label.text_color }}
-              >
-                {label.name}
-              </span>
-            </label>
-          </li>
-        ))}
+        {visible.map((label) => {
+          const replaces = selected.has(label.name) ? [] : sameScopeLabels(label.name, selected);
+          return (
+            <li key={label.name}>
+              <label className="settings-check">
+                <input
+                  type="checkbox"
+                  checked={selected.has(label.name)}
+                  onChange={() => toggle(label.name)}
+                />
+                <LabelPill name={label.name} color={label.color} textColor={label.text_color} />
+                {replaces.length > 0 && (
+                  <span className="issue-label-hint">replaces {replaces.join(", ")}</span>
+                )}
+              </label>
+            </li>
+          );
+        })}
       </ul>
       {error && (
         <span className="issue-drawer-error" role="alert">
@@ -828,6 +837,8 @@ interface IssueGitLabProps {
   onServerWriteChange: (enabled: boolean) => void;
 }
 
+type IssueEditor = "labels" | "assignees" | "milestone" | "description";
+
 type DetailState =
   | { status: "loading" }
   | { status: "error"; message: string }
@@ -844,7 +855,10 @@ function IssueGitLab({
   const [comment, setComment] = useState("");
   const [commenting, setCommenting] = useState(false);
   const [commentError, setCommentError] = useState<string | null>(null);
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const [editor, setEditor] = useState<IssueEditor | null>(null);
+  const [edit, setEdit] = useState<IssueEditState | null>(null);
+  const [reloads, setReloads] = useState(0);
+  const [assigneeNotice, setAssigneeNotice] = useState<string | null>(null);
   const [overrideOpen, setOverrideOpen] = useState(false);
   const [syncFailed, setSyncFailed] = useState(false);
   const activeRef = useRef(true);
@@ -871,7 +885,30 @@ function IssueGitLab({
         setState({ status: "error", message: errorMessage(err, "Could not load issue") });
       });
     return () => controller.abort();
-  }, [issue.project_id, issue.iid, token, onServerWriteChange]);
+  }, [issue.project_id, issue.iid, token, reloads, onServerWriteChange]);
+
+  const detail = state.status === "loaded" ? state.detail : null;
+  const { canWrite } = account;
+
+  // Only the Node server answers this; a Python server (or any failure) leaves `edit` null and the
+  // assignee, milestone and description editors hidden. Read again after every write, which moves `updated_at`.
+  useEffect(() => {
+    if (!detail || !canWrite) {
+      setEdit(null);
+      return;
+    }
+    let cancelled = false;
+    fetchIssueEditState(issue.project_id, issue.iid)
+      .then((next) => {
+        if (!cancelled) setEdit(next);
+      })
+      .catch(() => {
+        if (!cancelled) setEdit(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [detail, canWrite, issue.project_id, issue.iid]);
 
   const afterWrite = (detail: IssueDetail) => {
     if (activeRef.current) {
@@ -905,12 +942,52 @@ function IssueGitLab({
   };
 
   const handleApplyLabels = async (add: string[], remove: string[]) => {
-    const detail = await updateIssueLabels(issue.project_id, issue.iid, add, remove);
-    if (activeRef.current) setPickerOpen(false);
-    afterWrite(detail);
+    const updated = await updateIssueLabels(issue.project_id, issue.iid, add, remove);
+    if (activeRef.current) setEditor(null);
+    afterWrite(updated);
   };
 
-  const detail = state.status === "loaded" ? state.detail : null;
+  const handleApplyAssignees = async (assigneeIds: number[]) => {
+    const updated = await updateIssueAssignees(issue.project_id, issue.iid, assigneeIds);
+    if (activeRef.current) {
+      setEditor(null);
+      setAssigneeNotice(
+        updated.assignees.length < assigneeIds.length
+          ? `GitLab kept ${updated.assignees.length} of ${assigneeIds.length} assignees. ` +
+              "Your GitLab plan may allow only one assignee per issue."
+          : null,
+      );
+    }
+    afterWrite(updated);
+  };
+
+  const handleApplyMilestone = async (milestoneId: number | null) => {
+    const updated = await updateIssueMilestone(issue.project_id, issue.iid, milestoneId);
+    if (activeRef.current) setEditor(null);
+    afterWrite(updated);
+  };
+
+  const handleApplyDescription = async (description: string, updatedAt: string) => {
+    const updated = await updateIssueDescription(
+      issue.project_id,
+      issue.iid,
+      description,
+      updatedAt,
+    );
+    if (activeRef.current) setEditor(null);
+    afterWrite(updated);
+  };
+
+  const openEditor = (next: IssueEditor) => {
+    setAssigneeNotice(null);
+    setEditor(next);
+  };
+
+  const handleReload = () => {
+    setEditor(null);
+    setReloads((count) => count + 1);
+  };
+
   const baseUrl = detail?.web_url ?? issue.web_url ?? "";
   const loaded = state.status === "loaded";
 
@@ -940,16 +1017,25 @@ function IssueGitLab({
               <dd>{detail.author ? `${detail.author.name} (@${detail.author.username})` : "Unknown"}</dd>
               <dt>Created</dt>
               <dd>{formatDate(detail.created_at, true)}</dd>
-              {detail.milestone && (
+              {(detail.milestone || edit) && (
                 <>
                   <dt>Milestone</dt>
                   <dd>
-                    {detail.milestone}
+                    {detail.milestone ?? <span className="issue-drawer-dim">None</span>}
                     {detail.milestone_due_date && (
                       <span className="issue-drawer-dim">
                         {" "}
                         · due {formatDate(detail.milestone_due_date)}
                       </span>
+                    )}
+                    {edit && editor !== "milestone" && (
+                      <button
+                        type="button"
+                        className="issue-drawer-link"
+                        onClick={() => openEditor("milestone")}
+                      >
+                        <Pencil size={12} aria-hidden="true" /> Edit milestone
+                      </button>
                     )}
                   </dd>
                 </>
@@ -959,48 +1045,107 @@ function IssueGitLab({
                 {detail.assignees.length > 0
                   ? detail.assignees.map((a) => `@${a.username}`).join(", ")
                   : "Unassigned"}
+                {edit && editor !== "assignees" && (
+                  <button
+                    type="button"
+                    className="issue-drawer-link"
+                    onClick={() => openEditor("assignees")}
+                  >
+                    <Pencil size={12} aria-hidden="true" /> Edit assignees
+                  </button>
+                )}
               </dd>
               <dt>Labels</dt>
               <dd>
                 <span className="issue-drawer-chips">
                   {detail.labels.map((label) => (
-                    <span
+                    <LabelPill
                       key={label.name}
-                      className="issue-drawer-chip"
-                      style={{ backgroundColor: label.color, color: label.text_color }}
-                    >
-                      {label.name}
-                    </span>
+                      name={label.name}
+                      color={label.color}
+                      textColor={label.text_color}
+                    />
                   ))}
                   {detail.labels.length === 0 && <span className="issue-drawer-dim">None</span>}
                 </span>
-                {account.canWrite && !pickerOpen && (
+                {account.canWrite && editor !== "labels" && (
                   <button
                     type="button"
                     className="issue-drawer-link"
-                    onClick={() => setPickerOpen(true)}
+                    onClick={() => openEditor("labels")}
                   >
                     <Tag size={12} aria-hidden="true" /> Edit labels
                   </button>
                 )}
               </dd>
             </dl>
-            {pickerOpen && (
+            {assigneeNotice && <p className="issue-drawer-dim">{assigneeNotice}</p>}
+            {editor === "labels" && (
               <LabelPicker
                 current={detail.labels}
                 projectId={issue.project_id}
                 onApply={handleApplyLabels}
-                onCancel={() => setPickerOpen(false)}
+                onCancel={() => setEditor(null)}
               />
             )}
-            <GitLabHtml
-              className="gitlab-html"
-              ariaLabel="Description"
-              html={detail.description_html}
-              baseUrl={baseUrl}
-              projectId={issue.project_id}
-              token={token}
-            />
+            {edit && editor === "assignees" && (
+              <AssigneePicker
+                projectId={issue.project_id}
+                current={edit.assignees}
+                onApply={handleApplyAssignees}
+                onCancel={() => setEditor(null)}
+              />
+            )}
+            {edit && editor === "milestone" && (
+              <MilestonePicker
+                projectId={issue.project_id}
+                currentId={edit.milestone_id}
+                currentTitle={detail.milestone}
+                onApply={handleApplyMilestone}
+                onCancel={() => setEditor(null)}
+              />
+            )}
+            {edit && editor === "description" ? (
+              <DescriptionEditor
+                projectId={issue.project_id}
+                state={edit}
+                renderPreview={(html) => (
+                  <GitLabHtml
+                    className="gitlab-html"
+                    html={html}
+                    baseUrl={baseUrl}
+                    projectId={issue.project_id}
+                    token={token}
+                  />
+                )}
+                onApply={handleApplyDescription}
+                onReload={handleReload}
+                onCancel={() => setEditor(null)}
+              />
+            ) : (
+              <>
+                {edit && (
+                  <div className="issue-drawer-section-head">
+                    <span className="issue-drawer-dim">Description</span>
+                    <button
+                      type="button"
+                      className="issue-drawer-link"
+                      onClick={() => openEditor("description")}
+                    >
+                      <Pencil size={12} aria-hidden="true" /> Edit description
+                    </button>
+                  </div>
+                )}
+                <GitLabHtml
+                  className="gitlab-html"
+                  ariaLabel="Description"
+                  html={detail.description_html}
+                  baseUrl={baseUrl}
+                  projectId={issue.project_id}
+                  token={token}
+                />
+              </>
+            )}
           </>
         )}
       </section>

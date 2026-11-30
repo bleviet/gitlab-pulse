@@ -334,6 +334,61 @@ const CALLS: Record<Exclude<keyof PulseTransport, "subscribeHostEvents">, Call> 
       headers: TOKEN_HEADERS,
     },
   },
+  fetchIssueEditState: {
+    run: (t) => t.fetchIssueEditState(3, 7),
+    url: "/api/gitlab/projects/3/issues/7/edit",
+    init: { credentials: "include", headers: TOKEN_HEADERS },
+  },
+  fetchProjectMembers: {
+    run: (t) => t.fetchProjectMembers(3, "a b&c"),
+    url: "/api/gitlab/projects/3/members?query=a%20b%26c",
+    init: { credentials: "include", headers: TOKEN_HEADERS },
+  },
+  fetchProjectMilestones: {
+    run: (t) => t.fetchProjectMilestones(3),
+    url: "/api/gitlab/projects/3/milestones",
+    init: { credentials: "include", headers: TOKEN_HEADERS },
+  },
+  previewIssueMarkdown: {
+    run: (t) => t.previewIssueMarkdown(3, "**hi**"),
+    url: "/api/gitlab/projects/3/markdown",
+    init: {
+      method: "POST",
+      body: JSON.stringify({ text: "**hi**" }),
+      credentials: "include",
+      headers: TOKEN_HEADERS,
+    },
+  },
+  updateIssueAssignees: {
+    run: (t) => t.updateIssueAssignees(3, 7, [4, 5]),
+    url: "/api/gitlab/projects/3/issues/7/assignees",
+    init: {
+      method: "PUT",
+      body: JSON.stringify({ assignee_ids: [4, 5] }),
+      credentials: "include",
+      headers: TOKEN_HEADERS,
+    },
+  },
+  updateIssueMilestone: {
+    run: (t) => t.updateIssueMilestone(3, 7, null),
+    url: "/api/gitlab/projects/3/issues/7/milestone",
+    init: {
+      method: "PUT",
+      body: JSON.stringify({ milestone_id: null }),
+      credentials: "include",
+      headers: TOKEN_HEADERS,
+    },
+  },
+  updateIssueDescription: {
+    run: (t) => t.updateIssueDescription(3, 7, "text", "2026-01-02T00:00:00.000Z"),
+    url: "/api/gitlab/projects/3/issues/7/description",
+    init: {
+      method: "PUT",
+      body: JSON.stringify({ description: "text", updated_at: "2026-01-02T00:00:00.000Z" }),
+      credentials: "include",
+      headers: TOKEN_HEADERS,
+    },
+  },
   syncProject: {
     run: (t) => t.syncProject(3),
     url: "/api/gitlab/projects/3/sync",

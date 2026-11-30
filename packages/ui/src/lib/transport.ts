@@ -4,7 +4,10 @@ import type {
   DashboardPayload,
   GitLabUser,
   IssueDetail,
+  IssueEditState,
   IssueLabel,
+  IssueMember,
+  IssueMilestone,
   ProjectSyncResponse,
   RuleDeleteResponse,
   RuleProblem,
@@ -81,6 +84,23 @@ export interface PulseTransport {
     iid: number,
     add: string[],
     remove: string[],
+  ): Promise<IssueDetail>;
+  /** The issue editors below exist on the Node server and its hosts only; a Python server rejects them. */
+  fetchIssueEditState(projectId: number, iid: number): Promise<IssueEditState>;
+  fetchProjectMembers(projectId: number, query: string): Promise<IssueMember[]>;
+  fetchProjectMilestones(projectId: number): Promise<IssueMilestone[]>;
+  previewIssueMarkdown(projectId: number, text: string): Promise<{ html: string }>;
+  updateIssueAssignees(projectId: number, iid: number, assigneeIds: number[]): Promise<IssueDetail>;
+  updateIssueMilestone(
+    projectId: number,
+    iid: number,
+    milestoneId: number | null,
+  ): Promise<IssueDetail>;
+  updateIssueDescription(
+    projectId: number,
+    iid: number,
+    description: string,
+    updatedAt: string,
   ): Promise<IssueDetail>;
   syncProject(projectId: number): Promise<ProjectSyncResponse>;
   /** Only transports whose host pushes events implement this. */
@@ -312,6 +332,70 @@ export class HttpTransport implements PulseTransport {
       method: "PUT",
       headers: gitLabHeaders(),
       body: JSON.stringify({ add, remove }),
+    });
+  }
+
+  fetchIssueEditState(projectId: number, iid: number): Promise<IssueEditState> {
+    return this.request<IssueEditState>(`${issuePath(projectId, iid)}/edit`, {
+      headers: gitLabHeaders(),
+    });
+  }
+
+  fetchProjectMembers(projectId: number, query: string): Promise<IssueMember[]> {
+    return this.request<IssueMember[]>(
+      `/api/gitlab/projects/${projectId}/members?query=${encodeURIComponent(query)}`,
+      { headers: gitLabHeaders() },
+    );
+  }
+
+  fetchProjectMilestones(projectId: number): Promise<IssueMilestone[]> {
+    return this.request<IssueMilestone[]>(`/api/gitlab/projects/${projectId}/milestones`, {
+      headers: gitLabHeaders(),
+    });
+  }
+
+  previewIssueMarkdown(projectId: number, text: string): Promise<{ html: string }> {
+    return this.request<{ html: string }>(`/api/gitlab/projects/${projectId}/markdown`, {
+      method: "POST",
+      headers: gitLabHeaders(),
+      body: JSON.stringify({ text }),
+    });
+  }
+
+  updateIssueAssignees(
+    projectId: number,
+    iid: number,
+    assigneeIds: number[],
+  ): Promise<IssueDetail> {
+    return this.request<IssueDetail>(`${issuePath(projectId, iid)}/assignees`, {
+      method: "PUT",
+      headers: gitLabHeaders(),
+      body: JSON.stringify({ assignee_ids: assigneeIds }),
+    });
+  }
+
+  updateIssueMilestone(
+    projectId: number,
+    iid: number,
+    milestoneId: number | null,
+  ): Promise<IssueDetail> {
+    return this.request<IssueDetail>(`${issuePath(projectId, iid)}/milestone`, {
+      method: "PUT",
+      headers: gitLabHeaders(),
+      body: JSON.stringify({ milestone_id: milestoneId }),
+    });
+  }
+
+  updateIssueDescription(
+    projectId: number,
+    iid: number,
+    description: string,
+    updatedAt: string,
+  ): Promise<IssueDetail> {
+    return this.request<IssueDetail>(`${issuePath(projectId, iid)}/description`, {
+      method: "PUT",
+      headers: gitLabHeaders(),
+      body: JSON.stringify({ description, updated_at: updatedAt }),
     });
   }
 

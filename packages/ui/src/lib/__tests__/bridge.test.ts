@@ -241,6 +241,13 @@ describe("GitLab token forwarding", () => {
       "fetchProjectLabels",
       "postIssueNote",
       "updateIssueLabels",
+      "fetchIssueEditState",
+      "fetchProjectMembers",
+      "fetchProjectMilestones",
+      "previewIssueMarkdown",
+      "updateIssueAssignees",
+      "updateIssueMilestone",
+      "updateIssueDescription",
       "syncProject",
     ];
     const bus = loopback((req) =>
@@ -255,6 +262,13 @@ describe("GitLab token forwarding", () => {
     await transport.fetchProjectLabels(1);
     await transport.postIssueNote(1, 2, "hi");
     await transport.updateIssueLabels(1, 2, ["a"], ["b"]);
+    await transport.fetchIssueEditState(1, 2);
+    await transport.fetchProjectMembers(1, "ad");
+    await transport.fetchProjectMilestones(1);
+    await transport.previewIssueMarkdown(1, "# hi");
+    await transport.updateIssueAssignees(1, 2, [5]);
+    await transport.updateIssueMilestone(1, 2, null);
+    await transport.updateIssueDescription(1, 2, "text", "2026-01-02T00:00:00.000Z");
     await transport.syncProject(1);
 
     expect(calls).toEqual({
@@ -264,6 +278,13 @@ describe("GitLab token forwarding", () => {
       fetchProjectLabels: [1, "glpat-me"],
       postIssueNote: [1, 2, "hi", "glpat-me"],
       updateIssueLabels: [1, 2, ["a"], ["b"], "glpat-me"],
+      fetchIssueEditState: [1, 2, "glpat-me"],
+      fetchProjectMembers: [1, "ad", "glpat-me"],
+      fetchProjectMilestones: [1, "glpat-me"],
+      previewIssueMarkdown: [1, "# hi", "glpat-me"],
+      updateIssueAssignees: [1, 2, [5], "glpat-me"],
+      updateIssueMilestone: [1, 2, null, "glpat-me"],
+      updateIssueDescription: [1, 2, "text", "2026-01-02T00:00:00.000Z", "glpat-me"],
       syncProject: [1, "glpat-me"],
     });
   });

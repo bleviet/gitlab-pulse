@@ -9,7 +9,10 @@ import type {
   DashboardPayload,
   GitLabUser,
   IssueDetail,
+  IssueEditState,
   IssueLabel,
+  IssueMember,
+  IssueMilestone,
   ProjectSyncResponse,
   RuleDeleteResponse,
   RulePreviewResponse,
@@ -63,6 +66,13 @@ type GitLabCalls =
   | "fetchProjectLabels"
   | "postIssueNote"
   | "updateIssueLabels"
+  | "fetchIssueEditState"
+  | "fetchProjectMembers"
+  | "fetchProjectMilestones"
+  | "previewIssueMarkdown"
+  | "updateIssueAssignees"
+  | "updateIssueMilestone"
+  | "updateIssueDescription"
   | "syncProject";
 
 /**
@@ -92,6 +102,41 @@ export type PulseTransportHandlers = Omit<PulseTransport, GitLabCalls | "subscri
     iid: number,
     add: string[],
     remove: string[],
+    userToken?: string | null,
+  ): Promise<IssueDetail>;
+  fetchIssueEditState(
+    projectId: number,
+    iid: number,
+    userToken?: string | null,
+  ): Promise<IssueEditState>;
+  fetchProjectMembers(
+    projectId: number,
+    query: string,
+    userToken?: string | null,
+  ): Promise<IssueMember[]>;
+  fetchProjectMilestones(projectId: number, userToken?: string | null): Promise<IssueMilestone[]>;
+  previewIssueMarkdown(
+    projectId: number,
+    text: string,
+    userToken?: string | null,
+  ): Promise<{ html: string }>;
+  updateIssueAssignees(
+    projectId: number,
+    iid: number,
+    assigneeIds: number[],
+    userToken?: string | null,
+  ): Promise<IssueDetail>;
+  updateIssueMilestone(
+    projectId: number,
+    iid: number,
+    milestoneId: number | null,
+    userToken?: string | null,
+  ): Promise<IssueDetail>;
+  updateIssueDescription(
+    projectId: number,
+    iid: number,
+    description: string,
+    updatedAt: string,
     userToken?: string | null,
   ): Promise<IssueDetail>;
   syncProject(projectId: number, userToken?: string | null): Promise<ProjectSyncResponse>;
@@ -396,6 +441,53 @@ export class VsCodeBridgeTransport implements PulseTransport {
     remove: string[],
   ): Promise<IssueDetail> {
     return this.rpc.call("updateIssueLabels", [projectId, iid, add, remove, getGitLabToken()]);
+  }
+
+  fetchIssueEditState(projectId: number, iid: number): Promise<IssueEditState> {
+    return this.rpc.call("fetchIssueEditState", [projectId, iid, getGitLabToken()]);
+  }
+
+  fetchProjectMembers(projectId: number, query: string): Promise<IssueMember[]> {
+    return this.rpc.call("fetchProjectMembers", [projectId, query, getGitLabToken()]);
+  }
+
+  fetchProjectMilestones(projectId: number): Promise<IssueMilestone[]> {
+    return this.rpc.call("fetchProjectMilestones", [projectId, getGitLabToken()]);
+  }
+
+  previewIssueMarkdown(projectId: number, text: string): Promise<{ html: string }> {
+    return this.rpc.call("previewIssueMarkdown", [projectId, text, getGitLabToken()]);
+  }
+
+  updateIssueAssignees(
+    projectId: number,
+    iid: number,
+    assigneeIds: number[],
+  ): Promise<IssueDetail> {
+    return this.rpc.call("updateIssueAssignees", [projectId, iid, assigneeIds, getGitLabToken()]);
+  }
+
+  updateIssueMilestone(
+    projectId: number,
+    iid: number,
+    milestoneId: number | null,
+  ): Promise<IssueDetail> {
+    return this.rpc.call("updateIssueMilestone", [projectId, iid, milestoneId, getGitLabToken()]);
+  }
+
+  updateIssueDescription(
+    projectId: number,
+    iid: number,
+    description: string,
+    updatedAt: string,
+  ): Promise<IssueDetail> {
+    return this.rpc.call("updateIssueDescription", [
+      projectId,
+      iid,
+      description,
+      updatedAt,
+      getGitLabToken(),
+    ]);
   }
 
   syncProject(projectId: number): Promise<ProjectSyncResponse> {

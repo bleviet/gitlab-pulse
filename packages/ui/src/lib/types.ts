@@ -113,6 +113,28 @@ export interface GitLabUser {
   web_url: string | null;
 }
 
+/** A project member who can be assigned to an issue (Node server only). */
+export interface IssueMember extends GitLabUser {
+  id: number;
+}
+
+/** A milestone an issue can be moved to; `from_group` marks one inherited from a parent group. */
+export interface IssueMilestone {
+  id: number;
+  title: string;
+  state: "active" | "closed";
+  due_date: string | null;
+  from_group: boolean;
+}
+
+/** Raw Markdown, ids and the `updated_at` a description save is checked against (Node server only). */
+export interface IssueEditState {
+  description: string;
+  updated_at: string;
+  assignees: IssueMember[];
+  milestone_id: number | null;
+}
+
 export interface IssueLabel {
   name: string;
   color: string;

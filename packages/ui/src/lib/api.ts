@@ -4,7 +4,10 @@ import type {
   DashboardPayload,
   GitLabUser,
   IssueDetail,
+  IssueEditState,
   IssueLabel,
+  IssueMember,
+  IssueMilestone,
   ProjectSyncResponse,
   RuleDeleteResponse,
   RulePreviewResponse,
@@ -168,6 +171,47 @@ export function updateIssueLabels(
   remove: string[],
 ): Promise<IssueDetail> {
   return activeTransport.updateIssueLabels(projectId, iid, add, remove);
+}
+
+export function fetchIssueEditState(projectId: number, iid: number): Promise<IssueEditState> {
+  return activeTransport.fetchIssueEditState(projectId, iid);
+}
+
+export function fetchProjectMembers(projectId: number, query: string): Promise<IssueMember[]> {
+  return activeTransport.fetchProjectMembers(projectId, query);
+}
+
+export function fetchProjectMilestones(projectId: number): Promise<IssueMilestone[]> {
+  return activeTransport.fetchProjectMilestones(projectId);
+}
+
+export function previewIssueMarkdown(projectId: number, text: string): Promise<{ html: string }> {
+  return activeTransport.previewIssueMarkdown(projectId, text);
+}
+
+export function updateIssueAssignees(
+  projectId: number,
+  iid: number,
+  assigneeIds: number[],
+): Promise<IssueDetail> {
+  return activeTransport.updateIssueAssignees(projectId, iid, assigneeIds);
+}
+
+export function updateIssueMilestone(
+  projectId: number,
+  iid: number,
+  milestoneId: number | null,
+): Promise<IssueDetail> {
+  return activeTransport.updateIssueMilestone(projectId, iid, milestoneId);
+}
+
+export function updateIssueDescription(
+  projectId: number,
+  iid: number,
+  description: string,
+  updatedAt: string,
+): Promise<IssueDetail> {
+  return activeTransport.updateIssueDescription(projectId, iid, description, updatedAt);
 }
 
 export function syncProject(projectId: number): Promise<ProjectSyncResponse> {
