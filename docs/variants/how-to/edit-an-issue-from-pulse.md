@@ -48,7 +48,17 @@ An issue keeps one label per scope. When you tick `type::bug` while
 GitLab in the same update. Pulse does this on every GitLab plan. GitLab itself
 enforces one label per scope only on its paid plans.
 
-A name with an empty part (`::bug` or `type::`) is an ordinary label.
+Pulse treats a name with an empty part (`::bug` or `type::`) as an ordinary
+label. GitLab's own pattern treats `type::` as scoped, so such a label can look
+different in GitLab.
+
+Pulse reads the issue's labels just before it sends the update. If someone sets
+another label of the same scope in GitLab in the few moments between the two, Pulse
+does not see it and both labels can end up on the issue. This is rare. Fix it
+by editing the labels again.
+
+If you tick two labels of one scope in a request to the server (the picker does
+not allow it), the request is refused with `Add only one label per scope`.
 
 ## Assignees
 
@@ -59,9 +69,11 @@ A name with an empty part (`::bug` or `type::`) is an ordinary label.
 4. Click **Save**.
 
 How many assignees an issue can have depends on your GitLab plan. GitLab Free
-allows one. If you pick two, GitLab saves only one, and Pulse says
-`GitLab kept 1 of 2 assignees. Your GitLab plan may allow only one assignee per
-issue.` The panel always shows what GitLab saved. Premium and Ultimate keep all
+allows one and keeps the first one it is sent. Pulse sends the people you newly
+ticked first, so on Free a change of assignee keeps the new person. If you pick
+two, GitLab saves only one, and Pulse says `GitLab kept 1 of 2 assignees
+(@name). Your GitLab plan may allow only one assignee per issue.` The panel
+always shows what GitLab saved. Premium and Ultimate keep all
 of them.
 
 The list shows the first 300 members that match. Type more of the name to
@@ -87,8 +99,8 @@ narrow it.
 ### When someone else changed the issue
 
 Pulse remembers when the issue last changed in GitLab at the moment you start
-editing. When you save, it checks that time again. If the issue changed in
-between, even by someone adding a label, nothing is saved and you see:
+editing. When you save, it checks that time again. If it moved and Pulse has not
+loaded the new state since, nothing is saved and you see:
 
 ```text
 This issue was changed in GitLab since you opened it. Reload to see the latest version.
@@ -98,9 +110,12 @@ Your draft stays in the box. Copy it if it is long, then click **Reload**. Pulse
 loads the issue again and closes the editor. Open the editor again and redo the
 edit on top of the new text.
 
-A comment or label change you make yourself in Pulse while the editor is open
-does not trigger this message. Pulse follows the new time as long as the
-description is unchanged in GitLab.
+If you add a comment or change a label in Pulse while the editor is open, Pulse
+loads the issue again. As long as the description in GitLab is still the text
+you started from, it follows the new time and your save goes through. If the
+description itself was changed by someone else, you get the message above. A
+change in GitLab that Pulse has not loaded yet, even a label added by someone
+else, also gives the message.
 
 The check cannot see an edit made in the very moment between the check and the
 save. GitLab offers no way to make that part atomic.
@@ -116,3 +131,4 @@ save. GitLab offers no way to make that part atomic.
 | `GitLab request failed.` | GitLab refused the change or could not be reached. Try again, or make the change in GitLab. |
 | `This issue was changed in GitLab since you opened it. Reload to see the latest version.` | See [When someone else changed the issue](#when-someone-else-changed-the-issue). |
 | No **Edit assignees**, **Edit milestone** or **Edit description** | The server does not support editing (the older Python image), or the token is missing. See [What you need](#what-you-need). |
+| `Editing assignees, milestone and description is unavailable: <reason>` | The server could not read the issue for editing. Read the reason: a rejected token, missing rights, or GitLab not answering. Labels can still be edited. |
