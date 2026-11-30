@@ -45,7 +45,7 @@ Run these from the repository root. They need Node.js 22 and `npm ci` first.
 | `npm run dev:server` | The same, with rebuild and restart on changes. |
 | `npm run dev:ui` | Starts the web page dev server on port 5173, passing `/api` to port 8501. |
 | `npm run build:ui` | Builds the web page into `packages/ui/dist`. |
-| `npm run test:contract` | Builds core and the server, then runs the contract tests against both servers. Needs `uv`. |
+| `npm run test:contract` | Builds core and the server, then runs the contract tests against the server and a mock GitLab. |
 | `npm run seed -- <flags>` | Creates synthetic issues in `pulse.db`. |
 | `npm run data -- <flags>` | Manages synthetic data. Without flags it opens an interactive menu. |
 | `npm run export-demo -- <flags>` | Writes the static demo data file. Run `npm run build:demo -w @gitlab-pulse/ui` first. |

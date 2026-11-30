@@ -305,5 +305,17 @@ export function spaAndFallback(ctx: () => Ctx): void {
       expect(reply.text).not.toContain("root:");
       expect(reply.text).not.toContain("gitlab-pulse-workspace");
     });
+
+    // URL normalization turns `/%2e%2e/%2e%2e/etc/passwd` into an SPA route (index.html, 200); the
+    // other encoded traversal paths are unknown files and answer 404.
+    it.each([
+      ["/%2e%2e/%2e%2e/etc/passwd", 200],
+      ["/..%2f..%2fpackage.json", 404],
+      ["/..%2f..%2f..%2f..%2fetc%2fpasswd", 404],
+    ])("answers the traversal path %s with %i", async (path, status) => {
+      const reply = await rawRequest(ctx().server.baseUrl, "GET", path);
+      expect(reply.status).toBe(status);
+      if (status === 200) expect(reply.headers.get("content-type")).toMatch(/^text\/html/);
+    });
   });
 }

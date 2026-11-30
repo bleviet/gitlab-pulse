@@ -125,7 +125,7 @@ export class ServerHandle {
 
   /** Directory the server keeps its data in (`DATA_DIR`). */
   get dataDir(): string {
-    return join(this.rootDir, "ts-data");
+    return join(this.rootDir, "data");
   }
 
   get logs(): string {

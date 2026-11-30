@@ -264,12 +264,11 @@ export function gitlabUploads(ctx: () => Ctx): void {
     // URL normalization resolves `.` and `..` before routing, so these end in the unknown-API-path 404.
     const DOT_NAMES = ["..", "%2E%2E", "."];
 
-    it.each(DOT_NAMES)("never forwards the file name %s to GitLab", async (name) => {
+    it.each(DOT_NAMES)("never forwards the file name %s to GitLab and answers 404", async (name) => {
       const { server, mock } = ctx();
       const since = mock.requests.length;
       const reply = await rawRequest(server.baseUrl, "GET", `/api/gitlab/projects/99/uploads/${SECRETS.png}/${name}`);
-      expect(reply.status, reply.text.slice(0, 200)).toBeGreaterThanOrEqual(400);
-      expect(reply.status).toBeLessThan(500);
+      expect(reply.status, reply.text.slice(0, 200)).toBe(404);
       expect(mock.requests.length).toBe(since);
     });
 

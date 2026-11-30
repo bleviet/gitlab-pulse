@@ -28,8 +28,6 @@ substitution in `.env`.
 | `PULSE_ALLOW_DEFAULT_ADMIN_PASSWORD` | unset | `1` allows the default password even when `HOST` is not local. For local tests only. |
 | `SEED_LOCAL_DATA` | unset | `true` (exactly) creates 1000 made-up issues in projects 101, 102 and 103 at start, with some errors on purpose. See the rules below. |
 
-`.env.example` also lists `OLLAMA_ENDPOINT`. The Node server does not read it.
-
 ### The admin password guard
 
 If `HOST` is not a local address (`127.x`, `::1` or `localhost`) and

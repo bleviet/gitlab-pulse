@@ -40,9 +40,7 @@ check_prerequisites() {
         log_error "Node.js (>=22.5, see .nvmrc) and npm are required."
         exit 1
     fi
-    local major
-    major="$(node -p 'process.versions.node.split(".")[0]')"
-    if [ "$major" -lt 22 ]; then
+    if ! node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 5) ? 0 : 1)'; then
         log_error "Node.js >=22.5 is required (found $(node -v))."
         exit 1
     fi
