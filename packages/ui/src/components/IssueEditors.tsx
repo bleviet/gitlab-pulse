@@ -102,7 +102,9 @@ export function AssigneePicker({ projectId, current, onApply, onCancel }: Assign
     setBusy(true);
     setError(null);
     try {
-      await onApply(Array.from(selected.keys()));
+      // GitLab Free keeps only the first id, so newly ticked members go first and a reassign keeps the new person.
+      const added = Array.from(selected.keys()).filter((id) => !currentIds.includes(id));
+      await onApply([...added, ...currentIds.filter((id) => selected.has(id))]);
     } catch (err) {
       setError(errorMessage(err, "Could not update assignees"));
       setBusy(false);
@@ -167,6 +169,8 @@ interface MilestonePickerProps {
   onApply: (milestoneId: number | null) => Promise<void>;
   onCancel: () => void;
 }
+
+const lineFeeds = (text: string): string => text.replace(/\r\n?/g, "\n");
 
 function milestoneLabel(milestone: IssueMilestone): string {
   const notes = [
@@ -233,7 +237,7 @@ export function MilestonePicker({
         className="issue-drawer-input"
         aria-label="Milestone"
         value={selected === null ? "" : String(selected)}
-        disabled={milestones === null}
+        disabled={milestones === null && !loadError}
         onChange={(e) => setSelected(e.target.value === "" ? null : Number(e.target.value))}
       >
         <option value="">No milestone</option>
@@ -310,7 +314,7 @@ export function DescriptionEditor({
   // A save elsewhere in Pulse (a comment, a label) moves `updated_at`; the draft is still based on the
   // same text, so the check follows it. A changed text keeps the loaded `updated_at` and ends in a conflict.
   useEffect(() => {
-    if (state.description === base.description) {
+    if (lineFeeds(state.description) === lineFeeds(base.description)) {
       setBase((prev) => ({ ...prev, updatedAt: state.updated_at }));
     }
   }, [state, base.description]);
@@ -397,7 +401,7 @@ export function DescriptionEditor({
       )}
       <EditorButtons
         busy={busy}
-        unchanged={draft === base.description}
+        unchanged={lineFeeds(draft) === lineFeeds(base.description)}
         onCancel={onCancel}
         onApply={() => void handleApply()}
       />

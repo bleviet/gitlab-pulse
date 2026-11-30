@@ -857,6 +857,7 @@ function IssueGitLab({
   const [commentError, setCommentError] = useState<string | null>(null);
   const [editor, setEditor] = useState<IssueEditor | null>(null);
   const [edit, setEdit] = useState<IssueEditState | null>(null);
+  const [editError, setEditError] = useState<string | null>(null);
   const [reloads, setReloads] = useState(0);
   const [assigneeNotice, setAssigneeNotice] = useState<string | null>(null);
   const [overrideOpen, setOverrideOpen] = useState(false);
@@ -890,20 +891,27 @@ function IssueGitLab({
   const detail = state.status === "loaded" ? state.detail : null;
   const { canWrite } = account;
 
-  // Only the Node server answers this; a Python server (or any failure) leaves `edit` null and the
-  // assignee, milestone and description editors hidden. Read again after every write, which moves `updated_at`.
+  // Only the Node server answers this. A 404 or 405 means a server without the editors (a Python
+  // server) and hides them silently; any other failure hides them too but says why. Read again
+  // after every write, which moves `updated_at`.
   useEffect(() => {
     if (!detail || !canWrite) {
       setEdit(null);
+      setEditError(null);
       return;
     }
     let cancelled = false;
     fetchIssueEditState(issue.project_id, issue.iid)
       .then((next) => {
-        if (!cancelled) setEdit(next);
+        if (cancelled) return;
+        setEdit(next);
+        setEditError(null);
       })
-      .catch(() => {
-        if (!cancelled) setEdit(null);
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setEdit(null);
+        const unsupported = err instanceof ApiError && (err.status === 404 || err.status === 405);
+        setEditError(unsupported ? null : errorMessage(err, "GitLab could not be reached"));
       });
     return () => {
       cancelled = true;
@@ -953,7 +961,8 @@ function IssueGitLab({
       setEditor(null);
       setAssigneeNotice(
         updated.assignees.length < assigneeIds.length
-          ? `GitLab kept ${updated.assignees.length} of ${assigneeIds.length} assignees. ` +
+          ? `GitLab kept ${updated.assignees.length} of ${assigneeIds.length} assignees ` +
+              `(${updated.assignees.map((a) => `@${a.username}`).join(", ") || "none"}). ` +
               "Your GitLab plan may allow only one assignee per issue."
           : null,
       );
@@ -1080,6 +1089,11 @@ function IssueGitLab({
               </dd>
             </dl>
             {assigneeNotice && <p className="issue-drawer-dim">{assigneeNotice}</p>}
+            {editError && (
+              <p className="issue-drawer-dim">
+                Editing assignees, milestone and description is unavailable: {editError}
+              </p>
+            )}
             {editor === "labels" && (
               <LabelPicker
                 current={detail.labels}

@@ -42,6 +42,7 @@ const issue = {
 } as unknown as IssueItem;
 
 const ADA: IssueMember = { id: 11, name: "Ada Lovelace", username: "ada", avatar_url: null, web_url: null };
+const HOPPER: IssueMember = { id: 13, name: "Hopper Jr", username: "hopper", avatar_url: null, web_url: null };
 const GRACE: IssueMember = { id: 12, name: "Grace Hopper", username: "grace", avatar_url: null, web_url: null };
 
 function makeDetail(overrides: Partial<IssueDetail> = {}): IssueDetail {
@@ -199,6 +200,27 @@ describe("edit controls", () => {
     expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith("/edit"))).toBe(false);
   });
 
+  it.each([401, 403, 502])("explain a %i from the edit state instead of hiding the editors silently", async (status) => {
+    mockFetch({
+      [USER]: () => json(ME),
+      [DETAIL]: () => json(makeDetail()),
+      [EDIT_ROUTE]: () => json({ detail: "GitLab denied this action for your account." }, status),
+    });
+    renderDrawer();
+
+    expect(await screen.findByText(/Editing assignees, milestone and description is unavailable: GitLab denied/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /edit assignees/i })).not.toBeInTheDocument();
+  });
+
+  it.each([404, 405])("stay silently hidden for a %i, a server without editors", async (status) => {
+    mockFetch({ [USER]: () => json(ME), [DETAIL]: () => json(makeDetail()), [EDIT_ROUTE]: () => json({ detail: "Not Found" }, status) });
+    renderDrawer();
+
+    expect(await screen.findByText("Steps to reproduce")).toBeInTheDocument();
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledWith(`${P}/issues/7/edit`, expect.anything()));
+    expect(screen.queryByText(/is unavailable/)).not.toBeInTheDocument();
+  });
+
   it("appear when the server answers the edit state", async () => {
     mockFetch({ [USER]: () => json(ME), [DETAIL]: () => json(makeDetail()), [EDIT_ROUTE]: () => json(EDIT) });
     renderDrawer();
@@ -237,9 +259,26 @@ describe("assignee editor", () => {
     fireEvent.click(save);
 
     await waitFor(() => expect(screen.queryByRole("group", { name: "Edit assignees" })).toBeNull());
-    expect(body(fetchMock, "PUT", "/issues/7/assignees")).toEqual({ assignee_ids: [11, 12] });
+    expect(body(fetchMock, "PUT", "/issues/7/assignees")).toEqual({ assignee_ids: [12, 11] });
     expect(screen.queryByText(/GitLab kept/)).not.toBeInTheDocument();
     await waitFor(() => expect(onDataChanged).toHaveBeenCalled());
+  });
+
+  it("sends newly ticked members first, so a plan that keeps one assignee keeps the new person", async () => {
+    const fetchMock = mockFetch({
+      ...routes(() => json(makeDetail({ assignees: [GRACE] }))),
+      [`GET ${P}/members?query=`]: () => json([ADA, GRACE, HOPPER]),
+    });
+    renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: /edit assignees/i }));
+    const panel = await screen.findByRole("group", { name: "Edit assignees" });
+    fireEvent.click(await within(panel).findByRole("checkbox", { name: /Hopper Jr/ }));
+    fireEvent.click(within(panel).getByRole("checkbox", { name: /Grace Hopper/ }));
+    fireEvent.click(within(panel).getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText(/GitLab kept 1 of 3 assignees \(@grace\)/)).toBeInTheDocument();
+    expect(body(fetchMock, "PUT", "/issues/7/assignees")).toEqual({ assignee_ids: [13, 12, 11] });
   });
 
   it("searches the members by the typed text", async () => {
@@ -278,7 +317,7 @@ describe("assignee editor", () => {
     fireEvent.click(await within(panel).findByRole("checkbox", { name: /Grace Hopper/ }));
     fireEvent.click(within(panel).getByRole("button", { name: "Save" }));
 
-    expect(await screen.findByText(/GitLab kept 1 of 2 assignees/)).toBeInTheDocument();
+    expect(await screen.findByText(/GitLab kept 1 of 2 assignees \(@ada\)/)).toBeInTheDocument();
     expect(screen.getByText("@ada")).toBeInTheDocument();
   });
 
@@ -335,6 +374,24 @@ describe("milestone editor", () => {
     fireEvent.click(await screen.findByRole("button", { name: /edit milestone/i }));
     const select = await screen.findByRole("combobox", { name: "Milestone" });
     await waitFor(() => expect(select).toBeEnabled());
+    fireEvent.change(select, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(screen.queryByRole("combobox", { name: "Milestone" })).toBeNull());
+    expect(body(fetchMock, "PUT", "/issues/7/milestone")).toEqual({ milestone_id: null });
+  });
+
+  it("still lets the user clear the milestone when the list could not be loaded", async () => {
+    const fetchMock = mockFetch({
+      ...routes(() => json(makeDetail({ milestone: null }))),
+      [`GET ${P}/milestones`]: () => json({ detail: "GitLab request failed." }, 502),
+    });
+    renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: /edit milestone/i }));
+    expect(await screen.findByText("GitLab request failed.")).toBeInTheDocument();
+    const select = screen.getByRole("combobox", { name: "Milestone" });
+    expect(select).toBeEnabled();
     fireEvent.change(select, { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
@@ -415,6 +472,25 @@ describe("description editor", () => {
     await waitFor(() => expect(preview).toHaveTextContent("safe"));
     expect(preview.querySelector("script")).toBeNull();
     expect(preview.querySelector("[onerror]")).toBeNull();
+  });
+
+  it("does not treat line endings as a change", async () => {
+    mockFetch(
+      routes(() => json(makeDetail()), {
+        [EDIT_ROUTE]: () => json({ ...EDIT, description: "line one\r\nline two" }),
+      }),
+    );
+    renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: /edit description/i }));
+    const textarea = await screen.findByRole("textbox", { name: "Description" });
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+
+    fireEvent.change(textarea, { target: { value: "line one\nline two" } });
+    expect(save).toBeDisabled();
+    fireEvent.change(textarea, { target: { value: "line one\nline 2" } });
+    expect(save).toBeEnabled();
   });
 
   it("discards the draft on Cancel without a request", async () => {
