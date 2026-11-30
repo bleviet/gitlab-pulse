@@ -5,9 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { asObject, expectDetail, expectJson, expectReply } from "../../src/context.js";
 import type { Ctx } from "../../src/context.js";
-import { itKnownDifference } from "../../src/known.js";
 import { REPO_ROOT } from "../../src/servers.js";
-import type { Target } from "../../src/servers.js";
 import { rawRequest } from "../../src/http.js";
 import {
   dashboardPayload,
@@ -167,7 +165,7 @@ export function dashboard(ctx: () => Ctx): void {
 }
 
 export function rulesRead(ctx: () => Ctx): void {
-  const templatePath = join(REPO_ROOT, "app", "config", "rules", "default.yaml");
+  const templatePath = join(REPO_ROOT, "packages", "core", "templates", "rules", "default.yaml");
 
   describe("GET /api/rules and /api/rules/{name}/text", () => {
     it("lists the shipped template as the only rule set before any save", async () => {
@@ -231,7 +229,7 @@ export function rulesRead(ctx: () => Ctx): void {
   });
 }
 
-export function spaAndFallback(ctx: () => Ctx, target: Target): void {
+export function spaAndFallback(ctx: () => Ctx): void {
   describe("GET / and GET /{path}", () => {
     it("serves index.html at / with no-cache", async () => {
       const reply = await ctx().anon.get("/");
@@ -306,15 +304,6 @@ export function spaAndFallback(ctx: () => Ctx, target: Target): void {
       const reply = await rawRequest(ctx().server.baseUrl, "GET", path);
       expect(reply.text).not.toContain("root:");
       expect(reply.text).not.toContain("gitlab-pulse-workspace");
-    });
-
-    // KNOWN DIFFERENCE (ts): a normalized traversal path such as /%2e%2e/%2e%2e/etc/passwd
-    // falls through to the SPA index (200) instead of Python's 404. No file is exposed.
-    itKnownDifference(target, "ts")("answers traversal paths with 404", async () => {
-      for (const path of TRAVERSAL) {
-        const reply = await rawRequest(ctx().server.baseUrl, "GET", path);
-        expect(reply.status, path).toBe(404);
-      }
     });
   });
 }

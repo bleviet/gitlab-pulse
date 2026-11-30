@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { USER_TOKEN } from "../../src/dataset.js";
 import { asObject, expectDetail, expectReply } from "../../src/context.js";
 import type { Ctx } from "../../src/context.js";
-import type { Target } from "../../src/servers.js";
 import { arr, issueDetail, issueEditState, issueMember, issueMilestone, obj, str, validationError } from "../../src/shapes.js";
 
 const TOKEN = "X-GitLab-Token";
@@ -13,30 +12,9 @@ const STALE = "This issue was changed in GitLab since you opened it. Reload to s
 const ISSUE = "/api/gitlab/projects/99/issues/3";
 const PROJECT = "/api/gitlab/projects/99";
 
-/**
- * Editing assignees, milestone and description exists on the TypeScript server only: the Python
- * server is read-only for these fields and answers 404 or 405 for every one of these routes.
- */
-export function issueEditing(ctx: () => Ctx, target: Target): void {
-  if (target === "python") {
-    describe("issue editing (the Python server is read-only for these fields)", () => {
-      it.each([
-        ["GET", `${ISSUE}/edit`, undefined],
-        ["GET", `${PROJECT}/members?query=a`, undefined],
-        ["GET", `${PROJECT}/milestones`, undefined],
-        ["POST", `${PROJECT}/markdown`, { text: "x" }],
-        ["PUT", `${ISSUE}/assignees`, { assignee_ids: [2] }],
-        ["PUT", `${ISSUE}/milestone`, { milestone_id: null }],
-        ["PUT", `${ISSUE}/description`, { description: "x", updated_at: "2025-01-01T00:00:00Z" }],
-      ])("has no %s %s", async (method, path, json) => {
-        const reply = await ctx().anon.request(method, path, { json, headers: user });
-        expect([404, 405]).toContain(reply.status);
-      });
-    });
-    return;
-  }
-
-  describe("issue editing (TypeScript server only)", () => {
+/** Editing assignees, milestone and description with the user's own token. */
+export function issueEditing(ctx: () => Ctx): void {
+  describe("issue editing", () => {
     it("requires a user token on every route and never uses the server token", async () => {
       const { anon, mock } = ctx();
       const since = mock.requests.length;

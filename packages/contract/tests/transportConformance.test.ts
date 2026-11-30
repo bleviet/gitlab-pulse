@@ -55,7 +55,7 @@ import { normalize } from "../src/normalize.js";
 import { ADMIN_PASSWORD } from "../src/servers.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const RULES_TEMPLATE = resolve(here, "..", "..", "..", "app", "config", "rules");
+const RULES_TEMPLATE = resolve(here, "..", "..", "..", "packages", "core", "templates", "rules");
 const TOKEN_KEY = "pulse_gitlab_token";
 const realFetch = globalThis.fetch;
 
@@ -973,7 +973,7 @@ const CASES: Case[] = [
     expect: "ok",
     local: serverWriteFlag(),
   },
-  // -- GitLab: issue editors (Node server and its hosts only; the Python server has none of these)
+  // -- GitLab: issue editors (the Node server and its hosts)
   {
     method: "fetchIssueEditState",
     title: "answers 401 without a user token",

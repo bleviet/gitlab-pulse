@@ -3,7 +3,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startContext, stopContext, asObject, expectDetail, expectReply } from "../../src/context.js";
 import type { Ctx } from "../../src/context.js";
 import { DEFAULT_USER_TOKEN, USER_TOKEN } from "../../src/dataset.js";
-import type { Target } from "../../src/servers.js";
 import {
   adminJob,
   dashboardPayload,
@@ -15,10 +14,10 @@ import {
 const TOKEN = "X-GitLab-Token";
 
 /** Starts one extra server for a group of tests and stops it afterwards. */
-function withInstance(target: Target, options: Parameters<typeof startContext>[1]): () => Ctx {
+function withInstance(options: Parameters<typeof startContext>[0]): () => Ctx {
   let ctx: Ctx | undefined;
   beforeAll(async () => {
-    ctx = await startContext(target, options);
+    ctx = await startContext(options);
   });
   afterAll(async () => {
     await stopContext(ctx);
@@ -38,9 +37,9 @@ async function waitFor<T>(read: () => Promise<T>, done: (value: T) => boolean, t
   }
 }
 
-export function configuration(target: Target): void {
+export function configuration(): void {
   describe("GITLAB_DEFAULT_USER_TOKEN", () => {
-    const get = withInstance(target, { sync: false, defaultUserToken: DEFAULT_USER_TOKEN });
+    const get = withInstance({ sync: false, defaultUserToken: DEFAULT_USER_TOKEN });
 
     it("stands in for the user's token on reads, so GET /user needs no header", async () => {
       const reply = await get().anon.get("/api/gitlab/user");
@@ -79,7 +78,7 @@ export function configuration(target: Target): void {
   });
 
   describe("without GITLAB_TOKEN", () => {
-    const get = withInstance(target, { sync: false, gitlabToken: "" });
+    const get = withInstance({ sync: false, gitlabToken: "" });
 
     it("answers 401 'No GitLab token available.' for reads without a user token", async () => {
       const { anon } = get();
@@ -95,7 +94,7 @@ export function configuration(target: Target): void {
 
   describe("PROJECT_IDS", () => {
     it("errors from run/collector when it is unset and nothing was synced before", async () => {
-      const ctx = await startContext(target, { sync: false, projectIds: "" });
+      const ctx = await startContext({ sync: false, projectIds: "" });
       try {
         const reply = await ctx.admin.post("/api/admin/run/collector");
         expectReply(reply, 200, adminJob);
@@ -109,7 +108,7 @@ export function configuration(target: Target): void {
     });
 
     it("falls back to previously synced projects when it is unset", async () => {
-      const ctx = await startContext(target, { projectIds: "99" });
+      const ctx = await startContext({ projectIds: "99" });
       let restarted: Awaited<ReturnType<Ctx["server"]["restart"]>> | undefined;
       try {
         const count = async (client: Ctx["anon"]): Promise<number> =>
@@ -121,7 +120,6 @@ export function configuration(target: Target): void {
         const collector = await restarted.client.post("/api/admin/run/collector");
         expectReply(collector, 200, adminJob);
         expect(asObject(collector.json).success).toBe(true);
-        if (target === "python") expectReply(await restarted.client.post("/api/admin/run/processor"), 200, adminJob);
         const contacted = ctx.mock.requests.some(
           (r) => r.path.startsWith("/api/v4/projects/99") || JSON.stringify(r.body).includes("acme/web"),
         );
@@ -134,13 +132,12 @@ export function configuration(target: Target): void {
     });
 
     it("skips a failing project and records its error without failing the others", async () => {
-      const ctx = await startContext(target, { sync: false, projectIds: "99,104,999,101" });
+      const ctx = await startContext({ sync: false, projectIds: "99,104,999,101" });
       try {
         await ctx.server.login();
         const collector = await ctx.server.client.post("/api/admin/run/collector");
         expectReply(collector, 200, adminJob);
         expect(asObject(collector.json).success, "one failing project does not fail the job").toBe(true);
-        if (target === "python") expectReply(await ctx.server.client.post("/api/admin/run/processor"), 200, adminJob);
         const body = asObject((await ctx.anon.get("/api/dashboard")).json);
         expect((body.issues as unknown[]).length).toBe(26);
         const projects = new Map(
@@ -163,7 +160,7 @@ export function configuration(target: Target): void {
 
   describe("SYNC_INTERVAL_MINUTES and FULL_SYNC_INTERVAL_HOURS", () => {
     it("enables the scheduler, which syncs on its own and reports its state", async () => {
-      const ctx = await startContext(target, { sync: false, syncIntervalMinutes: "600", fullSyncIntervalHours: "12" });
+      const ctx = await startContext({ sync: false, syncIntervalMinutes: "600", fullSyncIntervalHours: "12" });
       try {
         const first = await ctx.anon.get("/api/sync/status");
         expectReply(first, 200, syncSchedulerStatus);
@@ -184,7 +181,7 @@ export function configuration(target: Target): void {
     });
 
     it("defaults the full sync interval to 24 hours", async () => {
-      const ctx = await startContext(target, { sync: false, syncIntervalMinutes: "30", projectIds: "" });
+      const ctx = await startContext({ sync: false, syncIntervalMinutes: "30", projectIds: "" });
       try {
         const reply = await ctx.anon.get("/api/sync/status");
         expect(reply.json).toMatchObject({ enabled: true, interval_minutes: 30, full_sync_interval_hours: 24 });
@@ -194,7 +191,7 @@ export function configuration(target: Target): void {
     });
 
     it.each(["0", "-5"])("disables the scheduler for SYNC_INTERVAL_MINUTES=%s", async (value) => {
-      const ctx = await startContext(target, { sync: false, syncIntervalMinutes: value, projectIds: "" });
+      const ctx = await startContext({ sync: false, syncIntervalMinutes: value, projectIds: "" });
       try {
         const reply = await ctx.anon.get("/api/sync/status");
         expect(reply.json).toMatchObject({ enabled: false, interval_minutes: 0 });
@@ -206,7 +203,7 @@ export function configuration(target: Target): void {
 
   describe("ADMIN_PASSWORD", () => {
     it("accepts only the configured password", async () => {
-      const ctx = await startContext(target, { sync: false, adminPassword: "s3cret-contract", projectIds: "" });
+      const ctx = await startContext({ sync: false, adminPassword: "s3cret-contract", projectIds: "" });
       try {
         expectDetail(await ctx.anon.login("admin"), 401, "Invalid admin password.");
         expectDetail(await ctx.anon.login("contract-admin-pw"), 401, "Invalid admin password.");

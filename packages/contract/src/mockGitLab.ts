@@ -1,7 +1,7 @@
 /**
  * A real HTTP server that implements the GitLab REST v4 and GraphQL endpoints
- * both collectors (python-gitlab / httpx and the TypeScript `GitLabClient`)
- * and both live drawer clients use, backed by the in-memory dataset.
+ * the TypeScript `GitLabClient` (sync and the live drawer operations) uses,
+ * backed by the in-memory dataset.
  */
 
 import { createHash } from "node:crypto";
@@ -364,7 +364,7 @@ export class MockGitLab {
 
   // ---- REST: lists -------------------------------------------------------------
 
-  /** Paginates `items` with the headers GitLab and python-gitlab rely on. */
+  /** Paginates `items` with the headers GitLab sends. */
   private paginate(
     project: MockProject,
     items: readonly unknown[],
