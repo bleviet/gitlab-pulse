@@ -1,20 +1,20 @@
 /**
- * Revisioned rule file store. Port of `app/processor/rule_store.py`.
+ * Revisioned rule file store.
  *
  * `RuleStore` reads and writes rule files through a `RuleFileStore`, so the
  * same code runs on Node `fs`, Tauri, and the VS Code host. File content,
  * revisions (SHA-256 of the UTF-8 bytes), the `.history/<name>-<stamp>.yaml`
- * snapshot scheme, and `dump_rule` output follow the Python store byte for
- * byte, so a data directory can be shared with the Python server.
+ * snapshot scheme, and `dumpRule` output are those of the retired Python
+ * store byte for byte, so rule files written by it keep their revisions.
  *
- * Differences from Python:
+ * Differences from that store:
  * - Revisions and snapshots go through a decoded string, so a file that is not
- *   valid UTF-8 gets a different revision than Python computes.
+ *   valid UTF-8 gets a different revision than the Python store computed.
  * - Messages that come from the YAML parser or from `re.compile` (the YAML
  *   syntax error and the reason a regex is invalid) use the TypeScript
- *   libraries' wording and lack Python's "at position N" suffix. Paths and all
+ *   libraries' wording and lack the Python store's "at position N" suffix. Paths and all
  *   other messages are identical.
- * - A `regex:` pattern that Python accepts but the TypeScript translator
+ * - A `regex:` pattern that Python's `re` accepts but the TypeScript translator
  *   rejects (see `regex.ts`) is reported as a problem, because it would
  *   silently never match here.
  * - `dumpRule` writes whole-number floats in `colors` as integers
@@ -68,7 +68,7 @@ export interface RuleVersion {
   /** Snapshot stamp (`20260121T093015123456Z`) or `template`. */
   id: string;
   kind: "history" | "template";
-  /** Python `datetime.isoformat()` of the snapshot time, null for the template. */
+  /** ISO timestamp (`+00:00`) of the snapshot time, null for the template. */
   savedAt: string | null;
 }
 
@@ -86,7 +86,7 @@ export interface ImportResult {
 }
 
 export interface RuleStoreOptions {
-  /** Read-only template files, used until the first save (like `app/config/rules/`). */
+  /** Read-only template files, used until the first save (like `packages/core/templates/rules/`). */
   template?: RuleFileStore;
   /** Clock for snapshot stamps. */
   now?: () => Date;
@@ -140,7 +140,7 @@ function pyStrip(text: string): string {
   return text.replace(PY_STRIP, "");
 }
 
-/** Orders strings by code point, like Python (JavaScript compares UTF-16 units). */
+/** Orders strings by code point, like Python's `sorted` (JavaScript compares UTF-16 units). */
 function compareCodePoints(a: string, b: string): number {
   const x = Array.from(a);
   const y = Array.from(b);
@@ -1023,7 +1023,7 @@ function stamp(micros: number): string {
   return `${iso.slice(0, 19).replace(/[-:]/g, "")}${fraction}Z`;
 }
 
-/** Python `datetime.isoformat()` for a snapshot stamp (UTC, `+00:00`). */
+/** ISO timestamp for a snapshot stamp (UTC, `+00:00`). */
 function stampToIso(id: string): string | null {
   const parts =
     /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})(\d{6})Z$/.exec(id);
@@ -1276,9 +1276,9 @@ export class RuleStore {
    * existing, loadable rule set are not reported again.
    *
    * `exemptColorsOfAnySet` (default true) also accepts colours equal to those of
-   * any stored rule set when no loadable rule set has this name. Python
-   * (`rules_api.py`) does that only when creating a rule set from the editor;
-   * every other path (save, preview, text save, import) passes false.
+   * any stored rule set when no loadable rule set has this name. Only creating
+   * a rule set from the editor does that; every other path (save, preview,
+   * text save, import) passes false.
    */
   async validateDraft(
     name: string,

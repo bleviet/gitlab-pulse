@@ -1391,11 +1391,11 @@
           <div class="marquee-track">
             <ul>
               <li>GitLab.com</li><li>Self-managed GitLab</li><li>REST API</li><li>GraphQL</li><li>YAML rules</li>
-              <li>In-UI rule editor</li><li>7 light/dark themes</li><li>Parquet</li><li>FastAPI</li><li>React</li><li>TypeScript</li><li>Docker</li><li>uv</li>
+              <li>In-UI rule editor</li><li>7 light/dark themes</li><li>SQLite</li><li>Node.js</li><li>React</li><li>TypeScript</li><li>Docker</li>
               <li aria-hidden="true">GitLab.com</li><li aria-hidden="true">Self-managed GitLab</li>
               <li aria-hidden="true">REST API</li><li aria-hidden="true">GraphQL</li><li aria-hidden="true">YAML rules</li>
-              <li aria-hidden="true">In-UI rule editor</li><li aria-hidden="true">7 light/dark themes</li><li aria-hidden="true">Parquet</li><li aria-hidden="true">FastAPI</li><li aria-hidden="true">React</li><li aria-hidden="true">TypeScript</li>
-              <li aria-hidden="true">Docker</li><li aria-hidden="true">uv</li>
+              <li aria-hidden="true">In-UI rule editor</li><li aria-hidden="true">7 light/dark themes</li><li aria-hidden="true">SQLite</li><li aria-hidden="true">Node.js</li><li aria-hidden="true">React</li><li aria-hidden="true">TypeScript</li>
+              <li aria-hidden="true">Docker</li>
             </ul>
           </div>
         </div>
@@ -1654,25 +1654,25 @@
       <div class="split reveal">
         <h2>Your issues stay on your machine.</h2>
         <div class="split-side">
-          <p>A collector pulls issues from the GitLab REST and GraphQL APIs, a processor applies your YAML rules and
-            writes Parquet files, and the FastAPI + React dashboard serves them. Nothing leaves the machine it runs on.</p>
+          <p>A Node server pulls issues from the GitLab REST and GraphQL APIs into a local SQLite file, applies your YAML
+            rules, and serves the React dashboard. Nothing leaves the machine it runs on.</p>
         </div>
       </div>
       <article class="card big headless reveal">
         <div class="pad">
           <h3>Three commands from GitLab to dashboard</h3>
-          <p>Give the collector a GitLab URL, a token with the <code>read_api</code> scope, and the project IDs. Later
+          <p>Give the server a GitLab URL, a token with the <code>read_api</code> scope, and the project IDs. Later
             runs fetch only issues that changed since the last one.</p>
           <a class="more" href="https://github.com/bleviet/gitlab-pulse#connecting-live-gitlab-data">Connect your GitLab <span aria-hidden="true">&rarr;</span></a>
         </div>
         <div class="terminal" role="img"
-          aria-label="Terminal: uv run python app/collector/orchestrator.py; uv run python app/processor/main.py; uv run python -m app.dashboard">
-          <div class="c"># fetch issues from the GitLab API (only what changed)</div>
-          <div><span class="p">$</span> <span class="k">uv run python</span> <span class="f">app/collector/orchestrator.py</span></div>
-          <div class="c"># map labels to stages with your rules, write Parquet</div>
-          <div><span class="p">$</span> <span class="k">uv run python</span> <span class="f">app/processor/main.py</span></div>
-          <div class="c"># start the FastAPI + React dashboard on http://localhost:8501</div>
-          <div><span class="p">$</span> <span class="k">uv run python -m</span> <span class="f">app.dashboard</span></div>
+          aria-label="Terminal: npm ci; npm run build:ui; npm run start:server">
+          <div class="c"># install the dependencies</div>
+          <div><span class="p">$</span> <span class="k">npm</span> <span class="f">ci</span></div>
+          <div class="c"># build the dashboard UI</div>
+          <div><span class="p">$</span> <span class="k">npm run</span> <span class="f">build:ui</span></div>
+          <div class="c"># start the dashboard on http://localhost:8501; sync issues (only what changed) from the admin menu or on a schedule</div>
+          <div><span class="p">$</span> <span class="k">npm run</span> <span class="f">start:server</span></div>
           <div class="c"># or try it first with synthetic data</div>
           <div><span class="p">$</span> <span class="k">docker compose up</span> <span class="o">--build</span></div>
         </div>
@@ -1702,7 +1702,7 @@
         <div class="sheet-row reveal">
           <span class="addr mono">0x08</span>
           <h3>Incremental sync</h3>
-          <p>The collector remembers what it fetched and pulls only issues that changed. A project that fails is
+          <p>The server remembers what it fetched and pulls only issues that changed. A project that fails is
             logged and skipped; the others continue.</p>
         </div>
         <div class="sheet-row reveal">

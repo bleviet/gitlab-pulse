@@ -1,7 +1,7 @@
 /**
- * Live GitLab issue details and write actions for the issue drawer
- * (`app/dashboard/issues_api.py`). The user's token arrives per request in
- * `X-GitLab-Token` and is never logged or stored.
+ * Live GitLab issue details and write actions for the issue drawer. The
+ * user's token arrives per request in `X-GitLab-Token` and is never logged or
+ * stored.
  */
 
 import { Hono } from "hono";

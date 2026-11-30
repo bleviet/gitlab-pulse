@@ -1,11 +1,7 @@
 /**
- * Dashboard payload builder. Port of `Processor.process_all` in
- * `app/processor/main.py` plus `DashboardService._build_payload` and the
- * label loading and sync summary of `app/dashboard/data_loader.py`.
- *
- * The Python service reads Parquet files written by the processor; here the
- * same flow runs in memory: per-project rule resolution and `processIssues`,
- * then context collapsing, normalization, and palette resolution.
+ * Dashboard payload builder: per-project rule resolution and `processIssues`
+ * in memory, then context collapsing, normalization, and palette resolution,
+ * plus label loading and the sync summary.
  */
 
 import { parseUtcMs } from "../rules/enricher.js";
@@ -103,9 +99,9 @@ export function processAllProjects(
 }
 
 /**
- * Label colors by name. Python reads `labels_<project_id>.parquet` files in
- * file name order (a string sort, so project 1000 precedes 101); later
- * files and later rows overwrite earlier ones.
+ * Label colors by name. Labels are taken in file name order of
+ * `labels_<project_id>` (a string sort, so project 1000 precedes 101); later
+ * projects and later rows overwrite earlier ones.
  */
 export function buildLabelStyles(labels: readonly RawLabel[]): Record<string, LabelStyle> {
   const fileName = (label: RawLabel): string => `labels_${label.project_id}.parquet`;
@@ -148,8 +144,8 @@ export interface ProjectSyncInput {
   last_error: string | null;
 }
 
-/** Serializes a timestamp like Pydantic does for UTC datetimes (`...Z`). */
-function pydanticUtc(value: string | null): string | null {
+/** Serializes a timestamp as a UTC datetime with a `Z` suffix. */
+function utcZ(value: string | null): string | null {
   return value === null ? null : isoUtc(parseUtcMs(value)).replace("+00:00", "Z");
 }
 
@@ -188,23 +184,23 @@ export function buildSyncStatus(
   if (sorted.length === 0) {
     status = "No projects synced";
   } else if (latest !== null) {
-    // Python formats the wall-clock time of the stored string, in its own offset.
+    // The wall-clock time of the stored string, in its own offset.
     const wall = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})/.exec(latest);
     lastSync = wall === null ? latest : `${wall[1]} ${wall[2]}:${wall[3]}`;
   }
 
   const summaries: ProjectSyncSummary[] = sorted.map((p) => ({
     project_id: p.project_id,
-    last_updated_at: pydanticUtc(p.last_updated_at),
-    last_sync_at: pydanticUtc(p.last_sync_at),
+    last_updated_at: utcZ(p.last_updated_at),
+    last_sync_at: utcZ(p.last_sync_at),
     issue_count: p.issue_count,
     last_error: p.last_error,
   }));
   return {
     status,
     last_sync: lastSync,
-    last_sync_at: pydanticUtc(latest),
-    last_full_sync_at: pydanticUtc(lastFullSyncAt),
+    last_sync_at: utcZ(latest),
+    last_full_sync_at: utcZ(lastFullSyncAt),
     projects: summaries,
   };
 }
@@ -239,7 +235,7 @@ function collapseContexts(rows: readonly IssueRow[]): Map<number, string[]> {
   return result;
 }
 
-/** Sorted distinct non-blank values of a column (not trimmed, like Python). */
+/** Sorted distinct non-blank values of a column (not trimmed). */
 function distinctValues(rows: readonly IssueRow[], column: string): string[] {
   const values = new Set<string>();
   for (const row of rows) {

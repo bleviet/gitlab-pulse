@@ -18,11 +18,6 @@ indent_style = tab
 # Don't trim trailing whitespace for Markdown files, as it can affect formatting (e.g., line breaks)
 trim_trailing_whitespace = false
 
-# Python strictly follows PEP 8 (4 spaces)
-[*.py]
-indent_style = space
-indent_size = 4
-
 # YAML and Web technologies favor 2 spaces
 [*.{yaml,yml,js,ts,jsx,tsx,json,css,scss,html}]
 indent_size = 2

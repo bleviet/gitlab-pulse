@@ -4,8 +4,6 @@ import { SECRETS, SERVER_TOKEN, USER_TOKEN } from "../../src/dataset.js";
 import { asObject, expectDetail, expectReply } from "../../src/context.js";
 import type { Ctx } from "../../src/context.js";
 import { rawRequest } from "../../src/http.js";
-import { itKnownDifference } from "../../src/known.js";
-import type { Target } from "../../src/servers.js";
 import { arr, bool, gitlabUser, issueDetail, obj, str, validationError } from "../../src/shapes.js";
 
 const TOKEN = "X-GitLab-Token";
@@ -215,7 +213,7 @@ const UPLOAD_CASES: UploadCase[] = [
   { file: "notes.txt", secret: SECRETS.spoof, status: 415, why: "text/plain upstream, not an SVG name" },
 ];
 
-export function gitlabUploads(ctx: () => Ctx, target: Target): void {
+export function gitlabUploads(ctx: () => Ctx): void {
   describe("GET /api/gitlab/projects/{id}/uploads/{secret}/{filename}", () => {
     it.each(UPLOAD_CASES)("$file ($why) -> $status", async ({ file, secret, status, contentType, attachment }) => {
       const { anon, mock } = ctx();
@@ -263,23 +261,15 @@ export function gitlabUploads(ctx: () => Ctx, target: Target): void {
       expectReply(reply, 422, validationError);
     });
 
+    // URL normalization resolves `.` and `..` before routing, so these end in the unknown-API-path 404.
     const DOT_NAMES = ["..", "%2E%2E", "."];
 
-    it.each(DOT_NAMES)("never forwards the file name %s to GitLab", async (name) => {
+    it.each(DOT_NAMES)("never forwards the file name %s to GitLab and answers 404", async (name) => {
       const { server, mock } = ctx();
       const since = mock.requests.length;
       const reply = await rawRequest(server.baseUrl, "GET", `/api/gitlab/projects/99/uploads/${SECRETS.png}/${name}`);
-      expect(reply.status, reply.text.slice(0, 200)).toBeGreaterThanOrEqual(400);
-      expect(reply.status).toBeLessThan(500);
+      expect(reply.status, reply.text.slice(0, 200)).toBe(404);
       expect(mock.requests.length).toBe(since);
-    });
-
-    // KNOWN DIFFERENCE (ts): the server's URL normalization resolves `.` and `..` before routing,
-    // so the request ends in the unknown-API-path 404 instead of Python's 422 "Invalid upload filename."
-    itKnownDifference(target, "ts").each(DOT_NAMES)("answers the file name %s with 422", async (name) => {
-      const reply = await rawRequest(ctx().server.baseUrl, "GET", `/api/gitlab/projects/99/uploads/${SECRETS.png}/${name}`);
-      expect(reply.status, reply.text.slice(0, 200)).toBe(422);
-      expect(reply.json).toEqual({ detail: "Invalid upload filename." });
     });
 
     it("refuses untracked projects without a user token", async () => {

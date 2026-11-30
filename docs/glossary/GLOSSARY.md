@@ -10,12 +10,13 @@ The **Medallion Architecture** is a data design pattern used to logically organi
 
 ### **Implementation in GitLab Pulse**
 
-We adapt this pattern to our tiered data storage strategy:
+GitLab Pulse uses the vocabulary of the pattern loosely. It has no data lake: each instance keeps one SQLite file, and the analytics layer is computed when the dashboard is built.
 
-| Medallion Layer | GitLab Pulse Layer | Directory | Purpose |
+| Medallion Layer | GitLab Pulse Layer | Where | Purpose |
 | :--- | :--- | :--- | :--- |
-| **Bronze (Raw)** | **Layer 0** | `data/raw/` | **Transient/Audit:** The "dump" of raw JSON responses from the GitLab API. Maintains the original state of the data source. |
-| **Silver (Cleansed)** | **Layer 1** | `data/processed/` | **Standardized Mirror:** Data is validated, types are coerced (Pydantic), and stored in an optimized columnar format (Parquet). The schema is fixed, but business logic is not yet applied. |
-| **Gold (Curated)** | **Layer 2** | `data/analytics/` | **Analytics Ready:** Business rules, label mappings, and computed metrics (e.g., Cycle Time, Staleness) are applied. This data is ready for consumption by validity-sensitive dashboards (Layer 3). |
+| **Silver (Cleansed)** | **Layer 1** | `data/pulse.db` (`issues`, `milestones`, `labels`, `projects`) | **Standardized Mirror:** Issues, milestones, and labels as synced from GitLab, one row per issue, with the sync cursor per project. The schema is fixed, but business logic is not yet applied. |
+| **Gold (Curated)** | **Layer 2** | Dashboard payload built by `PulseEngine` | **Analytics Ready:** Business rules, label mappings, and computed metrics (for example cycle time and staleness) are applied on read to the stored issues. The result is cached in memory and consumed by the dashboard (Layer 3). |
+
+There is no Bronze layer: the raw JSON audit copy of the GitLab API responses that the earlier Python implementation kept in `data/raw/` was dropped.
 
 ---

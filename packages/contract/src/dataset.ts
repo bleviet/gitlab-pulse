@@ -2,7 +2,7 @@
  * Deterministic in-memory GitLab dataset for the contract suite.
  *
  * Every timestamp is `anchor - N days - 12 h`, so day-granular metrics
- * (`age_days`, `days_in_stage`, staleness) come out identical for both servers
+ * (`age_days`, `days_in_stage`, staleness) come out stable
  * as long as a run finishes within 12 hours of building the dataset.
  */
 

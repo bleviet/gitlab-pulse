@@ -1,185 +1,192 @@
 # **Developer Guidelines: GitLab Pulse**
 
-Version: 1.0  
-Scope: Coding standards, design patterns, and architectural principles for maintainable implementation.
+Version: 2.0  
+Scope: Coding standards, design patterns, and architectural principles for maintainable implementation. The binding rules are in `AGENTS.md`; this guide gives the reasons and longer examples.
 
-## **1\. Core Philosophy**
+## **1. Core Philosophy**
 
 ### **1.1. The "Pit of Success"**
 
 Our architecture is designed so that doing the *right* thing is easier than doing the *wrong* thing.
 
-* **Wrong:** Manually parsing JSON dates.  
-* **Right:** Defining a Pydantic model where created\_at: datetime handles it automatically.
+* **Wrong:** Casting an untrusted request body to a type and hoping the fields are there.
+* **Right:** Passing it through a parser in `packages/core/src/host/parse.ts`, which returns a typed value or a validation error with a field path.
 
 ### **1.2. The Layered Boundary Rule**
 
 Dependencies point **inwards** (or downwards).
 
-* **Layer 3 (UI)** depends on **Layer 2 (Analytics)** data.  
-* **Layer 2 (Logic)** depends on **Layer 1 (Processed)** data.  
-* **Layer 1** depends on **Layer 0 (Raw)** data.  
-* **Strict Rule:** Layer 1 must *never* import business logic from Layer 2\. The Collector should not know what a "Stale Bug" is.
+* **Layer 3 (UI, server)** depends on **Layer 2 (rule engine and dashboard payload)** output.
+* **Layer 2 (Logic)** depends on **Layer 1 (stored issues)** data.
+* **Layer 1 (sync and store)** depends on the GitLab API and SQLite only.
+* **Strict Rule:** Layer 1 must *never* import business logic from Layer 2. The sync should not know what a "Stale Bug" is.
 
-## **2\. Python Implementation Standards**
+In the workspaces: `packages/core` imports nothing from `packages/ui` or `apps/*`, `packages/ui` does not import `packages/core`, and the apps are thin shells around core.
 
-### **2.1. Type Safety (mypy)**
+## **2. TypeScript Implementation Standards**
 
-We use **Strict Typing**. Any is forbidden in core logic.
+### **2.1. Type Safety (`strict`)**
 
-* **Why:** We deal with massive datasets. Type errors in data pipelines usually manifest as silent data corruption, which is expensive to fix.  
-* **Standard:**  
-  \# BAD  
-  def process(data): ...
+We use **strict typing** (`strict` and `noUncheckedIndexedAccess` from `tsconfig.base.json`). `any` is forbidden; use `unknown` and narrow at boundaries.
 
-  \# GOOD  
-  def process(data: List\[RawIssue\]) \-\> pd.DataFrame: ...
+* **Why:** Type errors in data pipelines usually manifest as silent data corruption, which is expensive to fix. An untrusted value (a JSON body, a GitLab response, a rule file) enters as `unknown` and becomes a typed value only after a check.
+* **Standard:**
 
-### **2.2. Pydantic Best Practices**
+  ```ts
+  // BAD
+  function process(data: any) { ... }
 
-Use **Pydantic V2** for all data transfer objects (DTOs).
+  // GOOD
+  function processIssues(issues: readonly RawIssue[], rule: DomainRule, now: Date): ProcessResult { ... }
+  ```
 
-* **Validation:** Use @field\_validator for single fields and @model\_validator(mode='after') for cross-field logic (e.g., "If Task, Parent ID is required").  
-* **Immutability:** Prefer frozen=True for configuration models to prevent runtime side-effects.
+### **2.2. Parsing and validation of input**
 
-### **2.3. Pandas & Vectorization (Performance)**
+Anything that crosses a trust boundary is parsed explicitly.
 
-We process 100k+ rows. Python loops are too slow.
+* **Request bodies and bridge arguments:** `packages/core/src/host/parse.ts` and `checks.ts` return a typed value or a `HostError`/validation problem list. Values are not coerced: a string where an integer is expected is rejected.
+* **Rule files:** `loadRules()` validates YAML field by field and returns problems per file instead of throwing, so a malformed file skips that team only.
+* **Immutability:** Prefer `readonly` types and `as const` for configuration to prevent runtime side effects.
 
-* **Rule:** Never use df.iterrows() or for loops over DataFrames.  
-* **Pattern:** Use Vectorized Operations.  
-  \# BAD (O(n))  
-  for index, row in df.iterrows():  
-      df.at\[index, 'age'\] \= (now \- row\['created\_at'\]).days
+### **2.3. Loops over typed rows**
 
-  \# GOOD (Vectorized \- C Speed)  
-  df\['age'\] \= (now \- df\['created\_at'\]).dt.days
+Rows are typed objects, not data frames. Plain loops and array methods are the idiom; there is no vectorization rule.
 
-* **Memory:** Use category dtype for low-cardinality string columns (e.g., project\_id, state) to save 90% RAM.
+* **Rule:** Do the work once per issue. Do not scan the full issue list inside a per-issue loop; build a `Map` first.
+* **Pattern:**
 
-## **3\. Design Patterns in Use**
+  ```ts
+  // BAD (O(n^2))
+  for (const issue of issues) {
+    const parent = issues.find((p) => p.project_id === issue.project_id && p.iid === issue.parent_id);
+  }
 
-### **3.1. Strategy Pattern (Layer 1\)**
+  // GOOD (O(n))
+  const byKey = new Map(issues.map((i) => [`${i.project_id}:${i.iid}`, i]));
+  for (const issue of issues) {
+    const parent = byKey.get(`${issue.project_id}:${issue.parent_id}`);
+  }
+  ```
 
-Used in the **Hybrid Collector**.
+## **3. Design Patterns in Use**
 
-* **Context:** DataAcquisitionService.  
-* **Strategies:** RestStrategy (Metadata) and GqlStrategy (Hierarchy).  
-* **Usage:** The service swaps strategies depending on the data need, keeping the main loop clean.
+### **3.1. Adapters (host seam)**
 
-### **3.2. Factory Pattern (Layer 2\)**
+`packages/core` reaches its environment only through `HttpFetcher`, `SqlDriver`, `SecretStore`, and `RuleFileStore` (`src/adapters.ts`).
 
-Used for **Data Validation**.
+* **Context:** `PulseEngine` and `SmartSyncEngine` take the adapters as constructor arguments.
+* **Implementations:** `NodeSqliteDriver` and `NodeRuleFileStore` for the server and VS Code, Rust-backed drivers for the desktop app, in-memory fakes for tests.
+* **Usage:** The same engine code runs on every host, and one conformance suite (`tests/driverConformance.ts`) checks every `SqlDriver`.
 
-* **Problem:** We have raw dicts and need either a ValidIssue or a QualityIssue.  
-* **Implementation:** A ValidationFactory takes a raw row and the DomainConfig, applies the rules, and returns the correct object type. This encapsulates the complex "if/else" logic of the business rules.
+### **3.2. Pipeline of pure steps (Layer 2)**
+
+Used for **enrichment and validation**.
+
+* **Problem:** We have stored issues and a rule set, and need classified rows plus quality hints.
+* **Implementation:** `processIssues()` runs pure steps in a fixed order (metrics, classification, stage, context explosion, validation). Each step takes rows and the rule and returns new rows; `now` is passed in, never read from the clock. This keeps the pipeline testable with fixture issues and lets the dry-run preview call the same code.
 
 ### **3.3. Caching & Payload Preparation (Layer 3)**
 
-Used for **Data Loading** in `DashboardService` (`app/dashboard/service.py`).
+Used for **dashboard loading** in `PulseEngine` (`packages/core/src/engine.ts`).
 
-* **Implementation:** `DashboardService` acts as an mtime-keyed cache over `issues_valid.parquet`, `labels_*.parquet`, `sync_state.json`, and the active rule files (`data/rules/*.yaml`, or `app/config/rules/*.yaml` until the first save from the dashboard rule editor). It collapses multi-context rows into unique issues and resolves YAML palettes once per file modification timestamp (`st_mtime_ns`), with explicit invalidation via `clear_cache()`.
+* **Implementation:** `PulseEngine.getDashboard()` caches the built `DashboardPayload` in memory. Every call compares the active rule source and rule file contents plus SQLite's `PRAGMA data_version` with the cached build, and rebuilds when any changed. The engine invalidates the cache itself after its own writes. The build collapses multi-context rows into unique issues and resolves YAML palettes once per change.
 
-## **4\. Extensibility & OCP (Open/Closed Principle)**
+## **4. Extensibility & OCP (Open/Closed Principle)**
 
 **Goal:** Add new functionality without modifying existing code.
 
 ### **4.1. Adding New Metrics**
 
-Do not modify the RawIssue class.
+Do not add ad-hoc fields to `RawIssue`.
 
-* **Mechanism:** Add a new **Enricher Function** in Layer 2\.  
-* **Example:** To add "Time in Review", create enrich\_review\_time(df) and register it in the processing pipeline.
+* **Mechanism:** Add a new **enricher function** in `packages/core/src/rules/enricher.ts` and call it from `processIssues()`.
+* **Example:** To add "Time in Review", create `enrichReviewTime(rows, now)` and register it in the pipeline; expose the field through the dashboard payload types.
 
 ### **4.2. Adding New Teams**
 
-Do not edit main.py.
+Do not change engine code.
 
-* **Mechanism:** Create a new rules/team\_x.yaml.  
-* **Logic:** The RuleLoader dynamically discovers the new file. The system is "Open for extension" (new YAMLs) but "Closed for modification" (core loader logic).
+* **Mechanism:** Create a new rule set from the dashboard (**More -> New team rule set**) or add a `team_x.yaml` to the rules directory.
+* **Logic:** `loadRules()` discovers the new file. The system is "open for extension" (new YAMLs) but "closed for modification" (core loader logic).
 
-## **5\. DRY (Don't Repeat Yourself)**
+## **5. DRY (Don't Repeat Yourself)**
 
 ### **5.1. Shared Schemas**
 
-* **Problem:** Layer 1 writes Parquet, Layer 2 reads it.  
-* **Solution:** Define the Schema **once** in app/shared/schemas.py (or collector/models.py). Both the Writer and Reader must import this definition.
+* **Problem:** The sync writes issue rows, the rule engine and the dashboard read them.
+* **Solution:** Define the types **once** in `packages/core/src/types.ts` (rows), `src/db/schema.ts` (SQLite schema), and `src/dashboard/types.ts` (payload). The store, the engine, and the apps import these definitions; the UI declares the payload shape it consumes in `packages/ui/src/lib/types.ts` and the contract suite pins it.
 
 ### **5.2. Date Handling**
 
-* **Rule:** Dates are hard. Use a single utility parse\_iso\_datetime throughout the app. Do not implement strptime in multiple places. Consistency in Timezone handling (always UTC) is critical.
+* **Rule:** Dates are hard. Use the shared helpers (`parseUtcMs` in `src/rules/enricher.ts`, `isoUtc` in `src/dashboard/utils.ts`) instead of ad-hoc string slicing or `new Date(string)` on unvalidated input. Consistency in timezone handling (always UTC) is critical.
 
-## **6\. Testing Strategy**
+## **6. Testing Strategy**
 
 ### **6.1. Unit Tests (Logic)**
 
-* Focus on **Layer 2 Validators**.  
-* **Pattern:** Create "Fixture Issues" (e.g., a perfect bug, a buggy bug) and assert that the Validator sorts them correctly.
+* Focus on **Layer 2 validators**.
+* **Pattern:** Create "fixture issues" (e.g., a perfect bug, a buggy bug) and assert that the validator classifies them correctly.
+* The golden fixtures in `packages/core/tests/golden/` pin behavior that was carried over from the earlier Python implementation. They are frozen; see the README there.
 
-### **6.2. Integration Tests (Seeder)**
+### **6.2. Integration Tests (Seeder and contract suite)**
 
-* Use the seeder.py tool.  
-* **Requirement:** Before opening a PR, run the seeder with 10k issues and verify that the Dashboard loads in \< 2 seconds.
+* Use `npm run seed` (or `npm run data`) to fill `data/pulse.db` with synthetic issues.
+* **Requirement:** When you change an API response, run `npm run test:contract`. When you change the dashboard build, seed 10k issues (`npm run seed -- --count 10000 --inject-errors`) and verify that the dashboard loads in under 2 seconds.
 
-## **7\. Error Handling & Resilience**
+## **7. Error Handling & Resilience**
 
 ### **7.1. Fail Gracefully**
 
-* **Layer 1:** If one project fails to sync (e.g., 403 Forbidden), log the error and **continue** to the next project. Do not crash the entire cron job.  
-* **Layer 2:** If a rules.yaml file is malformed, skip that specific team and log an error. The rest of the dashboard must remain operational.
+* **Layer 1:** If one project fails to sync (e.g., 403 Forbidden), record `last_error` for it and **continue** to the next project. Do not fail the whole run.
+* **Layer 2:** If a rule file is malformed, skip that specific team and report a problem. The rest of the dashboard must remain operational.
 
 ### **7.2. Atomic Operations**
 
-* **File I/O:** Always write to a temporary file (.tmp) and rename (os.replace) to the final destination. This prevents corrupt Parquet files if the process is killed mid-write.
+* **File I/O:** Always write to a temporary file and rename it to the final destination (`RuleFileStore.write` does this). This prevents corrupt rule files if the process is killed mid-write.
+* **Database:** Commit a page of issues and the project cursor in one transaction, so an interrupted sync resumes from the last committed page.
 
 ## **8. Coding Style & Consistency**
 
 ### **8.1. Match Existing Style**
-* **Rule:** When modifying existing files, always mimic the coding style of the surrounding code.
-* **Why:** Consistent codebases are easier to read and maintain. If the file uses `type: ignore` comments, follow that pattern. If it uses specific variable naming conventions, adopt them.
-* **Review:** Changes that introduce inconsistent styling (e.g., using camelCase in a snake_case file) will be rejected.
 
-## **9. Layer 3 Configuration & Theming (FastAPI + React/TypeScript)**
+* **Rule:** When modifying existing files, always mimic the coding style of the surrounding code.
+* **Why:** Consistent codebases are easier to read and maintain. If the file uses a naming convention or an error-handling pattern, adopt it.
+* **Review:** Changes that introduce inconsistent styling will be rejected.
+
+## **9. Layer 3 Configuration & Theming (Node server + React/TypeScript)**
 
 ### **9.1. Network Access (Local Development)**
 
-By default, `uv run python -m app.dashboard` binds to `127.0.0.1:8501`. When exposing the server on a local network interface during development, pass `--host`:
+By default, `npm run start:server` binds to `127.0.0.1:8501`. When exposing the server on a local network interface during development, set `HOST`, and set `ADMIN_PASSWORD` to a secret value (the server refuses to start with the default password on a non-loopback address):
 
 ```bash
-uv run python -m app.dashboard --host 0.0.0.0 --port 8501
+HOST=0.0.0.0 PORT=8501 ADMIN_PASSWORD=choose-a-secret npm run start:server
 ```
 
-For hot-reload frontend development, run `uv run python -m app.dashboard --reload` on `:8501` alongside `npm run dev:ui` on `:5173` (which proxies `/api/*` to `http://127.0.0.1:8501`). Put TLS termination and access controls in a reverse proxy (nginx, Caddy, Traefik) for shared deployments.
+For hot-reload development, run `npm run dev:server` on `:8501` alongside `npm run dev:ui` on `:5173` (which proxies `/api/*` to `http://127.0.0.1:8501`). Put TLS termination and access controls in a reverse proxy (nginx, Caddy, Traefik) for shared deployments.
 
 ### **9.2. CSS Tokens & Semantic Colors (Required)**
 
 UI chrome and data colors follow the `brand-guidelines` and `frontend-design` skills:
 
 * **UI Chrome Tokens:** Declared in `packages/ui/src/styles/tokens.css` under `:root` (dark default), `[data-theme="light"]`, and per-user `[data-color-theme="<id>"]` overrides paired with `packages/ui/src/lib/uiThemes.ts`. Do not hardcode hex values for backgrounds, text, borders, or surfaces inside components.
-* **Semantic Data Palettes:** Defined in `app/dashboard/palettes.py` (`_SEMANTIC_DARK` / `_SEMANTIC_LIGHT`), merged with `colors.light` / `colors.dark` overrides from the team rule YAML, and resolved on the client via `packages/ui/src/lib/colors.ts` (with per-user overlays when a non-default personal theme is active).
+* **Semantic Data Palettes:** Defined in `packages/core/src/dashboard/palettes.ts` (the light and dark semantic maps), merged with `colors.light` / `colors.dark` overrides from the team rule YAML, and resolved on the client via `packages/ui/src/lib/colors.ts` (with per-user overlays when a non-default personal theme is active).
 * **Self-Hosted Fonts:** `Manrope`, `Space Grotesk`, and `Space Mono` are stored in `packages/ui/public/static/` and loaded via `packages/ui/src/styles/fonts.css` with zero external requests.
 
 ### **9.3. Timezone-Aware Date Arithmetic**
 
-When performing date arithmetic with Pandas timestamps, ensure timezone consistency:
+Compare and subtract timestamps as epoch milliseconds from a UTC parse, never from local-time strings:
 
-```python
-# BAD - Mixing tz-naive and tz-aware raises TypeError
-remaining = (due_date - pd.Timestamp.now()).days
+```ts
+// BAD - a string without an offset is parsed as local time
+const remaining = Math.floor((new Date(dueDate).getTime() - Date.now()) / 86_400_000);
 
-# BETTER - But assumes due_date is always tz-aware
-remaining = (due_date - pd.Timestamp.now(tz="UTC")).days
-
-# BEST - Handle both tz-aware and tz-naive dates
-due_date = pd.to_datetime(raw_date)
-if due_date.tz is None:
-    due_date = due_date.tz_localize("UTC")
-now = pd.Timestamp.now(tz="UTC")
-remaining = (due_date - now).days
+// GOOD - parseUtcMs treats a value without an offset as UTC
+const remaining = Math.floor((parseUtcMs(dueDate) - now.getTime()) / 86_400_000);
 ```
 
 **Why:** Different GitLab instances return dates in different formats:
-- **Self-hosted GitLab**: Often returns tz-aware dates (UTC)
-- **GitLab.com**: May return tz-naive dates
+- **Self-hosted GitLab**: Often returns offset-aware dates (UTC)
+- **GitLab.com**: May return dates without an offset
 
 Always normalize dates to UTC before performing arithmetic to handle both cases.

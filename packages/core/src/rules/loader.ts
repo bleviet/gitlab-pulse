@@ -1,9 +1,9 @@
 /**
- * YAML rule loading. Port of `app/processor/rule_loader.py`.
+ * YAML rule loading.
  *
  * Hosts supply the rule files as `{ name, text }` pairs (from a
- * `RuleFileStore`), so loading itself does no I/O. Validation mirrors the
- * Pydantic models field by field; problems are returned per file instead of
+ * `RuleFileStore`), so loading itself does no I/O. Validation checks the
+ * rule schema field by field; problems are returned per file instead of
  * thrown, and a file with problems is skipped (architecture rule 7).
  *
  * YAML is parsed as YAML 1.1 (like PyYAML `safe_load`), and mappings are
@@ -88,7 +88,7 @@ export type RuleProblemKind = "yaml" | "schema" | "conflict" | "unused_default" 
  * One problem found in a rule file. `yaml`, `schema`, `conflict`, and
  * `unused_default` (a second file for all other projects) problems skip the
  * file; a `regex` problem only disables the offending pattern, which
- * then never matches (as Python does for patterns `re` rejects).
+ * then never matches (like a pattern Python's `re` rejects).
  */
 export interface RuleProblem {
   file: string;
@@ -634,7 +634,7 @@ function buildDomainRule(
   };
 }
 
-/** The rule used when no rule file applies (`DomainRule()` in Python). */
+/** The rule used when no rule file applies (no classification, no contexts). */
 export function defaultRule(): DomainRule {
   const problems: Problems = [];
   const rule = buildDomainRule(new Map(), problems);
@@ -777,11 +777,9 @@ export function parseRuleFile(name: string, text: string): RuleParseResult {
 }
 
 /**
- * Loads every `*.yaml` file in name order (like `RuleLoader._load_all`).
- *
- * Differences from Python: a file that fails to parse or claims a project id
- * already claimed by an earlier file is skipped with a problem; Python skips
- * unparsable files the same way but aborts the whole load on a conflict.
+ * Loads every `*.yaml` file in name order. A file that fails to parse or
+ * claims a project id already claimed by an earlier file is skipped with a
+ * problem.
  */
 export function loadRules(files: readonly RuleFile[]): RuleSet {
   const rules = new Map<number, DomainRule>();

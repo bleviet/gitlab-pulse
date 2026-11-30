@@ -45,7 +45,7 @@ Run these from the repository root. They need Node.js 22 and `npm ci` first.
 | `npm run dev:server` | The same, with rebuild and restart on changes. |
 | `npm run dev:ui` | Starts the web page dev server on port 5173, passing `/api` to port 8501. |
 | `npm run build:ui` | Builds the web page into `packages/ui/dist`. |
-| `npm run test:contract` | Builds core and the server, then runs the contract tests against both servers. Needs `uv`. |
+| `npm run test:contract` | Builds core and the server, then runs the contract tests against the server and a mock GitLab. |
 | `npm run seed -- <flags>` | Creates synthetic issues in `pulse.db`. |
 | `npm run data -- <flags>` | Manages synthetic data. Without flags it opens an interactive menu. |
 | `npm run export-demo -- <flags>` | Writes the static demo data file. Run `npm run build:demo -w @gitlab-pulse/ui` first. |
@@ -103,7 +103,7 @@ npm run data -- --action seed --project-ids 7 --force
 | `--project-ids <ids>` | Project IDs for `seed`, `delete` and `reset`. |
 | `--count`, `--inject-errors`, `--seed`, `--assignment-rate`, `--max-team-members`, `--dashboard-url-base` | As for `seed`. |
 | `--data-path <dir>` | Data folder. Default `DATA_DIR` or `data`. |
-| `--rules-path <dir>` | Rules folder. Default `<data folder>/rules`, then `app/config/rules`. |
+| `--rules-path <dir>` | Rules folder. Default `<data folder>/rules`, then `packages/core/templates/rules`. |
 | `--clear-analytics` | Accepted only for compatibility. It prints a note. |
 | `--clear-state` | Also resets the sync cursors of the remaining projects, so the next sync starts over. |
 | `--include-synced` | `delete-all` also deletes projects synced from GitLab. |
@@ -128,5 +128,4 @@ touch them without `--force`.
 | Command | What it does |
 |---|---|
 | `docker build -t gitlab-pulse:node .` | Builds the server image. |
-| `docker build -f Dockerfile.python -t gitlab-pulse:python .` | Builds the older Python image (rollback). |
 | `docker compose up --build -d` | Builds and starts the server in the background. Needs `.env`. |

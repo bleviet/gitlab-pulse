@@ -5,12 +5,11 @@ import type { Reply } from "./http.js";
 import { MockGitLab } from "./mockGitLab.js";
 import { conforms } from "./shapes.js";
 import type { Shape } from "./shapes.js";
-import { ServerHandle, startTarget } from "./servers.js";
-import type { StartOptions, Target } from "./servers.js";
+import { ServerHandle, startServer } from "./servers.js";
+import type { StartOptions } from "./servers.js";
 
 /** One server under test with its own mock GitLab and a logged-in admin session. */
 export interface Ctx {
-  target: Target;
   mock: MockGitLab;
   server: ServerHandle;
   /** Admin-authenticated client. */
@@ -24,16 +23,16 @@ export interface ContextOptions extends Partial<Omit<StartOptions, "gitlabUrl">>
   sync?: boolean;
 }
 
-export async function startContext(target: Target, options: ContextOptions = {}): Promise<Ctx> {
+export async function startContext(options: ContextOptions = {}): Promise<Ctx> {
   const { sync = true, ...serverOptions } = options;
   const mock = await MockGitLab.start();
   let server: ServerHandle | null = null;
   try {
-    server = await startTarget(target, { ...serverOptions, gitlabUrl: mock.url });
+    server = await startServer({ ...serverOptions, gitlabUrl: mock.url });
     const admin = new ApiClient(server.baseUrl);
     if (sync) await server.syncFromGitLab();
     await server.login(admin);
-    return { target, mock, server, admin, anon: new ApiClient(server.baseUrl) };
+    return { mock, server, admin, anon: new ApiClient(server.baseUrl) };
   } catch (error) {
     await server?.stop();
     await mock.stop();
@@ -57,7 +56,7 @@ export function expectJson(reply: Reply): void {
   expect(reply.headers.get("content-type") ?? "").toMatch(/^application\/json/);
 }
 
-/** `{detail: <message>}` with the exact message, as FastAPI renders `HTTPException`. */
+/** `{detail: <message>}` with the exact message, as the server renders an error. */
 export function expectDetail(reply: Reply, status: number, message: string): void {
   expect(reply.status, reply.text.slice(0, 500)).toBe(status);
   expectJson(reply);

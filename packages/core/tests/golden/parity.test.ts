@@ -1,9 +1,12 @@
 /**
- * Golden parity: `processIssues` against the Python processor.
+ * Golden parity: `processIssues` against the output of the retired Python
+ * processor.
  *
- * Fixtures in `fixtures/*.json` are written by `generate.py`, which runs the
- * real `RuleLoader` and `process_issues` on small synthetic datasets with a
- * frozen clock. Rows are compared after normalization: rows sorted by a
+ * The fixtures in `fixtures/*.json` were generated once from the Python
+ * implementation (its `RuleLoader` and `process_issues` on small synthetic
+ * datasets with a frozen clock) before it was removed. They are frozen
+ * expectations: the generator no longer exists and the files are not
+ * regenerated. Change a fixture only when the intended behavior changes. Rows are compared after normalization: rows sorted by a
  * stable key, object keys sorted, timestamps as UTC ISO 8601 with
  * milliseconds, NaN/None/NaT as null, floats within 1e-9 relative tolerance,
  * pandas categoricals and numpy arrays as plain strings and lists. Column

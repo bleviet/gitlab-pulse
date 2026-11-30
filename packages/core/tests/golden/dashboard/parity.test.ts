@@ -1,11 +1,13 @@
 /**
- * Golden parity: `buildDashboardPayload` against the Python `Processor` +
- * `DashboardService`.
+ * Golden parity: `buildDashboardPayload` against the output of the retired
+ * Python `Processor` + `DashboardService`.
  *
- * Fixtures in `fixtures/*.json` are written by `generate_dashboard.py`, which
- * writes synthetic multi-project issues and labels as the collector's
- * Parquet files, runs the real processor and dashboard service with a frozen
- * clock and a fixed version, and records the `DashboardPayload`. Payloads are
+ * The fixtures in `fixtures/*.json` were generated once from the Python
+ * implementation (synthetic multi-project issues and labels written as the
+ * collector's Parquet files, then the real processor and dashboard service
+ * with a frozen clock and a fixed version) and record the
+ * `DashboardPayload`. They are frozen expectations: the generator no longer
+ * exists and the files are not regenerated. Payloads are
  * compared after normalization: object keys sorted, NaN/None as null, floats
  * within 1e-9 relative tolerance, and issues sorted by id (see difference 1).
  * Timestamp strings are compared exactly, so the spelling the frontend parses

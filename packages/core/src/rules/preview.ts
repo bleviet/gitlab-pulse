@@ -1,6 +1,5 @@
 /**
- * Dry-run impact preview of a draft rule set. Port of
- * `app/processor/preview.py`.
+ * Dry-run impact preview of a draft rule set.
  *
  * Runs the processing pipeline on the issues of every governed project twice,
  * once with the rules in use today and once with the draft, and reports what
@@ -249,7 +248,7 @@ export function previewImpact(input: ImpactInput): ImpactSummary {
   const removed = removedProjects(issuesByProject, draft, saved);
   const defaultName = effectiveDefaultName(others);
   // A removed project falls back to the other default rule set; the empty
-  // rule applies when there is none (`DomainRule()` in Python).
+  // rule applies when there is none (an empty rule).
   const fallback =
     (defaultName !== null ? others.get(defaultName) : undefined) ?? defaultRule();
   const governedSet = new Set(governed);

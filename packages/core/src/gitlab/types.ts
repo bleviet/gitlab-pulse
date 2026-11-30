@@ -1,4 +1,4 @@
-/** Shapes returned by the live GitLab issue operations (`app/dashboard/schemas.py`). */
+/** Shapes returned by the live GitLab issue operations */
 
 export interface GitLabUser {
   name: string;

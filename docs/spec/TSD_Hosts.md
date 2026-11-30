@@ -45,7 +45,7 @@ profiles/<id>/pulse.db             SQLite (WAL)
 profiles/<id>/rules/               rule files and .history/
 ```
 
-The desktop template rules are a bundled resource (`resources/rules/`, copied from `app/config/rules/` by `scripts/prepare.mjs`) read through the same Rust code. The VS Code build copies them to `template-rules/`.
+The desktop template rules are a bundled resource (`resources/rules/`, copied from `packages/core/templates/rules/` by `scripts/prepare.mjs`) read through the same Rust code. The VS Code build copies them to `template-rules/`.
 
 ## 4. Sync scheduling and locks
 

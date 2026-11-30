@@ -1,7 +1,7 @@
 # Technical Specification: Core (TypeScript)
 
-**Status:** Implemented; Python (`app/`) remains until the cutover checklist in `docs/plan/unified-multi-variant.md` is done  
-**Scope:** `packages/core` (`@gitlab-pulse/core`): engine API, store schema, sync semantics, rule engine port, golden parity. Rationale for the major decisions is in `docs/architecture/ARCH_Master.md`, section 8.
+**Status:** Implemented  
+**Scope:** `packages/core` (`@gitlab-pulse/core`): engine API, store schema, sync semantics, rule engine, golden fixtures. Rationale for the major decisions is in `docs/architecture/ARCH_Master.md`, section 8.
 
 ## 1. Entry points and adapters
 
@@ -57,22 +57,22 @@ Every `SqlDriver` must pass `runSqlDriverConformance` (`packages/core/tests/driv
 | `getDashboard()` | `DashboardPayload`, cached until the rule source, rule file contents, or SQLite `PRAGMA data_version` change; the engine's own writes invalidate explicitly. `invalidate()` and `reprocess()` force a rebuild |
 | `rules`, `previewRule(name, draft, {allowNew?})` | The `RuleStore` and the impact preview |
 | `gitlabClient(userToken?)`, `isTracked(projectId)`, `syncSingleIssue(projectId, iid)` | Back the live issue endpoints |
-| `startScheduler({intervalMs, reconcileIntervalMs})`, `stopScheduler()`, `schedulerStatus()` | In-process scheduler; status has the fields of `SyncSchedulerStatus` in `app/dashboard/schemas.py` |
+| `startScheduler({intervalMs, reconcileIntervalMs})`, `stopScheduler()`, `schedulerStatus()` | In-process scheduler; status has the fields of `SyncSchedulerStatus` (`GET /api/sync/status`) |
 
 Tracked projects are `projectIds`, else the stored projects with a successful sync. A project is reconciled when forced, when it was never reconciled, or when `reconcileIntervalMs` has elapsed since its `last_reconciled_at`. The payload's `last_full_sync_at` is the oldest `last_reconciled_at` of the tracked projects that have issues.
 
 ## 5. Rule engine
 
-Ports of the Python Layer 2 modules to strict TypeScript, in `src/rules/`:
+The Layer 2 modules, in `src/rules/`. They were ported from the Python implementation, which has been removed; the note on each module says what carries over.
 
-| Module | Python source | Notes |
-| :---- | :---- | :---- |
-| `loader.ts` | `rule_loader.py` | YAML parse with the `yaml` library, legacy `label_mappings`, `title_patterns`, `severity` migration, project scoping, default rule resolution. A bad file is a problem on that file, not a failure of the load. A file that lists a project an earlier file claims is skipped with a `conflict` problem, where Python raises and fails the whole load. A second file with an empty `project_ids` is skipped as a default with an `unused_default` problem (it never had an effect; Python only keeps the first). Both problems carry the user-facing reason that `RuleStore.listRuleSets()` returns as `load_errors` |
-| `enricher.ts`, `process.ts` | `enricher.py`, `process_issues` | Metrics, classification (first match wins, insertion order), priority rank, workflow stages, closed-issue `Done` override, context explosion |
-| `validator.ts` | `validator.py` | Quality codes, with the same hint texts as Python (for example `Missing <field> (required for <type>)`, `Cycle time <n> d exceeds <limit> d`). Hygiene checks run for open issues; `EXCEEDS_CYCLE_TIME` runs for every row with a cycle time, so it flags closed issues. `required_labels` or `required_fields` without an `issue_type` column throws `<setting> needs a type classification, but the rule set defines none.` `ORPHAN_TASK` compares a task's `parent_id` (a project-scoped IID) with the `(project_id, iid)` pairs of all issues, open and closed; this was also fixed in Python (`app/processor/validator.py`), which used to compare it with global ids |
-| `store.ts` | `rule_store.py` | Revisions (SHA-256), `.history/` snapshots (newest 20), template seeding, text save, import, versions. Reads and writes the same files as the Python `RuleStore`. `listRuleSets()` adds files with no effect to its errors; `readText()` returns the revision; `listVersions()` hides history copies equal to the template file |
-| `preview.ts` | `preview.py` | `previewImpact` / `ImpactSummary` |
-| `regex.ts`, `match.ts` | `re` | See below |
+| Module | Notes |
+| :---- | :---- |
+| `loader.ts` | YAML parse with the `yaml` library, legacy `label_mappings`, `title_patterns`, `severity` migration, project scoping, default rule resolution. A bad file is a problem on that file, not a failure of the load. A file that lists a project an earlier file claims is skipped with a `conflict` problem, (the earlier Python loader raised and failed the whole load). A second file with an empty `project_ids` is skipped as a default with an `unused_default` problem (it never had an effect; Python only keeps the first). Both problems carry the user-facing reason that `RuleStore.listRuleSets()` returns as `load_errors` |
+| `enricher.ts`, `process.ts` | Metrics, classification (first match wins, insertion order), priority rank, workflow stages, closed-issue `Done` override, context explosion |
+| `validator.ts` | Quality codes, with these hint texts (for example `Missing <field> (required for <type>)`, `Cycle time <n> d exceeds <limit> d`). Hygiene checks run for open issues; `EXCEEDS_CYCLE_TIME` runs for every row with a cycle time, so it flags closed issues. `required_labels` or `required_fields` without an `issue_type` column throws `<setting> needs a type classification, but the rule set defines none.` `ORPHAN_TASK` compares a task's `parent_id` (a project-scoped IID) with the `(project_id, iid)` pairs of all issues, open and closed; this was also fixed in Python (`app/processor/validator.py`), which used to compare it with global ids |
+| `store.ts` | Revisions (SHA-256), `.history/` snapshots (newest 20), template seeding, text save, import, versions. Reads and writes the same files as the earlier Python `RuleStore`, so existing rule directories keep their revisions. `listRuleSets()` adds files with no effect to its errors; `readText()` returns the revision; `listVersions()` hides history copies equal to the template file |
+| `preview.ts` | `previewImpact` / `ImpactSummary` |
+| `regex.ts`, `match.ts` | See below |
 
 Dates are normalized to UTC; `now` is passed in instead of read from the clock.
 
@@ -83,32 +83,32 @@ Rule files use Python `re` syntax in `regex:` matchers. `translatePythonRegex` (
 - Leading inline flags `(?i)`, `(?m)`, `(?s)` become `RegExp` flags (`(?u)` is accepted and ignored); `(?P<n>...)` becomes `(?<n>...)` and `(?P=n)` becomes `\k<n>`; `(?#...)` comments are dropped.
 - `\d`, `\w`, `\b`, `\B` are rewritten to be Unicode-aware like Python 3 `str` patterns; `.`, `$`, and `(?m)` `^`/`$` follow Python's newline rules.
 - Escapes, lone `{`, `}`, `]`, and `{,n}` quantifiers that Python accepts and a Unicode `RegExp` rejects are rewritten.
-- Rejected with a message: `(?x)` and other unsupported flags, scoped flags `(?i:...)`, flags not at the start, atomic groups, conditional groups, possessive quantifiers, `\N{name}`, `\W` inside a character set, and the other constructs `re` itself rejects. A rejected pattern never matches and is reported as a problem on that pattern, as `re.error` patterns never match in Python.
+- Rejected with a message: `(?x)` and other unsupported flags, scoped flags `(?i:...)`, flags not at the start, atomic groups, conditional groups, possessive quantifiers, `\N{name}`, `\W` inside a character set, and the other constructs `re` itself rejects. A rejected pattern never matches and is reported as a problem on that pattern.
 
 A few constructs JavaScript accepts and Python rejects (`\b*`, variable-width lookbehind) do match; this is listed under Known Differences in the plan.
 
 ## 6. Dashboard payload
 
-`src/dashboard/payload.ts` is the in-memory equivalent of `Processor.process_all` plus `DashboardService._build_payload`: per-project rule resolution and `processIssues`, context collapsing, label styles, stage metadata, palettes (`palettes.ts`, with YAML overrides), and sync status from the `projects` table (`last_sync_at` is the latest project sync; per-project `issue_count` is the stored count, not the last run's). Projects are ordered by id. A project whose `processIssues` throws is left out of the rows and reported in `processing_errors` as `{project_id, message}` with the message `The rules of team '<team>' could not be applied: <cause>`, which Python writes to `processing_errors.json`. Validator findings other than `CONFLICTING_LABELS` are kept from the quality rows and turned into `quality_signals` and `quality_hints` by `computeIssueSignalsAndHints()` (`dashboard/utils.ts`), like `DashboardService` does with `data_quality.parquet`.
+`src/dashboard/payload.ts` builds the payload in memory: per-project rule resolution and `processIssues`, context collapsing, label styles, stage metadata, palettes (`palettes.ts`, with YAML overrides), and sync status from the `projects` table (`last_sync_at` is the latest project sync; per-project `issue_count` is the stored count, not the last run's). Projects are ordered by id. A project whose `processIssues` throws is left out of the rows and reported in `processing_errors` as `{project_id, message}` with the message `The rules of team '<team>' could not be applied: <cause>`, which Python writes to `processing_errors.json`. Validator findings other than `CONFLICTING_LABELS` are kept from the quality rows and turned into `quality_signals` and `quality_hints` by `computeIssueSignalsAndHints()` (`dashboard/utils.ts`), like `DashboardService` does with `data_quality.parquet`.
 
-## 7. Golden parity
+## 7. Golden fixtures
 
-Python is the reference; TypeScript is compared against its output.
+The fixtures under `packages/core/tests/golden/` are frozen expectations. They were generated once from the Python implementation (its processor, dashboard service, rule store, and `re.search`) on hand-written, deterministic datasets, committed, and then the Python code and the generator scripts were removed. TypeScript is compared against them. See `packages/core/tests/golden/README.md`.
 
-| Generator (run from the repository root) | Writes | Checked by |
+| Fixtures | Hold | Checked by |
 | :---- | :---- | :---- |
-| `uv run python packages/core/tests/golden/generate.py` | `golden/fixtures/*.json`, `regex_cases.json`, `rule_dumps.json`: rows from the real `process_issues`, and how `re.search` treats a pattern table | `golden/parity.test.ts`, `rules/regex.test.ts` |
-| `uv run python packages/core/tests/golden/dashboard/generate_dashboard.py` | `golden/dashboard/fixtures/*.json`: the `DashboardPayload` from the real `Processor` and `DashboardService` over multi-project data | `golden/dashboard/parity.test.ts` |
-| `uv run python packages/core/tests/golden/preview/generate.py` | `golden/preview/fixtures/*.json`, `store_compat.json`, `dump_cases.json`, `validate_cases.json`, `parse_cases.json`: `ImpactSummary`, files a Python `RuleStore` leaves on disk, validation results | `rules/preview.test.ts`, `rules/store.test.ts` |
+| `golden/fixtures/*.json`, `regex_cases.json`, `rule_dumps.json` | Rows from `process_issues`, and how `re.search` treats a pattern table | `golden/parity.test.ts`, `rules/regex.test.ts`, `rules/loader.test.ts` |
+| `golden/dashboard/fixtures/*.json` | The `DashboardPayload` over multi-project data | `golden/dashboard/parity.test.ts` |
+| `golden/preview/fixtures/*.json`, `store_compat.json`, `dump_cases.json`, `validate_cases.json`, `parse_cases.json` | `ImpactSummary`, files a Python `RuleStore` left on disk, validation results | `rules/preview.test.ts`, `rules/store.test.ts` |
 
-Datasets are hand-written and deterministic; nothing is read from `data/`. Comparison is on normalized values: sorted keys, UTC ISO timestamps, `NaN` and `None` as `null`, floats with a tolerance. Byte equality is not expected (pandas and JavaScript differ in float rounding and datetime formatting). Regenerate the fixtures only when the Python behavior changes on purpose, and review the diff.
+Comparison is on normalized values: sorted keys, UTC ISO timestamps, `NaN` and `None` as `null`, floats with a tolerance. Byte equality is not expected (pandas and JavaScript differ in float rounding and datetime formatting). Change a fixture only when the intended behavior changes on purpose, and review the diff.
 
 ## 8. Host handlers
 
-`src/host/` implements the handler map every bridge host and the server share: `createLocalHandlers(engine, {token})`, `createRemoteHandlers({baseUrl, fetch, token})`, argument checks (`checks.ts`: positive integer ids, 32-hex upload secrets, single-segment file names, `http(s)` URLs without credentials, string lists, untrusted rule bodies), and error mapping to the status codes and messages of `rules_api.py` and `issues_api.py` (`errors.ts`). See `TSD_Hosts.md`.
+`src/host/` implements the handler map every bridge host and the server share: `createLocalHandlers(engine, {token})`, `createRemoteHandlers({baseUrl, fetch, token})`, argument checks (`checks.ts`: positive integer ids, 32-hex upload secrets, single-segment file names, `http(s)` URLs without credentials, string lists, untrusted rule bodies), and error mapping to the status codes and messages of the rule and issue endpoints (`errors.ts`). See `TSD_Hosts.md`.
 
 ## 9. Not ported
 
 - Layer 0 (`data/raw/*.json`): there is no audit copy of API payloads.
-- Parquet and `sync_state.json` readers: Python data is not migrated; the first sync imports into `pulse.db`.
+- Parquet and `sync_state.json` readers: data of the earlier Python server is not migrated; the first sync imports into `pulse.db`.
 - Seeded issues carry no activity notes, because the schema stores none.

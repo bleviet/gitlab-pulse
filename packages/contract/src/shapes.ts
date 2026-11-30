@@ -88,7 +88,7 @@ export function conforms(value: unknown, shape: Shape, path = "$"): string[] {
   }
 }
 
-// ---- Response shapes (app/dashboard/schemas.py) ------------------------------
+// ---- Response shapes of the HTTP API ------------------------------------------
 
 export const issueItem = obj({
   id: int,
@@ -160,7 +160,6 @@ export const dashboardPayload = obj({
   processing_errors: arr(obj({ project_id: int, message: str })),
 });
 
-/** Python's fields; the TypeScript server may add more (additive only). */
 export const healthShape = obj({ status: lit("ok") }, true);
 
 export const syncSchedulerStatus = obj(
@@ -290,7 +289,7 @@ export const issueDetail = obj({
   server_write_enabled: bool,
 });
 
-/** FastAPI validation error: `detail` is a list of located messages. */
+/** Validation error: `detail` is a list of located messages. */
 export const validationError = obj({
   detail: arr(obj({ loc: arr(any), msg: str }, true)),
 });

@@ -1,5 +1,5 @@
 /**
- * Validation hints for open issues. Port of `app/processor/validator.py`.
+ * Validation hints for open issues.
  *
  * Hygiene checks apply to open issues; closed issues pass through them, but a
  * closed issue whose cycle time exceeds the limit is flagged (only a closed
@@ -31,7 +31,7 @@ export interface ValidationResult {
   quality: QualityRow[];
 }
 
-/** Python raises KeyError('issue_type') here; this says what is wrong. */
+/** Thrown when `required_labels` is set but the rule has no `type` classification. */
 const MISSING_TYPE_MESSAGE = (setting: string): string =>
   `${setting} needs a type classification, but the rule set defines none.`;
 

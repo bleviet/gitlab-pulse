@@ -1,7 +1,6 @@
 /**
- * `RuleSetBody` of `app/dashboard/schemas.py`, its parser, and its conversion
- * to and from the core `DomainRule` (`rule_to_body` / `body_to_rule` in
- * `rules_api.py`). One implementation for the server and every standalone host.
+ * `RuleSetBody`, its parser, and its conversion to and from the core
+ * `DomainRule`. One implementation for the server and every standalone host.
  */
 
 import { defaultRule } from "../rules/loader.js";

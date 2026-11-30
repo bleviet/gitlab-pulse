@@ -15,12 +15,12 @@ of each file (the newest 20 per rule set).
 | What | Where |
 |---|---|
 | Database | `<DATA_DIR>/pulse.db`. In the Docker image: `/app/data/pulse.db`. With compose or the `docker run` examples: `./data/pulse.db` on the host. |
-| Rules | `<DATA_DIR>/rules/*.yaml`. Until this folder has a `*.yaml` file, the server uses the template in `app/config/rules/` (`PULSE_RULES_TEMPLATE`). The first save from the dashboard writes the files to `<DATA_DIR>/rules/`. |
+| Rules | `<DATA_DIR>/rules/*.yaml`. Until this folder has a `*.yaml` file, the server uses the template in `packages/core/templates/rules/` (`PULSE_RULES_TEMPLATE`). The first save from the dashboard writes the files to `<DATA_DIR>/rules/`. |
 | History | `<DATA_DIR>/rules/.history/` |
 | GitLab token | The server's environment: `GITLAB_TOKEN`, and optionally `GITLAB_DEFAULT_USER_TOKEN`. |
 | Users' drawer tokens | In each person's browser, in `localStorage` under the key `pulse_gitlab_token`. Never on the server. |
 | Logs | Standard output of the process. With Docker: `docker logs <container>`. |
-| Old Python data | `data/processed/`, `data/analytics/`, `data/state/`. The Node server ignores them. |
+| Data of the earlier Python server | `data/processed/`, `data/analytics/`, `data/state/`. The Node server ignores them. |
 
 The demo tutorial keeps the data in the Docker volume `pulse-demo-data`.
 

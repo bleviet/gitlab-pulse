@@ -28,7 +28,7 @@ describe("loadConfig", () => {
     });
     expect(config.dbPath).toMatch(/data[\\/]pulse\.db$/);
     expect(config.rulesDir).toMatch(/data[\\/]rules$/);
-    expect(config.rulesTemplateDir).toMatch(/app[\\/]config[\\/]rules$/);
+    expect(config.rulesTemplateDir).toMatch(/packages[\\/]core[\\/]templates[\\/]rules$/);
     expect(config.uiDist).toMatch(/packages[\\/]ui[\\/]dist$/);
   });
 
@@ -78,7 +78,7 @@ describe("loadConfig", () => {
     expect(load({ FULL_SYNC_INTERVAL_HOURS: "" }).fullSyncIntervalHours).toBe(24);
   });
 
-  it("fails with Python's message for non-numeric intervals", () => {
+  it("fails with a clear message for non-numeric intervals", () => {
     expect(() => load({ SYNC_INTERVAL_MINUTES: "soon" })).toThrow(
       new ConfigError("SYNC_INTERVAL_MINUTES must be a number, got 'soon'."),
     );

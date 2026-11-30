@@ -32,7 +32,7 @@ describe("mock GitLab REST", () => {
     expect(((await response.json()) as Json).username).toBe("alice");
   });
 
-  it("paginates issues with the headers python-gitlab and the TS client follow", async () => {
+  it("paginates issues with the headers the TS client follows", async () => {
     const first = await call("/api/v4/projects/99/issues?per_page=100&order_by=updated_at&sort=asc&state=all");
     expect(first.headers.get("x-per-page")).toBe("5");
     expect(first.headers.get("x-total")).toBe("14");

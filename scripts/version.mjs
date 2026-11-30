@@ -5,9 +5,9 @@
 //   node scripts/version.mjs check v2026.01   verify the release tag against all files
 //
 // A release tag is vYYYY.NN (NN is two digits and starts at 01 each year).
-// Package files carry the semver form YYYY.N.0 (no leading zeros; this is also
-// a valid PEP 440 version). The Windows MSI caps the major version at 255, so
-// its version is set separately as YY.N.0 (bundle.windows.wix.version).
+// Package files carry the semver form YYYY.N.0 (no leading zeros). The Windows
+// MSI caps the major version at 255, so its version is set separately as
+// YY.N.0 (bundle.windows.wix.version).
 
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -89,11 +89,6 @@ export function targets(root) {
     },
     { file: "apps/desktop/src-tauri/Cargo.toml", rules: [{ pattern: /(\[package\]\r?\n(?:(?!\[)[^\n]*\n)*?version = ")([^"]*)(")/, value: "version" }] },
     { file: "apps/desktop/src-tauri/Cargo.lock", rules: [{ pattern: /(name = "gitlab-pulse-desktop"\r?\nversion = ")([^"]*)(")/, value: "version" }] },
-    { file: "pyproject.toml", rules: [{ pattern: /(\[project\]\r?\n(?:(?!\[)[^\n]*\n)*?version = ")([^"]*)(")/, value: "version" }] },
-    { file: "uv.lock", rules: [{ pattern: /(name = "gitlab-pulse"\r?\nversion = ")([^"]*)(")/, value: "version" }] },
-    { file: "app/dashboard/service.py", rules: [{ pattern: /(except PackageNotFoundError:\r?\n        return ")([^"]*)(")/, value: "version" }] },
-    { file: "app/dashboard/schemas.py", rules: [{ pattern: /(    version: str = ")([^"]*)(")/, value: "version" }] },
-    { file: "app/dashboard/server.py", rules: [{ pattern: /(FastAPI\(\s*title="GitLab Pulse API",\s*version=")([^"]*)(")/, value: "version" }] },
   ];
 }
 

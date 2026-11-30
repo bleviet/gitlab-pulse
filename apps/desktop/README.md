@@ -55,7 +55,7 @@ cd apps/desktop && npm run tauri dev            # needs Rust and the OS webview 
 cd apps/desktop && npm run tauri build          # installers for the current OS
 ```
 
-`dev` and `build` first copy `app/config/rules/` to
+`dev` and `build` first copy `packages/core/templates/rules/` to
 `src-tauri/resources/rules/` (git-ignored), the template rules the app bundles.
 Linux needs `libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev
 librsvg2-dev libssl-dev libdbus-1-dev pkg-config`; macOS needs the Xcode

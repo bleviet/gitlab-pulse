@@ -1,4 +1,4 @@
-/** The Hono application: every route of the FastAPI server on top of `PulseEngine`. */
+/** The Hono application: every route of the HTTP API on top of `PulseEngine`. */
 
 import { Hono } from "hono";
 import { cors } from "hono/cors";

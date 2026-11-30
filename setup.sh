@@ -36,40 +36,34 @@ log_info() {
 # ----------------------------------------------------
 check_prerequisites() {
     log_step "Checking prerequisites..."
-    if ! command -v python3 &> /dev/null; then
-        log_error "python3 is required but not installed."
-        exit 1
-    fi
-    log_success "Found python3"
-
-    if ! command -v uv &> /dev/null; then
-        log_error "'uv' package manager is required. Please install it: https://docs.astral.sh/uv/"
-        exit 1
-    fi
-    log_success "Found uv"
-
     if ! command -v node &> /dev/null || ! command -v npm &> /dev/null; then
-        log_error "Node.js and npm are required to build the dashboard frontend."
+        log_error "Node.js (>=22.5, see .nvmrc) and npm are required."
         exit 1
     fi
-    log_success "Found node and npm"
+    if ! node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 5) ? 0 : 1)'; then
+        log_error "Node.js >=22.5 is required (found $(node -v))."
+        exit 1
+    fi
+    log_success "Found node $(node -v) and npm"
 }
 
 install_dependencies() {
     log_step "Installing dependencies..."
 
-    # [COMMAND] Install python dependencies
-    uv sync
+    # [COMMAND] Install every workspace's dependencies
+    npm ci
 
-    # [COMMAND] Build React/TypeScript frontend
-    npm ci && npm run build:ui
+    # [COMMAND] Build the UI and the server
+    npm run build:ui
+    npm run build -w @gitlab-pulse/core
+    npm run build -w @gitlab-pulse/server
 
-    log_success "Dependencies installed and frontend built successfully."
+    log_success "Dependencies installed and the dashboard built successfully."
 }
 
 setup_environment() {
     log_step "Checking environment configuration..."
-    
+
     if [ -f .env ]; then
         log_success ".env already exists. Preserving your configuration."
     else
@@ -85,28 +79,19 @@ setup_environment() {
 
 generate_test_data() {
     log_info "\n${CYAN}Generating synthetic data...${NC}"
-    # [COMMAND] Run Seeder
-    uv run python tools/seeder.py --count 1000 --inject-errors
+    # [COMMAND] Run the seeder (writes data/pulse.db)
+    npm run seed -- --count 1000 --inject-errors
     log_success "Synthetic data generated."
-    
-    log_info "\n${CYAN}Running analytics processor...${NC}"
-    # [COMMAND] Run Processor
-    uv run python app/processor/main.py
-    log_success "Data processing complete."
 }
 
 setup_local_data() {
     log_step "Local Demo Setup"
-    
-    if ls data/processed/issues_*.parquet 1> /dev/null 2>&1; then
-        log_success "Local test data already exists."
-        read -p "Would you like to remove and regenerate it? [y/N]: " regen_choice
-        
+
+    if [ -f data/pulse.db ]; then
+        log_success "A local database (data/pulse.db) already exists."
+        read -p "Would you like to reseed the synthetic projects? [y/N]: " regen_choice
+
         if [[ "$regen_choice" =~ ^[Yy]$ ]]; then
-            log_info "\n${CYAN}Removing old data...${NC}"
-            # [COMMAND] Clear previous parquets
-            rm -f data/processed/issues_*.parquet
-            rm -f data/analytics/*.parquet
             generate_test_data
         fi
         print_success_local
@@ -133,7 +118,7 @@ print_success_local() {
     echo -e "${GREEN}           Setup Complete!             ${NC}"
     echo -e "${GREEN}=======================================${NC}"
     echo -e "\nTo start the dashboard, run:"
-    echo -e "  ${CYAN}uv run python -m app.dashboard${NC}"
+    echo -e "  ${CYAN}npm run start:server${NC}"
     echo -e "\nThen open http://localhost:8501 in your browser."
     echo -e "\nFor full documentation, see README.md."
 }
@@ -144,9 +129,8 @@ print_success_manual() {
     echo -e "${GREEN}=======================================${NC}"
     echo -e "\nNext steps for live GitLab sync:"
     echo -e "1. Edit ${CYAN}.env${NC} and add your GITLAB_URL, GITLAB_TOKEN, and PROJECT_IDS."
-    echo -e "2. Run the collector: ${CYAN}uv run python app/collector/orchestrator.py${NC}"
-    echo -e "3. Run the processor: ${CYAN}uv run python app/processor/main.py${NC}"
-    echo -e "4. Start the dashboard: ${CYAN}uv run python -m app.dashboard${NC}"
+    echo -e "2. Start the dashboard: ${CYAN}npm run start:server${NC}"
+    echo -e "3. Unlock Edit as admin and run a sync, or set SYNC_INTERVAL_MINUTES in ${CYAN}.env${NC}."
     echo -e "\nFor full documentation, see README.md."
 }
 

@@ -1,6 +1,5 @@
 /**
- * Domain types mirroring `app/shared/schemas.py` (`RawIssue`, `RawMilestone`,
- * `RawLabel`). All timestamps are ISO 8601 UTC strings.
+ * Domain types (`RawIssue`, `RawMilestone`, `RawLabel`). All timestamps are ISO 8601 UTC strings.
  */
 
 export type IssueState = "opened" | "closed";

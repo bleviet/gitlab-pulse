@@ -1,10 +1,8 @@
 /**
- * Metrics, classification, workflow stage, and context explosion. Port of
- * `app/processor/enricher.py`.
+ * Metrics, classification, workflow stage, and context explosion.
  *
- * Rows mirror the columns of the Python DataFrames: a column exists only when
- * the Python step would have created it (for example `issue_type` only when
- * the rule classifies a `type` category).
+ * A column exists only when its step created it (for example `issue_type`
+ * only when the rule classifies a `type` category).
  */
 
 import type { IssueState, RawIssue } from "../types.js";
@@ -255,7 +253,7 @@ function matchContexts(row: IssueRow, rule: DomainRule): ContextMatch[] {
  * Data explosion: one row per matched context. Rows matching nothing keep a
  * null context, or become orphans when `require_assignment` is set.
  *
- * Python quirk preserved: when every row is an orphan, `exploded` holds all
+ * Preserved quirk: when every row is an orphan, `exploded` holds all
  * rows with null context in addition to `orphans` holding them again.
  */
 export function explodeContexts(

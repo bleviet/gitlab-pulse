@@ -22,20 +22,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: astral-sh/setup-uv@v6
-
-      - name: Install Python dependencies
-        run: uv sync --frozen
-
-      - name: Seed synthetic data
-        run: >
-          uv run python tools/local_data_manager.py --action seed
-          --project-ids 101,102,103 --count 1000 --inject-errors --seed 42
-          --dashboard-url-base https://bleviet.github.io/gitlab-pulse/demo/
-
-      - name: Process data
-        run: uv run python tools/local_data_manager.py --action process
-
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -47,11 +33,14 @@ jobs:
           npm ci
           npm run build:demo -w @gitlab-pulse/ui
 
+      # The Vite build empties dist-demo, so the payload is written after it.
+      - name: Export the demo payload from synthetic data
+        run: npm run export-demo
+
       - name: Assemble demo into docs
         run: |
           mkdir -p docs/demo
           cp -R packages/ui/dist-demo/. docs/demo/
-          uv run python tools/export_demo_payload.py --output docs/demo/demo-data/dashboard.json
 
       - uses: actions/configure-pages@v5
 

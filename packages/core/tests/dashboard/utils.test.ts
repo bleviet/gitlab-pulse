@@ -190,7 +190,7 @@ describe("coercion helpers", () => {
     expect(toIntList("1")).toEqual([]);
   });
 
-  it("formats UTC timestamps like Python isoformat", () => {
+  it("formats UTC timestamps like isoformat (`+00:00`)", () => {
     expect(isoUtc(Date.UTC(2026, 10, 15))).toBe("2026-11-15T00:00:00+00:00");
     expect(isoUtc(Date.UTC(2026, 10, 15, 1, 2, 3, 450))).toBe("2026-11-15T01:02:03.450000+00:00");
     expect(toIsoUtc("2026-11-15")).toBe("2026-11-15T00:00:00+00:00");

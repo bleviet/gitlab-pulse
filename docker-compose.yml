@@ -3,12 +3,10 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-      # Rollback to the Python (FastAPI) image:
-      # dockerfile: Dockerfile.python
     image: gitlab-pulse:local
     ports:
       - "8501:8501" # Expose dashboard port
     volumes:
       - ./data:/app/data # Persist data
     env_file:
-      - .env # Must set ADMIN_PASSWORD (the Node image refuses to start with the default)
+      - .env # Must set ADMIN_PASSWORD (the server refuses to start with the default)

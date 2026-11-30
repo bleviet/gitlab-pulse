@@ -95,7 +95,7 @@ describe("admin session", () => {
     expect((await h.request("/api/admin/clear-cache", { method: "POST", cookie })).status).toBe(401);
   });
 
-  it("answers malformed login bodies with FastAPI's 422 envelope", async () => {
+  it("answers malformed login bodies with a 422 validation envelope", async () => {
     const missing = await h.request("/api/admin/login", { method: "POST", json: {} });
     expect(missing.status).toBe(422);
     expect(await missing.json()).toEqual({

@@ -65,7 +65,7 @@ cover single tasks, such as [Set up rules per team](how-to/set-up-rules-per-team
 ## Status of each variant
 
 - Web server: the Docker image is the default build of this repository. It has
-  run on a test server, and the Python image stays available as a rollback.
+  run on a test server.
 - VS Code extension: tested against a mock of VS Code and in an automated run
   in a real editor. It has not been published. You build the `.vsix` or get it
   from a release.
@@ -130,7 +130,7 @@ the background.
 ## Other documents
 
 - The repository [README](../../README.md) covers the dashboard features and the
-  Python pipeline.
+  quick start.
 - [Operations guide](../guidelines/GUIDE_Operations.md) has more detail on
   running a server.
 - Technical specifications for developers are in [docs/spec](../spec/).

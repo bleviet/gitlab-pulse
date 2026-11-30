@@ -15,13 +15,13 @@ bahonavi (*Back Home Navigation*) builds intelligent software, web applications,
 
 ## Where the brand lives in GitLab Pulse
 
-UI chrome colors and fonts are CSS variables in the React frontend; semantic data colors are resolved in Python from YAML rule overrides and served to SVG charts:
+UI chrome colors and fonts are CSS variables in the React frontend; semantic data colors are resolved in `packages/core` from YAML rule overrides and served to SVG charts:
 
 | Brand token | GitLab Pulse location |
 |---|---|
 | `--bg`, `--bg-card`, `--bg-raise`, `--surface`, `--text`, `--heading`, `--muted`, `--accent`, `--brand`, `--grad` | `packages/ui/src/styles/tokens.css` under `:root` (dark default) and `[data-theme="light"]` |
 | `--chart-1` ... `--chart-8` | `packages/ui/src/styles/tokens.css` (`:root` / `[data-theme="light"]`) |
-| Semantic data colors (issue type, priority, severity, stage, milestone), light and dark | `_SEMANTIC_LIGHT` / `_SEMANTIC_DARK` + `resolve_palettes()` in `app/dashboard/palettes.py`, consumed in `packages/ui/src/lib/colors.ts` |
+| Semantic data colors (issue type, priority, severity, stage, milestone), light and dark | the semantic palettes and `resolvePalettes()` in `packages/core/src/dashboard/palettes.ts`, consumed in `packages/ui/src/lib/colors.ts` |
 | Fonts | Self-hosted in `packages/ui/public/static/` (`Manrope`, `Space Grotesk`, `Space Mono`) and declared in `packages/ui/src/styles/fonts.css` |
 | Logo, favicon | `packages/ui/public/static/logo.svg`, `packages/ui/public/static/favicon.png`, `docs/images/logo.svg` |
 

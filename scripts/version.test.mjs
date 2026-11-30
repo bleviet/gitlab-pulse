@@ -64,10 +64,10 @@ describe("set and check", () => {
 
   it("detects a file that was left behind", () => {
     main(["set", "2032.01"], work, quiet);
-    const path = join(work, "pyproject.toml");
+    const path = join(work, "apps/desktop/src-tauri/Cargo.toml");
     writeFileSync(path, readFileSync(path, "utf8").replace('version = "2032.1.0"', 'version = "2031.12.0"'));
     assert.equal(main(["check", "v2032.01"], work, quiet), 1);
-    assert.deepEqual(findMismatches(work, parseTag("v2032.01")), ["pyproject.toml: has 2031.12.0, expected 2032.1.0"]);
+    assert.deepEqual(findMismatches(work, parseTag("v2032.01")), ["apps/desktop/src-tauri/Cargo.toml: has 2031.12.0, expected 2032.1.0"]);
   });
 
   it("handles files checked out with CRLF line endings (Windows)", () => {
@@ -77,7 +77,7 @@ describe("set and check", () => {
     }
     assert.equal(main(["set", "2033.03"], work, quiet), 0);
     assert.equal(main(["check", "v2033.03"], work, quiet), 0);
-    assert.match(readFileSync(join(work, "pyproject.toml"), "utf8"), /version = "2033\.3\.0"\r\n/);
+    assert.match(readFileSync(join(work, "apps/desktop/src-tauri/Cargo.toml"), "utf8"), /version = "2033\.3\.0"\r\n/);
   });
 
   it("rejects an invalid tag and unknown commands", () => {

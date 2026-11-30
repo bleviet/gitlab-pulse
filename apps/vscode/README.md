@@ -140,7 +140,7 @@ code --install-extension apps/vscode/gitlab-pulse-2026.1.0.vsix
 
 The build produces `dist/extension.cjs` (esbuild; `vscode` and `node:sqlite`
 are external), `webview/` (the SPA built with `vite build --mode vscode --base ./`),
-`template-rules/default.yaml` (copied from `app/config/rules/`), and
+`template-rules/default.yaml` (copied from `packages/core/templates/rules/`), and
 `media/icon.png`. The package script stages them in `stage/` with a generated
 manifest named `gitlab-pulse` (vsce rejects the scoped workspace name) and runs
 `vsce package --no-dependencies`; the bundle needs no `node_modules`.

@@ -67,7 +67,7 @@ describe("request body content type", () => {
     });
   }
 
-  it("rejects a JSON body without a Content-Type, like FastAPI's strict_content_type", async () => {
+  it("rejects a JSON body without a Content-Type", async () => {
     const res = await h.app.request("/api/admin/login", { method: "POST", body: JSON.stringify({ password: "s3cret" }) });
     expect(res.status).toBe(422);
     expect(res.headers.get("Set-Cookie")).toBeNull();

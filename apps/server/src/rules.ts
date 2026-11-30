@@ -1,4 +1,4 @@
-/** Rule set viewing and editing endpoints (`app/dashboard/rules_api.py`). */
+/** Rule set viewing and editing endpoints. */
 
 import { Hono } from "hono";
 

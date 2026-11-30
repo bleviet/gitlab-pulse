@@ -3,8 +3,8 @@
 For: admins who run the Pulse server for a team.
 
 This solves: starting the server safely, moving to a new version, moving from
-the older Python image to the current Node image, and going back if something
-goes wrong.
+a data folder from the older Python deployment, and going back to an earlier
+version if something goes wrong.
 
 ## Deploy
 
@@ -49,8 +49,16 @@ the `rules` folder. Keep it on a persistent disk.
 
 ## Update
 
-1. Get the new code (`git pull`).
-2. Rebuild and restart:
+1. Keep the image you run now, and back up the data folder:
+
+   ```bash
+   docker tag gitlab-pulse:node gitlab-pulse:previous
+   cp -a data data.backup
+   ```
+
+   (With compose, the image is `gitlab-pulse:local`.)
+2. Get the new code (`git pull`).
+3. Rebuild and restart:
 
    ```bash
    docker compose up --build -d
@@ -58,7 +66,7 @@ the `rules` folder. Keep it on a persistent disk.
 
    Without compose, run `docker build -t gitlab-pulse:node .` and start the
    container again with the same `docker run` command.
-3. Open the dashboard and look at the version in the freshness popover (shown
+4. Open the dashboard and look at the version in the freshness popover (shown
    as `v<version>` at the bottom).
 
 Your data stays in `./data`. The server keeps its database and rules there.
@@ -68,9 +76,10 @@ seconds for requests in flight and up to 30 seconds for a running sync. Docker
 kills a container after 10 seconds by default. If you want a running sync to
 finish, use `docker stop -t 40 <name>` (or set `stop_grace_period` in compose).
 
-## Move from the Python image to the Node image
+## Use a data folder from the older Python deployment
 
-Use this when you already ran the older FastAPI image on the same `./data`.
+Use this when you already ran the older FastAPI image (a release before the
+TypeScript server) on the same `./data`.
 
 - Your rules are reused as they are. The server reads `data/rules/*.yaml`.
 - The server creates `data/pulse.db` on first start. It is empty. The old
@@ -79,33 +88,31 @@ Use this when you already ran the older FastAPI image on the same `./data`.
   `SYNC_INTERVAL_MINUTES` (the first sync then runs at once), or open the
   dashboard, click **Admin**, authenticate, and click **Run Collector (L1)**.
 - Keep `SEED_LOCAL_DATA` unset.
-- Set `ADMIN_PASSWORD` if you did not. The Python image accepted `admin`; the
-  Node image does not.
+- Set `ADMIN_PASSWORD` if you did not. The older Python image accepted
+  `admin`; this image does not.
 
 The first sync downloads every issue again, because the new database starts
 empty.
 
-## Roll back to the Python image
+## Roll back to an earlier version
 
-The Python image is still built from `Dockerfile.python`.
-
-1. Stop the Node container.
-2. Build and start the Python image on the same data folder:
+1. Stop the container.
+2. Start the image you kept before the update, on a copy of the data folder
+   from before the update:
 
    ```bash
-   docker build -f Dockerfile.python -t gitlab-pulse:python .
+   docker stop gitlab-pulse && docker rm gitlab-pulse
+   rm -rf data && cp -a data.backup data
    docker run -d --name gitlab-pulse -p 8501:8501 --env-file .env \
-     -v "$PWD/data:/app/data" gitlab-pulse:python
+     -v "$PWD/data:/app/data" gitlab-pulse:previous
    ```
 
-   With compose, change `dockerfile: Dockerfile` to
-   `dockerfile: Dockerfile.python` in `docker-compose.yml`. The file has the
-   alternative as a comment.
+   With compose, set `image:` in `docker-compose.yml` to `gitlab-pulse:previous`
+   and remove the `build:` block, then run `docker compose up -d`.
 
-The Python image reads the old Parquet data and the same `data/rules`. It
-ignores `pulse.db`. Issues that only the Node server synced do not show until
-the Python image syncs them again.
+   If you did not keep an image, check out the earlier release tag, run
+   `docker build -t gitlab-pulse:previous .` there, and start that image.
 
-A Remote profile in VS Code or the desktop app does not work with the Python
-image, because it does not report an API version. See
-[Connect to a remote server](connect-to-remote-server.md).
+Restoring `data.backup` matters because a newer version can change the layout
+of `pulse.db`. Issues synced after the backup are synced again by the earlier
+version. Rules in `data/rules` are plain files, so they carry over.

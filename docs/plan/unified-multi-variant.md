@@ -1,5 +1,7 @@
 # Unified Multi-Variant GitLab Pulse Plan
 
+> **Status:** The Python implementation (`app/`, `tools/`, `tests/`, `Dockerfile.python`) was removed from the repository by the commit "chore: remove the Python implementation". Mentions of Python below describe the plan and the state at the time they were written; they are history, not current instructions. The shipped rules template moved from `app/config/rules/` to `packages/core/templates/rules/`.
+
 ## Goal Description
 
 Fix the daily cold-start and data-freshness problems in the current stack first, then, if standalone clients are wanted, refactor **GitLab Pulse** into a single TypeScript monorepo (`packages/core` + `packages/ui` + thin host shells) that ships three variants from one codebase:
@@ -339,7 +341,7 @@ Host-agnostic interfaces so `@gitlab-pulse/core` runs the same way in Node 22, t
 #### [NEW] `packages/core/src/rules/*` & `packages/core/src/dashboard.ts`
 - Port `app/processor/rule_loader.py`, `enricher.py`, `validator.py`, `rule_store.py`, `preview.py`, and `app/dashboard/service.py` + `palettes.py` + `utils.py` to strict TypeScript.
 - Preserve matching precedence (`exact:`, `contains:`, `regex:`, insertion-order classification, workflow stages, closed-issue `"Done"` override, legacy `label_mappings` / `title_patterns` / `severity` migration, and YAML `.history` versioning).
-- **Python regex compatibility**: existing rule files use Python syntax, for example `regex:(?i)\bgo\b` in `app/config/rules/default.yaml`. JavaScript `RegExp` rejects a leading `(?i)`. The loader translates the supported subset (leading inline flags `(?i)`, `(?m)`, `(?s)` to `RegExp` flags; `(?P<name>...)` to `(?<name>...)`; `(?P=name)` to `\k<name>`) and rejects any other unsupported construct with a per-rule validation error instead of failing the whole file. Rule files saved under `data/rules/` are tested against the translator before cutover.
+- **Python regex compatibility**: existing rule files use Python syntax, for example `regex:(?i)\bgo\b` in `packages/core/templates/rules/default.yaml`. JavaScript `RegExp` rejects a leading `(?i)`. The loader translates the supported subset (leading inline flags `(?i)`, `(?m)`, `(?s)` to `RegExp` flags; `(?P<name>...)` to `(?<name>...)`; `(?P=name)` to `\k<name>`) and rejects any other unsupported construct with a per-rule validation error instead of failing the whole file. Rule files saved under `data/rules/` are tested against the translator before cutover.
 - Golden parity suite: export outputs from the Python processor on synthetic datasets and compare against `@gitlab-pulse/core` on a **normalized** form of `DashboardPayload` and `ImpactSummary`: keys sorted, timestamps normalized to UTC ISO 8601, `NaN`/`None` mapped to `null`, and floats compared with an explicit tolerance. Exact byte equality is not expected because pandas and JavaScript differ in float rounding and datetime formatting.
 
 ---
@@ -391,14 +393,14 @@ Keeps all existing Vitest tests (191 at the time of writing) and the Mermaid/SVG
 
 #### [MODIFY] [Dockerfile](../../Dockerfile)
 - Replace the Python 3.11 + `uv` stage with a `node:22-alpine` runtime serving `apps/server` + `packages/ui/dist`. Measure image size and boot time and record them here.
-- Done (Phase 3d): `Dockerfile` is the Node image (4 stages: deps, build, production deps, runtime; non-root `node` user; `HEALTHCHECK` on `/api/health`); the Python image is `Dockerfile.python` for rollback. Measured locally: Node image 176 MB versus 497 MB for the Python image; the container answers `/api/health` about 0.5 s after `docker run`, including seeding 1000 synthetic issues with `SEED_LOCAL_DATA=true`.
+- Done (Phase 3d): `Dockerfile` is the Node image (4 stages: deps, build, production deps, runtime; non-root `node` user; `HEALTHCHECK` on `/api/health`); the Python image was `Dockerfile.python` for rollback (removed). Measured locally: Node image 176 MB versus 497 MB for the Python image; the container answers `/api/health` about 0.5 s after `docker run`, including seeding 1000 synthetic issues with `SEED_LOCAL_DATA=true`.
 - Startup migration: existing `data/rules/*.yaml` are used as-is (after passing the regex translator check). Parquet data and `data/state/sync_state.json` are **not** migrated; the existing server gets one full sync into `data/pulse.db` once `SYNC_INTERVAL_MINUTES` is set or an admin runs a sync (the first start does not sync by itself). Keep `SEED_LOCAL_DATA` unset there; `seedIfEmpty` also skips seeding when `data/processed/issues_*.parquet` exists or `GITLAB_TOKEN`/`PROJECT_IDS` is set. This is acceptable for a server instance and avoids a one-off Parquet reader in Node.
 
-#### [PORT] Python tools
+#### [PORT] Python tools (done)
 - `tools/seeder.py`, `tools/local_data_manager.py`, and `tools/export_demo_payload.py` read and write Parquet. Port them to `packages/core/tools/` against `pulse.db` before retiring Python. `export_demo_payload` produces the `IS_DEMO` static payload, so demo mode breaks without it. Update the `local-data-manager` skill and `scripts/docker-entrypoint.sh` (`SEED_LOCAL_DATA`) accordingly.
 
 #### [REMOVE] Python backend (separate commit)
-- Only after every item in the [Cutover Checklist](#cutover-checklist) is checked: remove legacy Python `app/`, `pyproject.toml`, `uv.lock`, Python `tests/`, and the Python tools in a dedicated commit.
+- [x] Done: legacy Python `app/`, `pyproject.toml`, `uv.lock`, Python `tests/`, the Python tools, `Dockerfile.python` and `scripts/docker-entrypoint.sh` were removed in a dedicated commit. The maintainer decided to remove them before the one-week staging soak (the one open item of the [Cutover Checklist](#cutover-checklist)) was complete, so the "only after every item" condition was waived. The golden fixtures stay as frozen expectations and the contract suite now runs against `apps/server` only.
 
 ---
 
@@ -522,11 +524,13 @@ The token messages (`"A personal GitLab access token is required for this action
 | Demo mode | `IS_DEMO` static payload from the ported export tool | UI build in demo mode |
 
 ### Test Strategy for Parity
-- **One contract suite, two servers.** The HTTP contract tests are written once, against a base URL, and run against both the Python FastAPI server and `apps/server` in CI for the whole time both exist. A test that passes on Python and fails on the new server blocks the cutover. Responses are compared after the same normalization as the golden tests.
+- **One contract suite, two servers (while Python existed; it now runs against `apps/server` only).** The HTTP contract tests are written once, against a base URL, and run against both the Python FastAPI server and `apps/server` in CI for the whole time both exist. A test that passes on Python and fails on the new server blocks the cutover. Responses are compared after the same normalization as the golden tests.
 - **Transport conformance.** One suite runs the same operations through `HttpTransport` and `VsCodeBridgeTransport` (backed by the host-side handlers over `PulseEngine`) and asserts identical results and error shapes, so the UI behaves the same in every host.
 - **Known differences are written down.** Any intentional difference is listed below and in the README; anything not listed is a regression.
 
 ### Known Differences from the Python Implementation
+Historical: the Python implementation has been removed. The table records how the TypeScript implementation differs from it, which explains the golden fixtures and several API behaviors.
+
 | Area | Python | TypeScript core / new server | Why |
 |---|---|---|---|
 | `FULL_SYNC_INTERVAL_HOURS` | Interval between full re-downloads | Interval between Tier 2 repair sweeps; a never-reconciled project is reconciled once even when the interval is disabled | Delta sync plus repair sweep replaces full syncs |
@@ -562,9 +566,9 @@ The token messages (`"A personal GitLab access token is required for this action
 | Encoded traversal on SPA paths (`/%2e%2e/...`) | `404` | SPA `index.html` (`200`) | Normalized to a SPA route; no file outside the UI dist is served |
 
 ### Cutover Checklist
-Python is removed only when all of these hold:
+Python was to be removed only when all of these held. It was removed before the last item was done (see "[REMOVE] Python backend").
 - [x] Contract suite passes against both servers with no skipped tests. (2026-11-29: `npm run test:contract` 318 passed, both targets ran; the remaining `itKnownDifference` markers correspond to rows in "Known Differences".)
-- [x] Golden parity and collector parity suites pass. (2026-11-29: golden suites in `packages/core/tests/golden/**` green; collector parity covered by `packages/contract/tests/crossParity.test.ts`, which syncs both servers from the same mock GitLab and compares dashboards after a first and a second sync.)
+- [x] Golden parity and collector parity suites pass. (2026-11-29: golden suites in `packages/core/tests/golden/**` green; collector parity covered by `packages/contract/tests/crossParity.test.ts` (removed with the Python implementation), which syncs both servers from the same mock GitLab and compares dashboards after a first and a second sync.)
 - [x] Transport conformance suite passes. (2026-11-29: `packages/contract/tests/transportConformance.test.ts`, 104 tests over `HttpTransport`, the bridge to core local handlers, and the bridge to core remote handlers; Local-profile differences are asserted explicitly.)
 - [x] All existing Vitest tests pass in the moved `packages/ui`. (2026-11-29: 310 passed.)
 - [x] Every saved rule file in `data/rules/` on the staging server passes the regex translator check. (2026-11-29: fetched read-only from `https://pulse.example.com/api/rules` and `/api/rules/default/text`; the staging server has one rule set, `default`, which `loadRules` from `@gitlab-pulse/core` loads with 0 problems. It has no active `regex:` matchers; its 5 commented examples are the template examples already covered by `packages/core/tests/rules/regex.test.ts`.)
@@ -585,7 +589,7 @@ Python is removed only when all of these hold:
 1. **Core & Golden Parity Suite (`packages/core`)**:
    - `npm test -w @gitlab-pulse/core`
    - Golden parity tests comparing normalized Python `app/processor/` + `DashboardService` outputs against `@gitlab-pulse/core` on synthetic datasets (labels, title patterns, regex contexts, workflow stages, stale/cycle-time math, quality hints, YAML rule save/revision conflict/version restore, preview diffs).
-   - Regex translator tests covering every `regex:` pattern in `app/config/rules/` and the local `data/rules/`, plus rejection of unsupported constructs.
+   - Regex translator tests covering every `regex:` pattern in `packages/core/templates/rules/` and the local `data/rules/`, plus rejection of unsupported constructs.
    - `SqlDriver` conformance suite run against every driver (transaction atomicity, rollback, upsert, concurrent-writer behavior).
    - Smart Sync engine tests (mocked GitLab REST + GraphQL):
      - Tier 0 skips projects with unchanged `updatedAt` (0 issue calls) and chunks large project lists.

@@ -13,7 +13,7 @@ import {
 } from "../../src/rules/store.js";
 
 describe("error mapping", () => {
-  it("maps rule store errors to the statuses and messages of rules_api.py", () => {
+  it("maps rule store errors to the statuses and messages of the rule endpoints", () => {
     expect(mapStoreError(new InvalidRuleSetNameError("bad"))).toMatchObject({ status: 422, message: "bad" });
     expect(mapStoreError(new RuleSetNotFoundError("gone"))).toMatchObject({ status: 404, message: "gone" });
     expect(mapStoreError(new RuleYamlParseError("yaml"))).toMatchObject({ status: 422, message: "yaml" });

@@ -42,8 +42,8 @@ The badge now reads `Remote · <host>`.
 ## The server must report an API version
 
 Before the first request, the app reads `GET /api/health` on the server and
-checks that the field `api_version` is `"1"`. The older Python server image does
-not report one. If the check fails, you see an error message. See
+checks that the field `api_version` is `"1"`. Servers from before the
+TypeScript server do not report one. If the check fails, you see an error message. See
 [Troubleshooting](troubleshooting.md#remote-profile-does-not-report-an-api-version)
 for the messages and what to do.
 

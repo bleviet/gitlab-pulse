@@ -1,6 +1,5 @@
 /**
- * Layer 2 pipeline for one project. Port of `process_issues` in
- * `app/processor/main.py`.
+ * Layer 2 pipeline for one project.
  */
 
 import type { RawIssue } from "../types.js";
@@ -23,7 +22,7 @@ export interface ProcessResult {
 
 /**
  * Enriches, classifies, explodes by context, and validates one project's
- * issues. `now` replaces Python's implicit `datetime.now()` and is the
+ * issues. `now` is the true UTC instant and the
  * reference for `age_days`, staleness, and `days_in_stage`.
  */
 export function processIssues(

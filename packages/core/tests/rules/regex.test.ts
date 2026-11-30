@@ -249,7 +249,7 @@ function ruleDirectoryTexts(dir: string): { name: string; text: string }[] {
 
 describe("rule files in the repository", () => {
   const directories = [
-    join(repoRoot, "app/config/rules"),
+    join(repoRoot, "packages/core/templates/rules"),
     join(repoRoot, "data/rules"),
   ];
 
@@ -267,7 +267,7 @@ describe("rule files in the repository", () => {
   }
 
   it("translates the regex: examples, including commented ones, in default.yaml", () => {
-    const text = readFileSync(join(repoRoot, "app/config/rules/default.yaml"), "utf8");
+    const text = readFileSync(join(repoRoot, "packages/core/templates/rules/default.yaml"), "utf8");
     for (const literal of regexLiterals(text)) {
       const result = translatePythonRegex(literal);
       expect(result.ok, `${literal}: ${result.ok ? "" : result.message}`).toBe(true);
@@ -276,7 +276,7 @@ describe("rule files in the repository", () => {
   });
 
   it("finds the commented examples in default.yaml", () => {
-    const text = readFileSync(join(repoRoot, "app/config/rules/default.yaml"), "utf8");
+    const text = readFileSync(join(repoRoot, "packages/core/templates/rules/default.yaml"), "utf8");
     const literals = regexLiterals(text);
     expect(literals).toEqual(
       expect.arrayContaining([

@@ -1,73 +1,71 @@
 # Technical Specification: Layer 1 - Data Acquisition Service
 
 **Status:** Implemented  
-**Scope:** Current collector behavior for GitLab ingestion and Layer 1 persistence. The TypeScript equivalent (SQLite store and tiered sync) is specified in `TSD_Core_TypeScript.md`; this document describes the Python collector.
+**Scope:** GitLab ingestion and Layer 1 persistence in `packages/core`. The engine-level view (tiers, cursors, scheduler) is in `TSD_Core_TypeScript.md`; the rationale is in `docs/architecture/ARCH_Master.md`, section 8.5.
 
 ## 1. Components
 
-### 1.1 Ingestion Orchestrator
+### 1.1 Sync engine
 
-`app/collector/orchestrator.py` coordinates the collection pipeline:
+`SmartSyncEngine` (`packages/core/src/gitlab/sync.ts`) coordinates a sync run, driven by `PulseEngine.sync()` (`src/engine.ts`) or its scheduler:
 
-1. Resolve project IDs from CLI, environment, or tracked sync state
-2. Fetch issues incrementally unless `--full-sync` is set
-3. Persist raw issue payloads to Layer 0
-4. Enrich issues with GraphQL hierarchy data when possible
-5. Upsert Layer 1 issue parquet files on incremental sync, replace them on full sync
-6. Persist milestone and label parquet side datasets
-7. Update sync state
+1. Resolve the tracked project IDs from `PROJECT_IDS` (or the profile settings), else from the stored projects that synced successfully
+2. Check each project cheaply (Tier 0), fetch changed issues by `updated_after` (Tier 1), and repair deletions and missed rows when due (Tier 2)
+3. Enrich the fetched issues with GraphQL hierarchy data when possible
+4. Upsert issues by `id` and advance the project cursor in one transaction per page
+5. Refresh milestones and labels
+6. Record the sync times and `last_error` per project
 
-### 1.2 API Clients
+### 1.2 API client
 
-- **REST client:** fetches issues, milestones, labels, and project path metadata
-- **GraphQL client:** fetches work-item hierarchy using the project's full path
+`GitLabClient` (`src/gitlab/client.ts`):
+
+- **REST:** issues, milestones, labels, and project path metadata
+- **GraphQL:** work-item hierarchy using the project's full path, the aliased Tier 0 query, the Tier 2 id listing, and the issue details of the drawer
 
 ## 2. Sync Algorithm
 
-1. **Check State:** read `data/state/sync_state.json`
-2. **Fetch Issues:** call REST with `updated_after` set to the stored cursor, unchanged, unless running full sync. GitLab's filter is inclusive (`>=`), so issues updated in the same second as the cursor are fetched again and deduplicated by `id` when merged into Layer 1
-3. **Persist Raw:** save raw issue payloads to `data/raw/`
-4. **Fetch Side Data:** fetch milestones and labels independently
-5. **Enrich Hierarchy:** fetch parent/child work-item data through GraphQL when project path resolution succeeds
-6. **Persist Layer 1:** upsert `data/processed/issues_{project_id}.parquet` on incremental sync; on full sync replace it (deleting it when no issues are returned)
-7. **Update State:** store latest seen `updated_at`, issue counts, and the sync time (tz-aware UTC) per project, and clear the project's `last_error`. A failed project keeps its cursor and gets `last_error` set to the error message. After a full sync run, `last_full_sync_at` is stored once at the top level of `sync_state.json`, even if individual projects failed, so the dashboard scheduler does not repeat a full sync after a restart. Naive timestamps in older state files are read as UTC
+1. **Check state:** read the `projects` row of each tracked project (cursor, `last_reconciled_at`, ETags, `last_error`)
+2. **Tier 0 (pre-flight):** one aliased GraphQL query per chunk of 20 projects returns each project's newest `updatedAt`; projects not newer than the stored cursor are skipped
+3. **Tier 1 (delta):** call REST with `updated_after` set to the stored cursor, unchanged. GitLab's filter is inclusive (`>=`), so issues updated in the same second as the cursor are fetched again and deduplicated by `id` on upsert
+4. **Fetch side data:** milestones and labels independently, with `If-None-Match`
+5. **Enrich hierarchy:** fetch parent/child work-item data through GraphQL for the delta IIDs when the project path resolves
+6. **Persist:** upsert the page into `issues` and advance the cursor in one transaction
+7. **Update state:** store the latest seen `updated_at` and the sync time (UTC) per project, and clear the project's `last_error`. A failed project keeps its cursor and gets `last_error` set to the error message
+8. **Tier 2 (repair sweep):** when `last_reconciled_at` is older than `FULL_SYNC_INTERVAL_HOURS`, never set, or forced, list `id iid updatedAt` of the project, refetch issues that are missing locally or newer remotely, and delete issues that GitLab confirms are gone. `last_reconciled_at` is set only on success
 
 ## 3. Layer 1 Outputs
 
-| File | Behavior |
+| Table | Behavior |
 | :---- | :---- |
-| `issues_{project_id}.parquet` | Upserted by issue `id` on incremental sync; fully replaced on full sync (the only way to drop issues deleted in GitLab) |
-| `milestones_{project_id}.parquet` | Full replace on each sync |
-| `labels_{project_id}.parquet` | Full replace on each sync |
+| `issues` | Upserted by issue `id` per page; Tier 2 deletes issues that no longer exist in GitLab |
+| `milestones`, `labels` | Replaced per project when GitLab returns changed data (ETag) |
+| `projects` | One row per project: path, cursor, `last_sync_at`, `last_reconciled_at`, ETags, `last_error` |
+| `issue_details_cache` | Live issue details of the drawer |
+| `schema_meta` | Schema version, managed by `migrate()` |
 
-Writes are performed atomically through temporary files before rename.
+The database is one SQLite file per instance (`pulse.db`, WAL). A write that is interrupted rolls back, so a page is either stored with its cursor or not at all.
 
-## 4. Current Edge Cases
+## 4. Edge Cases
 
-### 4.1 Incremental project discovery
+### 4.1 Project discovery
 
-If `PROJECT_IDS` is omitted, the collector falls back to previously tracked projects from sync state. This enables repeat syncs and admin-triggered syncs after the initial setup. A project that only has a recorded error (it never synced successfully) is not tracked, so a wrong ID is not retried forever.
+If `PROJECT_IDS` is omitted, the engine falls back to the stored projects whose last sync succeeded. This enables repeat syncs and admin-triggered syncs after the initial setup. A project that only has a recorded error (it never synced successfully) is not tracked, so a wrong ID is not retried forever.
 
 ### 4.2 Local seeded project preservation
 
-If GitLab returns `404` for a project but `data/processed/issues_{project_id}.parquet` already exists, the orchestrator marks that project as skipped local data instead of failing the overall run.
+If GitLab returns `404` for a project that already has stored issues, the sync treats it as local seeded data and skips it instead of failing the run.
 
 ### 4.3 Hierarchy enrichment fallback
 
-GraphQL hierarchy enrichment is best-effort. If project path lookup fails, issue sync still proceeds using REST data only.
+GraphQL hierarchy enrichment is best-effort for the project path lookup. A failing hierarchy request for a page stops that page from being committed, so the next run retries it instead of storing partial hierarchy.
+
+### 4.4 Failure isolation
+
+A failing project (for example `403`) records `last_error` and the others continue. Concurrency is capped at 3 projects, `429` is retried after `Retry-After` (capped at 60 s), and a run can be aborted between pages.
 
 ## 5. Rationale
 
-- **Parquet with Snappy:** fast columnar reads for downstream analytics
-- **Pydantic-backed schema normalization:** predictable typing at the ingestion boundary
-- **Incremental sync state:** reduces repeated GitLab API load during normal operation
-
-## 6. TypeScript Equivalent
-
-`packages/core` (`SmartSyncEngine`, `PulseStore`) replaces this layer in the TypeScript implementation. The behavior changes relative to this document:
-
-- Issues, milestones, labels, and cursors are rows in one SQLite file (`pulse.db`) instead of Parquet files and `sync_state.json`; a page of issues and the project cursor are committed in one transaction.
-- The sync is tiered: a batched GraphQL pre-flight, a delta fetch with the same inclusive cursor, and a repair sweep (`FULL_SYNC_INTERVAL_HOURS` is its interval) instead of `--full-sync`. The sweep refetches issues missing locally or newer remotely and deletes issues that GitLab confirms are gone, with guards against mass deletion.
-- There is no Layer 0 audit copy.
-
-See `docs/architecture/ARCH_Master.md`, section 8.5, for the rationale.
+- **SQLite with one transaction per page:** rows and cursor are one atomic unit, so an interrupted import resumes from the last committed page.
+- **Tiered sync:** a restart or a periodic job never has to re-download everything; see `ARCH_Master.md`, section 8.5.
+- **Inclusive cursor:** re-fetching boundary issues costs little and avoids missing issues updated in the cursor's own second.

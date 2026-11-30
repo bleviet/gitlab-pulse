@@ -14,7 +14,7 @@ import type {
 } from "./types.js";
 
 const PER_PAGE = "100";
-/** Live drawer operations fail on 429 like the Python client; only sync calls retry. */
+/** Live drawer operations fail on 429 instead of retrying; only sync calls retry. */
 const LIVE = { retry: false } as const;
 const REQUEST_TIMEOUT_MS = 30_000;
 const MAX_RETRIES = 3;
@@ -24,7 +24,7 @@ const MAX_PICKER_PAGES = 3;
 const NETWORK_ERROR_STATUS = 502;
 /** Projects per aliased Tier 0 query, kept well under GitLab's complexity limit. */
 export const PREFLIGHT_CHUNK_SIZE = 20;
-/** Work item IIDs per hierarchy query (`gql_client.py` batch size). */
+/** Work item IIDs per hierarchy query. */
 export const HIERARCHY_BATCH_SIZE = 100;
 
 const WORK_ITEMS_QUERY = `
@@ -348,7 +348,7 @@ function retryDelayMs(response: Response, attempt: number): number {
   return 1000 * 2 ** attempt;
 }
 
-/** Python `urllib.parse.quote(value, safe="")`. */
+/** Percent-encodes everything except unreserved characters, like `quote(value, safe="")`. */
 function quoteSegment(value: string): string {
   return encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 }
@@ -448,8 +448,7 @@ export class GitLabClient {
   }
 
   /**
-   * Lists all milestones (active and closed in one request; the Python
-   * collector issues one request per state and merges them). The returned ETag
+   * Lists all milestones (active and closed in one request). The returned ETag
    * is null when the list spans several pages.
    */
   async listMilestones(
@@ -560,7 +559,7 @@ export class GitLabClient {
     }
   }
 
-  // ---- Live issue operations (Layer 3, `app/dashboard/gitlab_client.py`) ----
+  // ---- Live issue operations (Layer 3) ----
 
   async getCurrentUser(): Promise<GitLabUser> {
     return this.parseUser(await jsonObject(await this.request("GET", "/api/v4/user", LIVE)));

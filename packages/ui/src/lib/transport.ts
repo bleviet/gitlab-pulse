@@ -85,7 +85,7 @@ export interface PulseTransport {
     add: string[],
     remove: string[],
   ): Promise<IssueDetail>;
-  /** The issue editors below exist on the Node server and its hosts only; a Python server rejects them. */
+  /** The issue editors below exist on the Node server and its hosts only; other servers reject them. */
   fetchIssueEditState(projectId: number, iid: number): Promise<IssueEditState>;
   fetchProjectMembers(projectId: number, query: string): Promise<IssueMember[]>;
   fetchProjectMilestones(projectId: number): Promise<IssueMilestone[]>;
@@ -107,10 +107,10 @@ export interface PulseTransport {
   subscribeHostEvents?(handler: (event: PulseHostEvent) => void): () => void;
 }
 
-/** pydantic prefixes the message of a failed `@field_validator`; the UI shows the bare message. */
+/** A failed field validator prefixes its message with "Value error, "; the UI shows the bare message. */
 const VALIDATION_PREFIX = /^Value error, /;
 
-/** The `ApiError` for a failed response: FastAPI's `detail` as a string, a validation list, or `{message, problems}`. */
+/** The `ApiError` for a failed response: the `detail` as a string, a validation list, or `{message, problems}`. */
 async function apiErrorFrom(response: Response): Promise<ApiError> {
   let message = `Request failed (${response.status})`;
   let problems: RuleProblem[] = [];
