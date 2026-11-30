@@ -10,12 +10,18 @@
 import type { HttpFetcher } from "../adapters.js";
 import { toBase64 } from "./binary.js";
 import {
+  MAX_DESCRIPTION_LENGTH,
+  MAX_SEARCH_LENGTH,
+  boundedText,
   httpUrl,
+  idList,
+  optionalId,
   optionalToken,
   positiveId,
   ruleBodyArg,
   stringList,
   text,
+  timestamp,
   uploadFilename,
   uploadSecret,
 } from "./checks.js";
@@ -262,6 +268,43 @@ export function createRemoteHandlers(options: RemoteHandlerOptions): TransportHa
       server.json(
         `${issuePath(projectId, iid)}/labels`,
         put({ add: stringList(add, "The labels to add"), remove: stringList(remove, "The labels to remove") }),
+        user(userToken),
+      ),
+    fetchIssueEditState: (projectId, iid, userToken) =>
+      server.json(`${issuePath(projectId, iid)}/edit`, {}, user(userToken)),
+    fetchProjectMembers: (projectId, query, userToken) =>
+      server.json(
+        `${gitlab(projectId)}/members?query=${encodeURIComponent(boundedText(query, "The search text", MAX_SEARCH_LENGTH))}`,
+        {},
+        user(userToken),
+      ),
+    fetchProjectMilestones: (projectId, userToken) =>
+      server.json(`${gitlab(projectId)}/milestones`, {}, user(userToken)),
+    previewIssueMarkdown: (projectId, markdown, userToken) =>
+      server.json(
+        `${gitlab(projectId)}/markdown`,
+        post({ text: boundedText(markdown, "The text", MAX_DESCRIPTION_LENGTH) }),
+        user(userToken),
+      ),
+    updateIssueAssignees: (projectId, iid, assigneeIds, userToken) =>
+      server.json(
+        `${issuePath(projectId, iid)}/assignees`,
+        put({ assignee_ids: idList(assigneeIds, "The assignees") }),
+        user(userToken),
+      ),
+    updateIssueMilestone: (projectId, iid, milestoneId, userToken) =>
+      server.json(
+        `${issuePath(projectId, iid)}/milestone`,
+        put({ milestone_id: optionalId(milestoneId, "The milestone id") }),
+        user(userToken),
+      ),
+    updateIssueDescription: (projectId, iid, description, updatedAt, userToken) =>
+      server.json(
+        `${issuePath(projectId, iid)}/description`,
+        put({
+          description: boundedText(description, "The description", MAX_DESCRIPTION_LENGTH),
+          updated_at: timestamp(updatedAt, "The updated_at timestamp"),
+        }),
         user(userToken),
       ),
     syncProject: (projectId, userToken) =>

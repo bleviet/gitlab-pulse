@@ -29,6 +29,42 @@ export function stringList(value: unknown, label: string): string[] {
   return value as string[];
 }
 
+/** GitLab rejects an issue description above 1,048,576 characters. */
+export const MAX_DESCRIPTION_LENGTH = 1_048_576;
+/** More assignees than this is a mistake, not a team. */
+export const MAX_ASSIGNEES = 100;
+/** Longest member search text sent to GitLab. */
+export const MAX_SEARCH_LENGTH = 100;
+
+/** A list of positive ids without duplicates, at most {@link MAX_ASSIGNEES} long. */
+export function idList(value: unknown, label: string): number[] {
+  if (!Array.isArray(value)) throw invalidArgument(`${label} must be a list of ids.`);
+  const ids = value.map((item) => positiveId(item, `Each id in ${label}`));
+  if (ids.length > MAX_ASSIGNEES || new Set(ids).size !== ids.length) {
+    throw invalidArgument(`Provide at most ${MAX_ASSIGNEES} different assignees.`);
+  }
+  return ids;
+}
+
+/** A positive id, or null for "none". */
+export function optionalId(value: unknown, label: string): number | null {
+  return value === null ? null : positiveId(value, label);
+}
+
+/** Text of at most `max` characters. */
+export function boundedText(value: unknown, label: string, max: number): string {
+  const checked = text(value, label);
+  if (checked.length > max) throw invalidArgument(`${label} must be at most ${max} characters.`);
+  return checked;
+}
+
+/** A timestamp string that `Date` can read, as returned by `getIssueEditState`. */
+export function timestamp(value: unknown, label: string): string {
+  const checked = text(value, label);
+  if (Number.isNaN(Date.parse(checked))) throw invalidArgument(`${label} must be a timestamp.`);
+  return checked;
+}
+
 export function uploadSecret(value: unknown): string {
   if (typeof value !== "string" || !/^[0-9a-f]{32}$/.test(value)) {
     throw invalidArgument("The upload secret must be 32 lowercase hex characters.");

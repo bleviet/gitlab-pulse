@@ -27,11 +27,17 @@ import type { RuleSetProblem, StoredRuleSet } from "../rules/store.js";
 import type { DomainRule } from "../rules/loader.js";
 import { toBase64 } from "./binary.js";
 import {
+  MAX_DESCRIPTION_LENGTH,
+  MAX_SEARCH_LENGTH,
+  boundedText,
+  idList,
+  optionalId,
   optionalToken,
   positiveId,
   ruleBodyArg,
   stringList,
   text,
+  timestamp,
   uploadFilename,
   uploadSecret,
 } from "./checks.js";
@@ -356,6 +362,63 @@ export function createLocalHandlers(
       const gitlab = client(userToken);
       return withWriteFlag(async () => {
         await gitlab.updateLabels(pid, issue, added, removed);
+        return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
+      });
+    },
+
+    fetchIssueEditState: async (projectId, iid, userToken) => {
+      const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
+      const gitlab = client(userToken);
+      return mapped(() => gitlab.getIssueEditState(pid, issue));
+    },
+
+    fetchProjectMembers: async (projectId, query, userToken) => {
+      const pid = positiveId(projectId, "The project id");
+      const search = boundedText(query, "The search text", MAX_SEARCH_LENGTH);
+      const gitlab = client(userToken);
+      return mapped(() => gitlab.listProjectMembers(pid, search));
+    },
+
+    fetchProjectMilestones: async (projectId, userToken) => {
+      const pid = positiveId(projectId, "The project id");
+      const gitlab = client(userToken);
+      return mapped(() => gitlab.listIssueMilestones(pid));
+    },
+
+    previewIssueMarkdown: async (projectId, markdown, userToken) => {
+      const pid = positiveId(projectId, "The project id");
+      const source = boundedText(markdown, "The text", MAX_DESCRIPTION_LENGTH);
+      const gitlab = client(userToken);
+      return { html: await mapped(() => gitlab.renderMarkdown(pid, source)) };
+    },
+
+    updateIssueAssignees: async (projectId, iid, assigneeIds, userToken) => {
+      const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
+      const ids = idList(assigneeIds, "The assignees");
+      const gitlab = client(userToken);
+      return withWriteFlag(async () => {
+        await gitlab.updateAssignees(pid, issue, ids);
+        return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
+      });
+    },
+
+    updateIssueMilestone: async (projectId, iid, milestoneId, userToken) => {
+      const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
+      const milestone = optionalId(milestoneId, "The milestone id");
+      const gitlab = client(userToken);
+      return withWriteFlag(async () => {
+        await gitlab.updateMilestone(pid, issue, milestone);
+        return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
+      });
+    },
+
+    updateIssueDescription: async (projectId, iid, description, updatedAt, userToken) => {
+      const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
+      const source = boundedText(description, "The description", MAX_DESCRIPTION_LENGTH);
+      const loadedAt = timestamp(updatedAt, "The updated_at timestamp");
+      const gitlab = client(userToken);
+      return withWriteFlag(async () => {
+        await gitlab.updateDescription(pid, issue, source, loadedAt);
         return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
       });
     },

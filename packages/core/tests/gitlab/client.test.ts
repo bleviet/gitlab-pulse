@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { GitLabApiError, GitLabClient, ConfidentialIssueError, parseRestIssue } from "../../src/gitlab/client.js";
+import {
+  GitLabApiError,
+  GitLabClient,
+  ConfidentialIssueError,
+  ISSUE_CHANGED_MESSAGE,
+  IssueChangedError,
+  parseRestIssue,
+} from "../../src/gitlab/client.js";
 import { BASE_URL, MockGitLab, restIssue } from "./mockGitLab.js";
 
 function makeClient(gitlab: MockGitLab, sleep = vi.fn(async () => {})) {
@@ -364,6 +371,13 @@ describe("live issue operations", () => {
       () => client.downloadUpload(7, "abc", "a.png"),
       () => client.addNote(7, 1, "x"),
       () => client.updateLabels(7, 1, ["a"], []),
+      () => client.getIssueEditState(7, 1),
+      () => client.listProjectMembers(7, "a"),
+      () => client.listIssueMilestones(7),
+      () => client.updateAssignees(7, 1, [1]),
+      () => client.updateMilestone(7, 1, 2),
+      () => client.updateDescription(7, 1, "x", "2025-01-01T00:00:00Z"),
+      () => client.renderMarkdown(7, "x"),
     ];
     for (const operation of operations) {
       gitlab.requests.length = 0;
@@ -534,5 +548,209 @@ describe("live issue operations", () => {
 
     expect(upload).toEqual({ content: Uint8Array.from([1, 2, 3]), contentType: "image/png" });
     expect(gitlab.requests[0]?.path).toBe("/api/v4/projects/7/uploads/abc123/my%20file%281%29.png");
+  });
+});
+
+describe("scoped labels", () => {
+  const labelRequests = (gitlab: MockGitLab) => gitlab.requests.filter((r) => r.method === "PUT");
+
+  function clientWithLabels(labels: string[]) {
+    const gitlab = new MockGitLab();
+    gitlab.addProject(7, [restIssue(7, 12, "2025-01-02T00:00:00Z", { labels })]);
+    return { gitlab, client: makeClient(gitlab).client };
+  }
+
+  it("removes the other labels of the same scope in the same update", async () => {
+    const { gitlab, client } = clientWithLabels(["type::feature", "priority::1", "bug"]);
+
+    await client.updateLabels(7, 12, ["type::bug"], []);
+
+    expect(labelRequests(gitlab)).toHaveLength(1);
+    expect(labelRequests(gitlab)[0]?.body).toEqual({ add_labels: "type::bug", remove_labels: "type::feature" });
+  });
+
+  it("merges the replaced labels with the ones the caller removes", async () => {
+    const { gitlab, client } = clientWithLabels(["type::feature", "priority::1", "bug"]);
+
+    await client.updateLabels(7, 12, ["type::bug", "priority::2"], ["bug", "type::feature"]);
+
+    expect(labelRequests(gitlab)[0]?.body).toEqual({
+      add_labels: "type::bug,priority::2",
+      remove_labels: "bug,type::feature,priority::1",
+    });
+  });
+
+  it("uses the last separator as the scope boundary", async () => {
+    const { gitlab, client } = clientWithLabels(["team::core::x", "team::core", "team::other::y"]);
+
+    await client.updateLabels(7, 12, ["team::core::z"], []);
+
+    expect(labelRequests(gitlab)[0]?.body).toEqual({ add_labels: "team::core::z", remove_labels: "team::core::x" });
+  });
+
+  it("keeps a scoped label that is already set and does not read the issue for ordinary labels", async () => {
+    const { gitlab, client } = clientWithLabels(["type::bug"]);
+
+    await client.updateLabels(7, 12, ["type::bug"], []);
+    expect(labelRequests(gitlab)[0]?.body).toEqual({ add_labels: "type::bug" });
+
+    gitlab.requests.length = 0;
+    await client.updateLabels(7, 12, ["plain"], []);
+    expect(gitlab.requests.map((r) => r.method)).toEqual(["PUT"]);
+  });
+});
+
+describe("issue editing operations", () => {
+  const rest = (overrides: Record<string, unknown> = {}) => ({
+    ...restIssue(7, 12, "2025-03-04T10:20:30.123+02:00", { description: "Some *text*" }),
+    assignees: [
+      { id: 5, name: "Ada", username: "ada", avatar_url: "/ada.png", web_url: "https://x/ada" },
+    ],
+    milestone: { id: 31, title: "v1", due_date: null, start_date: null },
+    ...overrides,
+  });
+
+  function client(handler: NonNullable<MockGitLab["override"]>) {
+    const gitlab = new MockGitLab();
+    gitlab.override = handler;
+    return { gitlab, ...makeClient(gitlab) };
+  }
+
+  it("reads the raw description, ids and a normalized updated_at", async () => {
+    const { client: gl, gitlab } = client((r) => (r.path === "/api/v4/projects/7/issues/12" ? Response.json(rest()) : undefined));
+
+    expect(await gl.getIssueEditState(7, 12)).toEqual({
+      description: "Some *text*",
+      updated_at: "2025-03-04T08:20:30.123Z",
+      assignees: [{ id: 5, name: "Ada", username: "ada", avatar_url: `${BASE_URL}/ada.png`, web_url: "https://x/ada" }],
+      milestone_id: 31,
+    });
+    expect(gitlab.requests[0]).toMatchObject({ method: "GET", path: "/api/v4/projects/7/issues/12" });
+  });
+
+  it("treats a missing description, assignees and milestone as empty", async () => {
+    const { client: gl } = client(() =>
+      Response.json({ updated_at: "2025-01-01T00:00:00Z", description: null, assignees: [], milestone: null }),
+    );
+
+    expect(await gl.getIssueEditState(7, 12)).toMatchObject({ description: "", assignees: [], milestone_id: null });
+  });
+
+  it("answers 502 for a malformed edit state instead of throwing a bare Error", async () => {
+    const { client: gl } = client(() => Response.json({ updated_at: "nope" }));
+    await expect(gl.getIssueEditState(7, 12)).rejects.toMatchObject({ status: 502 });
+  });
+
+  it("searches members with the query, keeps active users and follows pages up to the cap", async () => {
+    const { client: gl, gitlab } = client((r) => {
+      const page = Number(r.params.get("page"));
+      return Response.json(
+        [
+          { id: page * 10, name: `U${page}`, username: `u${page}`, state: "active", avatar_url: null, web_url: "https://x/u" },
+          { id: page * 10 + 1, name: "Gone", username: `b${page}`, state: "blocked", avatar_url: null, web_url: null },
+        ],
+        { headers: { "X-Next-Page": String(page + 1) } },
+      );
+    });
+
+    const members = await gl.listProjectMembers(7, " ada ");
+
+    expect(members.map((m) => m.id)).toEqual([10, 20, 30]);
+    expect(gitlab.requests).toHaveLength(3);
+    expect(gitlab.requests[0]?.path).toBe("/api/v4/projects/7/members/all");
+    expect(gitlab.requests[0]?.params.get("query")).toBe("ada");
+    expect(gitlab.requests[0]?.params.get("per_page")).toBe("100");
+  });
+
+  it("omits the query parameter for an empty search", async () => {
+    const { client: gl, gitlab } = client(() => Response.json([]));
+    await gl.listProjectMembers(7, "  ");
+    expect(gitlab.requests[0]?.params.has("query")).toBe(false);
+  });
+
+  it("lists active milestones first by due date, then closed ones, including group milestones", async () => {
+    const rows = {
+      active: [
+        { id: 1, title: "Later", state: "active", due_date: "2026-06-01", project_id: 7 },
+        { id: 2, title: "Undated", state: "active", due_date: null, project_id: 7 },
+        { id: 3, title: "Sooner", state: "active", due_date: "2026-01-01", group_id: 99 },
+      ],
+      closed: [{ id: 4, title: "Done", state: "closed", due_date: "2025-01-01", project_id: 7 }],
+    };
+    const { client: gl, gitlab } = client((r) =>
+      Response.json(rows[r.params.get("state") as "active" | "closed"]),
+    );
+
+    const milestones = await gl.listIssueMilestones(7);
+
+    expect(milestones.map((m) => [m.title, m.state, m.from_group])).toEqual([
+      ["Sooner", "active", true],
+      ["Later", "active", false],
+      ["Undated", "active", false],
+      ["Done", "closed", false],
+    ]);
+    expect(gitlab.requests.map((r) => r.params.get("state"))).toEqual(["active", "closed"]);
+    for (const request of gitlab.requests) {
+      expect(request.path).toBe("/api/v4/projects/7/milestones");
+      expect(request.params.get("include_ancestors")).toBe("true");
+      expect(request.params.get("include_parent_milestones")).toBe("true");
+    }
+  });
+
+  it("sends assignee_ids, an empty list to unassign, and milestone_id 0 to clear", async () => {
+    const { client: gl, gitlab } = client(() => Response.json({}));
+
+    await gl.updateAssignees(7, 12, [5, 6]);
+    await gl.updateAssignees(7, 12, []);
+    await gl.updateMilestone(7, 12, 31);
+    await gl.updateMilestone(7, 12, null);
+
+    expect(gitlab.requests.map((r) => [r.method, r.path, r.body])).toEqual([
+      ["PUT", "/api/v4/projects/7/issues/12", { assignee_ids: [5, 6] }],
+      ["PUT", "/api/v4/projects/7/issues/12", { assignee_ids: [] }],
+      ["PUT", "/api/v4/projects/7/issues/12", { milestone_id: 31 }],
+      ["PUT", "/api/v4/projects/7/issues/12", { milestone_id: 0 }],
+    ]);
+  });
+
+  it("saves the description when updated_at is still the loaded one, whatever its format", async () => {
+    const { client: gl, gitlab } = client((r) =>
+      r.method === "GET" ? Response.json(rest()) : Response.json({}),
+    );
+
+    await gl.updateDescription(7, 12, "New text", "2025-03-04T08:20:30.123Z");
+    await gl.updateDescription(7, 12, "Again", "2025-03-04T10:20:30.123+02:00");
+
+    const puts = gitlab.requests.filter((r) => r.method === "PUT");
+    expect(puts.map((r) => r.body)).toEqual([{ description: "New text" }, { description: "Again" }]);
+  });
+
+  it("refuses to save when the issue changed since it was loaded", async () => {
+    const { client: gl, gitlab } = client((r) =>
+      r.method === "GET" ? Response.json(rest()) : Response.json({}),
+    );
+
+    const error = await gl.updateDescription(7, 12, "x", "2025-03-04T08:20:29.000Z").catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(IssueChangedError);
+    expect(error).toMatchObject({ status: 409, detail: ISSUE_CHANGED_MESSAGE });
+    expect(gitlab.requests.filter((r) => r.method === "PUT")).toEqual([]);
+    await expect(gl.updateDescription(7, 12, "x", "not a date")).rejects.toBeInstanceOf(IssueChangedError);
+  });
+
+  it("renders Markdown with GitLab's renderer in the project's context", async () => {
+    const { client: gl, gitlab } = client((r) =>
+      r.path === "/api/v4/markdown"
+        ? Response.json({ html: "<p>#3</p>" }, { status: 201 })
+        : Response.json({ path_with_namespace: "group/proj", name: "P" }),
+    );
+
+    expect(await gl.renderMarkdown(7, "#3")).toBe("<p>#3</p>");
+
+    expect(gitlab.requests.map((r) => [r.method, r.path])).toEqual([
+      ["GET", "/api/v4/projects/7"],
+      ["POST", "/api/v4/markdown"],
+    ]);
+    expect(gitlab.requests[1]?.body).toEqual({ text: "#3", gfm: true, project: "group/proj" });
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { GitLabApiError } from "../../src/gitlab/client.js";
+import { GitLabApiError, IssueChangedError } from "../../src/gitlab/client.js";
 import { HostError, mapGitLabError, mapStoreError, problemsError } from "../../src/host/errors.js";
 import { bodyToRule, duplicateClassificationProblems, ruleSetBody, ruleToBody } from "../../src/host/ruleBody.js";
 import type { RuleSetBody } from "../../src/host/ruleBody.js";
@@ -35,6 +35,10 @@ describe("error mapping", () => {
     expect(mapGitLabError(new GitLabApiError(500, "x"))).toMatchObject({
       status: 502,
       message: "GitLab request failed.",
+    });
+    expect(mapGitLabError(new IssueChangedError())).toMatchObject({
+      status: 409,
+      message: "This issue was changed in GitLab since you opened it. Reload to see the latest version.",
     });
     const other = new Error("boom");
     expect(mapGitLabError(other)).toBe(other);

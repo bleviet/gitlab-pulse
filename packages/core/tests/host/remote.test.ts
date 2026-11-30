@@ -79,6 +79,52 @@ describe("remote handlers: forwarding", () => {
     expect(requests[3]?.body).toEqual({ text: "team: x" });
   });
 
+  it("forwards the issue editors to the server paths of the HTTP transport with the token", async () => {
+    const s = server({ api_version: "1" });
+    const handlers = createRemoteHandlers({ baseUrl: SERVER, fetch: s.fetch, token: "profile-pat" });
+
+    await handlers.fetchIssueEditState(1, 2);
+    await handlers.fetchProjectMembers(1, "a b&c");
+    await handlers.fetchProjectMilestones(1, "webview-pat");
+    await handlers.previewIssueMarkdown(1, "# hi");
+    await handlers.updateIssueAssignees(1, 2, [5]);
+    await handlers.updateIssueMilestone(1, 2, null);
+    await handlers.updateIssueDescription(1, 2, "text", "2025-01-01T00:00:00.000Z");
+
+    const requests = s.calls.filter((c) => !c.url.endsWith("/api/health"));
+    expect(requests.map((c) => `${c.method} ${c.url.slice(SERVER.length)}`)).toEqual([
+      "GET /api/gitlab/projects/1/issues/2/edit",
+      "GET /api/gitlab/projects/1/members?query=a%20b%26c",
+      "GET /api/gitlab/projects/1/milestones",
+      "POST /api/gitlab/projects/1/markdown",
+      "PUT /api/gitlab/projects/1/issues/2/assignees",
+      "PUT /api/gitlab/projects/1/issues/2/milestone",
+      "PUT /api/gitlab/projects/1/issues/2/description",
+    ]);
+    expect(requests.slice(3).map((c) => c.body)).toEqual([
+      { text: "# hi" },
+      { assignee_ids: [5] },
+      { milestone_id: null },
+      { description: "text", updated_at: "2025-01-01T00:00:00.000Z" },
+    ]);
+    expect(requests.map((c) => c.headers["X-GitLab-Token"])).toEqual([
+      ...Array<string>(2).fill("profile-pat"),
+      "webview-pat",
+      ...Array<string>(4).fill("profile-pat"),
+    ]);
+  });
+
+  it("shows the server's 409 message for a stale description", async () => {
+    const message = "This issue was changed in GitLab since you opened it. Reload to see the latest version.";
+    const s = server({ api_version: "1" }, () => json({ detail: message }, 409));
+    const handlers = createRemoteHandlers({ baseUrl: SERVER, fetch: s.fetch, token: "pat" });
+
+    await expect(handlers.updateIssueDescription(1, 2, "x", "2025-01-01T00:00:00Z")).rejects.toMatchObject({
+      status: 409,
+      message,
+    });
+  });
+
   it("checks /api/health once before the first call", async () => {
     const s = server({ api_version: "1" });
     const handlers = createRemoteHandlers({ baseUrl: SERVER, fetch: s.fetch, token: null });
@@ -347,6 +393,28 @@ describe("remote handlers: argument validation", () => {
     await expect(handlers.updateIssueLabels(1, 2, "a" as never, [])).rejects.toMatchObject({ status: 422 });
     await expect(handlers.updateIssueLabels(1, 2, [1 as never], [])).rejects.toMatchObject({ status: 422 });
     await expect(handlers.saveRuleSet("a", "r", { team: "x" } as never)).rejects.toMatchObject({ status: 422 });
+    expect(s.calls).toEqual([]);
+  });
+
+  it("rejects bad issue editor arguments before any request", async () => {
+    const { s, handlers } = guarded();
+    const tooLong = "x".repeat(1_048_577);
+    const checks: Promise<unknown>[] = [
+      handlers.updateIssueAssignees(1, 2, "5" as never),
+      handlers.updateIssueAssignees(1, 2, [0]),
+      handlers.updateIssueAssignees(1, 2, [5, 5]),
+      handlers.updateIssueAssignees("../1" as never, 2, [5]),
+      handlers.updateIssueMilestone(1, 2, 0),
+      handlers.updateIssueMilestone(1, 2, "3" as never),
+      handlers.updateIssueDescription(1, 2, tooLong, "2025-01-01T00:00:00Z"),
+      handlers.updateIssueDescription(1, 2, "x", "yesterday"),
+      handlers.previewIssueMarkdown(1, tooLong),
+      handlers.fetchProjectMembers(1, 5 as never),
+      handlers.fetchProjectMembers(1, "x".repeat(101)),
+      handlers.fetchIssueEditState(1, "x" as never),
+      handlers.fetchProjectMilestones(0),
+    ];
+    for (const result of checks) await expect(result).rejects.toMatchObject({ status: 422 });
     expect(s.calls).toEqual([]);
   });
 

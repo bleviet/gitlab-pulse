@@ -5,7 +5,7 @@
  * `{"detail": ...}` envelope and the bridge hosts send it over RPC unchanged.
  */
 
-import { GitLabApiError } from "../gitlab/client.js";
+import { GitLabApiError, ISSUE_CHANGED_MESSAGE, IssueChangedError } from "../gitlab/client.js";
 import {
   InvalidRuleSetNameError,
   RevisionConflictError,
@@ -69,6 +69,7 @@ export function mapStoreError(error: unknown): unknown {
 /** Maps GitLab failures to the pass-through statuses of `issues_api.py`; other errors stay as they are. */
 export function mapGitLabError(error: unknown): unknown {
   if (!(error instanceof GitLabApiError)) return error;
+  if (error instanceof IssueChangedError) return new HostError(409, ISSUE_CHANGED_MESSAGE);
   const message = PASSTHROUGH_MESSAGES[error.status];
   return message === undefined
     ? new HostError(502, "GitLab request failed.")

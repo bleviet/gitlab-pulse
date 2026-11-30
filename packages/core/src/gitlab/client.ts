@@ -1,10 +1,14 @@
 import type { HttpFetcher } from "../adapters.js";
 import type { RawIssue, RawLabel, RawMilestone } from "../types.js";
+import { labelScope, replacedScopedLabels } from "./scopedLabels.js";
 import type {
   ConditionalList,
   GitLabUser,
   IssueDetail,
+  IssueEditState,
   IssueLabel,
+  IssueMember,
+  IssueMilestone,
   IssueSweepEntry,
   WorkItemHierarchy,
 } from "./types.js";
@@ -15,6 +19,8 @@ const LIVE = { retry: false } as const;
 const REQUEST_TIMEOUT_MS = 30_000;
 const MAX_RETRIES = 3;
 const MAX_RETRY_AFTER_SECONDS = 60;
+/** Pages of 100 read for a member or milestone picker; more rows are not offered. */
+const MAX_PICKER_PAGES = 3;
 const NETWORK_ERROR_STATUS = 502;
 /** Projects per aliased Tier 0 query, kept well under GitLab's complexity limit. */
 export const PREFLIGHT_CHUNK_SIZE = 20;
@@ -114,6 +120,17 @@ export class ConfidentialIssueError extends GitLabApiError {
   constructor() {
     super(403, "Confidential issue.");
     this.name = "ConfidentialIssueError";
+  }
+}
+
+export const ISSUE_CHANGED_MESSAGE =
+  "This issue was changed in GitLab since you opened it. Reload to see the latest version.";
+
+/** The issue's `updated_at` is not the one the caller loaded, so a save would overwrite newer edits. */
+export class IssueChangedError extends GitLabApiError {
+  constructor() {
+    super(409, ISSUE_CHANGED_MESSAGE);
+    this.name = "IssueChangedError";
   }
 }
 
@@ -268,6 +285,20 @@ function errorText(error: unknown): string {
 
 function shapeError(): GitLabApiError {
   return new GitLabApiError(NETWORK_ERROR_STATUS, "Unexpected response shape.");
+}
+
+function objectOrThrow(value: unknown): JsonObject {
+  if (!isObject(value)) throw shapeError();
+  return value;
+}
+
+/** Runs a response parser; a malformed field becomes the 502 shape error instead of a bare `Error`. */
+function parsed<T>(parse: () => T): T {
+  try {
+    return parse();
+  } catch (error) {
+    throw error instanceof GitLabApiError ? error : shapeError();
+  }
 }
 
 async function errorDetail(response: Response): Promise<string> {
@@ -614,16 +645,144 @@ export class GitLabClient {
     });
   }
 
+  /**
+   * Adds and removes labels in one update. Adding a scoped label (`scope::value`)
+   * also removes the issue's other labels of that scope, so every GitLab tier
+   * keeps one label per scope.
+   */
   async updateLabels(
     projectId: number,
     iid: number,
     add: readonly string[],
     remove: readonly string[],
   ): Promise<void> {
+    const replaced = add.some((name) => labelScope(name) !== null)
+      ? replacedScopedLabels(await this.currentLabelNames(projectId, iid), add)
+      : [];
+    const removals = [...new Set([...remove, ...replaced])];
     const data: Record<string, string> = {};
     if (add.length > 0) data.add_labels = add.join(",");
-    if (remove.length > 0) data.remove_labels = remove.join(",");
+    if (removals.length > 0) data.remove_labels = removals.join(",");
+    await this.updateIssue(projectId, iid, data);
+  }
+
+  /** The raw issue fields the editors start from. Throws 404 when the issue does not exist. */
+  async getIssueEditState(projectId: number, iid: number): Promise<IssueEditState> {
+    const raw = await this.getRawIssue(projectId, iid);
+    const milestone = isObject(raw.milestone) ? raw.milestone : null;
+    return parsed(() => ({
+      description: typeof raw.description === "string" ? raw.description : "",
+      updated_at: toUtcIso(raw.updated_at, "updated_at"),
+      assignees: (Array.isArray(raw.assignees) ? raw.assignees : []).map((user: unknown) =>
+        this.parseMember(objectOrThrow(user)),
+      ),
+      milestone_id: milestone ? requireInt(milestone, "id") : null,
+    }));
+  }
+
+  /**
+   * Searches the project's members, inherited ones included, and keeps the
+   * active users. `members/all` matches `query` against name and username.
+   */
+  async listProjectMembers(projectId: number, query: string): Promise<IssueMember[]> {
+    const params: Record<string, string> = { per_page: PER_PAGE };
+    if (query.trim() !== "") params.query = query.trim();
+    const rows = await this.pickerRows(`/api/v4/projects/${projectId}/members/all`, params);
+    return parsed(() => rows.filter((row) => row.state === "active").map((row) => this.parseMember(row)));
+  }
+
+  /**
+   * Lists the milestones an issue of the project can be moved to: the
+   * project's own and its parent groups', active ones first (by due date),
+   * then closed ones. GitLab 16.7 renamed `include_parent_milestones` to
+   * `include_ancestors`; both are sent so older instances list group milestones too.
+   */
+  async listIssueMilestones(projectId: number): Promise<IssueMilestone[]> {
+    const path = `/api/v4/projects/${projectId}/milestones`;
+    const common = { per_page: PER_PAGE, include_ancestors: "true", include_parent_milestones: "true" };
+    const rows = [
+      ...(await this.pickerRows(path, { ...common, state: "active" })),
+      ...(await this.pickerRows(path, { ...common, state: "closed" })),
+    ];
+    const milestones = parsed(() =>
+      rows.map((row): IssueMilestone => ({
+        id: requireInt(row, "id"),
+        title: requireString(row, "title"),
+        state: row.state === "closed" ? "closed" : "active",
+        due_date: optString(row, "due_date"),
+        from_group: row.group_id !== undefined && row.group_id !== null,
+      })),
+    );
+    const rank = (m: IssueMilestone): number => (m.state === "active" ? 0 : 1);
+    return milestones.sort(
+      (a, b) =>
+        rank(a) - rank(b) ||
+        (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999") ||
+        a.title.localeCompare(b.title),
+    );
+  }
+
+  /** Replaces the assignees; an empty list unassigns. GitLab may keep fewer than asked (Free allows one). */
+  async updateAssignees(projectId: number, iid: number, assigneeIds: readonly number[]): Promise<void> {
+    await this.updateIssue(projectId, iid, { assignee_ids: assigneeIds });
+  }
+
+  /** Sets the milestone; null clears it (GitLab's `milestone_id: 0`). */
+  async updateMilestone(projectId: number, iid: number, milestoneId: number | null): Promise<void> {
+    await this.updateIssue(projectId, iid, { milestone_id: milestoneId ?? 0 });
+  }
+
+  /**
+   * Saves the description unless the issue changed since `expectedUpdatedAt`
+   * (throws `IssueChangedError`). GitLab has no conditional update, so an edit
+   * landing between the check and the write is not detected.
+   */
+  async updateDescription(
+    projectId: number,
+    iid: number,
+    description: string,
+    expectedUpdatedAt: string,
+  ): Promise<void> {
+    const current = await this.getIssueEditState(projectId, iid);
+    if (Date.parse(expectedUpdatedAt) !== Date.parse(current.updated_at)) {
+      throw new IssueChangedError();
+    }
+    await this.updateIssue(projectId, iid, { description });
+  }
+
+  /** Renders Markdown with GitLab's own renderer, so references, emoji and task lists match GitLab. */
+  async renderMarkdown(projectId: number, text: string): Promise<string> {
+    const project = await jsonObject(await this.request("GET", `/api/v4/projects/${projectId}`, LIVE));
+    const response = await this.request("POST", "/api/v4/markdown", {
+      json: { text, gfm: true, project: this.str(project, "path_with_namespace") },
+      retry: false,
+    });
+    return this.str(await jsonObject(response), "html");
+  }
+
+  private async updateIssue(projectId: number, iid: number, data: JsonObject): Promise<void> {
     await this.request("PUT", `/api/v4/projects/${projectId}/issues/${iid}`, { json: data, retry: false });
+  }
+
+  private async getRawIssue(projectId: number, iid: number): Promise<JsonObject> {
+    return jsonObject(await this.request("GET", `/api/v4/projects/${projectId}/issues/${iid}`, LIVE));
+  }
+
+  private async currentLabelNames(projectId: number, iid: number): Promise<string[]> {
+    const { labels } = await this.getRawIssue(projectId, iid);
+    return Array.isArray(labels) ? labels.filter((l): l is string => typeof l === "string") : [];
+  }
+
+  /** Up to {@link MAX_PICKER_PAGES} pages of a list endpoint. */
+  private async pickerRows(path: string, params: Record<string, string>): Promise<JsonObject[]> {
+    const rows: JsonObject[] = [];
+    let page = "1";
+    for (let fetched = 0; page && fetched < MAX_PICKER_PAGES; fetched++) {
+      const response = await this.request("GET", path, { params: { ...params, page }, retry: false });
+      rows.push(...(await jsonList(response)));
+      page = nextPage(response);
+    }
+    return rows;
   }
 
   // ---- Transport ------------------------------------------------------------
@@ -745,6 +904,10 @@ export class GitLabClient {
       avatar_url: this.absolute(firstString(raw.avatar_url, raw.avatarUrl)),
       web_url: firstString(raw.web_url, raw.webUrl),
     };
+  }
+
+  private parseMember(raw: JsonObject): IssueMember {
+    return { ...this.parseUser(raw), id: requireInt(raw, "id") };
   }
 
   private parseOptionalUser(raw: unknown): GitLabUser | null {

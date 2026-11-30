@@ -12,7 +12,14 @@
 
 import type { DashboardPayload } from "../dashboard/types.js";
 import type { SchedulerStatus } from "../engine.js";
-import type { GitLabUser, IssueDetail, IssueLabel } from "../gitlab/types.js";
+import type {
+  GitLabUser,
+  IssueDetail,
+  IssueEditState,
+  IssueLabel,
+  IssueMember,
+  IssueMilestone,
+} from "../gitlab/types.js";
 import type { ImpactSummary } from "../rules/preview.js";
 import type { RuleSetProblem } from "../rules/store.js";
 import type { RuleSetBody } from "./ruleBody.js";
@@ -125,6 +132,41 @@ export interface TransportHandlers {
     remove: string[],
     userToken?: string | null,
   ): Promise<IssueDetailResult>;
+  fetchIssueEditState(
+    projectId: number,
+    iid: number,
+    userToken?: string | null,
+  ): Promise<IssueEditState>;
+  fetchProjectMembers(
+    projectId: number,
+    query: string,
+    userToken?: string | null,
+  ): Promise<IssueMember[]>;
+  fetchProjectMilestones(projectId: number, userToken?: string | null): Promise<IssueMilestone[]>;
+  previewIssueMarkdown(
+    projectId: number,
+    text: string,
+    userToken?: string | null,
+  ): Promise<{ html: string }>;
+  updateIssueAssignees(
+    projectId: number,
+    iid: number,
+    assigneeIds: number[],
+    userToken?: string | null,
+  ): Promise<IssueDetailResult>;
+  updateIssueMilestone(
+    projectId: number,
+    iid: number,
+    milestoneId: number | null,
+    userToken?: string | null,
+  ): Promise<IssueDetailResult>;
+  updateIssueDescription(
+    projectId: number,
+    iid: number,
+    description: string,
+    updatedAt: string,
+    userToken?: string | null,
+  ): Promise<IssueDetailResult>;
   syncProject(projectId: number, userToken?: string | null): Promise<{ success: boolean }>;
 }
 
@@ -155,5 +197,12 @@ export const TRANSPORT_METHOD_NAMES = [
   "fetchProjectLabels",
   "postIssueNote",
   "updateIssueLabels",
+  "fetchIssueEditState",
+  "fetchProjectMembers",
+  "fetchProjectMilestones",
+  "previewIssueMarkdown",
+  "updateIssueAssignees",
+  "updateIssueMilestone",
+  "updateIssueDescription",
   "syncProject",
 ] as const satisfies readonly (keyof TransportHandlers)[];

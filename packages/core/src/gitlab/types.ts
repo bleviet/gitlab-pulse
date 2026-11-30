@@ -7,6 +7,11 @@ export interface GitLabUser {
   web_url: string | null;
 }
 
+/** A project member who can be assigned to an issue. */
+export interface IssueMember extends GitLabUser {
+  id: number;
+}
+
 export interface IssueLabel {
   name: string;
   color: string;
@@ -39,6 +44,27 @@ export interface IssueDetail {
   closed_at: string | null;
   notes: IssueNote[];
   notes_truncated: boolean;
+}
+
+/** A milestone an issue can be moved to; `from_group` marks one inherited from a parent group. */
+export interface IssueMilestone {
+  id: number;
+  title: string;
+  state: "active" | "closed";
+  due_date: string | null;
+  from_group: boolean;
+}
+
+/**
+ * What the issue editors need beyond `IssueDetail`: the raw Markdown source,
+ * the assignee and milestone ids, and the `updated_at` the next description
+ * save is checked against.
+ */
+export interface IssueEditState {
+  description: string;
+  updated_at: string;
+  assignees: IssueMember[];
+  milestone_id: number | null;
 }
 
 /** Hierarchy data for one work item, keyed by IID in the client result. */

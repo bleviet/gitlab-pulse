@@ -366,3 +366,147 @@ describe("local handlers: live GitLab", () => {
     });
   });
 });
+
+describe("local handlers: issue editing", () => {
+  const EDITED = {
+    ...restIssue(1, 2, "2025-03-04T10:20:30.123Z", { description: "Raw *text*", labels: ["type::feature"] }),
+    assignees: [{ id: 5, name: "Ada", username: "ada", avatar_url: null, web_url: null }],
+    milestone: { id: 31, title: "v1", due_date: null, start_date: null },
+  };
+  const DETAIL = {
+    data: {
+      projects: {
+        nodes: [
+          {
+            issue: {
+              iid: "2",
+              title: "T",
+              state: "opened",
+              webUrl: "https://x/2",
+              confidential: false,
+              descriptionHtml: "<p>hi</p>",
+              createdAt: "2025-01-01T00:00:00Z",
+              updatedAt: "2025-03-04T10:20:30Z",
+              closedAt: null,
+              author: null,
+              assignees: { nodes: [] },
+              labels: { nodes: [] },
+              milestone: null,
+              notes: { pageInfo: { hasPreviousPage: false }, nodes: [] },
+            },
+          },
+        ],
+      },
+    },
+  };
+
+  beforeEach(() => {
+    gitlab.override = (request) => {
+      if (request.path === "/api/graphql") return json(DETAIL);
+      if (request.path === "/api/v4/projects/1/issues/2") return json(EDITED);
+      if (request.path === "/api/v4/projects/1") return json({ path_with_namespace: "g/p1", name: "P" });
+      if (request.path === "/api/v4/markdown") return json({ html: "<p>x</p>" }, 201);
+      if (request.path.endsWith("/members/all")) {
+        return json([{ id: 5, name: "Ada", username: "ada", state: "active", avatar_url: null, web_url: null }]);
+      }
+      if (request.path.endsWith("/milestones")) return json([]);
+      return undefined;
+    };
+    gitlab.requests.length = 0;
+  });
+
+  const writes = () => gitlab.requests.filter((r) => r.method === "PUT");
+
+  it("reads the edit state, members, milestones and a Markdown preview with the token precedence", async () => {
+    expect(await handlers.fetchIssueEditState(1, 2)).toMatchObject({
+      description: "Raw *text*",
+      milestone_id: 31,
+      assignees: [{ id: 5, username: "ada" }],
+    });
+    expect((await handlers.fetchProjectMembers(1, "ad", "webview-pat")).map((m) => m.id)).toEqual([5]);
+    expect(await handlers.fetchProjectMilestones(1)).toEqual([]);
+    expect(await handlers.previewIssueMarkdown(1, "# x")).toEqual({ html: "<p>x</p>" });
+
+    const members = gitlab.requests.find((r) => r.path.endsWith("/members/all"));
+    expect(members?.params.get("query")).toBe("ad");
+    expect(members?.headers.Authorization).toBe("Bearer webview-pat");
+    expect(gitlab.requests.find((r) => r.path === "/api/v4/markdown")?.headers.Authorization).toBe("Bearer profile-pat");
+  });
+
+  it("writes assignees, milestone and description and returns the refreshed detail with the write flag", async () => {
+    const assignees = await handlers.updateIssueAssignees(1, 2, [5, 6]);
+    await handlers.updateIssueAssignees(1, 2, []);
+    const milestone = await handlers.updateIssueMilestone(1, 2, null);
+    await handlers.updateIssueMilestone(1, 2, 31);
+    const description = await handlers.updateIssueDescription(1, 2, "New", "2025-03-04T10:20:30.123Z");
+
+    expect(writes().map((r) => r.body)).toEqual([
+      { assignee_ids: [5, 6] },
+      { assignee_ids: [] },
+      { milestone_id: 0 },
+      { milestone_id: 31 },
+      { description: "New" },
+    ]);
+    for (const detail of [assignees, milestone, description]) {
+      expect(detail).toMatchObject({ iid: 2, server_write_enabled: true });
+    }
+  });
+
+  it("answers 409 with the shared message and writes nothing when the issue changed", async () => {
+    await expect(handlers.updateIssueDescription(1, 2, "New", "2025-03-04T10:20:29.000Z")).rejects.toMatchObject({
+      status: 409,
+      message: "This issue was changed in GitLab since you opened it. Reload to see the latest version.",
+    });
+    expect(writes()).toEqual([]);
+  });
+
+  it("maps GitLab failures with the shared mapper", async () => {
+    gitlab.override = (request) => (request.method === "PUT" ? json({ message: "x" }, 403) : json(EDITED));
+    await expect(handlers.updateIssueAssignees(1, 2, [5])).rejects.toMatchObject({
+      status: 403,
+      message: "GitLab denied this action for your account.",
+    });
+    gitlab.override = () => json({ message: "x" }, 500);
+    await expect(handlers.fetchProjectMilestones(1)).rejects.toMatchObject({ status: 502 });
+  });
+
+  it("requires a token", async () => {
+    const tokenless = createLocalHandlers(engine, { token: null });
+    await expect(tokenless.updateIssueAssignees(1, 2, [5])).rejects.toMatchObject({ status: 401 });
+    await expect(tokenless.fetchIssueEditState(1, 2)).rejects.toMatchObject({ status: 401 });
+    await expect(tokenless.previewIssueMarkdown(1, "x")).rejects.toMatchObject({ status: 401 });
+    expect(gitlab.requests).toEqual([]);
+  });
+
+  it("validates ids, lists, strings and lengths before any request", async () => {
+    const tooLong = "x".repeat(1_048_577);
+    const checks: Promise<unknown>[] = [
+      handlers.updateIssueAssignees(1, 2, "5" as never),
+      handlers.updateIssueAssignees(1, 2, [0]),
+      handlers.updateIssueAssignees(1, 2, [1.5]),
+      handlers.updateIssueAssignees(1, 2, ["5" as never]),
+      handlers.updateIssueAssignees(1, 2, [5, 5]),
+      handlers.updateIssueAssignees(1, 2, Array.from({ length: 101 }, (_, i) => i + 1)),
+      handlers.updateIssueMilestone(1, 2, 0),
+      handlers.updateIssueMilestone(1, 2, "3" as never),
+      handlers.updateIssueMilestone(1, 2, undefined as never),
+      handlers.updateIssueDescription(1, 2, 5 as never, "2025-01-01T00:00:00Z"),
+      handlers.updateIssueDescription(1, 2, tooLong, "2025-01-01T00:00:00Z"),
+      handlers.updateIssueDescription(1, 2, "x", "yesterday"),
+      handlers.updateIssueDescription(1, 2, "x", 5 as never),
+      handlers.previewIssueMarkdown(1, tooLong),
+      handlers.previewIssueMarkdown(1, 5 as never),
+      handlers.fetchProjectMembers(1, "x".repeat(101)),
+      handlers.fetchProjectMembers(1, 5 as never),
+      handlers.fetchIssueEditState("../1" as never, 2),
+      handlers.fetchProjectMilestones(-1),
+    ];
+    for (const result of checks) await expect(result).rejects.toMatchObject({ status: 422 });
+    expect(gitlab.requests).toEqual([]);
+  });
+
+  it("removes the other labels of a scope in the label update", async () => {
+    await handlers.updateIssueLabels(1, 2, ["type::bug"], []);
+    expect(writes().map((r) => r.body)).toEqual([{ add_labels: "type::bug", remove_labels: "type::feature" }]);
+  });
+});
