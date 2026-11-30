@@ -17,6 +17,7 @@ import { unavailableReason } from "../src/servers.js";
 import type { Target } from "../src/servers.js";
 import { adminAuth, adminPipeline } from "./groups/admin.js";
 import { configuration } from "./groups/config.js";
+import { issueEditing } from "./groups/issueEditing.js";
 import { gitlabUploads, gitlabUserAndDetail, gitlabWrites } from "./groups/gitlabLive.js";
 import { dashboard, healthAndStatus, rulesRead, spaAndFallback } from "./groups/public.js";
 import { rulesWrite } from "./groups/rulesWrite.js";
@@ -53,6 +54,7 @@ describe.each(TARGETS)("%s server contract", (target) => {
   gitlabUploads(get, target);
   gitlabWrites(get);
   rulesWrite(get);
+  issueEditing(get, target);
   configuration(target);
 
   if (target === "ts") {

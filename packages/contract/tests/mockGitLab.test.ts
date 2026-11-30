@@ -96,6 +96,37 @@ describe("mock GitLab REST", () => {
     expect(labels).not.toContain("workflow::architecture");
   });
 
+  it("applies assignee_ids (the first user, as GitLab Free), milestone_id 0 and description", async () => {
+    const put = (body: Json) =>
+      call("/api/v4/projects/101/issues/6", { method: "PUT", body: JSON.stringify(body) }, USER_TOKEN).then(
+        (r) => r.json() as Promise<Json>,
+      );
+
+    const assigned = await put({ assignee_ids: [3, 2] });
+    expect((assigned.assignees as Json[]).map((a) => a.username)).toEqual(["bob"]);
+    expect((await put({ assignee_ids: [] })).assignees).toEqual([]);
+
+    const milestoneId = mock.project(101).milestones[0]?.id;
+    expect(milestoneId).toBeDefined();
+    expect(((await put({ milestone_id: milestoneId })).milestone as Json).id).toBe(milestoneId);
+    expect((await put({ milestone_id: 0 })).milestone).toBeNull();
+
+    const before = (await put({})).updated_at;
+    const edited = await put({ description: "New text" });
+    expect(edited.description).toBe("New text");
+    expect(Date.parse(edited.updated_at as string)).toBeGreaterThan(Date.parse(before as string));
+  });
+
+  it("searches members by name and username and renders Markdown", async () => {
+    const members = await call("/api/v4/projects/99/members/all?query=CAR", {}, USER_TOKEN);
+    expect(((await members.json()) as Json[]).map((m) => m.username)).toEqual(["carol"]);
+
+    const html = await call("/api/v4/markdown", { method: "POST", body: JSON.stringify({ text: "a<b", gfm: true, project: "acme/web" }) }, USER_TOKEN);
+    expect(html.status).toBe(201);
+    expect(((await html.json()) as Json).html).toBe('<p data-gfm="true" data-project="acme/web">a&lt;b</p>');
+    expect((await call("/api/v4/markdown", { method: "POST", body: "{}" }, USER_TOKEN)).status).toBe(400);
+  });
+
   it("downloads uploads with their stored content type", async () => {
     const png = await call("/api/v4/projects/99/uploads/0123456789abcdef0123456789abcdef/screen.png");
     expect(png.headers.get("content-type")).toBe("application/octet-stream");

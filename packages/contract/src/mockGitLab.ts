@@ -225,6 +225,7 @@ export class MockGitLab {
     if (request.path === "/api/v4/user" && request.method === "GET") {
       return json(200, this.restUser(user));
     }
+    if (request.path === "/api/v4/markdown" && request.method === "POST") return this.markdown(request);
     const match = /^\/api\/v4\/projects\/(\d+)(?:\/(.*))?$/.exec(request.path);
     if (!match?.[1]) return NOT_FOUND();
     const project = this.dataset.projects.find((p) => p.id === Number(match[1]));
@@ -251,6 +252,7 @@ export class MockGitLab {
     if (rest === "issues" && method === "GET") return this.listIssues(project, request, req, url);
     if (rest === "milestones" && method === "GET") return this.listMilestones(project, request, req, url);
     if (rest === "labels" && method === "GET") return this.listLabels(project, request, req, url);
+    if (rest === "members/all" && method === "GET") return this.listMembers(project, request, req, url);
 
     const issueMatch = /^issues\/(\d+)(?:\/(notes))?$/.exec(rest);
     if (issueMatch?.[1]) {
@@ -447,7 +449,24 @@ export class MockGitLab {
     return this.paginate(project, labels, req, url, true);
   }
 
+  /** Every mock user is an active member; `query` matches name and username like GitLab. */
+  private listMembers(project: MockProject, request: LoggedRequest, req: IncomingMessage, url: URL): Reply {
+    const query = (request.params.get("query") ?? "").toLowerCase();
+    const members = this.dataset.users
+      .filter((u) => `${u.name} ${u.username}`.toLowerCase().includes(query))
+      .map((u) => ({ ...this.restUser(u), access_level: 30 }));
+    return this.paginate(project, members, req, url);
+  }
+
   // ---- REST: writes --------------------------------------------------------------
+
+  /** Stands in for GitLab's renderer: the text escaped in a paragraph, tagged with the project context. */
+  private markdown(request: LoggedRequest): Reply {
+    const body = isObject(request.body) ? request.body : {};
+    if (typeof body.text !== "string") return json(400, { error: "text is missing" });
+    const escaped = body.text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    return json(201, { html: `<p data-gfm="${String(body.gfm)}" data-project="${String(body.project)}">${escaped}</p>` });
+  }
 
   private postNote(issue: MockIssue, request: LoggedRequest, user: MockUser): Reply {
     const body = isObject(request.body) ? request.body.body : undefined;
@@ -468,6 +487,10 @@ export class MockGitLab {
     return json(201, this.restNote(note));
   }
 
+  /**
+   * `assignee_ids` keeps only the first user, as GitLab Free does; `milestone_id` 0 clears the
+   * milestone; `description` replaces the text.
+   */
   private putIssue(project: MockProject, issue: MockIssue, request: LoggedRequest): Reply {
     const body = isObject(request.body) ? request.body : {};
     const split = (value: unknown): string[] =>
@@ -475,7 +498,16 @@ export class MockGitLab {
     const remove = new Set(split(body.remove_labels));
     const labels = issue.labels.filter((label) => !remove.has(label));
     for (const label of split(body.add_labels)) if (!labels.includes(label)) labels.push(label);
-    this.updateIssue(project.id, issue.iid, { labels });
+    const patch: IssuePatch = { labels };
+    const assigneeIds = body.assignee_ids;
+    if (Array.isArray(assigneeIds)) {
+      patch.assigneeUsername = this.dataset.users.find((u) => u.id === assigneeIds[0])?.username ?? null;
+    }
+    if (typeof body.milestone_id === "number") {
+      patch.milestoneId = body.milestone_id === 0 ? null : body.milestone_id;
+    }
+    if (typeof body.description === "string") patch.description = body.description;
+    this.updateIssue(project.id, issue.iid, patch);
     return json(200, this.restIssue(project, issue));
   }
 

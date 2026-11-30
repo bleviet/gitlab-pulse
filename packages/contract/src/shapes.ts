@@ -246,6 +246,30 @@ export const gitlabUser = obj({
   web_url: orNull(str),
 });
 
+export const issueMember = obj({
+  id: int,
+  name: str,
+  username: str,
+  avatar_url: orNull(str),
+  web_url: orNull(str),
+});
+
+/** `GET .../issues/{iid}/edit` (TypeScript server only). */
+export const issueEditState = obj({
+  description: str,
+  updated_at: str,
+  assignees: arr(issueMember),
+  milestone_id: orNull(int),
+});
+
+export const issueMilestone = obj({
+  id: int,
+  title: str,
+  state: lit("active", "closed"),
+  due_date: orNull(str),
+  from_group: bool,
+});
+
 export const issueDetail = obj({
   project_id: int,
   iid: int,

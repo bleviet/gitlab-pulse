@@ -86,6 +86,13 @@ const METHODS = {
   fetchProjectLabels: true,
   postIssueNote: true,
   updateIssueLabels: true,
+  fetchIssueEditState: true,
+  fetchProjectMembers: true,
+  fetchProjectMilestones: true,
+  previewIssueMarkdown: true,
+  updateIssueAssignees: true,
+  updateIssueMilestone: true,
+  updateIssueDescription: true,
   syncProject: true,
 } as const satisfies Record<Exclude<keyof PulseTransport, "subscribeHostEvents">, true>;
 type Method = keyof typeof METHODS;
@@ -300,6 +307,7 @@ const NEED_TOKEN = "A personal GitLab access token is required for this action."
 const BAD_NAME = "Rule set names may only use lowercase letters, digits, '-' and '_'.";
 const CONFLICT = "These rules were changed by someone else. Reload to see the latest version.";
 const NOT_FOUND_GITLAB = "Not found in GitLab.";
+const STALE_ISSUE = "This issue was changed in GitLab since you opened it. Reload to see the latest version.";
 const NOT_AN_IMAGE = "Only image uploads can be shown in GitLab Pulse.";
 const LOCAL_IS_ADMIN = "A Local profile is always admin authenticated: there is no login and no 401 on admin calls.";
 const LOCAL_NO_SERVER_TOKEN = "A Local profile has no server token to fall back to; GitLab calls need the user's token.";
@@ -958,6 +966,178 @@ const CASES: Case[] = [
     call: (t) => t.updateIssueLabels(99, 10, ["backend", "frontend"], ["workflow::implementation"]),
     expect: "ok",
     local: serverWriteFlag(),
+  },
+  // -- GitLab: issue editors (Node server and its hosts only; the Python server has none of these)
+  {
+    method: "fetchIssueEditState",
+    title: "answers 401 without a user token",
+    token: null,
+    call: (t) => t.fetchIssueEditState(99, 3),
+    expect: { status: 401, message: NEED_TOKEN },
+  },
+  {
+    method: "fetchIssueEditState",
+    title: "passes through GitLab's 404 for an unknown issue",
+    call: (t) => t.fetchIssueEditState(99, 999),
+    expect: { status: 404, message: NOT_FOUND_GITLAB },
+  },
+  {
+    method: "fetchIssueEditState",
+    title: "returns the raw description, ids and updated_at",
+    call: (t) => t.fetchIssueEditState(99, 3),
+    expect: "ok",
+  },
+  {
+    method: "fetchProjectMembers",
+    title: "answers 401 without a user token",
+    token: null,
+    call: (t) => t.fetchProjectMembers(99, "ali"),
+    expect: { status: 401, message: NEED_TOKEN },
+  },
+  {
+    method: "fetchProjectMembers",
+    title: "passes through GitLab's 403",
+    call: (t) => t.fetchProjectMembers(104, ""),
+    expect: { status: 403, message: "GitLab denied this action for your account." },
+  },
+  {
+    method: "fetchProjectMembers",
+    title: "searches the project's members",
+    call: (t) => t.fetchProjectMembers(99, "ali"),
+    expect: "ok",
+  },
+  {
+    method: "fetchProjectMilestones",
+    title: "answers 401 without a user token",
+    token: null,
+    call: (t) => t.fetchProjectMilestones(99),
+    expect: { status: 401, message: NEED_TOKEN },
+  },
+  {
+    method: "fetchProjectMilestones",
+    title: "passes through GitLab's 404 for an unknown project",
+    call: (t) => t.fetchProjectMilestones(998),
+    expect: { status: 404, message: NOT_FOUND_GITLAB },
+  },
+  {
+    method: "fetchProjectMilestones",
+    title: "lists active milestones before closed ones",
+    call: (t) => t.fetchProjectMilestones(99),
+    expect: "ok",
+  },
+  {
+    method: "previewIssueMarkdown",
+    title: "answers 401 without a user token",
+    token: null,
+    call: (t) => t.previewIssueMarkdown(99, "**x**"),
+    expect: { status: 401, message: NEED_TOKEN },
+  },
+  {
+    method: "previewIssueMarkdown",
+    title: "passes through GitLab's 404 for an unknown project",
+    call: (t) => t.previewIssueMarkdown(998, "x"),
+    expect: { status: 404, message: NOT_FOUND_GITLAB },
+  },
+  {
+    method: "previewIssueMarkdown",
+    title: "renders the text in the project's context",
+    call: (t) => t.previewIssueMarkdown(99, "**x** <b>"),
+    expect: "ok",
+  },
+  {
+    method: "updateIssueAssignees",
+    title: "answers 401 without a user token",
+    token: null,
+    call: (t) => t.updateIssueAssignees(99, 3, [2]),
+    expect: { status: 401, message: NEED_TOKEN },
+  },
+  {
+    method: "updateIssueAssignees",
+    title: "rejects a repeated assignee with 422",
+    call: (t) => t.updateIssueAssignees(99, 3, [2, 2]),
+    expect: { status: 422, message: /Provide at most 100 different assignees\./ },
+  },
+  {
+    method: "updateIssueAssignees",
+    title: "passes through GitLab's 404 for an unknown issue",
+    call: (t) => t.updateIssueAssignees(99, 999, [2]),
+    expect: { status: 404, message: NOT_FOUND_GITLAB },
+  },
+  {
+    method: "updateIssueAssignees",
+    title: "assigns and returns what GitLab kept (the mock keeps one, like GitLab Free)",
+    call: (t) => t.updateIssueAssignees(99, 3, [3, 2]),
+    expect: "ok",
+    local: serverWriteFlag(),
+  },
+  {
+    method: "updateIssueAssignees",
+    title: "unassigns with an empty list",
+    call: (t) => t.updateIssueAssignees(99, 3, []),
+    expect: "ok",
+    local: serverWriteFlag(),
+  },
+  {
+    method: "updateIssueMilestone",
+    title: "answers 401 without a user token",
+    token: null,
+    call: (t) => t.updateIssueMilestone(99, 3, 5001),
+    expect: { status: 401, message: NEED_TOKEN },
+  },
+  {
+    method: "updateIssueMilestone",
+    title: "passes through GitLab's 404 for an unknown issue",
+    call: (t) => t.updateIssueMilestone(99, 999, 5001),
+    expect: { status: 404, message: NOT_FOUND_GITLAB },
+  },
+  {
+    method: "updateIssueMilestone",
+    title: "sets the milestone",
+    call: (t) => t.updateIssueMilestone(99, 3, 5001),
+    expect: "ok",
+    local: serverWriteFlag(),
+  },
+  {
+    method: "updateIssueMilestone",
+    title: "clears the milestone",
+    call: (t) => t.updateIssueMilestone(99, 3, null),
+    expect: "ok",
+    local: serverWriteFlag(),
+  },
+  {
+    method: "updateIssueDescription",
+    title: "answers 401 without a user token",
+    token: null,
+    call: (t) => t.updateIssueDescription(99, 3, "x", "2025-01-01T00:00:00.000Z"),
+    expect: { status: 401, message: NEED_TOKEN },
+  },
+  {
+    method: "updateIssueDescription",
+    title: "passes through GitLab's 404 for an unknown issue",
+    call: (t) => t.updateIssueDescription(99, 999, "x", "2025-01-01T00:00:00.000Z"),
+    expect: { status: 404, message: NOT_FOUND_GITLAB },
+  },
+  {
+    method: "updateIssueDescription",
+    title: "answers 409 when the issue changed since it was loaded",
+    call: (t) => t.updateIssueDescription(99, 3, "stale edit", "2000-01-01T00:00:00.000Z"),
+    expect: { status: 409, message: STALE_ISSUE },
+  },
+  {
+    method: "updateIssueDescription",
+    title: "saves the description and returns the refreshed detail",
+    call: async (t) => {
+      const { updated_at: loadedAt } = await t.fetchIssueEditState(99, 3);
+      return t.updateIssueDescription(99, 3, "conformance **description**", loadedAt);
+    },
+    expect: "ok",
+    local: serverWriteFlag(),
+  },
+  {
+    method: "fetchIssueEditState",
+    title: "shows the edits just made",
+    call: (t) => t.fetchIssueEditState(99, 3),
+    expect: "ok",
   },
   {
     method: "syncProject",
