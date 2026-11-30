@@ -12,7 +12,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { ExternalLink, Pencil, Tag, X } from "lucide-react";
+import { ChevronDown, ChevronUp, CircleDot, ExternalLink, Pencil, SquareCheckBig, Tag, X } from "lucide-react";
 import {
   ApiError,
   fetchGitLabUser,
@@ -290,42 +290,127 @@ function PulseSection({
   );
 }
 
+function ItemsCard({
+  title,
+  count,
+  children,
+}: {
+  title: string;
+  count: number | null;
+  children: ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(true);
+  const Chevron = expanded ? ChevronUp : ChevronDown;
+  return (
+    <section className="issue-drawer-section" aria-label={title}>
+      <div className="issue-card">
+        <div className="issue-card-head">
+          <h3 className="issue-card-title">{title}</h3>
+          {count !== null && <span className="issue-card-count">{count}</span>}
+          <button
+            type="button"
+            className="issue-card-toggle"
+            aria-expanded={expanded}
+            aria-label={`${expanded ? "Collapse" : "Expand"} ${title}`}
+            onClick={() => setExpanded((open) => !open)}
+          >
+            <Chevron size={16} aria-hidden="true" />
+          </button>
+        </div>
+        {expanded && <div className="issue-card-body">{children}</div>}
+      </div>
+    </section>
+  );
+}
+
+function ItemRow({
+  icon,
+  title,
+  reference,
+  labels,
+  state,
+}: {
+  icon: ReactNode;
+  title: ReactNode;
+  reference: string;
+  labels?: ReactNode;
+  state: string;
+}) {
+  const closed = state === "closed";
+  return (
+    <li className="issue-card-row">
+      <span className="issue-card-icon">{icon}</span>
+      <div className="issue-card-main">
+        <span className="issue-card-item-title">{title}</span>
+        <span className="issue-card-ref">{reference}</span>
+        {labels}
+      </div>
+      <span className={`issue-card-state${closed ? "" : " is-open"}`}>{closed ? "Closed" : "Open"}</span>
+    </li>
+  );
+}
+
+function isTask(issue: IssueItem): boolean {
+  return [issue.work_item_type, issue.issue_type].some((type) => type?.toLowerCase() === "task");
+}
+
 function ChildItemsSection({
   issue,
   issues,
+  labelStyles,
   onShowIssue,
-}: Pick<IssueDrawerProps, "issue" | "issues" | "onShowIssue">) {
+}: Pick<IssueDrawerProps, "issue" | "issues" | "labelStyles" | "onShowIssue">) {
   const childIds = issue.child_ids;
   const children = issues.filter(
     (i) => i.project_id === issue.project_id && childIds.includes(i.iid),
   );
   return (
-    <section className="issue-drawer-section" aria-label="Child items">
-      <h3 className="issue-drawer-label">
-        Child items <span className="issue-drawer-dim">{childIds.length}</span>
-      </h3>
-      {childIds.length === 0 && <p className="issue-drawer-dim">No child items.</p>}
-      {childIds.length > 0 && (
-        <div className="issue-drawer-children">
+    <ItemsCard title="Child items" count={childIds.length}>
+      {childIds.length === 0 && <p className="issue-card-note">No child items.</p>}
+      {children.length > 0 && (
+        <ul className="issue-card-list">
           {children.map((child) => (
-            <button
+            <ItemRow
               key={child.id}
-              type="button"
-              className="issue-drawer-link"
-              onClick={() => onShowIssue(child.id)}
-            >
-              #{child.iid} {child.title}
-            </button>
+              icon={
+                isTask(child) ? (
+                  <SquareCheckBig size={16} aria-hidden="true" />
+                ) : (
+                  <CircleDot size={16} aria-hidden="true" />
+                )
+              }
+              title={
+                <button type="button" className="issue-drawer-link" onClick={() => onShowIssue(child.id)}>
+                  {child.title}
+                </button>
+              }
+              reference={`#${child.iid}`}
+              labels={
+                child.labels.length > 0 && (
+                  <span className="issue-drawer-chips">
+                    {child.labels.map((name) => (
+                      <LabelPill
+                        key={name}
+                        name={name}
+                        color={labelStyles[name]?.color}
+                        textColor={labelStyles[name]?.text_color}
+                      />
+                    ))}
+                  </span>
+                )
+              }
+              state={child.state}
+            />
           ))}
-          {childIds.length > children.length && (
-            <span className="issue-drawer-dim">
-              {children.length > 0 ? "+ " : ""}
-              {childIds.length - children.length} not in the current dataset
-            </span>
-          )}
-        </div>
+        </ul>
       )}
-    </section>
+      {childIds.length > children.length && (
+        <p className="issue-card-note">
+          {children.length > 0 ? "+ " : ""}
+          {childIds.length - children.length} not in the current dataset
+        </p>
+      )}
+    </ItemsCard>
   );
 }
 
@@ -340,55 +425,54 @@ function LinkedItemsSection({
   issues,
   onShowIssue,
 }: { links: IssueLink[] | null } & Pick<IssueDrawerProps, "issues" | "onShowIssue">) {
-  const renderLink = (link: IssueLink) => {
-    const label = (
-      <>
-        {link.reference} {link.title}
-      </>
-    );
-    const local = issues.find((i) => i.project_id === link.project_id && i.iid === link.iid);
-    return (
-      <li key={`${link.link_type}:${link.project_id}:${link.iid}`}>
-        {local ? (
-          <button type="button" className="issue-drawer-link" onClick={() => onShowIssue(local.id)}>
-            {label}
-          </button>
-        ) : link.web_url ? (
-          <a href={link.web_url} target="_blank" rel="noreferrer" className="issue-drawer-link">
-            {label}
-          </a>
-        ) : (
-          <span>{label}</span>
-        )}
-        {link.state === "closed" && <span className="issue-drawer-dim"> closed</span>}
-      </li>
-    );
-  };
   if (links === null) {
     return (
-      <section className="issue-drawer-section" aria-label="Linked items">
-        <h3 className="issue-drawer-label">Linked items</h3>
-        <p className="issue-drawer-dim">Linked items could not be loaded.</p>
-      </section>
+      <ItemsCard title="Linked items" count={null}>
+        <p className="issue-card-note">Linked items could not be loaded.</p>
+      </ItemsCard>
     );
   }
+  const groups = LINK_GROUPS.map(({ type, title }) => ({
+    title,
+    links: links.filter((link) => link.link_type === type),
+  })).filter((group) => group.links.length > 0);
+  const listed = groups.reduce((total, group) => total + group.links.length, 0);
+
+  const renderLink = (link: IssueLink) => {
+    const local = issues.find((i) => i.project_id === link.project_id && i.iid === link.iid);
+    return (
+      <ItemRow
+        key={`${link.link_type}:${link.project_id}:${link.iid}`}
+        icon={<CircleDot size={16} aria-hidden="true" />}
+        title={
+          local ? (
+            <button type="button" className="issue-drawer-link" onClick={() => onShowIssue(local.id)}>
+              {link.title}
+            </button>
+          ) : link.web_url ? (
+            <a href={link.web_url} target="_blank" rel="noopener noreferrer" className="issue-drawer-link">
+              {link.title}
+            </a>
+          ) : (
+            link.title
+          )
+        }
+        reference={link.reference}
+        state={link.state}
+      />
+    );
+  };
+
   return (
-    <section className="issue-drawer-section" aria-label="Linked items">
-      <h3 className="issue-drawer-label">
-        Linked items <span className="issue-drawer-dim">{links.length}</span>
-      </h3>
-      {links.length === 0 && <p className="issue-drawer-dim">No linked items.</p>}
-      {LINK_GROUPS.map(({ type, title }) => {
-        const group = links.filter((link) => link.link_type === type);
-        if (group.length === 0) return null;
-        return (
-          <div key={type}>
-            <span className="issue-drawer-dim">{title}</span>
-            <ul className="issue-drawer-children">{group.map(renderLink)}</ul>
-          </div>
-        );
-      })}
-    </section>
+    <ItemsCard title="Linked items" count={listed}>
+      {listed === 0 && <p className="issue-card-note">No linked items.</p>}
+      {groups.map((group) => (
+        <div key={group.title}>
+          <h4 className="issue-card-group">{group.title}</h4>
+          <ul className="issue-card-list">{group.links.map(renderLink)}</ul>
+        </div>
+      ))}
+    </ItemsCard>
   );
 }
 
@@ -1444,7 +1528,14 @@ export function IssueDrawer({
   }, [onClose]);
 
   const host = getHost();
-  const childItems = <ChildItemsSection issue={issue} issues={issues} onShowIssue={onShowIssue} />;
+  const childItems = (
+    <ChildItemsSection
+      issue={issue}
+      issues={issues}
+      labelStyles={labelStyles}
+      onShowIssue={onShowIssue}
+    />
+  );
 
   return (
     <aside

@@ -160,7 +160,7 @@ describe("IssueDrawer", () => {
 
     fireEvent.click(within(strip).getByRole("button", { name: "#5 Epic login" }));
     expect(props.onShowIssue).toHaveBeenCalledWith(201);
-    fireEvent.click(within(children).getByRole("button", { name: "#9 Fix cookie" }));
+    fireEvent.click(within(children).getByRole("button", { name: "Fix cookie" }));
     expect(props.onShowIssue).toHaveBeenCalledWith(202);
   });
 
@@ -210,14 +210,66 @@ describe("IssueDrawer", () => {
     const groups = within(section).getAllByText(/^(Blocks|Is blocked by|Relates to)$/);
     expect(groups.map((g) => g.textContent)).toEqual(["Blocks", "Is blocked by", "Relates to"]);
 
-    fireEvent.click(within(section).getByRole("button", { name: "g/p#15 Rollout" }));
+    fireEvent.click(within(section).getByRole("button", { name: "Rollout" }));
     expect(props.onShowIssue).toHaveBeenCalledWith(301);
 
-    const external = within(section).getByRole("link", { name: "g/q#2 Upstream" });
+    const external = within(section).getByRole("link", { name: "Upstream" });
     expect(external).toHaveAttribute("href", "https://gitlab.example.com/g/q/-/issues/2");
     expect(external).toHaveAttribute("target", "_blank");
-    expect(external.closest("li")).toHaveTextContent("closed");
-    expect(within(section).getByRole("link", { name: "g/p#20 Related one" }).closest("li")).not.toHaveTextContent("closed");
+    expect(external).toHaveAttribute("rel", "noopener noreferrer");
+    expect(external.closest("li")).toHaveTextContent("g/q#2");
+    expect(external.closest("li")).toHaveTextContent("Closed");
+    const related = within(section).getByRole("link", { name: "Related one" }).closest("li");
+    expect(related).toHaveTextContent("g/p#20");
+    expect(related).toHaveTextContent("Open");
+    expect(related).not.toHaveTextContent("Closed");
+  });
+
+  it("counts only the listed link types and renders an unlinkable item as plain text", async () => {
+    const links = [
+      { project_id: 4, iid: 2, title: "Detached", state: "opened", web_url: null, reference: "g/q#2", link_type: "relates_to" },
+      { project_id: 4, iid: 3, title: "Mystery", state: "opened", web_url: null, reference: "g/q#3", link_type: "duplicates" },
+    ];
+    mockFetch({ [DETAIL_ROUTE]: () => jsonResponse(makeDetail({ linked_items: links })) });
+    renderDrawer();
+
+    const section = await screen.findByRole("region", { name: "Linked items" });
+    expect(within(section).getByRole("heading", { name: "Linked items" }).nextElementSibling).toHaveTextContent(/^1$/);
+    expect(within(section).queryByText("Mystery")).not.toBeInTheDocument();
+    const title = within(section).getByText("Detached");
+    expect(title.closest("a, button")).toBeNull();
+    expect(title.closest("li")).toHaveTextContent("g/q#2");
+  });
+
+  it("lists child items with their labels and state, and collapses the card", async () => {
+    const withChildren: IssueItem = { ...issue, child_ids: [9, 10] };
+    const open: IssueItem = { ...issue, id: 202, iid: 9, title: "Fix cookie", labels: ["bug", "area::auth"] };
+    const done: IssueItem = { ...issue, id: 203, iid: 10, title: "Write test", state: "closed", work_item_type: "TASK" };
+    mockFetch({ [DETAIL_ROUTE]: () => jsonResponse(makeDetail()) });
+    renderDrawer({
+      issue: withChildren,
+      issues: [withChildren, open, done],
+      labelStyles: { bug: { color: "#d9534f", text_color: "#ffffff" } },
+    });
+
+    const section = await screen.findByRole("region", { name: "Child items" });
+    const rows = within(section).getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("#9");
+    expect(rows[0]).toHaveTextContent("bug");
+    expect(rows[0]).toHaveTextContent("area: auth");
+    expect(rows[0]).toHaveTextContent("Open");
+    expect(rows[1]).toHaveTextContent("#10");
+    expect(rows[1]).toHaveTextContent("Closed");
+
+    const toggle = within(section).getByRole("button", { name: "Collapse Child items" });
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(toggle);
+    expect(within(section).queryAllByRole("listitem")).toHaveLength(0);
+    const expand = within(section).getByRole("button", { name: "Expand Child items" });
+    expect(expand).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(expand);
+    expect(within(section).getAllByRole("listitem")).toHaveLength(2);
   });
 
   it("shows the GitLab milestone with its due date", async () => {

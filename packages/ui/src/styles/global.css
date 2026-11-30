@@ -3585,17 +3585,151 @@ select {
   color: var(--gold);
 }
 
-.issue-drawer-children {
+.issue-card {
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+}
+
+.issue-card-head {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.35rem;
-  min-width: 0;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.5rem 0.5rem 0.85rem;
+  background: var(--surface);
+}
+
+.issue-card-title {
+  font-family: var(--font-display);
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--heading);
+}
+
+.issue-card-count {
+  min-width: 1.3rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: var(--surface-hover);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  text-align: center;
+}
+
+.issue-card-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-left: auto;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.issue-card-toggle:hover {
+  background: var(--surface-hover);
+  color: var(--heading);
+}
+
+.issue-card-body {
+  background: var(--bg-raise);
+  border-top: 1px solid var(--line);
+}
+
+.issue-card-list {
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 0.84rem;
+}
+
+.issue-card-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.65rem 0.85rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.issue-card-row:last-child {
+  border-bottom: none;
+}
+
+.issue-card-row:hover {
+  background: var(--surface-hover);
+}
+
+.issue-card-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  padding-top: 0.1rem;
+  color: var(--muted);
+}
+
+.issue-card-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.issue-card-item-title {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--heading);
+}
+
+.issue-card-item-title .issue-drawer-link {
+  font-weight: 500;
+  color: inherit;
+}
+
+.issue-card-item-title .issue-drawer-link:hover {
+  color: var(--accent);
+}
+
+.issue-card-ref {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.issue-card-state {
+  flex-shrink: 0;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.issue-card-state.is-open {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.issue-card-group {
+  margin: 0;
+  padding: 0.55rem 0.85rem 0.2rem;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.issue-card-note {
+  margin: 0;
+  padding: 0.65rem 0.85rem;
+  color: var(--muted);
+  font-size: 0.8rem;
 }
 
 .issue-drawer-chips {
