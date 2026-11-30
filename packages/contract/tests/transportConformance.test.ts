@@ -956,6 +956,12 @@ const CASES: Case[] = [
   },
   {
     method: "updateIssueLabels",
+    title: "refuses two labels of one scope with 422",
+    call: (t) => t.updateIssueLabels(99, 3, ["type::bug", "type::task"], []),
+    expect: { status: 422, message: "Add only one label per scope: type::bug and type::task both have the scope type." },
+  },
+  {
+    method: "updateIssueLabels",
     title: "passes through GitLab's 404 for an unknown issue",
     call: (t) => t.updateIssueLabels(99, 999, ["x"], []),
     expect: { status: 404, message: NOT_FOUND_GITLAB },

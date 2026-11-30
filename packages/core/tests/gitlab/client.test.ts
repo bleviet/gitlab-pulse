@@ -698,6 +698,15 @@ describe("issue editing operations", () => {
     }
   });
 
+  it("lists a milestone once when both state requests return it", async () => {
+    const row = { id: 1, title: "Same", state: "active", due_date: null, project_id: 7 };
+    const { client: gl } = client(() => Response.json([row, { ...row, id: 2, title: "Other" }]));
+
+    const milestones = await gl.listIssueMilestones(7);
+
+    expect(milestones.map((m) => m.id).sort()).toEqual([1, 2]);
+  });
+
   it("sends assignee_ids, an empty list to unassign, and milestone_id 0 to clear", async () => {
     const { client: gl, gitlab } = client(() => Response.json({}));
 

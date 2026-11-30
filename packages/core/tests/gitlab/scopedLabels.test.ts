@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { labelScope, replacedScopedLabels } from "../../src/gitlab/scopedLabels.js";
+import { labelScope, replacedScopedLabels, sameScopeConflict } from "../../src/gitlab/scopedLabels.js";
 
 describe("labelScope", () => {
   it("is everything before the last separator", () => {
@@ -30,5 +30,20 @@ describe("replacedScopedLabels", () => {
     expect(replacedScopedLabels(current, ["type::feature"])).toEqual([]);
     expect(replacedScopedLabels(current, ["team::other"])).toEqual([]);
     expect(replacedScopedLabels(current, ["bug", "docs"])).toEqual([]);
+  });
+});
+
+describe("sameScopeConflict", () => {
+  it("names the labels that share a scope in one add list", () => {
+    expect(sameScopeConflict(["type::bug", "priority::1", "type::feature"])).toBe(
+      "Add only one label per scope: type::bug and type::feature both have the scope type.",
+    );
+    expect(sameScopeConflict(["team::core::x", "team::core::y"])).toMatch(/scope team::core\./);
+  });
+
+  it("accepts different scopes, ordinary labels and a repeated label", () => {
+    expect(sameScopeConflict(["type::bug", "priority::1", "bug", "docs"])).toBeNull();
+    expect(sameScopeConflict(["type::bug", "type::bug"])).toBeNull();
+    expect(sameScopeConflict([])).toBeNull();
   });
 });

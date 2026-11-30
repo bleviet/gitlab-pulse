@@ -276,6 +276,33 @@ describe("validation", () => {
     expect(h.gitlab.requests).toEqual([]);
   });
 
+  it("rejects two labels of one scope in the add list", async () => {
+    await harness();
+    const res = await h.request(`${ISSUE}/labels`, { method: "PUT", json: { add: ["type::bug", "type::feature"] }, headers });
+    expect(res.status).toBe(422);
+    expect(JSON.stringify(await res.json())).toContain(
+      "Add only one label per scope: type::bug and type::feature both have the scope type.",
+    );
+    expect(h.gitlab.requests).toEqual([]);
+  });
+
+  it.each([
+    ["text/plain", '{"assignee_ids":[5]}'],
+    ["application/x-www-form-urlencoded", "assignee_ids=5"],
+  ])("answers 422 for a %s body on every write route, without calling GitLab", async (contentType, text) => {
+    await harness();
+    for (const [method, path] of [
+      ["PUT", `${ISSUE}/assignees`],
+      ["PUT", `${ISSUE}/milestone`],
+      ["PUT", `${ISSUE}/description`],
+      ["POST", `${PROJECT}/markdown`],
+    ] as const) {
+      const res = await h.request(path, { method, body: text, headers: { ...headers, "Content-Type": contentType } });
+      expect(res.status, `${method} ${path}`).toBe(422);
+    }
+    expect(h.gitlab.requests).toEqual([]);
+  });
+
   it("refuses other methods with 405", async () => {
     await harness();
     const res = await h.request(`${ISSUE}/assignees`, { method: "POST", json: { assignee_ids: [] }, headers });

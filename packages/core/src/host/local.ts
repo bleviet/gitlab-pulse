@@ -31,6 +31,7 @@ import {
   MAX_SEARCH_LENGTH,
   boundedText,
   idList,
+  labelsToAdd,
   optionalId,
   optionalToken,
   positiveId,
@@ -355,7 +356,7 @@ export function createLocalHandlers(
 
     updateIssueLabels: async (projectId, iid, add, remove, userToken) => {
       const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
-      const [added, removed] = [stringList(add, "The labels to add"), stringList(remove, "The labels to remove")];
+      const [added, removed] = [labelsToAdd(add, "The labels to add"), stringList(remove, "The labels to remove")];
       if (added.length === 0 && removed.length === 0) {
         throw invalidArgument("Provide at least one label to add or remove.");
       }

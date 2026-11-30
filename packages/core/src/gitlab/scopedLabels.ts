@@ -28,3 +28,21 @@ export function replacedScopedLabels(
     return scope !== null && scopes.has(scope) && !add.includes(name);
   });
 }
+
+/**
+ * A message when two different labels in `add` share a scope (an issue keeps
+ * one label per scope, so the request has no sensible meaning); null otherwise.
+ */
+export function sameScopeConflict(add: readonly string[]): string | null {
+  const seen = new Map<string, string>();
+  for (const name of add) {
+    const scope = labelScope(name);
+    if (scope === null) continue;
+    const earlier = seen.get(scope);
+    if (earlier !== undefined && earlier !== name) {
+      return `Add only one label per scope: ${earlier} and ${name} both have the scope ${scope}.`;
+    }
+    seen.set(scope, name);
+  }
+  return null;
+}

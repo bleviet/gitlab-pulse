@@ -4,6 +4,7 @@
  * path, or an HTTP URL. A bad value is a 422 `HostError`.
  */
 
+import { sameScopeConflict } from "../gitlab/scopedLabels.js";
 import { invalidArgument } from "./errors.js";
 import { asObject, field } from "./parse.js";
 import type { Issue } from "./parse.js";
@@ -63,6 +64,14 @@ export function timestamp(value: unknown, label: string): string {
   const checked = text(value, label);
   if (Number.isNaN(Date.parse(checked))) throw invalidArgument(`${label} must be a timestamp.`);
   return checked;
+}
+
+/** Labels to add: strings, at most one per scope. */
+export function labelsToAdd(value: unknown, label: string): string[] {
+  const names = stringList(value, label);
+  const conflict = sameScopeConflict(names);
+  if (conflict !== null) throw invalidArgument(conflict);
+  return names;
 }
 
 export function uploadSecret(value: unknown): string {

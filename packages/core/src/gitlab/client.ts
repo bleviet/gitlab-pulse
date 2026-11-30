@@ -647,8 +647,10 @@ export class GitLabClient {
 
   /**
    * Adds and removes labels in one update. Adding a scoped label (`scope::value`)
-   * also removes the issue's other labels of that scope, so every GitLab tier
-   * keeps one label per scope.
+   * also removes the issue's other labels of that scope: Pulse enforces one
+   * label per scope on each update, whatever the GitLab tier does. It reads the
+   * labels first, so a same-scope change made in GitLab between the read and
+   * the update is not seen.
    */
   async updateLabels(
     projectId: number,
@@ -706,8 +708,9 @@ export class GitLabClient {
       ...(await this.pickerRows(path, { ...common, state: "active" })),
       ...(await this.pickerRows(path, { ...common, state: "closed" })),
     ];
+    const unique = [...new Map(rows.map((row) => [row.id, row])).values()];
     const milestones = parsed(() =>
-      rows.map((row): IssueMilestone => ({
+      unique.map((row): IssueMilestone => ({
         id: requireInt(row, "id"),
         title: requireString(row, "title"),
         state: row.state === "closed" ? "closed" : "active",
