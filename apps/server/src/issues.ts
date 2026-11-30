@@ -6,12 +6,18 @@
 
 import { Hono } from "hono";
 
-import { ConfidentialIssueError, mapGitLabError, resolveImageMediaType } from "@gitlab-pulse/core";
+import {
+  ConfidentialIssueError,
+  checks,
+  mapGitLabError,
+  resolveImageMediaType,
+} from "@gitlab-pulse/core";
 import type { GitLabClient, PulseEngine } from "@gitlab-pulse/core";
 
 import { HttpError, toHttpError } from "./errors.js";
 import type { PipelineJobs } from "./pipeline.js";
-import { fail, field, intParam, list, parseBody, str } from "./validation.js";
+import { fail, field, int, intParam, list, parseBody, str } from "./validation.js";
+import type { Parser } from "./validation.js";
 
 const TOKEN_HEADER = "X-GitLab-Token";
 const SECRET_PATTERN = /^[0-9a-f]{32}$/;
@@ -22,6 +28,63 @@ export interface IssuesConfig {
   /** `GITLAB_DEFAULT_USER_TOKEN`, trimmed; null when unset or blank. */
   defaultUserToken: string | null;
 }
+
+const positiveInt: Parser<number> = (value, loc, issues) => {
+  const parsed = int(value, loc, issues);
+  if (parsed !== undefined && parsed <= 0) {
+    issues.push({
+      type: "greater_than",
+      loc,
+      msg: "Input should be greater than 0",
+      input: value,
+      ctx: { gt: 0 },
+    });
+    return undefined;
+  }
+  return parsed;
+};
+
+const assigneeIds: Parser<number[]> = (value, loc, issues) => {
+  const ids = list(positiveInt)(value, loc, issues);
+  if (ids === undefined) return undefined;
+  if (ids.length > checks.MAX_ASSIGNEES || new Set(ids).size !== ids.length) {
+    issues.push({
+      type: "value_error",
+      loc,
+      msg: `Value error, Provide at most ${checks.MAX_ASSIGNEES} different assignees.`,
+      input: value,
+      ctx: { error: {} },
+    });
+    return undefined;
+  }
+  return ids;
+};
+
+function limitedStr(max: number): Parser<string> {
+  return (value, loc, issues) => {
+    const parsed = str(value, loc, issues);
+    if (parsed !== undefined && parsed.length > max) {
+      issues.push({
+        type: "string_too_long",
+        loc,
+        msg: `String should have at most ${max} characters`,
+        input: value,
+        ctx: { max_length: max },
+      });
+      return undefined;
+    }
+    return parsed;
+  };
+}
+
+const timestamp: Parser<string> = (value, loc, issues) => {
+  const parsed = str(value, loc, issues);
+  if (parsed !== undefined && Number.isNaN(Date.parse(parsed))) {
+    issues.push({ type: "datetime_parsing", loc, msg: "Input should be a valid datetime", input: value });
+    return undefined;
+  }
+  return parsed;
+};
 
 function httpError(error: unknown): unknown {
   return toHttpError(mapGitLabError(error));
@@ -189,6 +252,102 @@ export function createIssuesRoutes(
         return withWriteFlag(
           await client.fetchIssueDetail(projectId, iid, { includeInternalNotes: true }),
         );
+      }),
+    );
+  });
+
+  /** The detail with the write flag, read again after a write so the response shows what GitLab kept. */
+  const refreshed = async (client: GitLabClient, projectId: number, iid: number) =>
+    withWriteFlag(await client.fetchIssueDetail(projectId, iid, { includeInternalNotes: true }));
+
+  routes.get("/projects/:projectId/issues/:iid/edit", async (c) => {
+    const projectId = intParam("project_id", c.req.param("projectId"));
+    const iid = intParam("iid", c.req.param("iid"));
+    const client = writeClient(c.req.header(TOKEN_HEADER));
+    return c.json(await mapped(() => client.getIssueEditState(projectId, iid)));
+  });
+
+  routes.get("/projects/:projectId/members", async (c) => {
+    const projectId = intParam("project_id", c.req.param("projectId"));
+    const query = c.req.query("query") ?? "";
+    if (query.length > checks.MAX_SEARCH_LENGTH) {
+      fail([
+        {
+          type: "string_too_long",
+          loc: ["query", "query"],
+          msg: `String should have at most ${checks.MAX_SEARCH_LENGTH} characters`,
+          input: query,
+          ctx: { max_length: checks.MAX_SEARCH_LENGTH },
+        },
+      ]);
+    }
+    const client = writeClient(c.req.header(TOKEN_HEADER));
+    return c.json(await mapped(() => client.listProjectMembers(projectId, query)));
+  });
+
+  routes.get("/projects/:projectId/milestones", async (c) => {
+    const projectId = intParam("project_id", c.req.param("projectId"));
+    const client = writeClient(c.req.header(TOKEN_HEADER));
+    return c.json(await mapped(() => client.listIssueMilestones(projectId)));
+  });
+
+  routes.post("/projects/:projectId/markdown", async (c) => {
+    const projectId = intParam("project_id", c.req.param("projectId"));
+    const payload = await parseBody(c, (o, loc, issues) => {
+      const text = field(o, "text", loc, issues, limitedStr(checks.MAX_DESCRIPTION_LENGTH));
+      return text === undefined ? undefined : { text };
+    });
+    const client = writeClient(c.req.header(TOKEN_HEADER));
+    return c.json({ html: await mapped(() => client.renderMarkdown(projectId, payload.text)) });
+  });
+
+  routes.put("/projects/:projectId/issues/:iid/assignees", async (c) => {
+    const projectId = intParam("project_id", c.req.param("projectId"));
+    const iid = intParam("iid", c.req.param("iid"));
+    const payload = await parseBody(c, (o, loc, issues) => {
+      const ids = field(o, "assignee_ids", loc, issues, assigneeIds);
+      return ids === undefined ? undefined : { ids };
+    });
+    const client = writeClient(c.req.header(TOKEN_HEADER));
+    return c.json(
+      await mapped(async () => {
+        await client.updateAssignees(projectId, iid, payload.ids);
+        return refreshed(client, projectId, iid);
+      }),
+    );
+  });
+
+  routes.put("/projects/:projectId/issues/:iid/milestone", async (c) => {
+    const projectId = intParam("project_id", c.req.param("projectId"));
+    const iid = intParam("iid", c.req.param("iid"));
+    const payload = await parseBody(c, (o, loc, issues) => {
+      const nullableId: Parser<number | null> = (value, at, found) =>
+        value === null ? null : positiveInt(value, at, found);
+      const id = field(o, "milestone_id", loc, issues, nullableId);
+      return id === undefined ? undefined : { id };
+    });
+    const client = writeClient(c.req.header(TOKEN_HEADER));
+    return c.json(
+      await mapped(async () => {
+        await client.updateMilestone(projectId, iid, payload.id);
+        return refreshed(client, projectId, iid);
+      }),
+    );
+  });
+
+  routes.put("/projects/:projectId/issues/:iid/description", async (c) => {
+    const projectId = intParam("project_id", c.req.param("projectId"));
+    const iid = intParam("iid", c.req.param("iid"));
+    const payload = await parseBody(c, (o, loc, issues) => {
+      const description = field(o, "description", loc, issues, limitedStr(checks.MAX_DESCRIPTION_LENGTH));
+      const updatedAt = field(o, "updated_at", loc, issues, timestamp);
+      return description === undefined || updatedAt === undefined ? undefined : { description, updatedAt };
+    });
+    const client = writeClient(c.req.header(TOKEN_HEADER));
+    return c.json(
+      await mapped(async () => {
+        await client.updateDescription(projectId, iid, payload.description, payload.updatedAt);
+        return refreshed(client, projectId, iid);
       }),
     );
   });
