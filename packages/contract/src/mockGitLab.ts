@@ -652,6 +652,7 @@ export class MockGitLab {
       patch.milestoneId = body.milestone_id === 0 ? null : body.milestone_id;
     }
     if (typeof body.description === "string") patch.description = body.description;
+    if (typeof body.title === "string") patch.title = body.title;
     if (body.state_event === "close") patch.state = "closed";
     if (body.state_event === "reopen") patch.state = "opened";
     if (body.due_date === null || body.due_date === "") patch.dueDate = null;

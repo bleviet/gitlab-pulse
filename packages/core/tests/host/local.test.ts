@@ -453,13 +453,14 @@ describe("local handlers: issue editing", () => {
     }
   });
 
-  it("writes the state, due date and weight and returns the refreshed detail", async () => {
+  it("writes the state, due date, weight and title and returns the refreshed detail", async () => {
     const closed = await handlers.updateIssueState(1, 2, "close");
     await handlers.updateIssueState(1, 2, "reopen");
     const due = await handlers.updateIssueDueDate(1, 2, "2025-03-04");
     await handlers.updateIssueDueDate(1, 2, null);
     const weight = await handlers.updateIssueWeight(1, 2, 0);
     await handlers.updateIssueWeight(1, 2, null);
+    const title = await handlers.updateIssueTitle(1, 2, "  New title ");
 
     expect(writes().map((r) => r.body)).toEqual([
       { state_event: "close" },
@@ -468,8 +469,9 @@ describe("local handlers: issue editing", () => {
       { due_date: null },
       { weight: 0 },
       { weight: null },
+      { title: "New title" },
     ]);
-    for (const detail of [closed, due, weight]) {
+    for (const detail of [closed, due, weight, title]) {
       expect(detail).toMatchObject({ iid: 2, server_write_enabled: true });
     }
   });
@@ -688,6 +690,9 @@ describe("local handlers: issue editing", () => {
       handlers.updateIssueWeight(1, 2, 1.5),
       handlers.updateIssueWeight(1, 2, "3" as never),
       handlers.updateIssueWeight(1, 2, undefined as never),
+      handlers.updateIssueTitle(1, 2, "  "),
+      handlers.updateIssueTitle(1, 2, "x".repeat(256)),
+      handlers.updateIssueTitle(1, 2, 5 as never),
       handlers.updateIssueDescription(1, 2, 5 as never, "2025-01-01T00:00:00Z"),
       handlers.updateIssueDescription(1, 2, tooLong, "2025-01-01T00:00:00Z"),
       handlers.updateIssueDescription(1, 2, "x", "yesterday"),

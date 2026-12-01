@@ -3468,6 +3468,21 @@ select {
   overflow-wrap: anywhere;
 }
 
+.issue-drawer-title-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+}
+
+.issue-drawer-title-row .issue-drawer-title {
+  min-width: 0;
+}
+
+.issue-drawer-title-edit {
+  flex-shrink: 0;
+  margin-top: 0.2rem;
+}
+
 .issue-drawer-body {
   flex: 1;
   min-height: 0;

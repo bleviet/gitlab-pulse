@@ -91,6 +91,7 @@ describe("remote handlers: forwarding", () => {
     await handlers.updateIssueMilestone(1, 2, null);
     await handlers.updateIssueState(1, 2, "close");
     await handlers.updateIssueDueDate(1, 2, "2025-03-04");
+    await handlers.updateIssueTitle(1, 2, " New title ");
     await handlers.updateIssueWeight(1, 2, null);
     await handlers.updateIssueDescription(1, 2, "text", "2025-01-01T00:00:00.000Z");
 
@@ -104,6 +105,7 @@ describe("remote handlers: forwarding", () => {
       "PUT /api/gitlab/projects/1/issues/2/milestone",
       "PUT /api/gitlab/projects/1/issues/2/state",
       "PUT /api/gitlab/projects/1/issues/2/due-date",
+      "PUT /api/gitlab/projects/1/issues/2/title",
       "PUT /api/gitlab/projects/1/issues/2/weight",
       "PUT /api/gitlab/projects/1/issues/2/description",
     ]);
@@ -113,13 +115,14 @@ describe("remote handlers: forwarding", () => {
       { milestone_id: null },
       { state_event: "close" },
       { due_date: "2025-03-04" },
+      { title: "New title" },
       { weight: null },
       { description: "text", updated_at: "2025-01-01T00:00:00.000Z" },
     ]);
     expect(requests.map((c) => c.headers["X-GitLab-Token"])).toEqual([
       ...Array<string>(2).fill("profile-pat"),
       "webview-pat",
-      ...Array<string>(7).fill("profile-pat"),
+      ...Array<string>(8).fill("profile-pat"),
     ]);
   });
 
@@ -477,6 +480,9 @@ describe("remote handlers: argument validation", () => {
       handlers.updateIssueDueDate(1, 2, "2025-02-30"),
       handlers.updateIssueDueDate(1, 2, "" as never),
       handlers.updateIssueDueDate(1, 2, undefined as never),
+      handlers.updateIssueTitle(1, 2, "  "),
+      handlers.updateIssueTitle(1, 2, "x".repeat(256)),
+      handlers.updateIssueTitle(1, 2, 5 as never),
       handlers.updateIssueWeight(1, 2, -1),
       handlers.updateIssueWeight(1, 2, 1.5),
       handlers.updateIssueWeight(1, 2, "3" as never),

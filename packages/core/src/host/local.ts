@@ -481,6 +481,16 @@ export function createLocalHandlers(
       });
     },
 
+    updateIssueTitle: async (projectId, iid, title, userToken) => {
+      const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
+      const checked = issueTitle(title, "The title");
+      const gitlab = client(userToken);
+      return withWriteFlag(async () => {
+        await gitlab.updateTitle(pid, issue, checked);
+        return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
+      });
+    },
+
     updateIssueWeight: async (projectId, iid, weight, userToken) => {
       const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
       const checked = optionalWeight(weight, "The weight");

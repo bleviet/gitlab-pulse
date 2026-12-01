@@ -342,6 +342,12 @@ export function createRemoteHandlers(options: RemoteHandlerOptions): TransportHa
         put({ due_date: optionalDate(dueDate, "The due date") }),
         user(userToken),
       ),
+    updateIssueTitle: (projectId, iid, title, userToken) =>
+      server.json(
+        `${issuePath(projectId, iid)}/title`,
+        put({ title: issueTitle(title, "The title") }),
+        user(userToken),
+      ),
     updateIssueWeight: (projectId, iid, weight, userToken) =>
       server.json(
         `${issuePath(projectId, iid)}/weight`,

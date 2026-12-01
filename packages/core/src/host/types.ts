@@ -199,6 +199,12 @@ export interface TransportHandlers {
     dueDate: string | null,
     userToken?: string | null,
   ): Promise<IssueDetailResult>;
+  updateIssueTitle(
+    projectId: number,
+    iid: number,
+    title: string,
+    userToken?: string | null,
+  ): Promise<IssueDetailResult>;
   updateIssueWeight(
     projectId: number,
     iid: number,
@@ -286,6 +292,7 @@ export const TRANSPORT_METHOD_NAMES = [
   "updateIssueMilestone",
   "updateIssueState",
   "updateIssueDueDate",
+  "updateIssueTitle",
   "updateIssueWeight",
   "addIssueLink",
   "removeIssueLink",

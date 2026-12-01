@@ -929,6 +929,11 @@ export class GitLabClient {
     await this.updateIssue(projectId, iid, { due_date: dueDate });
   }
 
+  /** Sets the title. */
+  async updateTitle(projectId: number, iid: number, title: string): Promise<void> {
+    await this.updateIssue(projectId, iid, { title });
+  }
+
   /** Sets the weight (paid tiers only); null clears it. */
   async updateWeight(projectId: number, iid: number, weight: number | null): Promise<void> {
     await this.updateIssue(projectId, iid, { weight });

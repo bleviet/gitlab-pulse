@@ -117,7 +117,7 @@ describe("mock GitLab REST", () => {
     expect(Date.parse(edited.updated_at as string)).toBeGreaterThan(Date.parse(before as string));
   });
 
-  it("applies state_event and due_date, and weight only where the issue has the paid-tier key", async () => {
+  it("applies state_event, due_date and title, and weight only where the issue has the paid-tier key", async () => {
     const put = (iid: number, body: Json) =>
       call(`/api/v4/projects/99/issues/${iid}`, { method: "PUT", body: JSON.stringify(body) }, USER_TOKEN).then(
         (r) => r.json() as Promise<Json>,
@@ -134,6 +134,8 @@ describe("mock GitLab REST", () => {
     expect((await put(3, { due_date: null })).due_date).toBeNull();
     expect((await put(3, { due_date: "2030-05-06" })).due_date).toBe("2030-05-06");
     expect((await put(3, { due_date: "" })).due_date).toBeNull();
+
+    expect((await put(3, { title: "Renamed" })).title).toBe("Renamed");
 
     expect((await put(3, { weight: 5 })).weight).toBe(5);
     expect((await put(3, { weight: null })).weight).toBeNull();

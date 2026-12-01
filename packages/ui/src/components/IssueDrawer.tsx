@@ -59,6 +59,7 @@ import {
   updateIssueMilestone,
   updateIssueNote,
   updateIssueState,
+  updateIssueTitle,
   updateIssueWeight,
 } from "../lib/api";
 import {
@@ -105,6 +106,7 @@ import {
   MarkdownField,
   MilestonePicker,
   NoteForm,
+  TitleEditor,
   WeightEditor,
 } from "./IssueEditors";
 import { IssueHostActions } from "./IssueHostActions";
@@ -1639,6 +1641,14 @@ interface IssueGitLabProps {
   onServerWriteChange: (enabled: boolean) => void;
   /** The state of the loaded detail, or null while there is none. */
   onStateChange: (state: string | null) => void;
+  /** The title of the loaded detail and how to save a new one, or null while there is no detail. */
+  onTitleChange: (live: LiveTitle | null) => void;
+}
+
+/** What the drawer header shows for the title: `save` is null where the title cannot be edited. */
+interface LiveTitle {
+  title: string;
+  save: ((title: string) => Promise<void>) | null;
 }
 
 type IssueEditor = "labels" | "assignees" | "milestone" | "dueDate" | "weight" | "description";
@@ -1659,6 +1669,7 @@ function IssueGitLab({
   onLoadedChange,
   onServerWriteChange,
   onStateChange,
+  onTitleChange,
 }: IssueGitLabProps) {
   const [state, setState] = useState<DetailState>({ status: "loading" });
   const [comment, setComment] = useState(() => loadDraft("comment", issue.project_id, issue.iid));
@@ -1817,6 +1828,23 @@ function IssueGitLab({
     if (activeRef.current) setEditor(null);
     afterWrite(updated);
   };
+
+  const handleApplyTitle = async (title: string) => {
+    afterWrite(await updateIssueTitle(issue.project_id, issue.iid, title));
+  };
+  const saveTitle = useRef(handleApplyTitle);
+  saveTitle.current = handleApplyTitle;
+
+  const detailTitle = detail?.title ?? null;
+  const titleEditable = edit !== null;
+  // Before paint, so the header never shows the old title once the editor has closed.
+  useLayoutEffect(() => {
+    onTitleChange(
+      detailTitle === null
+        ? null
+        : { title: detailTitle, save: titleEditable ? (title) => saveTitle.current(title) : null },
+    );
+  }, [detailTitle, titleEditable, onTitleChange]);
 
   const handleApplyWeight = async (weight: number | null) => {
     const updated = await updateIssueWeight(issue.project_id, issue.iid, weight);
@@ -2335,11 +2363,13 @@ function GitLabSection({
   onDataChanged,
   onLoadedChange,
   onStateChange,
+  onTitleChange,
 }: Pick<IssueDrawerProps, "issue" | "issues" | "onShowIssue" | "onDataChanged"> & {
   pulse: ReactNode;
   childItems: (editing: ChildEditing | null) => ReactNode;
   onLoadedChange: (loaded: boolean) => void;
   onStateChange: (state: string | null) => void;
+  onTitleChange: (live: LiveTitle | null) => void;
 }) {
   const [serverWriteEnabled, setServerWriteEnabled] = useState(false);
   const account = useGitLabAccount(serverWriteEnabled);
@@ -2356,7 +2386,53 @@ function GitLabSection({
       onLoadedChange={onLoadedChange}
       onServerWriteChange={setServerWriteEnabled}
       onStateChange={onStateChange}
+      onTitleChange={onTitleChange}
     />
+  );
+}
+
+function IssueTitle({ title, save }: LiveTitle) {
+  const [editing, setEditing] = useState(false);
+  const editRef = useRef<HTMLButtonElement>(null);
+  const wasEditing = useRef(false);
+
+  useEffect(() => {
+    if (!save) setEditing(false);
+  }, [save]);
+
+  // Closing the editor returns focus to the pencil that opened it.
+  useEffect(() => {
+    if (wasEditing.current && !editing) editRef.current?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
+
+  if (editing && save) {
+    return (
+      <TitleEditor
+        current={title}
+        onApply={async (next) => {
+          await save(next);
+          setEditing(false);
+        }}
+        onCancel={() => setEditing(false)}
+      />
+    );
+  }
+  return (
+    <div className="issue-drawer-title-row">
+      <h2 className="issue-drawer-title">{title}</h2>
+      {save && (
+        <button
+          type="button"
+          ref={editRef}
+          className="issue-drawer-link issue-drawer-title-edit"
+          aria-label="Edit title"
+          onClick={() => setEditing(true)}
+        >
+          <Pencil size={13} aria-hidden="true" />
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -2371,6 +2447,7 @@ export function IssueDrawer({
 }: IssueDrawerProps) {
   const [detailLoaded, setDetailLoaded] = useState(false);
   const [liveState, setLiveState] = useState<string | null>(null);
+  const [liveTitle, setLiveTitle] = useState<LiveTitle | null>(null);
   const [width, setWidth] = useState<number>(readStoredDrawerWidth);
   const [maximized, setMaximized] = useState(readStoredMaximized);
   const [viewport, setViewport] = useState(() => (typeof window === "undefined" ? 1440 : window.innerWidth || 1440));
@@ -2559,7 +2636,11 @@ export function IssueDrawer({
             )}
           </div>
           {host && <IssueHostActions host={host} issue={issue} />}
-          <h2 className="issue-drawer-title">{issue.title}</h2>
+          <IssueTitle
+            key={`${issue.project_id}:${issue.iid}`}
+            title={liveTitle?.title ?? issue.title}
+            save={liveTitle?.save ?? null}
+          />
         </div>
         <div className="issue-drawer-head-actions">
           <button
@@ -2589,6 +2670,7 @@ export function IssueDrawer({
             onDataChanged={onDataChanged}
             onLoadedChange={setDetailLoaded}
             onStateChange={setLiveState}
+            onTitleChange={setLiveTitle}
           />
         )}
       </div>

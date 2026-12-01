@@ -253,6 +253,7 @@ describe("GitLab token forwarding", () => {
       "updateIssueMilestone",
       "updateIssueState",
       "updateIssueDueDate",
+      "updateIssueTitle",
       "updateIssueWeight",
       "addIssueLink",
       "removeIssueLink",
@@ -286,6 +287,7 @@ describe("GitLab token forwarding", () => {
     await transport.updateIssueMilestone(1, 2, null);
     await transport.updateIssueState(1, 2, "reopen");
     await transport.updateIssueDueDate(1, 2, "2030-05-06");
+    await transport.updateIssueTitle(1, 2, "Renamed");
     await transport.updateIssueWeight(1, 2, null);
     await transport.addIssueLink(1, 2, 3, 4, "relates_to");
     await transport.removeIssueLink(1, 2, 55);
@@ -314,6 +316,7 @@ describe("GitLab token forwarding", () => {
       updateIssueMilestone: [1, 2, null, "glpat-me"],
       updateIssueState: [1, 2, "reopen", "glpat-me"],
       updateIssueDueDate: [1, 2, "2030-05-06", "glpat-me"],
+      updateIssueTitle: [1, 2, "Renamed", "glpat-me"],
       updateIssueWeight: [1, 2, null, "glpat-me"],
       addIssueLink: [1, 2, 3, 4, "relates_to", "glpat-me"],
       removeIssueLink: [1, 2, 55, "glpat-me"],

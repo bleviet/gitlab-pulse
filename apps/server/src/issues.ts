@@ -547,6 +547,22 @@ export function createIssuesRoutes(
     );
   });
 
+  routes.put("/projects/:projectId/issues/:iid/title", async (c) => {
+    const projectId = intParam("project_id", c.req.param("projectId"));
+    const iid = intParam("iid", c.req.param("iid"));
+    const payload = await parseBody(c, (o, loc, issues) => {
+      const title = field(o, "title", loc, issues, issueTitle);
+      return title === undefined ? undefined : { title };
+    });
+    const client = writeClient(c.req.header(TOKEN_HEADER));
+    return c.json(
+      await mapped(async () => {
+        await client.updateTitle(projectId, iid, payload.title);
+        return refreshed(client, projectId, iid);
+      }),
+    );
+  });
+
   routes.put("/projects/:projectId/issues/:iid/weight", async (c) => {
     const projectId = intParam("project_id", c.req.param("projectId"));
     const iid = intParam("iid", c.req.param("iid"));

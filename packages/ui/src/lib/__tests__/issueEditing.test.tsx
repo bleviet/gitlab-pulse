@@ -123,18 +123,19 @@ function viewButton(field: string, name: "Edit" | "Preview"): HTMLElement {
 
 function renderDrawer(open: IssueItem = issue, issues: IssueItem[] = [issue]) {
   const onDataChanged = vi.fn();
+  const onClose = vi.fn();
   render(
     <IssueDrawer
       issue={open}
       issues={issues}
       labelStyles={{}}
       palette={{}}
-      onClose={vi.fn()}
+      onClose={onClose}
       onShowIssue={vi.fn()}
       onDataChanged={onDataChanged}
     />,
   );
-  return { onDataChanged };
+  return { onDataChanged, onClose };
 }
 
 beforeEach(() => {
@@ -650,6 +651,111 @@ describe("state, due date and weight", () => {
   });
 });
 
+describe("title editor", () => {
+  const routes = (extra: Record<string, Handler> = {}) => ({
+    [USER]: () => json(ME),
+    [DETAIL]: () => json(makeDetail()),
+    [EDIT_ROUTE]: () => json(EDIT),
+    [SYNC]: () => json({ success: true }),
+    ...extra,
+  });
+  const PUT_TITLE = `PUT ${P}/issues/7/title`;
+  const heading = () => screen.getByRole("heading", { level: 2 });
+
+  it("offers Edit title only where the edit endpoint works", async () => {
+    mockFetch(routes({ [EDIT_ROUTE]: () => json({ detail: "Not Found" }, 404) }));
+    renderDrawer();
+
+    expect(await screen.findByText("Steps to reproduce")).toBeInTheDocument();
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledWith(`${P}/issues/7/edit`, expect.anything()));
+    expect(screen.queryByRole("button", { name: "Edit title" })).toBeNull();
+  });
+
+  it("starts from the current title, keeps Save off until the text changes, and shows the new title after saving", async () => {
+    const fetchMock = mockFetch(routes({ [PUT_TITLE]: () => json(makeDetail({ title: "Login fails on Firefox" })) }));
+    const { onDataChanged } = renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Edit title" }));
+    const input = screen.getByLabelText("Title");
+    expect(input).toHaveValue("Login fails on Safari");
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
+    fireEvent.change(input, { target: { value: "   " } });
+    expect(save).toBeDisabled();
+    fireEvent.change(input, { target: { value: "  Login fails on Firefox " } });
+    expect(save).toBeEnabled();
+    fireEvent.click(save);
+
+    await waitFor(() => expect(screen.queryByLabelText("Title")).toBeNull());
+    expect(body(fetchMock, "PUT", "/issues/7/title")).toEqual({ title: "Login fails on Firefox" });
+    expect(heading()).toHaveTextContent("Login fails on Firefox");
+    expect(screen.getByRole("button", { name: "Edit title" })).toHaveFocus();
+    await waitFor(() => expect(onDataChanged).toHaveBeenCalled());
+    expect(fetchMock).toHaveBeenCalledWith(`${P}/sync`, expect.objectContaining({ method: "POST" }));
+  });
+
+  it("saves on Enter", async () => {
+    const fetchMock = mockFetch(routes({ [PUT_TITLE]: () => json(makeDetail({ title: "Renamed" })) }));
+    renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Edit title" }));
+    const input = screen.getByLabelText("Title");
+    fireEvent.change(input, { target: { value: "Renamed" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    await waitFor(() => expect(heading()).toHaveTextContent("Renamed"));
+    expect(body(fetchMock, "PUT", "/issues/7/title")).toEqual({ title: "Renamed" });
+  });
+
+  it("cancels on Escape and on Cancel without writing or closing the drawer", async () => {
+    const fetchMock = mockFetch(routes());
+    const { onClose } = renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Edit title" }));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Changed" } });
+    fireEvent.keyDown(screen.getByLabelText("Title"), { key: "Escape" });
+
+    expect(screen.queryByLabelText("Title")).toBeNull();
+    expect(heading()).toHaveTextContent("Login fails on Safari");
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Edit title" })).toHaveFocus();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit title" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByLabelText("Title")).toBeNull();
+    expect(body(fetchMock, "PUT", "/issues/7/title")).toBeUndefined();
+  });
+
+  it("shows a failed save inside the editor and keeps the typed text", async () => {
+    mockFetch(routes({ [PUT_TITLE]: () => json({ detail: "GitLab denied this action for your account." }, 403) }));
+    renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Edit title" }));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Renamed" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("GitLab denied this action");
+    expect(screen.getByLabelText("Title")).toHaveValue("Renamed");
+    expect(screen.getByLabelText("Title")).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
+  it("does not save on Enter while an input method is composing", async () => {
+    const fetchMock = mockFetch(routes({ [PUT_TITLE]: () => json(makeDetail({ title: "Renamed" })) }));
+    renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Edit title" }));
+    const input = screen.getByLabelText("Title");
+    fireEvent.change(input, { target: { value: "Renamed" } });
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(input, { key: "Enter", keyCode: 229 });
+
+    expect(body(fetchMock, "PUT", "/issues/7/title")).toBeUndefined();
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(body(fetchMock, "PUT", "/issues/7/title")).toEqual({ title: "Renamed" }));
+  });
+});
+
 describe("linked items and child items", () => {
   const other = (iid: number, extra: Partial<IssueItem> = {}): IssueItem =>
     ({ ...issue, id: 1000 + iid, iid, title: `Other issue ${iid}`, ...extra }) as IssueItem;
@@ -689,7 +795,7 @@ describe("linked items and child items", () => {
     renderDrawer(task, [task, other(20)]);
 
     expect(await screen.findByText("Other issue 20")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Add linked item" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Add linked item" })).toBeInTheDocument();
     expect(screen.queryByText("Child items")).toBeNull();
     expect(screen.queryByRole("button", { name: "Add child item" })).toBeNull();
   });

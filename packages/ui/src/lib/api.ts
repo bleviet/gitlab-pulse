@@ -254,6 +254,10 @@ export function updateIssueDueDate(
   return activeTransport.updateIssueDueDate(projectId, iid, dueDate);
 }
 
+export function updateIssueTitle(projectId: number, iid: number, title: string): Promise<IssueDetail> {
+  return activeTransport.updateIssueTitle(projectId, iid, title);
+}
+
 export function updateIssueWeight(
   projectId: number,
   iid: number,

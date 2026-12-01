@@ -2,6 +2,7 @@ import {
   useEffect,
   useId,
   useMemo,
+  useRef,
   useState,
   type InputHTMLAttributes,
   type KeyboardEvent,
@@ -395,6 +396,68 @@ export function WeightEditor({ current, onApply, onCancel }: WeightEditorProps) 
       onCancel={onCancel}
       failure="Could not update the weight"
     />
+  );
+}
+
+interface TitleEditorProps {
+  current: string;
+  onApply: (title: string) => Promise<void>;
+  onCancel: () => void;
+}
+
+/** The issue title in an input: Enter saves, Escape cancels. GitLab titles run 1 to 255 characters. */
+export function TitleEditor({ current, onApply, onCancel }: TitleEditorProps) {
+  const [text, setText] = useState(current);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const title = text.trim();
+  const unchanged = title === "" || title === current;
+
+  // The input is disabled while saving and loses focus; give it back when the save failed.
+  useEffect(() => {
+    if (error && !busy) inputRef.current?.focus();
+  }, [error, busy]);
+
+  const submit = async () => {
+    if (busy || unchanged) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await onApply(title);
+    } catch (err) {
+      setError(errorMessage(err, "Could not update the title"));
+      setBusy(false);
+    }
+  };
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") {
+      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+      e.preventDefault();
+      void submit();
+    } else if (e.key === "Escape" && !busy) {
+      e.preventDefault();
+      onCancel();
+    }
+  };
+
+  return (
+    <div className="issue-edit-panel" role="group" aria-label="Edit title">
+      <input
+        ref={inputRef}
+        className="issue-drawer-input"
+        aria-label="Title"
+        value={text}
+        maxLength={255}
+        disabled={busy}
+        autoFocus
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={handleKeyDown}
+      />
+      <FormError message={error} />
+      <EditorButtons busy={busy} unchanged={unchanged} onCancel={onCancel} onApply={() => void submit()} />
+    </div>
   );
 }
 

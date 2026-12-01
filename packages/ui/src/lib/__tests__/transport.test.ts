@@ -429,6 +429,16 @@ const CALLS: Record<Exclude<keyof PulseTransport, "subscribeHostEvents">, Call> 
       headers: TOKEN_HEADERS,
     },
   },
+  updateIssueTitle: {
+    run: (t) => t.updateIssueTitle(3, 7, "Renamed"),
+    url: "/api/gitlab/projects/3/issues/7/title",
+    init: {
+      method: "PUT",
+      body: JSON.stringify({ title: "Renamed" }),
+      credentials: "include",
+      headers: TOKEN_HEADERS,
+    },
+  },
   updateIssueWeight: {
     run: (t) => t.updateIssueWeight(3, 7, 0),
     url: "/api/gitlab/projects/3/issues/7/weight",

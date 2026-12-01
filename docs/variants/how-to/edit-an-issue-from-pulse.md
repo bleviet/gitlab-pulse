@@ -3,7 +3,7 @@
 For: people who use the issue panel (the drawer) and want to change an issue
 without leaving Pulse.
 
-This solves: changing the labels, assignees, milestone, due date, weight, state,
+This solves: changing the title, labels, assignees, milestone, due date, weight, state,
 description, linked items or child items of an issue, replying to, editing and deleting comments,
 loading older activity, and understanding why a change is refused or shortened.
 
@@ -27,6 +27,18 @@ Every edit is made in GitLab as you. After a successful edit Pulse updates that
 one project, so the table and the board follow within moments.
 
 Only one editor is open at a time. Opening another closes the first.
+
+## Title
+
+1. Click the pencil next to the title in the drawer header (**Edit title**).
+   The title turns into a text field with the current title.
+2. Type the new title, then press Enter or click **Save**. Press Escape or
+   click **Cancel** to close the editor without a change.
+
+**Save** stays off while the field is empty or equals the current title. Pulse
+trims the text, and GitLab titles are 1 to 255 characters. If GitLab refuses
+the change, the message appears under the field and the editor stays open. The
+header shows the new title as soon as GitLab has saved it.
 
 ## Labels
 

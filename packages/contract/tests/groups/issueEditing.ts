@@ -12,7 +12,7 @@ const STALE = "This issue was changed in GitLab since you opened it. Reload to s
 const ISSUE = "/api/gitlab/projects/99/issues/3";
 const PROJECT = "/api/gitlab/projects/99";
 
-/** Editing assignees, milestone, state, due date, weight and description with the user's own token. */
+/** Editing assignees, milestone, state, due date, title, weight and description with the user's own token. */
 export function issueEditing(ctx: () => Ctx): void {
   describe("issue editing", () => {
     it("requires a user token on every route and never uses the server token", async () => {
@@ -27,6 +27,7 @@ export function issueEditing(ctx: () => Ctx): void {
         ["PUT", `${ISSUE}/milestone`, { milestone_id: null }],
         ["PUT", `${ISSUE}/state`, { state_event: "close" }],
         ["PUT", `${ISSUE}/due-date`, { due_date: null }],
+        ["PUT", `${ISSUE}/title`, { title: "x" }],
         ["PUT", `${ISSUE}/weight`, { weight: null }],
         ["POST", `${ISSUE}/links`, { target_project_id: 99, target_issue_iid: 4, link_type: "relates_to" }],
         ["DELETE", `${ISSUE}/links/5`, undefined],
@@ -85,6 +86,11 @@ export function issueEditing(ctx: () => Ctx): void {
       expectReply(await anon.put(`${ISSUE}/due-date`, { due_date: null }, { headers: user }), 200, issueDetail);
       expect(asObject((await anon.get(`${ISSUE}/edit`, { headers: user })).json).due_date).toBeNull();
 
+      const titled = await anon.put(`${ISSUE}/title`, { title: "  Renamed issue " }, { headers: user });
+      expectReply(titled, 200, issueDetail);
+      expect(asObject(titled.json).title).toBe("Renamed issue");
+      expect(mock.issue(99, 3).title).toBe("Renamed issue");
+
       expectReply(await anon.put(`${ISSUE}/weight`, { weight: 0 }, { headers: user }), 200, issueDetail);
       expect(asObject((await anon.get(`${ISSUE}/edit`, { headers: user })).json).weight).toBe(0);
       expectReply(await anon.put(`${ISSUE}/weight`, { weight: 8 }, { headers: user }), 200, issueDetail);
@@ -98,6 +104,7 @@ export function issueEditing(ctx: () => Ctx): void {
         [USER_TOKEN, { state_event: "reopen" }],
         [USER_TOKEN, { due_date: "2030-05-06" }],
         [USER_TOKEN, { due_date: null }],
+        [USER_TOKEN, { title: "Renamed issue" }],
         [USER_TOKEN, { weight: 0 }],
         [USER_TOKEN, { weight: 8 }],
         [USER_TOKEN, { weight: null }],
@@ -290,6 +297,11 @@ export function issueEditing(ctx: () => Ctx): void {
         ["PUT", `${ISSUE}/state`, { state_event: "closed" }],
         ["PUT", `${ISSUE}/due-date`, { due_date: "2025-02-30" }],
         ["PUT", `${ISSUE}/due-date`, { due_date: "" }],
+        ["PUT", `${ISSUE}/title`, { title: "" }],
+        ["PUT", `${ISSUE}/title`, { title: "   " }],
+        ["PUT", `${ISSUE}/title`, { title: "x".repeat(256) }],
+        ["PUT", `${ISSUE}/title`, { title: 5 }],
+        ["PUT", `${ISSUE}/title`, {}],
         ["PUT", `${ISSUE}/weight`, { weight: -1 }],
         ["PUT", `${ISSUE}/weight`, { weight: 1.5 }],
         ["POST", `${ISSUE}/links`, { target_project_id: 99, target_issue_iid: 4, link_type: "duplicates" }],

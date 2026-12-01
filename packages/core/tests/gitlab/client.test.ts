@@ -1204,7 +1204,7 @@ describe("issue editing operations", () => {
     ]);
   });
 
-  it("sends state_event, due_date and weight, with null clearing the last two", async () => {
+  it("sends state_event, due_date, weight and title, with null clearing the due date and weight", async () => {
     const { client: gl, gitlab } = client(() => Response.json({}));
 
     await gl.updateState(7, 12, "close");
@@ -1213,6 +1213,7 @@ describe("issue editing operations", () => {
     await gl.updateDueDate(7, 12, null);
     await gl.updateWeight(7, 12, 0);
     await gl.updateWeight(7, 12, null);
+    await gl.updateTitle(7, 12, "New title");
 
     expect(gitlab.requests.map((r) => [r.method, r.path, r.body])).toEqual([
       ["PUT", "/api/v4/projects/7/issues/12", { state_event: "close" }],
@@ -1221,6 +1222,7 @@ describe("issue editing operations", () => {
       ["PUT", "/api/v4/projects/7/issues/12", { due_date: null }],
       ["PUT", "/api/v4/projects/7/issues/12", { weight: 0 }],
       ["PUT", "/api/v4/projects/7/issues/12", { weight: null }],
+      ["PUT", "/api/v4/projects/7/issues/12", { title: "New title" }],
     ]);
   });
 

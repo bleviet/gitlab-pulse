@@ -80,6 +80,7 @@ type GitLabCalls =
   | "updateIssueMilestone"
   | "updateIssueState"
   | "updateIssueDueDate"
+  | "updateIssueTitle"
   | "updateIssueWeight"
   | "addIssueLink"
   | "removeIssueLink"
@@ -182,6 +183,12 @@ export type PulseTransportHandlers = Omit<PulseTransport, GitLabCalls | "subscri
     projectId: number,
     iid: number,
     dueDate: string | null,
+    userToken?: string | null,
+  ): Promise<IssueDetail>;
+  updateIssueTitle(
+    projectId: number,
+    iid: number,
+    title: string,
     userToken?: string | null,
   ): Promise<IssueDetail>;
   updateIssueWeight(
@@ -601,6 +608,10 @@ export class VsCodeBridgeTransport implements PulseTransport {
 
   updateIssueDueDate(projectId: number, iid: number, dueDate: string | null): Promise<IssueDetail> {
     return this.rpc.call("updateIssueDueDate", [projectId, iid, dueDate, getGitLabToken()]);
+  }
+
+  updateIssueTitle(projectId: number, iid: number, title: string): Promise<IssueDetail> {
+    return this.rpc.call("updateIssueTitle", [projectId, iid, title, getGitLabToken()]);
   }
 
   updateIssueWeight(projectId: number, iid: number, weight: number | null): Promise<IssueDetail> {

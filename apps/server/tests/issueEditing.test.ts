@@ -64,6 +64,7 @@ describe("token rules", () => {
     ["PUT", `${ISSUE}/milestone`, { milestone_id: null }],
     ["PUT", `${ISSUE}/state`, { state_event: "close" }],
     ["PUT", `${ISSUE}/due-date`, { due_date: null }],
+    ["PUT", `${ISSUE}/title`, { title: "T" }],
     ["PUT", `${ISSUE}/weight`, { weight: null }],
     ["POST", `${ISSUE}/links`, { target_project_id: 1, target_issue_iid: 2, link_type: "relates_to" }],
     ["DELETE", `${ISSUE}/links/5`, undefined],
@@ -216,6 +217,23 @@ describe("writes", () => {
     await h.request(`${ISSUE}/due-date`, { method: "PUT", json: { due_date: "2025-03-04" }, headers });
     await h.request(`${ISSUE}/due-date`, { method: "PUT", json: { due_date: null }, headers });
     expect(puts().map((r) => r.body)).toEqual([{ due_date: "2025-03-04" }, { due_date: null }]);
+  });
+
+  it("sets the title, trimmed", async () => {
+    await harness();
+    const res = await h.request(`${ISSUE}/title`, { method: "PUT", json: { title: "  New title " }, headers });
+    expect(res.status).toBe(200);
+    expect(puts().map((r) => r.body)).toEqual([{ title: "New title" }]);
+  });
+
+  it("rejects a title that is empty, too long or not a string", async () => {
+    await harness();
+    for (const value of ["", "   ", "x".repeat(256), 5, null]) {
+      const res = await h.request(`${ISSUE}/title`, { method: "PUT", json: { title: value }, headers });
+      expect(res.status, String(value)).toBe(422);
+    }
+    expect((await h.request(`${ISSUE}/title`, { method: "PUT", json: {}, headers })).status).toBe(422);
+    expect(h.gitlab.requests).toEqual([]);
   });
 
   it("sets, zeroes and clears the weight", async () => {
@@ -497,6 +515,7 @@ describe("validation", () => {
       ["PUT", `${ISSUE}/milestone`],
       ["PUT", `${ISSUE}/state`],
       ["PUT", `${ISSUE}/due-date`],
+      ["PUT", `${ISSUE}/title`],
       ["PUT", `${ISSUE}/weight`],
       ["POST", `${ISSUE}/links`],
       ["POST", `${ISSUE}/children`],
