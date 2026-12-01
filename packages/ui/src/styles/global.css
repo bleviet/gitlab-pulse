@@ -3815,6 +3815,108 @@ select {
   color: var(--accent);
 }
 
+.issue-card-state.is-opened {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.issue-card-state.is-merged {
+  background: color-mix(in srgb, var(--node-purple) 16%, transparent);
+  color: var(--node-purple);
+}
+
+.issue-dev-mr.is-opened {
+  color: var(--accent);
+}
+
+.issue-dev-mr.is-merged {
+  color: var(--node-purple);
+}
+
+.issue-dev-mr.is-closed,
+.issue-dev-mr.is-locked {
+  color: var(--node-pink);
+}
+
+.issue-dev-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.5rem;
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+
+.issue-dev-tag {
+  padding: 0 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.issue-dev-branch {
+  font-family: var(--font-mono);
+}
+
+.issue-dev-pipeline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.issue-dev-pipeline::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.issue-dev-pipeline.is-success {
+  color: var(--chart-7);
+}
+
+.issue-dev-pipeline.is-failed {
+  color: var(--node-pink);
+}
+
+.issue-dev-pipeline.is-running,
+.issue-dev-pipeline.is-pending {
+  color: var(--gold);
+}
+
+.issue-participants {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.issue-participant {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  border: 1px solid var(--accent-border);
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--heading);
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+a.issue-participant:hover {
+  background: var(--surface-hover);
+}
+
+.issue-participants-more {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
 .issue-card-group {
   margin: 0;
   padding: 0.55rem 0.85rem 0.2rem;

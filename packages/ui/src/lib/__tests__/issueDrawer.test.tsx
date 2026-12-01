@@ -1,7 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IssueDrawer } from "../../components/IssueDrawer";
-import type { IssueDetail, IssueItem } from "../types";
+import type { IssueDetail, IssueItem, IssueMergeRequest } from "../types";
 
 const mermaidInitialize = vi.fn();
 const mermaidRender = vi.fn();
@@ -67,6 +67,8 @@ function makeDetail(overrides: Partial<IssueDetail> = {}): IssueDetail {
     closed_at: null,
     linked_items: [],
     events: [],
+    development: null,
+    participants: null,
     notes: [],
     notes_truncated: false,
     notes_cursor: null,
@@ -185,6 +187,119 @@ describe("IssueDrawer", () => {
     sections.slice(1).forEach((section, index) => {
       const previous = sections[index] as HTMLElement;
       expect(previous.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+  });
+
+  describe("development and participants", () => {
+    const mr = (iid: number, overrides: Partial<IssueMergeRequest> = {}): IssueMergeRequest => ({
+      iid,
+      title: `MR ${iid}`,
+      state: "opened",
+      draft: false,
+      web_url: `https://gitlab.example.com/g/p/-/merge_requests/${iid}`,
+      reference: `!${iid}`,
+      full_reference: `g/p!${iid}`,
+      source_branch: `feat-${iid}`,
+      target_branch: "main",
+      pipeline_status: null,
+      ...overrides,
+    });
+    const show = async (overrides: Partial<IssueDetail>) => {
+      mockFetch({ [DETAIL_ROUTE]: () => jsonResponse(makeDetail(overrides)) });
+      renderDrawer();
+      await screen.findByText("Steps to reproduce");
+    };
+
+    it("lists closing and related merge requests and branches after Linked items", async () => {
+      await show({
+        development: {
+          closing_merge_requests: [mr(12, { state: "merged", pipeline_status: "success" })],
+          related_merge_requests: [
+            mr(13, { draft: true, source_branch: null, pipeline_status: "failed" }),
+            mr(14, { state: "closed", web_url: null }),
+          ],
+          related_branches: [
+            { name: "7-fix", compare_url: "https://gitlab.example.com/g/p/-/compare/main...7-fix" },
+            { name: "7-local", compare_url: null },
+          ],
+        },
+      });
+
+      const section = screen.getByRole("region", { name: "Development" });
+      expect(within(section).getByText("5")).toHaveClass("issue-card-count");
+      const rows = within(section).getAllByRole("listitem");
+      expect(rows).toHaveLength(5);
+
+      const closing = rows[0] as HTMLElement;
+      expect(closing).toHaveTextContent("MR 12");
+      expect(closing).toHaveTextContent("!12");
+      expect(closing).toHaveTextContent("closes");
+      expect(closing).toHaveTextContent("feat-12 \u2192 main");
+      expect(closing).toHaveTextContent("Merged");
+      expect(closing.querySelector(".issue-card-state.is-merged")).not.toBeNull();
+      expect(closing.querySelector(".issue-dev-pipeline.is-success")).toHaveTextContent("success");
+      const link = within(closing).getByRole("link", { name: "MR 12" });
+      expect(link).toHaveAttribute("href", "https://gitlab.example.com/g/p/-/merge_requests/12");
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+
+      const draft = rows[1] as HTMLElement;
+      expect(draft.querySelector(".issue-card-state.is-draft")).not.toBeNull();
+      expect(draft).toHaveTextContent("Draft");
+      expect(draft).not.toHaveTextContent("closes");
+      expect(draft).not.toHaveTextContent("\u2192");
+      expect(draft.querySelector(".issue-dev-pipeline.is-failed")).not.toBeNull();
+
+      const closed = rows[2] as HTMLElement;
+      expect(closed).toHaveTextContent("Closed");
+      expect(within(closed).queryByRole("link")).toBeNull();
+
+      expect(within(rows[3] as HTMLElement).getByRole("link", { name: "7-fix" })).toHaveAttribute(
+        "href",
+        "https://gitlab.example.com/g/p/-/compare/main...7-fix",
+      );
+      expect(within(rows[4] as HTMLElement).queryByRole("link")).toBeNull();
+      expect(rows[4]).toHaveTextContent("7-local");
+
+      const linked = screen.getByRole("region", { name: "Linked items" });
+      expect(linked.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("hides the Development card when it is empty or could not be loaded", async () => {
+      await show({ development: { closing_merge_requests: [], related_merge_requests: [], related_branches: [] } });
+      expect(screen.queryByRole("region", { name: "Development" })).toBeNull();
+      cleanup();
+      await show({ development: null });
+      expect(screen.queryByRole("region", { name: "Development" })).toBeNull();
+    });
+
+    it("shows participants as initials with a count, at most twelve and the rest as +N", async () => {
+      const users = Array.from({ length: 14 }, (_, i) => ({
+        name: `User ${i}`,
+        username: `user${i}`,
+        avatar_url: null,
+        web_url: i === 1 ? null : `https://gitlab.example.com/user${i}`,
+      }));
+      await show({ participants: users });
+
+      const sidebar = screen.getByRole("complementary", { name: "Issue attributes" });
+      expect(within(sidebar).getByText("Participants (14)")).toBeInTheDocument();
+      expect(sidebar.querySelectorAll(".issue-participant")).toHaveLength(12);
+      expect(within(sidebar).getByText("+2")).toHaveAttribute("aria-label", "2 more participants");
+      expect(within(sidebar).getByText("+2")).toHaveAttribute("title", "2 more participants");
+      const first = within(sidebar).getByRole("link", { name: "User 0 @user0" });
+      expect(first).toHaveTextContent("U0");
+      expect(first).toHaveAttribute("href", "https://gitlab.example.com/user0");
+      expect(first).toHaveAttribute("rel", "noopener noreferrer");
+      expect(within(sidebar).getByRole("img", { name: "User 1 @user1" })).toBeInTheDocument();
+    });
+
+    it("shows no Participants row when there are none or they could not be loaded", async () => {
+      await show({ participants: [] });
+      expect(screen.queryByText(/^Participants/)).toBeNull();
+      cleanup();
+      await show({ participants: null });
+      expect(screen.queryByText(/^Participants/)).toBeNull();
     });
   });
 

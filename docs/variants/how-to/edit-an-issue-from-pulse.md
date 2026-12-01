@@ -178,6 +178,22 @@ versions say `Blocked issues not available for current license`; others answer
 `link_type does not have a valid value`, which Pulse replaces with `Blocks and
 Is blocked by links need GitLab Premium or Ultimate.`
 
+## Development and participants
+
+Two read-only parts show what GitLab knows about the issue.
+
+The **Development** card, after Linked items, lists the merge requests that
+close the issue (tagged `closes`), the merge requests that only mention it, and
+the branches named after it that have no merge request yet. A merge request row
+shows its state (Open, Draft, Merged, Closed), `source -> target` branch and the
+pipeline status; click the title to open it in GitLab. A branch row opens
+GitLab's compare page. As in GitLab, the card is hidden when there is nothing to
+show, and also when GitLab cannot provide it (older versions).
+
+The **Participants** row in the sidebar shows the people involved as initials
+(hover for the name and `@username`, click for their GitLab profile), at most 12
+and then `+N`.
+
 ## Child items
 
 A task has no **Child items** card, because GitLab does not allow children

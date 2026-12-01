@@ -4,11 +4,13 @@ import type {
   ConditionalList,
   GitLabUser,
   IssueDetail,
+  IssueDevelopment,
   IssueEditState,
   IssueEvent,
   IssueLabel,
   IssueLink,
   IssueMember,
+  IssueMergeRequest,
   IssueMilestone,
   IssueNote,
   IssueNotesPage,
@@ -90,6 +92,31 @@ query($ids: [ID!], $iid: String!) {
         notes(last: 100) {
           pageInfo { hasPreviousPage startCursor }
           nodes {${NOTE_FIELDS}
+          }
+        }
+      }
+    }
+  }
+}
+`;
+
+/** The merge request fields of the Development section, shared by the closing and the related list. */
+const MERGE_REQUEST_FIELDS = `iid title state draft webUrl reference fullReference: reference(full: true) sourceBranch targetBranch headPipeline { status }`;
+
+/** Not part of the detail query: an old GitLab without these widgets must only lose them, not the detail. */
+const ISSUE_DEVELOPMENT_QUERY = `
+query($ids: [ID!], $iid: String!) {
+  projects(ids: $ids) {
+    nodes {
+      workItems(iid: $iid) {
+        nodes {
+          widgets {
+            ... on WorkItemWidgetDevelopment {
+              closingMergeRequests { nodes { mergeRequest { ${MERGE_REQUEST_FIELDS} } } }
+              relatedMergeRequests { nodes { ${MERGE_REQUEST_FIELDS} } }
+              relatedBranches { nodes { name comparePath } }
+            }
+            ... on WorkItemWidgetParticipants { participants { nodes { name username webUrl } } }
           }
         }
       }
@@ -671,7 +698,8 @@ export class GitLabClient {
    * (sorted by creation time ascending) via GraphQL, plus its linked items via
    * the REST issue links API (not paginated). The label, milestone and state
    * resource events (up to {@link MAX_PICKER_PAGES} pages of 100 each) are
-   * read in parallel and merged into `events`. Throws 404 when the issue does
+   * read in parallel and merged into `events`, and a separate GraphQL request
+   * reads the development and participants widgets. Throws 404 when the issue does
    * not exist.
    */
   async fetchIssueDetail(
@@ -694,6 +722,14 @@ export class GitLabClient {
     const eventsRequest = Promise.all([events("label"), events("milestone"), events("state")])
       .then(([labels, milestones, states]) => this.parseIssueEvents(labels, milestones, states))
       .catch(() => null);
+    // Like links: a failed request or an absent widget makes `development` and `participants` null.
+    const developmentRequest = this.graphql(
+      ISSUE_DEVELOPMENT_QUERY,
+      { ids: [`gid://gitlab/Project/${projectId}`], iid: String(iid) },
+      false,
+    )
+      .then((payload) => this.parseDevelopmentWidgets(payload))
+      .catch(() => ({ development: null, participants: null }));
     const payload = await detailRequest;
     if (hasErrors(payload)) {
       throw new GitLabApiError(NETWORK_ERROR_STATUS, "GraphQL request failed.");
@@ -706,7 +742,14 @@ export class GitLabClient {
     if (issue.confidential && options.allowConfidential === false) {
       throw new ConfidentialIssueError();
     }
-    return this.parseIssueDetail(projectId, issue, options.includeInternalNotes, await linksRequest, await eventsRequest);
+    return this.parseIssueDetail(
+      projectId,
+      issue,
+      options.includeInternalNotes,
+      await linksRequest,
+      await eventsRequest,
+      await developmentRequest,
+    );
   }
 
   /**
@@ -1234,6 +1277,76 @@ export class GitLabClient {
     return events.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
   }
 
+  /** A merge request node; `null` when it lacks a usable iid, title or state. */
+  private parseMergeRequest(raw: unknown): IssueMergeRequest | null {
+    if (!isObject(raw)) return null;
+    const iid = typeof raw.iid === "string" && /^\d+$/.test(raw.iid) ? Number(raw.iid) : null;
+    const { state } = raw;
+    if (iid === null || typeof raw.title !== "string") return null;
+    if (state !== "opened" && state !== "closed" && state !== "merged" && state !== "locked") return null;
+    const pipeline = isObject(raw.headPipeline) ? firstString(raw.headPipeline.status) : null;
+    return {
+      iid,
+      title: raw.title,
+      state,
+      draft: raw.draft === true,
+      web_url: firstString(raw.webUrl),
+      reference: firstString(raw.reference) ?? `!${iid}`,
+      full_reference: firstString(raw.fullReference, raw.webUrl) ?? `!${iid}`,
+      source_branch: firstString(raw.sourceBranch),
+      target_branch: firstString(raw.targetBranch),
+      pipeline_status: pipeline === null ? null : pipeline.toLowerCase(),
+    };
+  }
+
+  /** The nodes of a connection that are objects; a malformed connection is an empty list. */
+  private lenientNodes(connection: unknown): unknown[] {
+    return isObject(connection) && Array.isArray(connection.nodes) ? connection.nodes : [];
+  }
+
+  /**
+   * The development and participants widgets of the work item, node by node: a
+   * malformed node is skipped. Each is `null` when GitLab sent no such widget.
+   */
+  private parseDevelopmentWidgets(payload: JsonObject): { development: IssueDevelopment | null; participants: GitLabUser[] | null } {
+    if (hasErrors(payload)) throw shapeError();
+    const projects = isObject(payload.data) ? payload.data.projects : null;
+    const project: unknown = this.lenientNodes(projects)[0];
+    const item: unknown = isObject(project) ? this.lenientNodes(project.workItems)[0] : null;
+    const widgets = (isObject(item) && Array.isArray(item.widgets) ? item.widgets : []).filter(isObject);
+    const developmentWidget = widgets.find((w) => "closingMergeRequests" in w || "relatedBranches" in w);
+    const participantsWidget = widgets.find((w) => "participants" in w);
+    let development: IssueDevelopment | null = null;
+    if (developmentWidget) {
+      const closing = this.lenientNodes(developmentWidget.closingMergeRequests)
+        .map((node) => (isObject(node) ? this.parseMergeRequest(node.mergeRequest) : null))
+        .filter((mr) => mr !== null);
+      const closingIdentities = new Set(closing.map((mr) => mr.full_reference));
+      development = {
+        closing_merge_requests: closing,
+        related_merge_requests: this.lenientNodes(developmentWidget.relatedMergeRequests)
+          .map((node) => this.parseMergeRequest(node))
+          .filter((mr) => mr !== null)
+          .filter((mr) => !closingIdentities.has(mr.full_reference)),
+        related_branches: this.lenientNodes(developmentWidget.relatedBranches).flatMap((node) =>
+          isObject(node) && typeof node.name === "string"
+            ? [{ name: node.name, compare_url: this.absolute(firstString(node.comparePath)) }]
+            : [],
+        ),
+      };
+    }
+    const participants = participantsWidget
+      ? this.lenientNodes(isObject(participantsWidget.participants) ? participantsWidget.participants : null).flatMap((node) => {
+          try {
+            return isObject(node) ? [this.parseUser(node)] : [];
+          } catch {
+            return [];
+          }
+        })
+      : null;
+    return { development, participants };
+  }
+
   private parseMember(raw: JsonObject): IssueMember {
     return { ...this.parseUser(raw), id: requireInt(raw, "id") };
   }
@@ -1298,6 +1411,7 @@ export class GitLabClient {
     includeInternalNotes: boolean,
     linkedItems: IssueLink[] | null,
     events: IssueEvent[] | null,
+    { development, participants }: { development: IssueDevelopment | null; participants: GitLabUser[] | null },
   ): IssueDetail {
     const { notes, notes_truncated, notes_cursor } = this.parseNotes(issue.notes, includeInternalNotes);
     const milestone = isObject(issue.milestone) ? issue.milestone : {};
@@ -1322,6 +1436,8 @@ export class GitLabClient {
       closed_at: firstString(issue.closedAt),
       linked_items: linkedItems,
       events,
+      development,
+      participants,
       notes,
       notes_truncated,
       notes_cursor,

@@ -287,6 +287,25 @@ const issueEvent: Shape = {
   ],
 };
 
+const issueMergeRequest = obj({
+  iid: int,
+  title: str,
+  state: lit("opened", "closed", "merged", "locked"),
+  draft: bool,
+  web_url: orNull(str),
+  reference: str,
+  full_reference: str,
+  source_branch: orNull(str),
+  target_branch: orNull(str),
+  pipeline_status: orNull(str),
+});
+
+const issueDevelopment = obj({
+  closing_merge_requests: arr(issueMergeRequest),
+  related_merge_requests: arr(issueMergeRequest),
+  related_branches: arr(obj({ name: str, compare_url: orNull(str) })),
+});
+
 const issueNote = obj({
   id: str,
   note_id: orNull(int),
@@ -318,6 +337,8 @@ export const issueDetail = obj({
     arr(obj({ issue_link_id: int, project_id: int, iid: int, title: str, state: str, web_url: orNull(str), reference: str, link_type: str })),
   ),
   events: orNull(arr(issueEvent)),
+  development: orNull(issueDevelopment),
+  participants: orNull(arr(gitlabUser)),
   notes: arr(issueNote),
   notes_truncated: bool,
   notes_cursor: orNull(str),

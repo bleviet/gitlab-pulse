@@ -194,6 +194,30 @@ export interface IssueLink {
   link_type: string;
 }
 
+/** A merge request of the issue's Development section. */
+export interface IssueMergeRequest {
+  iid: number;
+  title: string;
+  state: "opened" | "closed" | "merged" | "locked";
+  draft: boolean;
+  web_url: string | null;
+  /** For example "!12". */
+  reference: string;
+  /** Identifies the merge request across projects, for example "group/project!12". */
+  full_reference: string;
+  source_branch: string | null;
+  target_branch: string | null;
+  /** Lowercase head pipeline status, for example "success"; `null` without a pipeline. */
+  pipeline_status: string | null;
+}
+
+export interface IssueDevelopment {
+  closing_merge_requests: IssueMergeRequest[];
+  /** Without the merge requests that are in `closing_merge_requests`. */
+  related_merge_requests: IssueMergeRequest[];
+  related_branches: { name: string; compare_url: string | null }[];
+}
+
 export interface IssueDetail {
   project_id: number;
   iid: number;
@@ -212,6 +236,10 @@ export interface IssueDetail {
   linked_items: IssueLink[] | null;
   /** `null` when GitLab's resource events could not be loaded. */
   events: IssueEvent[] | null;
+  /** `null` when GitLab's development widget could not be loaded (older GitLab). */
+  development: IssueDevelopment | null;
+  /** `null` like `development`; `avatar_url` is always `null`. */
+  participants: GitLabUser[] | null;
   notes: IssueNote[];
   notes_truncated: boolean;
   /** Pass to `fetchIssueNotesBefore` for the page before `notes`. */

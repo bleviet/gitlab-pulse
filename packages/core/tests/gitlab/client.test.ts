@@ -397,7 +397,7 @@ describe("live issue operations", () => {
       gitlab.requests.length = 0;
       gitlab.rateLimit = { count: 5, retryAfter: "1" };
       await expect(operation()).rejects.toMatchObject({ status: 429 });
-      expect(gitlab.requests).toHaveLength(operation === fetchDetail ? 5 : 1);
+      expect(gitlab.requests).toHaveLength(operation === fetchDetail ? 6 : 1);
     }
     expect(sleep).not.toHaveBeenCalled();
   });
@@ -828,6 +828,151 @@ describe("live issue operations", () => {
       expect(detail.linked_items).toEqual([]);
       expect(detail.title).toBeDefined();
     }
+  });
+
+  describe("development and participants", () => {
+    const mr = (iid: number, overrides: Record<string, unknown> = {}) => ({
+      iid: String(iid),
+      title: `MR ${iid}`,
+      state: "opened",
+      draft: false,
+      webUrl: `https://x/g/p/-/merge_requests/${iid}`,
+      reference: `!${iid}`,
+      fullReference: `g/p!${iid}`,
+      sourceBranch: `feat-${iid}`,
+      targetBranch: "main",
+      headPipeline: { status: "SUCCESS" },
+      ...overrides,
+    });
+    const widgetsPayload = (widgets: unknown[]) => ({ data: { projects: { nodes: [{ workItems: { nodes: [{ widgets }] } }] } } });
+    const detailWith = (widgets: unknown[] | Response) => {
+      const gitlab = new MockGitLab();
+      gitlab.override = (r) => {
+        if (r.path === "/api/graphql") {
+          const query = String(r.body?.query);
+          if (query.includes("WorkItemWidgetDevelopment")) return widgets instanceof Response ? widgets.clone() : Response.json(widgetsPayload(widgets));
+          return Response.json(detailPayload());
+        }
+        return r.path.endsWith("/links") || r.path.includes("/resource_") ? Response.json([]) : undefined;
+      };
+      return { gitlab, client: makeClient(gitlab).client };
+    };
+
+    it("reads closing and related merge requests, branches and participants from a separate request", async () => {
+      const { gitlab, client } = detailWith([
+        {},
+        {
+          closingMergeRequests: { nodes: [{ mergeRequest: mr(12, { state: "merged", headPipeline: null }) }, { mergeRequest: mr(13, { draft: true }) }] },
+          relatedMergeRequests: {
+            nodes: [mr(13), mr(14, { state: "closed", reference: null, sourceBranch: null, headPipeline: { status: "FAILED" } })],
+          },
+          relatedBranches: { nodes: [{ name: "7-fix", comparePath: "/g/p/-/compare/main...7-fix" }, { name: "8-x", comparePath: null }] },
+        },
+        {
+          participants: {
+            nodes: [
+              { name: "Al", username: "al", webUrl: "https://x/al" },
+              { name: null, username: "bo", webUrl: null },
+            ],
+          },
+        },
+      ]);
+
+      const detail = await client.fetchIssueDetail(7, 12, { includeInternalNotes: false });
+
+      const closing = (iid: number, overrides: Record<string, unknown>) => ({
+        iid,
+        title: `MR ${iid}`,
+        state: "opened",
+        draft: false,
+        web_url: `https://x/g/p/-/merge_requests/${iid}`,
+        reference: `!${iid}`,
+        full_reference: `g/p!${iid}`,
+        source_branch: `feat-${iid}`,
+        target_branch: "main",
+        pipeline_status: "success",
+        ...overrides,
+      });
+      expect(detail.development).toEqual({
+        closing_merge_requests: [closing(12, { state: "merged", pipeline_status: null }), closing(13, { draft: true })],
+        related_merge_requests: [closing(14, { state: "closed", source_branch: null, pipeline_status: "failed" })],
+        related_branches: [
+          { name: "7-fix", compare_url: `${BASE_URL}/g/p/-/compare/main...7-fix` },
+          { name: "8-x", compare_url: null },
+        ],
+      });
+      expect(detail.participants).toEqual([
+        { name: "Al", username: "al", avatar_url: null, web_url: "https://x/al" },
+        { name: "bo", username: "bo", avatar_url: null, web_url: null },
+      ]);
+      const request = gitlab.requests.find((r) => String(r.body?.query).includes("WorkItemWidgetDevelopment"));
+      expect(request?.body?.variables).toEqual({ ids: ["gid://gitlab/Project/7"], iid: "12" });
+    });
+
+    it("tells merge requests of different projects with one iid apart, and falls back to the URL for identity", async () => {
+      const other = (overrides: Record<string, unknown>) => mr(5, { fullReference: "g/other!5", webUrl: "https://x/g/other/-/merge_requests/5", ...overrides });
+      const { gitlab, client } = detailWith([
+        {
+          closingMergeRequests: { nodes: [{ mergeRequest: mr(5) }] },
+          relatedMergeRequests: { nodes: [other({}), mr(5), other({ fullReference: null, webUrl: "https://x/g/third/-/merge_requests/5" })] },
+        },
+      ]);
+
+      const detail = await client.fetchIssueDetail(7, 12, { includeInternalNotes: false });
+
+      expect(detail.development?.closing_merge_requests.map((m) => m.full_reference)).toEqual(["g/p!5"]);
+      expect(detail.development?.related_merge_requests.map((m) => [m.reference, m.full_reference])).toEqual([
+        ["!5", "g/other!5"],
+        ["!5", "https://x/g/third/-/merge_requests/5"],
+      ]);
+      const request = gitlab.requests.find((r) => String(r.body?.query).includes("WorkItemWidgetDevelopment"));
+      expect(String(request?.body?.query)).toContain("fullReference: reference(full: true)");
+    });
+
+    it("gives empty lists for an empty widget and null for a widget GitLab does not have", async () => {
+      const empty = await detailWith([{ closingMergeRequests: { nodes: [] }, relatedMergeRequests: { nodes: [] }, relatedBranches: { nodes: [] } }, { participants: { nodes: [] } }])
+        .client.fetchIssueDetail(7, 12, { includeInternalNotes: false });
+      expect(empty.development).toEqual({ closing_merge_requests: [], related_merge_requests: [], related_branches: [] });
+      expect(empty.participants).toEqual([]);
+
+      const absent = await detailWith([{}, {}]).client.fetchIssueDetail(7, 12, { includeInternalNotes: false });
+      expect([absent.development, absent.participants]).toEqual([null, null]);
+      const noItem = await detailWith(Response.json({ data: { projects: { nodes: [{ workItems: { nodes: [] } }] } } }))
+        .client.fetchIssueDetail(7, 12, { includeInternalNotes: false });
+      expect([noItem.development, noItem.participants]).toEqual([null, null]);
+    });
+
+    it("skips a malformed node instead of failing the list", async () => {
+      const { client } = detailWith([
+        {
+          closingMergeRequests: {
+            nodes: [{ mergeRequest: null }, { mergeRequest: mr(1, { state: "weird" }) }, { mergeRequest: mr(2, { iid: "x" }) }, "junk", { mergeRequest: mr(3) }],
+          },
+          relatedMergeRequests: { nodes: [mr(4, { title: 5 }), mr(5, { webUrl: null })] },
+          relatedBranches: { nodes: [{ name: 3 }, { name: "ok", comparePath: "https://elsewhere/x" }, null] },
+        },
+        { participants: { nodes: [{ name: "No username" }, null, { username: "cy" }] } },
+      ]);
+
+      const detail = await client.fetchIssueDetail(7, 12, { includeInternalNotes: false });
+
+      expect(detail.development?.closing_merge_requests.map((m) => m.iid)).toEqual([3]);
+      expect(detail.development?.related_merge_requests.map((m) => [m.iid, m.web_url])).toEqual([[5, null]]);
+      expect(detail.development?.related_branches).toEqual([{ name: "ok", compare_url: "https://elsewhere/x" }]);
+      expect(detail.participants?.map((u) => u.username)).toEqual(["cy"]);
+    });
+
+    it("gives both null when the request fails while the detail succeeds", async () => {
+      for (const failure of [
+        new Response("{}", { status: 500 }),
+        new Response("not json", { status: 200 }),
+        Response.json({ errors: [{ message: "Field 'workItems' doesn't exist" }] }),
+      ]) {
+        const detail = await detailWith(failure).client.fetchIssueDetail(7, 12, { includeInternalNotes: false });
+        expect([detail.development, detail.participants]).toEqual([null, null]);
+        expect(detail.title).toBeDefined();
+      }
+    });
   });
 
   it("replies to a thread, edits and deletes a note with the REST note endpoints", async () => {

@@ -822,6 +822,15 @@ const CASES: Case[] = [
   { method: "fetchIssueDetail", title: "returns the detail with the user's token", call: (t) => t.fetchIssueDetail(99, 2), expect: "ok", local: serverWriteFlag() },
   {
     method: "fetchIssueDetail",
+    title: "returns the development and participants of an issue with and without merge requests",
+    call: async (t) => {
+      const [withMr, without] = await Promise.all([t.fetchIssueDetail(99, 2), t.fetchIssueDetail(99, 3)]);
+      return [withMr, without].map(({ development, participants }) => ({ development, participants }));
+    },
+    expect: "ok",
+  },
+  {
+    method: "fetchIssueDetail",
     title: "shows a confidential issue to a user token",
     call: (t) => t.fetchIssueDetail(99, 9),
     expect: "ok",

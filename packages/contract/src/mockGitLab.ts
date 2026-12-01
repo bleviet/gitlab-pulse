@@ -15,6 +15,7 @@ import type {
   MockEvent,
   MockIssue,
   MockLabel,
+  MockMergeRequest,
   MockMilestone,
   MockNote,
   MockProject,
@@ -709,6 +710,7 @@ export class MockGitLab {
     if (query.includes("workItemUpdate(")) return this.gqlWorkItemUpdate(variables, user);
     if (query.includes("workItemCreate(")) return this.gqlWorkItemCreate(variables, user);
     if (query.includes("workItemTypes(")) return this.gqlWorkItemTypes(variables, user);
+    if (query.includes("WorkItemWidgetDevelopment")) return this.gqlDevelopment(variables, user);
     if (query.includes("workItems(")) return this.gqlHierarchy(variables, user);
     if (query.includes("issues(first: 100, after")) return this.gqlSweep(variables, user);
     if (/\bp0: project\(/.test(query)) return this.gqlPreflight(variables, user);
@@ -809,6 +811,7 @@ export class MockGitLab {
       notes: [],
       events: [],
       notesTruncated: false,
+      development: { closingMergeRequests: [], relatedMergeRequests: [], relatedBranches: [] },
       links: [],
     });
     const created = project.issues[project.issues.length - 1];
@@ -942,6 +945,53 @@ export class MockGitLab {
         },
       },
     });
+  }
+
+  private gqlMergeRequest(project: MockProject, mr: MockMergeRequest): JsonObject {
+    return {
+      iid: String(mr.iid),
+      title: mr.title,
+      state: mr.state,
+      draft: mr.draft,
+      webUrl: `${this.url}/${project.path}/-/merge_requests/${mr.iid}`,
+      reference: `!${mr.iid}`,
+      fullReference: `${project.path}!${mr.iid}`,
+      sourceBranch: mr.sourceBranch,
+      targetBranch: mr.targetBranch,
+      headPipeline: mr.pipelineStatus === null ? null : { status: mr.pipelineStatus },
+    };
+  }
+
+  /** The development and participants widgets of `projects(ids:) { workItems(iid:) }`; the other widgets match no fragment and are `{}`. */
+  private gqlDevelopment(variables: JsonObject, user: MockUser): Reply {
+    const found = this.issueOfQuery(variables, user);
+    if (!found) return json(200, { data: { projects: { nodes: [] } } });
+    const { project, issue } = found;
+    if (!issue) return json(200, { data: { projects: { nodes: [{ workItems: { nodes: [] } }] } } });
+    const { development } = issue;
+    const usernames = [
+      issue.authorUsername,
+      ...(issue.assigneeUsername ? [issue.assigneeUsername] : []),
+      ...issue.notes.filter((n) => !n.system && !n.internal).map((n) => n.authorUsername),
+    ];
+    const participants = [...new Set(usernames)].flatMap((username) => {
+      const user = this.gqlUser(username);
+      return user ? [{ name: user.name, username: user.username, webUrl: user.webUrl }] : [];
+    });
+    const widgets = [
+      {},
+      {
+        closingMergeRequests: {
+          nodes: development.closingMergeRequests.map((mr) => ({ fromMrDescription: true, mergeRequest: this.gqlMergeRequest(project, mr) })),
+        },
+        relatedMergeRequests: { nodes: development.relatedMergeRequests.map((mr) => this.gqlMergeRequest(project, mr)) },
+        relatedBranches: {
+          nodes: development.relatedBranches.map((name) => ({ name, comparePath: `/${project.path}/-/compare/main...${name}` })),
+        },
+      },
+      { participants: { nodes: participants } },
+    ];
+    return json(200, { data: { projects: { nodes: [{ workItems: { nodes: [{ widgets }] } }] } } });
   }
 
   private gqlIssueDetail(variables: JsonObject, user: MockUser): Reply {

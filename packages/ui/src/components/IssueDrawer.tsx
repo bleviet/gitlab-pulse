@@ -19,6 +19,11 @@ import {
   CircleDot,
   CircleMinus,
   ExternalLink,
+  GitBranch,
+  GitMerge,
+  GitPullRequest,
+  GitPullRequestClosed,
+  GitPullRequestDraft,
   Maximize2,
   Minimize2,
   Pencil,
@@ -63,6 +68,7 @@ import {
   keepOlderNotes,
   labelNoun,
   loadActivityView,
+  noteKey,
   prependNotes,
   saveActivityView,
   type ActivityEntry,
@@ -80,10 +86,12 @@ import { buildMermaidPreviewSvg, findMermaidBlocks, renderMermaidSvg } from "../
 import type {
   GitLabUser,
   IssueDetail,
+  IssueDevelopment,
   IssueEditState,
   IssueItem,
   IssueLabel,
   IssueLink,
+  IssueMergeRequest,
   IssueNote,
   LabelStyle,
   LinkType,
@@ -413,13 +421,17 @@ function ItemRow({
   reference,
   labels,
   state,
+  status,
   action,
 }: {
   icon: ReactNode;
   title: ReactNode;
   reference: string;
   labels?: ReactNode;
-  state: string;
+  /** The issue state shown as Open or Closed; omit it for a row with no state or its own `status`. */
+  state?: string;
+  /** Replaces the Open/Closed pill. */
+  status?: ReactNode;
   action?: ReactNode;
 }) {
   const closed = state === "closed";
@@ -431,7 +443,10 @@ function ItemRow({
         <span className="issue-card-ref">{reference}</span>
         {labels}
       </div>
-      <span className={`issue-card-state${closed ? "" : " is-open"}`}>{closed ? "Closed" : "Open"}</span>
+      {status ??
+        (state !== undefined && (
+          <span className={`issue-card-state${closed ? "" : " is-open"}`}>{closed ? "Closed" : "Open"}</span>
+        ))}
       {action}
     </li>
   );
@@ -690,6 +705,131 @@ function LinkedItemsSection({
       ))}
       {removal.notice}
     </ItemsCard>
+  );
+}
+
+const MERGE_REQUEST_STATUS: Record<IssueMergeRequest["state"], string> = {
+  opened: "Open",
+  merged: "Merged",
+  closed: "Closed",
+  locked: "Locked",
+};
+
+function MergeRequestRow({ mr, closes }: { mr: IssueMergeRequest; closes: boolean }) {
+  const draft = mr.draft && mr.state === "opened";
+  const kind = draft ? "draft" : mr.state;
+  const Icon = draft
+    ? GitPullRequestDraft
+    : mr.state === "merged"
+      ? GitMerge
+      : mr.state === "closed"
+        ? GitPullRequestClosed
+        : GitPullRequest;
+  return (
+    <ItemRow
+      icon={<Icon size={16} className={`issue-dev-mr is-${kind}`} aria-hidden="true" />}
+      title={
+        mr.web_url ? (
+          <a href={mr.web_url} target="_blank" rel="noopener noreferrer" className="issue-drawer-link">
+            {mr.title}
+          </a>
+        ) : (
+          mr.title
+        )
+      }
+      reference={mr.reference}
+      labels={
+        (closes || mr.source_branch || mr.pipeline_status) && (
+          <span className="issue-dev-meta">
+            {closes && <span className="issue-dev-tag">closes</span>}
+            {mr.source_branch && (
+              <span className="issue-dev-branch">
+                {mr.source_branch}
+                {mr.target_branch && ` \u2192 ${mr.target_branch}`}
+              </span>
+            )}
+            {mr.pipeline_status && (
+              <span className={`issue-dev-pipeline is-${mr.pipeline_status}`}>{mr.pipeline_status}</span>
+            )}
+          </span>
+        )
+      }
+      status={
+        <span className={`issue-card-state is-${kind}`}>{draft ? "Draft" : MERGE_REQUEST_STATUS[mr.state]}</span>
+      }
+    />
+  );
+}
+
+/** GitLab's Development section: the merge requests that close or mention the issue, and its branches. Hidden when empty. */
+function DevelopmentSection({ development }: { development: IssueDevelopment | null }) {
+  if (development === null) return null;
+  const { closing_merge_requests: closing, related_merge_requests: related, related_branches: branches } = development;
+  const count = closing.length + related.length + branches.length;
+  if (count === 0) return null;
+  return (
+    <ItemsCard title="Development" count={count}>
+      <ul className="issue-card-list">
+        {closing.map((mr) => (
+          <MergeRequestRow key={`closing:${mr.full_reference}`} mr={mr} closes />
+        ))}
+        {related.map((mr) => (
+          <MergeRequestRow key={`related:${mr.full_reference}`} mr={mr} closes={false} />
+        ))}
+        {branches.map((branch) => (
+          <ItemRow
+            key={`branch:${branch.name}`}
+            icon={<GitBranch size={16} aria-hidden="true" />}
+            title={
+              branch.compare_url ? (
+                <a href={branch.compare_url} target="_blank" rel="noopener noreferrer" className="issue-drawer-link">
+                  {branch.name}
+                </a>
+              ) : (
+                branch.name
+              )
+            }
+            reference="Branch"
+          />
+        ))}
+      </ul>
+    </ItemsCard>
+  );
+}
+
+const MAX_PARTICIPANTS = 12;
+
+function Participants({ participants }: { participants: GitLabUser[] }) {
+  const shown = participants.slice(0, MAX_PARTICIPANTS);
+  const hidden = participants.length - shown.length;
+  return (
+    <span className="issue-participants">
+      {shown.map((user) => {
+        const title = `${user.name} @${user.username}`;
+        return user.web_url ? (
+          <a
+            key={user.username}
+            className="issue-participant"
+            href={user.web_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={title}
+            aria-label={title}
+          >
+            {initials(user.name)}
+          </a>
+        ) : (
+          <span key={user.username} className="issue-participant" title={title} role="img" aria-label={title}>
+            {initials(user.name)}
+          </span>
+        );
+      })}
+      {hidden > 0 && (
+        <span className="issue-participants-more" title={`${hidden} more participant${hidden === 1 ? "" : "s"}`} aria-label={`${hidden} more participant${hidden === 1 ? "" : "s"}`}>
+          +{hidden}
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -1720,10 +1860,10 @@ function IssueGitLab({
           afterWrite(await replyToIssueNote(issue.project_id, issue.iid, discussionId, body)),
         edit: async (note, noteId, body) =>
           afterWrite(await updateIssueNote(issue.project_id, issue.iid, noteId, body), {
-            edited: { id: note.id, body },
+            edited: { id: noteKey(note), body },
           }),
         remove: async (note, noteId) =>
-          afterWrite(await deleteIssueNote(issue.project_id, issue.iid, noteId), { omit: note.id }),
+          afterWrite(await deleteIssueNote(issue.project_id, issue.iid, noteId), { omit: noteKey(note) }),
       }
     : null;
 
@@ -2006,6 +2146,14 @@ function IssueGitLab({
                 </dd>
               </>
             )}
+            {detail.participants !== null && detail.participants.length > 0 && (
+              <>
+                <dt>Participants ({detail.participants.length})</dt>
+                <dd>
+                  <Participants participants={detail.participants} />
+                </dd>
+              </>
+            )}
           </dl>
           {assigneeNotice && <p className="issue-drawer-dim">{assigneeNotice}</p>}
           {editError && (
@@ -2110,6 +2258,8 @@ function IssueGitLab({
           editing={linkEditing}
         />
       )}
+
+      {detail && <DevelopmentSection development={detail.development} />}
 
       {detail && (
         <section className="issue-drawer-section" aria-label="Activity">

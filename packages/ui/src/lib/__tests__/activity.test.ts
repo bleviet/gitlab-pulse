@@ -7,6 +7,7 @@ import {
   keepOlderNotes,
   labelNoun,
   loadActivityView,
+  noteKey,
   prependNotes,
   saveActivityView,
 } from "../activity";
@@ -231,17 +232,37 @@ describe("older notes", () => {
   it("keepOlderNotes updates the body of an edited older note and keeps its rendered text", () => {
     const prior = detail([note("1", "2026-01-01T00:00:00Z"), note("3", "2026-01-03T00:00:00Z")], true, "c1");
     const fresh = detail([note("3", "2026-01-03T00:00:00Z")], true, "c3");
-    const merged = keepOlderNotes(prior, fresh, { edited: { id: "1", body: "new" } });
+    const merged = keepOlderNotes(prior, fresh, { edited: { id: noteKey(note("1", "2026-01-01T00:00:00Z")), body: "new" } });
     expect(merged.notes.map((n) => [n.id, n.body, n.body_html])).toEqual([
       ["1", "new", "<p>1</p>"],
       ["3", "3", "<p>3</p>"],
     ]);
   });
 
+  it("keepOlderNotes and buildActivity treat a comment whose gid changed after a reply as the same note", () => {
+    const DISCUSSION = "a".repeat(40);
+    const at = "2026-01-02T00:00:00Z";
+    const standalone: IssueNote = { ...note("gid://gitlab/Note/831", at, false, DISCUSSION), note_id: 831 };
+    const asThread: IssueNote = { ...standalone, id: "gid://gitlab/DiscussionNote/831" };
+    const reply: IssueNote = {
+      ...note("gid://gitlab/DiscussionNote/3355", "2026-01-03T00:00:00Z", false, DISCUSSION),
+      note_id: 3355,
+    };
+    const merged = keepOlderNotes(detail([standalone], false, null), detail([asThread, reply], false, null));
+    expect(merged.notes.map((n) => n.id)).toEqual(["gid://gitlab/DiscussionNote/831", "gid://gitlab/DiscussionNote/3355"]);
+
+    const [entry, ...rest] = buildActivity([standalone, asThread, reply, reply], null, ALL);
+    expect(rest).toEqual([]);
+    expect(entry?.kind === "comment" && entry.replies.map((r) => r.note_id)).toEqual([3355]);
+    expect(ids(prependNotes(detail([asThread], false, null), { notes: [standalone], notes_truncated: false, notes_cursor: null }))).toEqual([
+      "gid://gitlab/DiscussionNote/831",
+    ]);
+  });
+
   it("keepOlderNotes drops an omitted note and returns the fresh detail when nothing older is kept", () => {
     const prior = detail([note("1", "2026-01-01T00:00:00Z"), note("3", "2026-01-03T00:00:00Z")], false, null);
     const fresh = detail([note("3", "2026-01-03T00:00:00Z")], true, "c3");
-    expect(keepOlderNotes(prior, fresh, { omit: "1" })).toBe(fresh);
+    expect(keepOlderNotes(prior, fresh, { omit: noteKey(note("1", "2026-01-01T00:00:00Z")) })).toBe(fresh);
     expect(keepOlderNotes(null, fresh)).toBe(fresh);
     expect(keepOlderNotes(prior, detail([], false, null))).toEqual(detail([], false, null));
   });

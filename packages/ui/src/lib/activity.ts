@@ -52,6 +52,14 @@ export function saveActivityView(view: ActivityView): void {
   }
 }
 
+/**
+ * What identifies a note across fetches. GitLab changes the gid of a comment that gets a reply
+ * (`Note/831` becomes `DiscussionNote/831`) but not its numeric id, so `id` alone would list it twice.
+ */
+export function noteKey(note: IssueNote): string {
+  return note.note_id === null ? note.id : `note:${note.note_id}`;
+}
+
 type TimelineItem = { ms: number } & ({ note: IssueNote } | { event: IssueEvent });
 
 const timeOf = (iso: string): number => {
@@ -92,7 +100,8 @@ export function buildActivity(
       }
       const thread = note.discussion_id === null ? undefined : threads.get(note.discussion_id);
       if (thread) {
-        thread.replies.push(note);
+        const key = noteKey(note);
+        if (![thread.note, ...thread.replies].some((seen) => noteKey(seen) === key)) thread.replies.push(note);
         continue;
       }
       const entry: Extract<ActivityEntry, { kind: "comment" }> = { kind: "comment", ...base, replies: [] };
@@ -148,8 +157,8 @@ export function buildActivity(
 /**
  * `fresh`, a detail GitLab just returned (its newest notes only), with the older
  * notes `prior` had loaded kept in front of it and the paging fields of `prior`.
- * The note with the id `omit` is dropped (deleted in GitLab). The kept note `edited.id` takes the
- * new `edited.body`; its `body_html` stays, because only a note on the fresh page comes back rendered.
+ * The note with the `noteKey` `omit` is dropped (deleted in GitLab). The kept note with the `noteKey`
+ * `edited.id` takes the new `edited.body`; its `body_html` stays, because only a note on the fresh page comes back rendered.
  */
 export function keepOlderNotes(
   prior: IssueDetail | null,
@@ -158,10 +167,10 @@ export function keepOlderNotes(
 ): IssueDetail {
   const first = fresh.notes[0];
   if (!prior || !first) return fresh;
-  const known = new Set(fresh.notes.map((note) => note.id));
+  const known = new Set(fresh.notes.map(noteKey));
   const kept = prior.notes
-    .filter((note) => note.id !== omit && !known.has(note.id) && note.created_at <= first.created_at)
-    .map((note) => (note.id === edited?.id ? { ...note, body: edited.body } : note));
+    .filter((note) => noteKey(note) !== omit && !known.has(noteKey(note)) && note.created_at <= first.created_at)
+    .map((note) => (noteKey(note) === edited?.id ? { ...note, body: edited.body } : note));
   if (kept.length === 0) return fresh;
   return {
     ...fresh,
@@ -173,10 +182,10 @@ export function keepOlderNotes(
 
 /** `detail` with the older notes of `page` in front, without the ones it has, and the paging fields of `page`. */
 export function prependNotes(detail: IssueDetail, page: IssueNotesPage): IssueDetail {
-  const known = new Set(detail.notes.map((note) => note.id));
+  const known = new Set(detail.notes.map(noteKey));
   return {
     ...detail,
-    notes: [...page.notes.filter((note) => !known.has(note.id)), ...detail.notes],
+    notes: [...page.notes.filter((note) => !known.has(noteKey(note))), ...detail.notes],
     notes_truncated: page.notes_truncated,
     notes_cursor: page.notes_cursor,
   };

@@ -102,6 +102,29 @@ export function gitlabUserAndDetail(ctx: () => Ctx): void {
           link_type: "relates_to",
         },
       ]);
+      const mr = (iid: number, title: string, state: string, branch: string, pipeline: string | null, draft = false) => ({
+        iid,
+        title,
+        state,
+        draft,
+        web_url: `${mock.url}/acme/web/-/merge_requests/${iid}`,
+        reference: `!${iid}`,
+        full_reference: `acme/web!${iid}`,
+        source_branch: branch,
+        target_branch: "main",
+        pipeline_status: pipeline,
+      });
+      expect(body.development).toEqual({
+        closing_merge_requests: [mr(12, "Fix the login crash", "merged", "2-fix-crash-login", "success")],
+        related_merge_requests: [mr(15, "Draft: harden the session store", "opened", "session-hardening", null, true)],
+        related_branches: [
+          { name: "2-login-experiment", compare_url: `${mock.url}/acme/web/-/compare/main...2-login-experiment` },
+        ],
+      });
+      expect(body.participants).toEqual([
+        { name: "Alice Example", username: "alice", avatar_url: null, web_url: `${mock.url}/alice` },
+        { name: "Bob Example", username: "bob", avatar_url: null, web_url: `${mock.url}/bob` },
+      ]);
       const events = body.events as { kind: string; action?: string; state?: string; source?: string | null; label?: { name: string } | null; milestone?: { title: string } | null; user: { username: string } | null }[];
       expect(events.map((e) => [e.kind, e.action ?? e.state, e.label?.name ?? e.milestone?.title ?? e.source ?? null, e.user?.username])).toEqual([
         ["label", "add", "type::bug", "alice"],
@@ -118,7 +141,18 @@ export function gitlabUserAndDetail(ctx: () => Ctx): void {
       ]);
       const times = notesOf(body).map((note) => Date.parse(note.created_at));
       expect(times).toEqual([...times].sort((a, b) => a - b));
-      expect(graphqlTokens(ctx(), since)).toEqual([USER_TOKEN]);
+      expect(graphqlTokens(ctx(), since)).toEqual([USER_TOKEN, USER_TOKEN]);
+    });
+
+    it("returns empty development lists for an issue without merge requests or branches", async () => {
+      const reply = await ctx().anon.get("/api/gitlab/projects/99/issues/3", { headers: user });
+      expectReply(reply, 200, issueDetail);
+      expect(asObject(reply.json).development).toEqual({
+        closing_merge_requests: [],
+        related_merge_requests: [],
+        related_branches: [],
+      });
+      expect((asObject(reply.json).participants as { username: string }[]).map((p) => p.username)).toEqual(["alice", "carol"]);
     });
 
     it("falls back to the server token for tracked projects and hides internal notes", async () => {
@@ -131,7 +165,7 @@ export function gitlabUserAndDetail(ctx: () => Ctx): void {
         "<p>added ~type::bug label</p>",
       ]);
       expect(notesOf(reply.json).some((note) => note.system)).toBe(true);
-      expect(graphqlTokens(ctx(), since)).toEqual([SERVER_TOKEN]);
+      expect(graphqlTokens(ctx(), since)).toEqual([SERVER_TOKEN, SERVER_TOKEN]);
     });
 
     it("refuses confidential issues for the server token with 403", async () => {

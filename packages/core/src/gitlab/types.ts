@@ -67,6 +67,33 @@ export interface IssueLink {
   link_type: string;
 }
 
+/** A merge request GitLab lists in an issue's Development section. */
+export interface IssueMergeRequest {
+  iid: number;
+  title: string;
+  state: "opened" | "closed" | "merged" | "locked";
+  draft: boolean;
+  web_url: string | null;
+  /** Short reference, for example "!12". */
+  reference: string;
+  /** What identifies the merge request across projects: the full reference ("group/project!12"), else its URL, else `reference`. */
+  full_reference: string;
+  source_branch: string | null;
+  target_branch: string | null;
+  /** Lowercase status of the head pipeline, for example "success", "failed", "running"; null without a pipeline. */
+  pipeline_status: string | null;
+}
+
+/** The merge requests and branches GitLab shows under an issue's Development section. */
+export interface IssueDevelopment {
+  /** Merge requests that close the issue when merged. */
+  closing_merge_requests: IssueMergeRequest[];
+  /** Merge requests that only mention the issue; those also in `closing_merge_requests` are left out. */
+  related_merge_requests: IssueMergeRequest[];
+  /** Branches named after the issue that have no merge request yet. */
+  related_branches: { name: string; compare_url: string | null }[];
+}
+
 /** `IssueDetailResponse` without `server_write_enabled`, which the host adds. */
 export interface IssueDetail {
   project_id: number;
@@ -87,6 +114,10 @@ export interface IssueDetail {
   linked_items: IssueLink[] | null;
   /** `null` when any resource event request failed; the rest of the detail is still valid. */
   events: IssueEvent[] | null;
+  /** `null` when the request failed or GitLab has no development widget (older versions); the rest of the detail is still valid. */
+  development: IssueDevelopment | null;
+  /** `null` like `development`; the issue's participants, without avatars (`avatar_url` is always null). */
+  participants: GitLabUser[] | null;
   notes: IssueNote[];
   /** Whether notes older than `notes` exist. */
   notes_truncated: boolean;

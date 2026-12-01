@@ -63,6 +63,8 @@ function makeDetail(overrides: Partial<IssueDetail> = {}): IssueDetail {
     closed_at: null,
     linked_items: [],
     events: [],
+    development: null,
+    participants: null,
     notes: [],
     notes_truncated: false,
     notes_cursor: null,

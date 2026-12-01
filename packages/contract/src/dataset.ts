@@ -48,6 +48,25 @@ export type MockEvent = { id: number; createdAt: string; username: string } & (
   | { kind: "state"; state: "closed" | "reopened"; mergeRequestIid?: number }
 );
 
+/** A merge request in an issue's Development section; the GraphQL development widget serves it. */
+export interface MockMergeRequest {
+  iid: number;
+  title: string;
+  state: "opened" | "closed" | "merged" | "locked";
+  draft: boolean;
+  sourceBranch: string;
+  targetBranch: string;
+  /** GraphQL `headPipeline.status` (uppercase); null for a merge request without a pipeline. */
+  pipelineStatus: string | null;
+}
+
+export interface MockDevelopment {
+  closingMergeRequests: MockMergeRequest[];
+  /** May repeat a closing merge request, as GitLab can. */
+  relatedMergeRequests: MockMergeRequest[];
+  relatedBranches: string[];
+}
+
 export interface MockIssue {
   id: number;
   iid: number;
@@ -74,6 +93,8 @@ export interface MockIssue {
   events: MockEvent[];
   /** Forces `notes.pageInfo.hasPreviousPage` in the detail query. */
   notesTruncated: boolean;
+  /** Served by the development widget. */
+  development: MockDevelopment;
   /** Issues linked to this one, served by the issue links API. */
   links: { id: number; projectId: number; iid: number; linkType: "relates_to" | "blocks" | "is_blocked_by" }[];
 }
@@ -176,6 +197,7 @@ interface IssueSpec {
   notes?: Omit<MockNote, "id">[];
   events?: DistributiveOmit<MockEvent, "id">[];
   notesTruncated?: boolean;
+  development?: Partial<MockDevelopment>;
   links?: Omit<MockIssue["links"][number], "id">[];
 }
 
@@ -226,6 +248,15 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
     authorUsername,
   });
 
+  const mergeRequest = (
+    iid: number,
+    title: string,
+    state: MockMergeRequest["state"],
+    sourceBranch: string,
+    pipelineStatus: string | null,
+    draft = false,
+  ): MockMergeRequest => ({ iid, title, state, draft, sourceBranch, targetBranch: "main", pipelineStatus });
+
   const makeIssues = (projectId: number, specs: IssueSpec[]): MockIssue[] =>
     specs.map((spec) => {
       const closed = spec.closedDaysAgo !== undefined;
@@ -253,6 +284,7 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
         notes: (spec.notes ?? []).map((n) => ({ ...n, id: noteId++ })),
         events: (spec.events ?? []).map((e) => ({ ...e, id: eventId++ }) as MockEvent),
         notesTruncated: spec.notesTruncated ?? false,
+        development: { closingMergeRequests: [], relatedMergeRequests: [], relatedBranches: [], ...spec.development },
         links: (spec.links ?? []).map((link, index) => ({
           ...link,
           id: (projectId * 1000 + spec.iid) * 100 + index,
@@ -317,6 +349,14 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
           event(25, "bob", { kind: "state", state: "closed", mergeRequestIid: 12 }),
           event(24, "bob", { kind: "state", state: "reopened" }),
         ],
+        development: {
+          closingMergeRequests: [mergeRequest(12, "Fix the login crash", "merged", "2-fix-crash-login", "SUCCESS")],
+          relatedMergeRequests: [
+            mergeRequest(12, "Fix the login crash", "merged", "2-fix-crash-login", "SUCCESS"),
+            mergeRequest(15, "Draft: harden the session store", "opened", "session-hardening", null, true),
+          ],
+          relatedBranches: ["2-login-experiment"],
+        },
       },
       {
         iid: 3,
