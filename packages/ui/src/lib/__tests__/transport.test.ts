@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../api";
-import { ApiError, HttpTransport, type PulseTransport } from "../transport";
+import { ApiError, HttpTransport, parseIssueConflict, type PulseTransport } from "../transport";
 import type { RuleSetBody } from "../types";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -109,6 +109,82 @@ describe("HttpTransport", () => {
     expect((err as ApiError).status).toBe(422);
     expect((err as ApiError).message).toBe("1 problem needs fixing");
     expect((err as ApiError).problems).toEqual(problems);
+  });
+
+  it("carries the conflict of a 409 on the ApiError", async () => {
+    const conflict = { field: "weight", current: 5 };
+    fetchMock.mockResolvedValue(
+      jsonResponse({ detail: { message: "This field was changed in GitLab since you opened it.", conflict } }, 409),
+    );
+    const err = await new HttpTransport().updateIssueWeight(3, 7, 1, null).catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ status: 409, conflict });
+  });
+
+  it("keeps a conflict only when its current value has the type of its field", () => {
+    const ada = { id: 5, name: "Ada", username: "ada", avatar_url: null, web_url: "https://x/ada" };
+    const valid = [
+      { field: "assignees", current: [ada] },
+      { field: "assignees", current: [] },
+      { field: "milestone", current: { id: 5, title: "Sprint" } },
+      { field: "milestone", current: null },
+      { field: "due_date", current: "2030-01-01" },
+      { field: "due_date", current: null },
+      { field: "weight", current: 0 },
+      { field: "weight", current: null },
+      { field: "title", current: "T" },
+    ];
+    for (const conflict of valid) expect(parseIssueConflict(conflict), JSON.stringify(conflict)).toEqual(conflict);
+
+    const invalid = [
+      undefined,
+      null,
+      "x",
+      [],
+      { field: "state", current: "closed" },
+      { field: "assignees", current: "ada" },
+      { field: "assignees", current: [{ id: "5", name: "Ada", username: "ada", avatar_url: null, web_url: null }] },
+      { field: "assignees", current: [{ id: 5, name: "Ada" }] },
+      { field: "milestone", current: { id: 5 } },
+      { field: "milestone", current: 5 },
+      { field: "due_date", current: 20300101 },
+      { field: "due_date" },
+      { field: "weight", current: "5" },
+      { field: "title", current: null },
+    ];
+    for (const conflict of invalid) expect(parseIssueConflict(conflict), JSON.stringify(conflict)).toBeUndefined();
+  });
+
+  it("treats a 409 whose conflict is malformed as an ordinary error", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({ detail: { message: "Changed.", conflict: { field: "weight", current: "5" } } }, 409),
+    );
+    const err = await new HttpTransport().updateIssueWeight(3, 7, 1, null).catch((e: unknown) => e);
+
+    expect(err).toMatchObject({ status: 409, message: "Changed." });
+    expect((err as ApiError).conflict).toBeUndefined();
+  });
+
+  it("sends the value the editor started from, and nothing when none is given", async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({})));
+    const http = new HttpTransport();
+    await http.updateIssueAssignees(3, 7, [4], [5]);
+    await http.updateIssueMilestone(3, 7, null, 9);
+    await http.updateIssueDueDate(3, 7, "2030-01-02", null);
+    await http.updateIssueTitle(3, 7, "New", "Old");
+    await http.updateIssueWeight(3, 7, 2, null);
+    await http.updateIssueWeight(3, 7, 2);
+
+    const bodies = fetchMock.mock.calls.map(([, init]) => (init as RequestInit).body);
+    expect(bodies).toEqual([
+      JSON.stringify({ assignee_ids: [4], expected_assignee_ids: [5] }),
+      JSON.stringify({ milestone_id: null, expected_milestone_id: 9 }),
+      JSON.stringify({ due_date: "2030-01-02", expected_due_date: null }),
+      JSON.stringify({ title: "New", expected_title: "Old" }),
+      JSON.stringify({ weight: 2, expected_weight: null }),
+      JSON.stringify({ weight: 2 }),
+    ]);
   });
 
   it("reads the message of a validation list without the Value error prefix", async () => {

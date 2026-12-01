@@ -39,6 +39,16 @@ describe("error conversion", () => {
     expect(toApiError(plain)).toBe(plain);
   });
 
+  it("carries the conflict of a refused issue write to the webview", async () => {
+    const conflict = { field: "title", current: "Theirs" } as const;
+    const handlers = withApiErrors({
+      fail: async () => Promise.reject(new HostError(409, "changed", undefined, conflict)),
+    });
+    const response = await handleRpcRequest(handlers, { kind: "pulse-rpc", id: 1, method: "fail", params: [] });
+    expect(response).toMatchObject({ ok: false, error: { status: 409, message: "changed", conflict } });
+    expect(toApiError(new HostError(409, "changed", undefined, conflict))).toMatchObject({ conflict });
+  });
+
   it("reaches the webview with the status over the RPC dispatcher", async () => {
     const handlers = withApiErrors({ fail: async () => Promise.reject(new HostError(409, "conflict")) });
     const response = await handleRpcRequest(handlers, { kind: "pulse-rpc", id: 1, method: "fail", params: [] });

@@ -40,6 +40,7 @@ export function toApiError(error: unknown): unknown {
     error.message,
     error.status,
     (error.problems ?? []).map((p) => ({ path: p.path, message: p.message })),
+    error.conflict,
   );
 }
 

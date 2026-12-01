@@ -139,6 +139,17 @@ export interface IssueEditState {
   weight_available: boolean;
 }
 
+/**
+ * A field someone else changed in GitLab since the editor opened, with
+ * GitLab's value now (the 409 body of an issue write that sent `expected`).
+ */
+export type IssueConflict =
+  | { field: "assignees"; current: IssueMember[] }
+  | { field: "milestone"; current: { id: number; title: string } | null }
+  | { field: "due_date"; current: string | null }
+  | { field: "weight"; current: number | null }
+  | { field: "title"; current: string };
+
 export interface IssueLabel {
   name: string;
   color: string;

@@ -649,6 +649,47 @@ describe("local handlers: issue editing", () => {
     expect(writes()).toEqual([]);
   });
 
+  it("checks the value the editor started from, unwrapped from { value }, before it writes", async () => {
+    await handlers.updateIssueAssignees(1, 2, [9], { value: [5] });
+    await handlers.updateIssueMilestone(1, 2, null, { value: 31 });
+    await handlers.updateIssueDueDate(1, 2, "2025-03-04", { value: null });
+    await handlers.updateIssueWeight(1, 2, 3, { value: null });
+    await handlers.updateIssueTitle(1, 2, "New", { value: " Issue 2 " });
+    expect(writes().map((r) => r.body)).toEqual([
+      { assignee_ids: [9] },
+      { milestone_id: 0 },
+      { due_date: "2025-03-04" },
+      { weight: 3 },
+      { title: "New" },
+    ]);
+
+    gitlab.requests.length = 0;
+    const refusals = [
+      handlers.updateIssueAssignees(1, 2, [9], { value: [6] }),
+      handlers.updateIssueMilestone(1, 2, null, { value: null }),
+      handlers.updateIssueDueDate(1, 2, null, { value: "2030-01-01" }),
+      handlers.updateIssueWeight(1, 2, 3, { value: 1 }),
+      handlers.updateIssueTitle(1, 2, "New", { value: "Other" }),
+    ];
+    const conflicts = await Promise.all(
+      refusals.map((refusal) => refusal.catch((e: unknown) => (e as { status: number; conflict: unknown })).then((e) => e)),
+    );
+    expect(conflicts).toMatchObject([
+      { status: 409, conflict: { field: "assignees", current: [{ id: 5, username: "ada" }] } },
+      { status: 409, conflict: { field: "milestone", current: { id: 31, title: "v1" } } },
+      { status: 409, conflict: { field: "due_date", current: null } },
+      { status: 409, conflict: { field: "weight", current: null } },
+      { status: 409, conflict: { field: "title", current: "Issue 2" } },
+    ]);
+    expect(writes()).toEqual([]);
+  });
+
+  it("treats a null expected as not sent", async () => {
+    await handlers.updateIssueWeight(1, 2, 3, null);
+    await handlers.updateIssueTitle(1, 2, "New", undefined);
+    expect(writes()).toHaveLength(2);
+  });
+
   it("maps GitLab failures with the shared mapper", async () => {
     gitlab.override = (request) => (request.method === "PUT" ? json({ message: "x" }, 403) : json(EDITED));
     await expect(handlers.updateIssueAssignees(1, 2, [5])).rejects.toMatchObject({
@@ -693,6 +734,15 @@ describe("local handlers: issue editing", () => {
       handlers.updateIssueTitle(1, 2, "  "),
       handlers.updateIssueTitle(1, 2, "x".repeat(256)),
       handlers.updateIssueTitle(1, 2, 5 as never),
+      handlers.updateIssueAssignees(1, 2, [5], { value: "5" as never }),
+      handlers.updateIssueAssignees(1, 2, [5], { value: [0] }),
+      handlers.updateIssueAssignees(1, 2, [5], 5 as never),
+      handlers.updateIssueMilestone(1, 2, null, { value: 0 }),
+      handlers.updateIssueMilestone(1, 2, null, {} as never),
+      handlers.updateIssueDueDate(1, 2, null, { value: "2025-02-30" }),
+      handlers.updateIssueWeight(1, 2, null, { value: -1 }),
+      handlers.updateIssueTitle(1, 2, "New", { value: "  " }),
+      handlers.updateIssueTitle(1, 2, "New", { value: "x".repeat(256) }),
       handlers.updateIssueDescription(1, 2, 5 as never, "2025-01-01T00:00:00Z"),
       handlers.updateIssueDescription(1, 2, tooLong, "2025-01-01T00:00:00Z"),
       handlers.updateIssueDescription(1, 2, "x", "yesterday"),

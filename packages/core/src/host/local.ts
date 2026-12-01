@@ -32,6 +32,7 @@ import {
   boundedText,
   commentBody,
   discussionId,
+  expectedArg,
   idList,
   issueTitle,
   linkType,
@@ -441,22 +442,24 @@ export function createLocalHandlers(
       return { html: await mapped(() => gitlab.renderMarkdown(pid, source)) };
     },
 
-    updateIssueAssignees: async (projectId, iid, assigneeIds, userToken) => {
+    updateIssueAssignees: async (projectId, iid, assigneeIds, expected, userToken) => {
       const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
       const ids = idList(assigneeIds, "The assignees");
+      const started = expectedArg(expected, (value) => idList(value, "The expected assignees"));
       const gitlab = client(userToken);
       return withWriteFlag(async () => {
-        await gitlab.updateAssignees(pid, issue, ids);
+        await gitlab.updateAssignees(pid, issue, ids, started);
         return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
       });
     },
 
-    updateIssueMilestone: async (projectId, iid, milestoneId, userToken) => {
+    updateIssueMilestone: async (projectId, iid, milestoneId, expected, userToken) => {
       const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
       const milestone = optionalId(milestoneId, "The milestone id");
+      const started = expectedArg(expected, (value) => optionalId(value, "The expected milestone id"));
       const gitlab = client(userToken);
       return withWriteFlag(async () => {
-        await gitlab.updateMilestone(pid, issue, milestone);
+        await gitlab.updateMilestone(pid, issue, milestone, started);
         return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
       });
     },
@@ -471,32 +474,35 @@ export function createLocalHandlers(
       });
     },
 
-    updateIssueDueDate: async (projectId, iid, dueDate, userToken) => {
+    updateIssueDueDate: async (projectId, iid, dueDate, expected, userToken) => {
       const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
       const date = optionalDate(dueDate, "The due date");
+      const started = expectedArg(expected, (value) => optionalDate(value, "The expected due date"));
       const gitlab = client(userToken);
       return withWriteFlag(async () => {
-        await gitlab.updateDueDate(pid, issue, date);
+        await gitlab.updateDueDate(pid, issue, date, started);
         return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
       });
     },
 
-    updateIssueTitle: async (projectId, iid, title, userToken) => {
+    updateIssueTitle: async (projectId, iid, title, expected, userToken) => {
       const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
       const checked = issueTitle(title, "The title");
+      const started = expectedArg(expected, (value) => issueTitle(value, "The expected title"));
       const gitlab = client(userToken);
       return withWriteFlag(async () => {
-        await gitlab.updateTitle(pid, issue, checked);
+        await gitlab.updateTitle(pid, issue, checked, started);
         return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
       });
     },
 
-    updateIssueWeight: async (projectId, iid, weight, userToken) => {
+    updateIssueWeight: async (projectId, iid, weight, expected, userToken) => {
       const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
       const checked = optionalWeight(weight, "The weight");
+      const started = expectedArg(expected, (value) => optionalWeight(value, "The expected weight"));
       const gitlab = client(userToken);
       return withWriteFlag(async () => {
-        await gitlab.updateWeight(pid, issue, checked);
+        await gitlab.updateWeight(pid, issue, checked, started);
         return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
       });
     },

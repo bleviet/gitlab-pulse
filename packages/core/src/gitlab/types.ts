@@ -157,6 +157,26 @@ export interface IssueEditState {
   weight_available: boolean;
 }
 
+/**
+ * A field of the issue another user changed since the editor opened, with the
+ * value GitLab has now (in the shape of {@link IssueEditState}; the milestone
+ * carries its title for the message).
+ */
+export type IssueConflict =
+  | { field: "assignees"; current: IssueMember[] }
+  | { field: "milestone"; current: { id: number; title: string } | null }
+  | { field: "due_date"; current: string | null }
+  | { field: "weight"; current: number | null }
+  | { field: "title"; current: string };
+
+/**
+ * The value an editor started from. Wrapped so "none" (`null`) differs from
+ * "not sent"; an absent `expected` skips the conflict check.
+ */
+export interface Expected<T> {
+  value: T;
+}
+
 /** Hierarchy data for one work item, keyed by IID in the client result. */
 export interface WorkItemHierarchy {
   work_item_type: string;

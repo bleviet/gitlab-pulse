@@ -3,6 +3,7 @@ import type {
   AdminStatusResponse,
   DashboardPayload,
   GitLabUser,
+  IssueConflict,
   IssueDetail,
   IssueEditState,
   IssueLabel,
@@ -28,12 +29,58 @@ import { getGitLabToken } from "./gitlabToken";
 export class ApiError extends Error {
   readonly status: number;
   readonly problems: RuleProblem[];
+  /** Set on the 409 of an issue write whose `expected` value no longer matches GitLab. */
+  readonly conflict: IssueConflict | undefined;
 
-  constructor(message: string, status: number, problems: RuleProblem[] = []) {
+  constructor(message: string, status: number, problems: RuleProblem[] = [], conflict?: IssueConflict) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.problems = problems;
+    this.conflict = conflict;
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function memberFrom(value: unknown): IssueMember | undefined {
+  if (!isRecord(value)) return undefined;
+  const { id, name, username, avatar_url: avatar, web_url: url } = value;
+  if (typeof id !== "number" || !Number.isInteger(id) || typeof name !== "string" || typeof username !== "string") {
+    return undefined;
+  }
+  if ((typeof avatar !== "string" && avatar !== null) || (typeof url !== "string" && url !== null)) return undefined;
+  return { id, name, username, avatar_url: avatar, web_url: url };
+}
+
+/**
+ * The `conflict` of a 409 error body, checked field by field; anything else (an unknown
+ * field, a `current` of the wrong type) is undefined, so the error stays an ordinary one.
+ */
+export function parseIssueConflict(value: unknown): IssueConflict | undefined {
+  if (!isRecord(value)) return undefined;
+  const { field, current } = value;
+  switch (field) {
+    case "assignees": {
+      if (!Array.isArray(current)) return undefined;
+      const members = current.map(memberFrom);
+      return members.every((m) => m !== undefined) ? { field, current: members } : undefined;
+    }
+    case "milestone":
+      if (current === null) return { field, current };
+      return isRecord(current) && typeof current.id === "number" && Number.isInteger(current.id) && typeof current.title === "string"
+        ? { field, current: { id: current.id, title: current.title } }
+        : undefined;
+    case "due_date":
+      return typeof current === "string" || current === null ? { field, current } : undefined;
+    case "weight":
+      return typeof current === "number" || current === null ? { field, current } : undefined;
+    case "title":
+      return typeof current === "string" ? { field, current } : undefined;
+    default:
+      return undefined;
   }
 }
 
@@ -108,16 +155,37 @@ export interface PulseTransport {
   fetchProjectMembers(projectId: number, query: string): Promise<IssueMember[]>;
   fetchProjectMilestones(projectId: number): Promise<IssueMilestone[]>;
   previewIssueMarkdown(projectId: number, text: string): Promise<{ html: string }>;
-  updateIssueAssignees(projectId: number, iid: number, assigneeIds: number[]): Promise<IssueDetail>;
+  /**
+   * The writes below that take `expected` check the one field against GitLab
+   * first and fail with an `ApiError` 409 carrying `conflict`; `undefined`
+   * skips the check, `null` is a real "none".
+   */
+  updateIssueAssignees(
+    projectId: number,
+    iid: number,
+    assigneeIds: number[],
+    expected?: number[],
+  ): Promise<IssueDetail>;
   updateIssueMilestone(
     projectId: number,
     iid: number,
     milestoneId: number | null,
+    expected?: number | null,
   ): Promise<IssueDetail>;
   updateIssueState(projectId: number, iid: number, stateEvent: "close" | "reopen"): Promise<IssueDetail>;
-  updateIssueDueDate(projectId: number, iid: number, dueDate: string | null): Promise<IssueDetail>;
-  updateIssueTitle(projectId: number, iid: number, title: string): Promise<IssueDetail>;
-  updateIssueWeight(projectId: number, iid: number, weight: number | null): Promise<IssueDetail>;
+  updateIssueDueDate(
+    projectId: number,
+    iid: number,
+    dueDate: string | null,
+    expected?: string | null,
+  ): Promise<IssueDetail>;
+  updateIssueTitle(projectId: number, iid: number, title: string, expected?: string): Promise<IssueDetail>;
+  updateIssueWeight(
+    projectId: number,
+    iid: number,
+    weight: number | null,
+    expected?: number | null,
+  ): Promise<IssueDetail>;
   addIssueLink(
     projectId: number,
     iid: number,
@@ -148,9 +216,13 @@ const VALIDATION_PREFIX = /^Value error, /;
 async function apiErrorFrom(response: Response): Promise<ApiError> {
   let message = `Request failed (${response.status})`;
   let problems: RuleProblem[] = [];
+  let conflict: IssueConflict | undefined;
   try {
     const body = (await response.json()) as {
-      detail?: string | { msg?: unknown }[] | { message?: string; problems?: RuleProblem[] };
+      detail?:
+        | string
+        | { msg?: unknown }[]
+        | { message?: string; problems?: RuleProblem[]; conflict?: unknown };
     };
     if (typeof body.detail === "string" && body.detail) {
       message = body.detail;
@@ -160,11 +232,12 @@ async function apiErrorFrom(response: Response): Promise<ApiError> {
     } else if (body.detail && typeof body.detail === "object") {
       if (body.detail.message) message = body.detail.message;
       if (Array.isArray(body.detail.problems)) problems = body.detail.problems;
+      conflict = parseIssueConflict(body.detail.conflict);
     }
   } catch {
     // ignore non-json error body
   }
-  return new ApiError(message, response.status, problems);
+  return new ApiError(message, response.status, problems, conflict);
 }
 
 export async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -439,11 +512,12 @@ export class HttpTransport implements PulseTransport {
     projectId: number,
     iid: number,
     assigneeIds: number[],
+    expected?: number[],
   ): Promise<IssueDetail> {
     return this.request<IssueDetail>(`${issuePath(projectId, iid)}/assignees`, {
       method: "PUT",
       headers: gitLabHeaders(),
-      body: JSON.stringify({ assignee_ids: assigneeIds }),
+      body: JSON.stringify({ assignee_ids: assigneeIds, expected_assignee_ids: expected }),
     });
   }
 
@@ -451,11 +525,12 @@ export class HttpTransport implements PulseTransport {
     projectId: number,
     iid: number,
     milestoneId: number | null,
+    expected?: number | null,
   ): Promise<IssueDetail> {
     return this.request<IssueDetail>(`${issuePath(projectId, iid)}/milestone`, {
       method: "PUT",
       headers: gitLabHeaders(),
-      body: JSON.stringify({ milestone_id: milestoneId }),
+      body: JSON.stringify({ milestone_id: milestoneId, expected_milestone_id: expected }),
     });
   }
 
@@ -471,27 +546,37 @@ export class HttpTransport implements PulseTransport {
     });
   }
 
-  updateIssueDueDate(projectId: number, iid: number, dueDate: string | null): Promise<IssueDetail> {
+  updateIssueDueDate(
+    projectId: number,
+    iid: number,
+    dueDate: string | null,
+    expected?: string | null,
+  ): Promise<IssueDetail> {
     return this.request<IssueDetail>(`${issuePath(projectId, iid)}/due-date`, {
       method: "PUT",
       headers: gitLabHeaders(),
-      body: JSON.stringify({ due_date: dueDate }),
+      body: JSON.stringify({ due_date: dueDate, expected_due_date: expected }),
     });
   }
 
-  updateIssueTitle(projectId: number, iid: number, title: string): Promise<IssueDetail> {
+  updateIssueTitle(projectId: number, iid: number, title: string, expected?: string): Promise<IssueDetail> {
     return this.request<IssueDetail>(`${issuePath(projectId, iid)}/title`, {
       method: "PUT",
       headers: gitLabHeaders(),
-      body: JSON.stringify({ title }),
+      body: JSON.stringify({ title, expected_title: expected }),
     });
   }
 
-  updateIssueWeight(projectId: number, iid: number, weight: number | null): Promise<IssueDetail> {
+  updateIssueWeight(
+    projectId: number,
+    iid: number,
+    weight: number | null,
+    expected?: number | null,
+  ): Promise<IssueDetail> {
     return this.request<IssueDetail>(`${issuePath(projectId, iid)}/weight`, {
       method: "PUT",
       headers: gitLabHeaders(),
-      body: JSON.stringify({ weight }),
+      body: JSON.stringify({ weight, expected_weight: expected }),
     });
   }
 

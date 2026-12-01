@@ -226,16 +226,18 @@ export function updateIssueAssignees(
   projectId: number,
   iid: number,
   assigneeIds: number[],
+  expected?: number[],
 ): Promise<IssueDetail> {
-  return activeTransport.updateIssueAssignees(projectId, iid, assigneeIds);
+  return activeTransport.updateIssueAssignees(projectId, iid, assigneeIds, expected);
 }
 
 export function updateIssueMilestone(
   projectId: number,
   iid: number,
   milestoneId: number | null,
+  expected?: number | null,
 ): Promise<IssueDetail> {
-  return activeTransport.updateIssueMilestone(projectId, iid, milestoneId);
+  return activeTransport.updateIssueMilestone(projectId, iid, milestoneId, expected);
 }
 
 export function updateIssueState(
@@ -250,20 +252,27 @@ export function updateIssueDueDate(
   projectId: number,
   iid: number,
   dueDate: string | null,
+  expected?: string | null,
 ): Promise<IssueDetail> {
-  return activeTransport.updateIssueDueDate(projectId, iid, dueDate);
+  return activeTransport.updateIssueDueDate(projectId, iid, dueDate, expected);
 }
 
-export function updateIssueTitle(projectId: number, iid: number, title: string): Promise<IssueDetail> {
-  return activeTransport.updateIssueTitle(projectId, iid, title);
+export function updateIssueTitle(
+  projectId: number,
+  iid: number,
+  title: string,
+  expected?: string,
+): Promise<IssueDetail> {
+  return activeTransport.updateIssueTitle(projectId, iid, title, expected);
 }
 
 export function updateIssueWeight(
   projectId: number,
   iid: number,
   weight: number | null,
+  expected?: number | null,
 ): Promise<IssueDetail> {
-  return activeTransport.updateIssueWeight(projectId, iid, weight);
+  return activeTransport.updateIssueWeight(projectId, iid, weight, expected);
 }
 
 export function addIssueLink(

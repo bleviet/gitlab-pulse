@@ -4026,6 +4026,33 @@ a.issue-participant:hover {
   font-size: 0.82rem;
 }
 
+/* Stays at the top of the drawer body while the issue is scrolled. */
+.issue-drawer-updated {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--r-sm);
+  background: var(--bg-raise);
+  color: var(--heading);
+  font-size: 0.84rem;
+}
+
+/* Nothing to show, but the status region stays in the accessibility tree. */
+.issue-drawer-updated.is-idle {
+  height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+}
+
 .issue-drawer-row {
   display: flex;
   align-items: center;

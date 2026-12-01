@@ -270,6 +270,44 @@ else, also gives the message.
 The check cannot see an edit made in the very moment between the check and the
 save. GitLab offers no way to make that part atomic.
 
+## When someone else changes the issue
+
+Pulse keeps the open issue up to date. Each time it syncs the project, it
+compares the issue's last change in GitLab with the one the drawer loaded. If
+the issue is newer and you are not in the middle of anything, the drawer loads
+it again quietly: no spinner, and the page keeps its scroll position. The drawer
+also checks when you come back to the browser tab after a minute or more.
+
+If you have an editor or form open (an assignee picker, the description, a
+reply) or text in the comment box, the drawer does not replace anything. A bar
+at the top says `This issue was updated in GitLab.` with a **Reload** button.
+**Reload** loads the new state of the issue and leaves your editors and what you
+typed in place.
+
+Assignees, milestone, due date, weight and title are checked when you save.
+Pulse remembers the value each editor started from and asks GitLab for the
+current one before it writes. If someone changed that field in the meantime,
+nothing is saved and the editor shows:
+
+```text
+Changed in GitLab to <value> since you opened this.
+```
+
+- **Use theirs** closes the editor and loads what is in GitLab now.
+- **Apply mine anyway** saves your value over theirs. Pulse checks again against
+  the value it just showed you, so a third change in between gives you the
+  message again.
+
+Closing or reopening an issue is not checked, because it does nothing harmful
+when someone else already did it. Labels are sent as additions and removals, so
+they do not overwrite each other. The check cannot see a change made in the
+fraction of a second between the check and the save, because GitLab has no
+conditional update. A client that calls the Pulse API directly can leave out the
+`expected_*` fields and gets the old behaviour, the last write wins. The same
+happens when you use a Remote profile against a Pulse server that is older than
+this check: the server ignores what it does not know, so the check is skipped
+without a message. Update the server to get it.
+
 ## If something goes wrong
 
 | Message | What to do |
@@ -280,5 +318,6 @@ save. GitLab offers no way to make that part atomic.
 | `Not found in GitLab.` | The issue or project no longer exists, or your token cannot see it. |
 | `GitLab request failed.` | GitLab refused the change or could not be reached. Try again, or make the change in GitLab. |
 | `This issue was changed in GitLab since you opened it. Reload to see the latest version.` | See [When someone else changed the issue](#when-someone-else-changed-the-issue). |
+| `Changed in GitLab to <value> since you opened this.` | See [When someone else changes the issue](#when-someone-else-changes-the-issue). |
 | No **Edit assignees**, **Edit milestone**, **Edit due date** or **Edit description** | The server does not support editing (an older server), or the token is missing. See [What you need](#what-you-need). |
 | `Editing assignees, milestone and description is unavailable: <reason>` | The server could not read the issue for editing. Read the reason: a rejected token, missing rights, or GitLab not answering. Labels can still be edited. |

@@ -6,7 +6,9 @@ import {
   GitLabRejectionError,
   ConfidentialIssueError,
   ISSUE_CHANGED_MESSAGE,
+  ISSUE_FIELD_CHANGED_MESSAGE,
   IssueChangedError,
+  IssueFieldConflictError,
   parseRestIssue,
 } from "../../src/gitlab/client.js";
 import { BASE_URL, MockGitLab, restIssue } from "./mockGitLab.js";
@@ -1249,6 +1251,91 @@ describe("issue editing operations", () => {
     expect(error).toMatchObject({ status: 409, detail: ISSUE_CHANGED_MESSAGE });
     expect(gitlab.requests.filter((r) => r.method === "PUT")).toEqual([]);
     await expect(gl.updateDescription(7, 12, "x", "not a date")).rejects.toBeInstanceOf(IssueChangedError);
+  });
+
+  describe("a write that carries the value the editor started from", () => {
+    const current = (overrides: Record<string, unknown> = {}) =>
+      rest({ due_date: "2030-05-06", weight: 3, ...overrides });
+
+    function setup(raw: Record<string, unknown>) {
+      return client((r) => (r.method === "GET" ? Response.json(raw) : Response.json({})));
+    }
+
+    const puts = (gitlab: MockGitLab) => gitlab.requests.filter((r) => r.method === "PUT");
+
+    it("writes when the field is unchanged, comparing the assignees as a set", async () => {
+      const { client: gl, gitlab } = setup(current({
+        assignees: [
+          { id: 5, name: "Ada", username: "ada", avatar_url: null, web_url: null },
+          { id: 6, name: "Bob", username: "bob", avatar_url: null, web_url: null },
+        ],
+      }));
+
+      await gl.updateAssignees(7, 12, [9], { value: [6, 5] });
+      await gl.updateMilestone(7, 12, null, { value: 31 });
+      await gl.updateDueDate(7, 12, null, { value: "2030-05-06" });
+      await gl.updateWeight(7, 12, 8, { value: 3 });
+      await gl.updateTitle(7, 12, "New", { value: "Issue 12" });
+
+      expect(puts(gitlab).map((r) => r.body)).toEqual([
+        { assignee_ids: [9] },
+        { milestone_id: 0 },
+        { due_date: null },
+        { weight: 8 },
+        { title: "New" },
+      ]);
+    });
+
+    it("treats a missing milestone, due date and weight as null", async () => {
+      const { client: gl, gitlab } = setup(rest({ milestone: null }));
+
+      await gl.updateMilestone(7, 12, 31, { value: null });
+      await gl.updateDueDate(7, 12, "2030-05-06", { value: null });
+      await gl.updateWeight(7, 12, 1, { value: null });
+
+      expect(puts(gitlab)).toHaveLength(3);
+    });
+
+    it("refuses with the field and GitLab's current value, and writes nothing", async () => {
+      const { client: gl, gitlab } = setup(current());
+      const ada = { id: 5, name: "Ada", username: "ada", avatar_url: `${BASE_URL}/ada.png`, web_url: "https://x/ada" };
+      const cases: [Promise<void>, unknown][] = [
+        [gl.updateAssignees(7, 12, [9], { value: [] }), { field: "assignees", current: [ada] }],
+        [gl.updateMilestone(7, 12, null, { value: null }), { field: "milestone", current: { id: 31, title: "v1" } }],
+        [gl.updateDueDate(7, 12, null, { value: null }), { field: "due_date", current: "2030-05-06" }],
+        [gl.updateWeight(7, 12, 8, { value: 2 }), { field: "weight", current: 3 }],
+        [gl.updateTitle(7, 12, "New", { value: "Old" }), { field: "title", current: "Issue 12" }],
+      ];
+
+      for (const [write, conflict] of cases) {
+        const error = await write.catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(IssueFieldConflictError);
+        expect(error).toMatchObject({ status: 409, detail: ISSUE_FIELD_CHANGED_MESSAGE, conflict });
+      }
+      expect(puts(gitlab)).toEqual([]);
+    });
+
+    it("compares the title trimmed, and reports it trimmed", async () => {
+      const { client: gl, gitlab } = setup(rest({ title: " Padded " }));
+
+      await gl.updateTitle(7, 12, "New", { value: "Padded" });
+      const error = await gl.updateTitle(7, 12, "New", { value: "Other" }).catch((e: unknown) => e);
+
+      expect(puts(gitlab)).toHaveLength(1);
+      expect(error).toMatchObject({ conflict: { field: "title", current: "Padded" } });
+    });
+
+    it("does not read the issue without an expected value", async () => {
+      const { client: gl, gitlab } = setup(current());
+
+      await gl.updateAssignees(7, 12, [1]);
+      await gl.updateMilestone(7, 12, 2);
+      await gl.updateDueDate(7, 12, null);
+      await gl.updateWeight(7, 12, null);
+      await gl.updateTitle(7, 12, "x");
+
+      expect(gitlab.requests.map((r) => r.method)).toEqual(["PUT", "PUT", "PUT", "PUT", "PUT"]);
+    });
   });
 
   it("renders Markdown with GitLab's renderer in the project's context", async () => {

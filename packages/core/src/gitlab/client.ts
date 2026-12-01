@@ -2,7 +2,9 @@ import type { HttpFetcher } from "../adapters.js";
 import type { RawIssue, RawLabel, RawMilestone } from "../types.js";
 import type {
   ConditionalList,
+  Expected,
   GitLabUser,
+  IssueConflict,
   IssueDetail,
   IssueDevelopment,
   IssueEditState,
@@ -237,6 +239,17 @@ export class IssueChangedError extends GitLabApiError {
   constructor() {
     super(409, ISSUE_CHANGED_MESSAGE);
     this.name = "IssueChangedError";
+  }
+}
+
+export const ISSUE_FIELD_CHANGED_MESSAGE =
+  "This field was changed in GitLab since you opened it.";
+
+/** The field the caller expected to be unchanged differs in GitLab; `conflict` has GitLab's value. */
+export class IssueFieldConflictError extends GitLabApiError {
+  constructor(readonly conflict: IssueConflict) {
+    super(409, ISSUE_FIELD_CHANGED_MESSAGE);
+    this.name = "IssueFieldConflictError";
   }
 }
 
@@ -854,9 +867,7 @@ export class GitLabClient {
     return parsed(() => ({
       description: typeof raw.description === "string" ? raw.description : "",
       updated_at: toUtcIso(raw.updated_at, "updated_at"),
-      assignees: (Array.isArray(raw.assignees) ? raw.assignees : []).map((user: unknown) =>
-        this.parseMember(objectOrThrow(user)),
-      ),
+      assignees: this.parseAssignees(raw),
       milestone_id: milestone ? requireInt(milestone, "id") : null,
       due_date: optString(raw, "due_date"),
       weight: optInt(raw, "weight"),
@@ -909,13 +920,38 @@ export class GitLabClient {
     );
   }
 
-  /** Replaces the assignees; an empty list unassigns. GitLab may keep fewer than asked (Free allows one). */
-  async updateAssignees(projectId: number, iid: number, assigneeIds: readonly number[]): Promise<void> {
+  /**
+   * Replaces the assignees; an empty list unassigns. GitLab may keep fewer than asked (Free allows one).
+   * With `expected`, throws `IssueFieldConflictError` when the assignees are no longer those ids.
+   */
+  async updateAssignees(
+    projectId: number,
+    iid: number,
+    assigneeIds: readonly number[],
+    expected?: Expected<readonly number[]>,
+  ): Promise<void> {
+    await this.assertUnchanged(projectId, iid, expected, (raw, started): IssueConflict | null => {
+      const current = this.parseAssignees(raw);
+      const ids = new Set(current.map((member) => member.id));
+      const same = ids.size === started.length && started.every((id) => ids.has(id));
+      return same ? null : { field: "assignees", current };
+    });
     await this.updateIssue(projectId, iid, { assignee_ids: assigneeIds });
   }
 
-  /** Sets the milestone; null clears it (GitLab's `milestone_id: 0`). */
-  async updateMilestone(projectId: number, iid: number, milestoneId: number | null): Promise<void> {
+  /** Sets the milestone; null clears it (GitLab's `milestone_id: 0`). `expected` is the milestone id the editor started from. */
+  async updateMilestone(
+    projectId: number,
+    iid: number,
+    milestoneId: number | null,
+    expected?: Expected<number | null>,
+  ): Promise<void> {
+    await this.assertUnchanged(projectId, iid, expected, (raw, started): IssueConflict | null => {
+      const milestone = isObject(raw.milestone) ? raw.milestone : null;
+      const current =
+        milestone === null ? null : { id: requireInt(milestone, "id"), title: requireString(milestone, "title") };
+      return (current?.id ?? null) === started ? null : { field: "milestone", current };
+    });
     await this.updateIssue(projectId, iid, { milestone_id: milestoneId ?? 0 });
   }
 
@@ -925,17 +961,44 @@ export class GitLabClient {
   }
 
   /** Sets the due date (`YYYY-MM-DD`); null clears it. */
-  async updateDueDate(projectId: number, iid: number, dueDate: string | null): Promise<void> {
+  async updateDueDate(
+    projectId: number,
+    iid: number,
+    dueDate: string | null,
+    expected?: Expected<string | null>,
+  ): Promise<void> {
+    await this.assertUnchanged(projectId, iid, expected, (raw, started): IssueConflict | null => {
+      const current = optString(raw, "due_date");
+      return current === started ? null : { field: "due_date", current };
+    });
     await this.updateIssue(projectId, iid, { due_date: dueDate });
   }
 
   /** Sets the title. */
-  async updateTitle(projectId: number, iid: number, title: string): Promise<void> {
+  async updateTitle(
+    projectId: number,
+    iid: number,
+    title: string,
+    expected?: Expected<string>,
+  ): Promise<void> {
+    await this.assertUnchanged(projectId, iid, expected, (raw, started): IssueConflict | null => {
+      const current = requireString(raw, "title").trim();
+      return current === started ? null : { field: "title", current };
+    });
     await this.updateIssue(projectId, iid, { title });
   }
 
   /** Sets the weight (paid tiers only); null clears it. */
-  async updateWeight(projectId: number, iid: number, weight: number | null): Promise<void> {
+  async updateWeight(
+    projectId: number,
+    iid: number,
+    weight: number | null,
+    expected?: Expected<number | null>,
+  ): Promise<void> {
+    await this.assertUnchanged(projectId, iid, expected, (raw, started): IssueConflict | null => {
+      const current = optInt(raw, "weight");
+      return current === started ? null : { field: "weight", current };
+    });
     await this.updateIssue(projectId, iid, { weight });
   }
 
@@ -1079,6 +1142,24 @@ export class GitLabClient {
 
   private async updateIssue(projectId: number, iid: number, data: JsonObject): Promise<void> {
     await this.request("PUT", `/api/v4/projects/${projectId}/issues/${iid}`, { json: data, retry: false });
+  }
+
+  /**
+   * Reads the issue and lets `conflictOf` compare the one field the editor
+   * started from; a returned conflict is thrown. Without `expected` nothing is
+   * read. The write that follows is a separate request, so a change landing in
+   * between is not detected.
+   */
+  private async assertUnchanged<T>(
+    projectId: number,
+    iid: number,
+    expected: Expected<T> | undefined,
+    conflictOf: (raw: JsonObject, started: T) => IssueConflict | null,
+  ): Promise<void> {
+    if (expected === undefined) return;
+    const raw = await this.getRawIssue(projectId, iid);
+    const conflict = parsed(() => conflictOf(raw, expected.value));
+    if (conflict !== null) throw new IssueFieldConflictError(conflict);
   }
 
   private async getRawIssue(projectId: number, iid: number): Promise<JsonObject> {
@@ -1350,6 +1431,12 @@ export class GitLabClient {
         })
       : null;
     return { development, participants };
+  }
+
+  private parseAssignees(raw: JsonObject): IssueMember[] {
+    return (Array.isArray(raw.assignees) ? raw.assignees : []).map((user: unknown) =>
+      this.parseMember(objectOrThrow(user)),
+    );
   }
 
   private parseMember(raw: JsonObject): IssueMember {

@@ -57,6 +57,39 @@ describe("VsCodeBridgeTransport", () => {
     expect(err).toMatchObject({ status: 422, message: "1 problem needs fixing", problems });
   });
 
+  it("keeps the conflict of a refused issue write", async () => {
+    const conflict = { field: "title", current: "Theirs" } as const;
+    const updateIssueTitle = vi.fn().mockRejectedValue(new ApiError("Changed.", 409, [], conflict));
+    const bus = loopback((req) => handleRpcRequest({ updateIssueTitle }, req));
+    const transport = new VsCodeBridgeTransport(bus.post, bus.onMessage);
+
+    const err = await transport.updateIssueTitle(1, 2, "Mine", "Old").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ status: 409, conflict });
+  });
+
+  it("wraps the expected value so none differs from not sent", async () => {
+    const calls: unknown[][] = [];
+    const record = (...params: unknown[]) => {
+      calls.push(params);
+      return Promise.resolve({});
+    };
+    const bus = loopback((req) =>
+      handleRpcRequest({ updateIssueMilestone: record, updateIssueWeight: record }, req),
+    );
+    const transport = new VsCodeBridgeTransport(bus.post, bus.onMessage);
+
+    await transport.updateIssueMilestone(1, 2, 7, null);
+    await transport.updateIssueWeight(1, 2, 3);
+    await transport.updateIssueWeight(1, 2, 3, 4);
+
+    expect(calls).toEqual([
+      [1, 2, 7, { value: null }, null],
+      [1, 2, 3, null, null],
+      [1, 2, 3, { value: 4 }, null],
+    ]);
+  });
+
   it("reports unknown methods and plain errors as failures", async () => {
     const fetchRules = vi.fn().mockRejectedValue(new Error("boom"));
     const bus = loopback((req) => handleRpcRequest({ fetchRules }, req));
@@ -312,12 +345,12 @@ describe("GitLab token forwarding", () => {
       fetchProjectMembers: [1, "ad", "glpat-me"],
       fetchProjectMilestones: [1, "glpat-me"],
       previewIssueMarkdown: [1, "# hi", "glpat-me"],
-      updateIssueAssignees: [1, 2, [5], "glpat-me"],
-      updateIssueMilestone: [1, 2, null, "glpat-me"],
+      updateIssueAssignees: [1, 2, [5], null, "glpat-me"],
+      updateIssueMilestone: [1, 2, null, null, "glpat-me"],
       updateIssueState: [1, 2, "reopen", "glpat-me"],
-      updateIssueDueDate: [1, 2, "2030-05-06", "glpat-me"],
-      updateIssueTitle: [1, 2, "Renamed", "glpat-me"],
-      updateIssueWeight: [1, 2, null, "glpat-me"],
+      updateIssueDueDate: [1, 2, "2030-05-06", null, "glpat-me"],
+      updateIssueTitle: [1, 2, "Renamed", null, "glpat-me"],
+      updateIssueWeight: [1, 2, null, null, "glpat-me"],
       addIssueLink: [1, 2, 3, 4, "relates_to", "glpat-me"],
       removeIssueLink: [1, 2, 55, "glpat-me"],
       addChildItem: [1, 2, 6, "glpat-me"],

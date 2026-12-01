@@ -126,6 +126,57 @@ describe("remote handlers: forwarding", () => {
     ]);
   });
 
+  it("sends the value the editor started from as expected_* and nothing when none is given", async () => {
+    const s = server({ api_version: "1" });
+    const handlers = createRemoteHandlers({ baseUrl: SERVER, fetch: s.fetch, token: "profile-pat" });
+
+    await handlers.updateIssueAssignees(1, 2, [5], { value: [6] });
+    await handlers.updateIssueMilestone(1, 2, null, { value: 31 });
+    await handlers.updateIssueDueDate(1, 2, "2025-03-04", { value: null });
+    await handlers.updateIssueTitle(1, 2, " New ", { value: " Old " });
+    await handlers.updateIssueWeight(1, 2, 3, { value: null });
+    await handlers.updateIssueWeight(1, 2, 3, null);
+
+    const requests = s.calls.filter((c) => !c.url.endsWith("/api/health"));
+    expect(requests.map((c) => c.body)).toEqual([
+      { assignee_ids: [5], expected_assignee_ids: [6] },
+      { milestone_id: null, expected_milestone_id: 31 },
+      { due_date: "2025-03-04", expected_due_date: null },
+      { title: "New", expected_title: "Old" },
+      { weight: 3, expected_weight: null },
+      { weight: 3 },
+    ]);
+  });
+
+  it("keeps the conflict of a 409 and drops one that is malformed", async () => {
+    const conflict = { field: "milestone", current: { id: 5, title: "Sprint 5" } };
+    const answer = (detail: unknown) =>
+      createRemoteHandlers({
+        baseUrl: SERVER,
+        fetch: server({ api_version: "1" }, () => json({ detail }, 409)).fetch,
+        token: "profile-pat",
+      });
+
+    await expect(
+      answer({ message: "This field was changed in GitLab since you opened it.", conflict }).updateIssueMilestone(1, 2, null),
+    ).rejects.toMatchObject({ status: 409, message: "This field was changed in GitLab since you opened it.", conflict });
+    for (const bad of [
+      { field: "state", current: 1 },
+      { field: "milestone", current: { id: "5", title: "S" } },
+      { field: "milestone", current: 5 },
+      { field: "assignees", current: [{ id: 5 }] },
+      { field: "weight", current: "5" },
+      { field: "due_date", current: 20300101 },
+      { field: "title", current: null },
+    ]) {
+      const malformed = await answer({ message: "x", conflict: bad })
+        .updateIssueMilestone(1, 2, null)
+        .catch((e: unknown) => e);
+      expect(malformed, JSON.stringify(bad)).toMatchObject({ status: 409, message: "x" });
+      expect((malformed as { conflict?: unknown }).conflict).toBeUndefined();
+    }
+  });
+
   it("forwards note replies, edits, deletes and older-note reads to the server paths with the token", async () => {
     const s = server({ api_version: "1" });
     const handlers = createRemoteHandlers({ baseUrl: SERVER, fetch: s.fetch, token: "profile-pat" });
@@ -486,6 +537,12 @@ describe("remote handlers: argument validation", () => {
       handlers.updateIssueWeight(1, 2, -1),
       handlers.updateIssueWeight(1, 2, 1.5),
       handlers.updateIssueWeight(1, 2, "3" as never),
+      handlers.updateIssueAssignees(1, 2, [5], { value: [0] }),
+      handlers.updateIssueMilestone(1, 2, null, { value: 0 }),
+      handlers.updateIssueDueDate(1, 2, null, { value: "2025-02-30" }),
+      handlers.updateIssueTitle(1, 2, "New", { value: "" }),
+      handlers.updateIssueWeight(1, 2, null, { value: -1 }),
+      handlers.updateIssueWeight(1, 2, null, "3" as never),
       handlers.addIssueLink(1, 2, 0, 4, "relates_to"),
       handlers.addIssueLink(1, 2, 1, 4, "duplicates" as never),
       handlers.removeIssueLink(1, 2, "5" as never),

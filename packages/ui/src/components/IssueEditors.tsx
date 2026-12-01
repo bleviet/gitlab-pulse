@@ -15,7 +15,14 @@ import {
   previewIssueMarkdown,
 } from "../lib/api";
 import { clearDraft, loadDescriptionDraft, saveDescriptionDraft } from "../lib/drafts";
-import type { IssueEditState, IssueItem, IssueMember, IssueMilestone, LinkType } from "../lib/types";
+import type {
+  IssueConflict,
+  IssueEditState,
+  IssueItem,
+  IssueMember,
+  IssueMilestone,
+  LinkType,
+} from "../lib/types";
 import { ReferenceTextarea } from "./ReferenceTextarea";
 
 function errorMessage(err: unknown, fallback: string): string {
@@ -23,6 +30,91 @@ function errorMessage(err: unknown, fallback: string): string {
 }
 
 const SEARCH_DELAY_MS = 250;
+
+/** What GitLab has now, for "Changed in GitLab to ... since you opened this." */
+function describeConflict(conflict: IssueConflict): string {
+  switch (conflict.field) {
+    case "assignees":
+      return conflict.current.length === 0
+        ? "no assignee"
+        : conflict.current.map((member) => `@${member.username}`).join(", ");
+    case "milestone":
+      return conflict.current === null ? "no milestone" : conflict.current.title;
+    case "due_date":
+      return conflict.current ?? "no due date";
+    case "weight":
+      return conflict.current === null ? "no weight" : String(conflict.current);
+    case "title":
+      return `"${conflict.current}"`;
+  }
+}
+
+interface ConflictSaveOptions<V, E> {
+  /** The value the editor started from; sent as `expected` with every first save. */
+  started: E;
+  apply: (value: V, expected: E) => Promise<void>;
+  failure: string;
+  /** The `expected` a conflict's current value stands for; undefined when the conflict is another field's. */
+  expectedOf: (conflict: IssueConflict) => E | undefined;
+}
+
+/**
+ * Saves one field with its conflict check. A refusal because someone else changed the field
+ * keeps the editor open with `conflict`; `applyAnyway` sends the same value again against what
+ * GitLab has now. Any other refusal is `error`.
+ */
+function useConflictSave<V, E>({ started, apply, failure, expectedOf }: ConflictSaveOptions<V, E>) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [conflict, setConflict] = useState<IssueConflict | null>(null);
+  const attempt = useRef<{ value: V } | null>(null);
+
+  const run = async (value: V, expected: E) => {
+    attempt.current = { value };
+    setBusy(true);
+    setError(null);
+    setConflict(null);
+    try {
+      await apply(value, expected);
+    } catch (err) {
+      const changed = err instanceof ApiError && err.status === 409 ? err.conflict : undefined;
+      if (changed !== undefined && expectedOf(changed) !== undefined) setConflict(changed);
+      else setError(errorMessage(err, failure));
+      setBusy(false);
+    }
+  };
+
+  const applyAnyway = () => {
+    const expected = conflict === null ? undefined : expectedOf(conflict);
+    if (expected !== undefined && attempt.current !== null) void run(attempt.current.value, expected);
+  };
+
+  return { busy, error, conflict, save: (value: V) => run(value, started), applyAnyway };
+}
+
+interface ConflictNoticeProps {
+  conflict: IssueConflict;
+  busy: boolean;
+  /** Drops the edit and shows what GitLab has. */
+  onUseTheirs: () => void;
+  onApplyAnyway: () => void;
+}
+
+function ConflictNotice({ conflict, busy, onUseTheirs, onApplyAnyway }: ConflictNoticeProps) {
+  return (
+    <div className="issue-drawer-row">
+      <span className="issue-drawer-error" role="alert">
+        Changed in GitLab to {describeConflict(conflict)} since you opened this.
+      </span>
+      <button type="button" className="issue-drawer-link" disabled={busy} onClick={onUseTheirs}>
+        Use theirs
+      </button>
+      <button type="button" className="issue-drawer-link" disabled={busy} onClick={onApplyAnyway}>
+        Apply mine anyway
+      </button>
+    </div>
+  );
+}
 
 interface EditorButtonsProps {
   busy: boolean;
@@ -52,20 +144,28 @@ function EditorButtons({ busy, unchanged, onCancel, onApply }: EditorButtonsProp
 interface AssigneePickerProps {
   projectId: number;
   current: IssueMember[];
-  onApply: (assigneeIds: number[]) => Promise<void>;
+  /** `expected` is the assignee ids the picker opened with. */
+  onApply: (assigneeIds: number[], expected: number[]) => Promise<void>;
+  onUseTheirs: () => void;
   onCancel: () => void;
 }
 
 /** Multi-select over the project's members. GitLab decides how many assignees an issue keeps. */
-export function AssigneePicker({ projectId, current, onApply, onCancel }: AssigneePickerProps) {
+export function AssigneePicker({ projectId, current, onApply, onUseTheirs, onCancel }: AssigneePickerProps) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<IssueMember[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Map<number, IssueMember>>(
     () => new Map(current.map((member) => [member.id, member])),
   );
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [started] = useState(() => current.map((member) => member.id));
+  const { busy, error, conflict, save, applyAnyway } = useConflictSave({
+    started,
+    apply: onApply,
+    failure: "Could not update assignees",
+    expectedOf: (changed) =>
+      changed.field === "assignees" ? changed.current.map((member) => member.id) : undefined,
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -109,17 +209,10 @@ export function AssigneePicker({ projectId, current, onApply, onCancel }: Assign
     });
   };
 
-  const handleApply = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      // GitLab Free keeps only the first id, so newly ticked members go first and a reassign keeps the new person.
-      const added = Array.from(selected.keys()).filter((id) => !currentIds.includes(id));
-      await onApply([...added, ...currentIds.filter((id) => selected.has(id))]);
-    } catch (err) {
-      setError(errorMessage(err, "Could not update assignees"));
-      setBusy(false);
-    }
+  const handleApply = () => {
+    // GitLab Free keeps only the first id, so newly ticked members go first and a reassign keeps the new person.
+    const added = Array.from(selected.keys()).filter((id) => !currentIds.includes(id));
+    return save([...added, ...currentIds.filter((id) => selected.has(id))]);
   };
 
   return (
@@ -157,10 +250,9 @@ export function AssigneePicker({ projectId, current, onApply, onCancel }: Assign
           </li>
         ))}
       </ul>
-      {error && (
-        <span className="issue-drawer-error" role="alert">
-          {error}
-        </span>
+      <FormError message={error} />
+      {conflict && (
+        <ConflictNotice conflict={conflict} busy={busy} onUseTheirs={onUseTheirs} onApplyAnyway={applyAnyway} />
       )}
       <EditorButtons
         busy={busy}
@@ -177,7 +269,9 @@ interface MilestonePickerProps {
   currentId: number | null;
   /** Shown when the current milestone is not among the listed ones. */
   currentTitle: string | null;
-  onApply: (milestoneId: number | null) => Promise<void>;
+  /** `expected` is the milestone id the picker opened with. */
+  onApply: (milestoneId: number | null, expected: number | null) => Promise<void>;
+  onUseTheirs: () => void;
   onCancel: () => void;
 }
 
@@ -196,13 +290,19 @@ export function MilestonePicker({
   currentId,
   currentTitle,
   onApply,
+  onUseTheirs,
   onCancel,
 }: MilestonePickerProps) {
   const [milestones, setMilestones] = useState<IssueMilestone[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selected, setSelected] = useState<number | null>(currentId);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [started] = useState(currentId);
+  const { busy, error, conflict, save, applyAnyway } = useConflictSave({
+    started,
+    apply: onApply,
+    failure: "Could not update the milestone",
+    expectedOf: (changed) => (changed.field === "milestone" ? (changed.current?.id ?? null) : undefined),
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -222,17 +322,6 @@ export function MilestonePicker({
   const closed = (milestones ?? []).filter((m) => m.state === "closed");
   const unlisted =
     currentId !== null && milestones !== null && !milestones.some((m) => m.id === currentId);
-
-  const handleApply = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      await onApply(selected);
-    } catch (err) {
-      setError(errorMessage(err, "Could not update the milestone"));
-      setBusy(false);
-    }
-  };
 
   return (
     <div className="issue-edit-panel" role="group" aria-label="Edit milestone">
@@ -274,50 +363,57 @@ export function MilestonePicker({
           </optgroup>
         )}
       </select>
-      {error && (
-        <span className="issue-drawer-error" role="alert">
-          {error}
-        </span>
+      <FormError message={error} />
+      {conflict && (
+        <ConflictNotice conflict={conflict} busy={busy} onUseTheirs={onUseTheirs} onApplyAnyway={applyAnyway} />
       )}
       <EditorButtons
         busy={busy}
         unchanged={selected === currentId}
         onCancel={onCancel}
-        onApply={() => void handleApply()}
+        onApply={() => void save(selected)}
       />
     </div>
   );
 }
 
-interface ValueEditorProps {
+interface ValueEditorProps<E> {
   label: string;
   inputProps: InputHTMLAttributes<HTMLInputElement>;
   /** The saved value as the input shows it; "" when none. */
   current: string;
   /** The value to send for the typed text, or null when it is not valid. */
   parse: (text: string) => string | number | null;
-  onApply: (value: string | number | null) => Promise<void>;
+  /** `expected` is the value the editor opened with. */
+  onApply: (value: string | number | null, expected: E) => Promise<void>;
+  onUseTheirs: () => void;
   onCancel: () => void;
   failure: string;
+  started: E;
+  expectedOf: (conflict: IssueConflict) => E | undefined;
 }
 
 /** One input with Apply, Clear (sends null) and Cancel, for a single optional field. */
-function ValueEditor({ label, inputProps, current, parse, onApply, onCancel, failure }: ValueEditorProps) {
+function ValueEditor<E>({
+  label,
+  inputProps,
+  current,
+  parse,
+  onApply,
+  onUseTheirs,
+  onCancel,
+  failure,
+  started,
+  expectedOf,
+}: ValueEditorProps<E>) {
   const [text, setText] = useState(current);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, conflict, save, applyAnyway } = useConflictSave({
+    started,
+    apply: onApply,
+    failure,
+    expectedOf,
+  });
   const parsed = parse(text);
-
-  const submit = async (value: string | number | null) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await onApply(value);
-    } catch (err) {
-      setError(errorMessage(err, failure));
-      setBusy(false);
-    }
-  };
 
   return (
     <div className="issue-edit-panel" role="group" aria-label={`Edit ${label.toLowerCase()}`}>
@@ -329,10 +425,9 @@ function ValueEditor({ label, inputProps, current, parse, onApply, onCancel, fai
         disabled={busy}
         onChange={(e) => setText(e.target.value)}
       />
-      {error && (
-        <span className="issue-drawer-error" role="alert">
-          {error}
-        </span>
+      <FormError message={error} />
+      {conflict && (
+        <ConflictNotice conflict={conflict} busy={busy} onUseTheirs={onUseTheirs} onApplyAnyway={applyAnyway} />
       )}
       <div className="issue-drawer-row">
         <button type="button" className="pulse-btn-secondary" onClick={onCancel} disabled={busy}>
@@ -342,7 +437,7 @@ function ValueEditor({ label, inputProps, current, parse, onApply, onCancel, fai
           type="button"
           className="pulse-btn-secondary"
           disabled={busy || current === ""}
-          onClick={() => void submit(null)}
+          onClick={() => void save(null)}
         >
           Clear
         </button>
@@ -350,7 +445,7 @@ function ValueEditor({ label, inputProps, current, parse, onApply, onCancel, fai
           type="button"
           className="pulse-btn-primary"
           disabled={busy || parsed === null || text === current}
-          onClick={() => void submit(parsed)}
+          onClick={() => void save(parsed)}
         >
           {busy ? "Saving..." : "Apply"}
         </button>
@@ -361,18 +456,24 @@ function ValueEditor({ label, inputProps, current, parse, onApply, onCancel, fai
 
 interface DueDateEditorProps {
   current: string | null;
-  onApply: (dueDate: string | null) => Promise<void>;
+  /** `expected` is the due date the editor opened with. */
+  onApply: (dueDate: string | null, expected: string | null) => Promise<void>;
+  onUseTheirs: () => void;
   onCancel: () => void;
 }
 
-export function DueDateEditor({ current, onApply, onCancel }: DueDateEditorProps) {
+export function DueDateEditor({ current, onApply, onUseTheirs, onCancel }: DueDateEditorProps) {
+  const [started] = useState(current);
   return (
     <ValueEditor
       label="Due date"
       inputProps={{ type: "date" }}
       current={current ?? ""}
       parse={(text) => (text === "" ? null : text)}
-      onApply={(value) => onApply(value === null ? null : String(value))}
+      started={started}
+      expectedOf={(changed) => (changed.field === "due_date" ? changed.current : undefined)}
+      onApply={(value, expected) => onApply(value === null ? null : String(value), expected)}
+      onUseTheirs={onUseTheirs}
       onCancel={onCancel}
       failure="Could not update the due date"
     />
@@ -381,18 +482,24 @@ export function DueDateEditor({ current, onApply, onCancel }: DueDateEditorProps
 
 interface WeightEditorProps {
   current: number | null;
-  onApply: (weight: number | null) => Promise<void>;
+  /** `expected` is the weight the editor opened with. */
+  onApply: (weight: number | null, expected: number | null) => Promise<void>;
+  onUseTheirs: () => void;
   onCancel: () => void;
 }
 
-export function WeightEditor({ current, onApply, onCancel }: WeightEditorProps) {
+export function WeightEditor({ current, onApply, onUseTheirs, onCancel }: WeightEditorProps) {
+  const [started] = useState(current);
   return (
     <ValueEditor
       label="Weight"
       inputProps={{ type: "number", min: 0, step: 1 }}
       current={current === null ? "" : String(current)}
       parse={(text) => (/^\d+$/.test(text) ? Number(text) : null)}
-      onApply={(value) => onApply(value === null ? null : Number(value))}
+      started={started}
+      expectedOf={(changed) => (changed.field === "weight" ? changed.current : undefined)}
+      onApply={(value, expected) => onApply(value === null ? null : Number(value), expected)}
+      onUseTheirs={onUseTheirs}
       onCancel={onCancel}
       failure="Could not update the weight"
     />
@@ -401,15 +508,22 @@ export function WeightEditor({ current, onApply, onCancel }: WeightEditorProps) 
 
 interface TitleEditorProps {
   current: string;
-  onApply: (title: string) => Promise<void>;
+  /** `expected` is the title the editor opened with. */
+  onApply: (title: string, expected: string) => Promise<void>;
+  onUseTheirs: () => void;
   onCancel: () => void;
 }
 
 /** The issue title in an input: Enter saves, Escape cancels. GitLab titles run 1 to 255 characters. */
-export function TitleEditor({ current, onApply, onCancel }: TitleEditorProps) {
+export function TitleEditor({ current, onApply, onUseTheirs, onCancel }: TitleEditorProps) {
   const [text, setText] = useState(current);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [started] = useState(current);
+  const { busy, error, conflict, save, applyAnyway } = useConflictSave({
+    started,
+    apply: onApply,
+    failure: "Could not update the title",
+    expectedOf: (changed) => (changed.field === "title" ? changed.current : undefined),
+  });
   const inputRef = useRef<HTMLInputElement>(null);
   const title = text.trim();
   const unchanged = title === "" || title === current;
@@ -421,14 +535,7 @@ export function TitleEditor({ current, onApply, onCancel }: TitleEditorProps) {
 
   const submit = async () => {
     if (busy || unchanged) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await onApply(title);
-    } catch (err) {
-      setError(errorMessage(err, "Could not update the title"));
-      setBusy(false);
-    }
+    await save(title);
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -456,6 +563,9 @@ export function TitleEditor({ current, onApply, onCancel }: TitleEditorProps) {
         onKeyDown={handleKeyDown}
       />
       <FormError message={error} />
+      {conflict && (
+        <ConflictNotice conflict={conflict} busy={busy} onUseTheirs={onUseTheirs} onApplyAnyway={applyAnyway} />
+      )}
       <EditorButtons busy={busy} unchanged={unchanged} onCancel={onCancel} onApply={() => void submit()} />
     </div>
   );

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { boundedText, commentBody, discussionId, idList, issueTitle, linkType, notesCursor, optionalDate, optionalId, optionalWeight, stateEvent, timestamp } from "../../src/host/checks.js";
+import { boundedText, commentBody, discussionId, expectedArg, idList, issueTitle, linkType, notesCursor, optionalDate, optionalId, optionalWeight, stateEvent, timestamp } from "../../src/host/checks.js";
 import { httpUrl } from "../../src/host/checks.js";
 
 describe("httpUrl", () => {
@@ -36,6 +36,16 @@ describe("issue editor arguments", () => {
     expect(idList([3, 1], "ids")).toEqual([3, 1]);
     for (const value of ["1", [0], [-1], [1.5], ["1"], [1, 1], null, Array.from({ length: 101 }, (_, i) => i + 1)]) {
       rejects(() => idList(value, "ids"));
+    }
+  });
+
+  it("unwraps the optional expected value and checks it like the new value", () => {
+    expect(expectedArg(undefined, (v) => optionalId(v, "id"))).toBeUndefined();
+    expect(expectedArg(null, (v) => optionalId(v, "id"))).toBeUndefined();
+    expect(expectedArg({ value: null }, (v) => optionalId(v, "id"))).toEqual({ value: null });
+    expect(expectedArg({ value: 4 }, (v) => optionalId(v, "id"))).toEqual({ value: 4 });
+    for (const value of [{}, { value: 0 }, { value: undefined }, 4, "4", [4]]) {
+      rejects(() => expectedArg(value, (v) => optionalId(v, "id")));
     }
   });
 

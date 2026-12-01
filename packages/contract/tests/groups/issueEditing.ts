@@ -3,14 +3,79 @@ import { describe, expect, it } from "vitest";
 import { USER_TOKEN } from "../../src/dataset.js";
 import { asObject, expectDetail, expectReply } from "../../src/context.js";
 import type { Ctx } from "../../src/context.js";
+import type { IssuePatch } from "../../src/mockGitLab.js";
 import { arr, issueDetail, issueEditState, issueMember, issueMilestone, obj, str, validationError } from "../../src/shapes.js";
 
 const TOKEN = "X-GitLab-Token";
 const user = { [TOKEN]: USER_TOKEN };
 const NEED_TOKEN = "A personal GitLab access token is required for this action.";
 const STALE = "This issue was changed in GitLab since you opened it. Reload to see the latest version.";
+const FIELD_CHANGED = "This field was changed in GitLab since you opened it.";
 const ISSUE = "/api/gitlab/projects/99/issues/3";
 const PROJECT = "/api/gitlab/projects/99";
+
+/** What issue 99#3 looks like when the conflict tests start, whatever the earlier tests wrote. */
+const STARTED: IssuePatch = {
+  assigneeUsername: "alice",
+  milestoneId: 5001,
+  dueDate: null,
+  weight: null,
+  title: "Add dark mode",
+};
+
+/** One field's write, the value the editor started from, someone else's change, and what GitLab then has. */
+interface FieldCase {
+  route: string;
+  body: Record<string, unknown>;
+  expected: Record<string, unknown>;
+  change: IssuePatch;
+  conflict: { field: string; current: unknown };
+  /** `expected` after "Apply mine anyway": the value GitLab reported. */
+  anyway: Record<string, unknown>;
+}
+
+const FIELD_CASES: FieldCase[] = [
+  {
+    route: "assignees",
+    body: { assignee_ids: [3] },
+    expected: { expected_assignee_ids: [2] },
+    change: { assigneeUsername: "carol" },
+    conflict: { field: "assignees", current: [{ id: 4, username: "carol", name: "Carol Example" }] },
+    anyway: { expected_assignee_ids: [4] },
+  },
+  {
+    route: "milestone",
+    body: { milestone_id: null },
+    expected: { expected_milestone_id: 5001 },
+    change: { milestoneId: 5002 },
+    conflict: { field: "milestone", current: { id: 5002, title: "v0.9" } },
+    anyway: { expected_milestone_id: 5002 },
+  },
+  {
+    route: "due-date",
+    body: { due_date: "2030-05-06" },
+    expected: { expected_due_date: null },
+    change: { dueDate: "2030-01-01" },
+    conflict: { field: "due_date", current: "2030-01-01" },
+    anyway: { expected_due_date: "2030-01-01" },
+  },
+  {
+    route: "weight",
+    body: { weight: 3 },
+    expected: { expected_weight: null },
+    change: { weight: 5 },
+    conflict: { field: "weight", current: 5 },
+    anyway: { expected_weight: 5 },
+  },
+  {
+    route: "title",
+    body: { title: "Mine" },
+    expected: { expected_title: "Add dark mode" },
+    change: { title: "Theirs" },
+    conflict: { field: "title", current: "Theirs" },
+    anyway: { expected_title: "Theirs" },
+  },
+];
 
 /** Editing assignees, milestone, state, due date, title, weight and description with the user's own token. */
 export function issueEditing(ctx: () => Ctx): void {
@@ -286,6 +351,39 @@ export function issueEditing(ctx: () => Ctx): void {
       expect(mock.requests.slice(since).filter((r) => r.method === "PUT")).toEqual([]);
     });
 
+    it.each(FIELD_CASES)(
+      "answers 409 with the current $route value and writes nothing when it changed since the editor opened",
+      async ({ route, body, expected, change, conflict, anyway }) => {
+        const { anon, mock } = ctx();
+        mock.updateIssue(99, 3, STARTED);
+        mock.updateIssue(99, 3, change);
+        const since = mock.requests.length;
+        const refused = await anon.put(`${ISSUE}/${route}`, { ...body, ...expected }, { headers: user });
+        expect(refused.status).toBe(409);
+        expect(refused.json).toMatchObject({ detail: { message: FIELD_CHANGED, conflict } });
+        expect(mock.requests.slice(since).filter((r) => r.method === "PUT")).toEqual([]);
+
+        // "Apply mine anyway" sends the same value against what GitLab reported.
+        expectReply(await anon.put(`${ISSUE}/${route}`, { ...body, ...anyway }, { headers: user }), 200, issueDetail);
+        expect(mock.requests.slice(since).filter((r) => r.method === "PUT")).toHaveLength(1);
+      },
+    );
+
+    it.each(FIELD_CASES)(
+      "writes the $route value when the expected value still matches and when none is sent",
+      async ({ route, body, expected }) => {
+        const { anon, mock } = ctx();
+        mock.updateIssue(99, 3, STARTED);
+        const since = mock.requests.length;
+        expectReply(await anon.put(`${ISSUE}/${route}`, { ...body, ...expected }, { headers: user }), 200, issueDetail);
+        mock.updateIssue(99, 3, STARTED);
+        expectReply(await anon.put(`${ISSUE}/${route}`, body, { headers: user }), 200, issueDetail);
+        const puts = mock.requests.slice(since).filter((r) => r.method === "PUT");
+        expect(puts).toHaveLength(2);
+        for (const put of puts) expect(Object.keys(asObject(put.body)).filter((k) => k.startsWith("expected_"))).toEqual([]);
+      },
+    );
+
     it("validates request bodies with a 422 before calling GitLab", async () => {
       const { anon, mock } = ctx();
       const since = mock.requests.length;
@@ -304,6 +402,12 @@ export function issueEditing(ctx: () => Ctx): void {
         ["PUT", `${ISSUE}/title`, {}],
         ["PUT", `${ISSUE}/weight`, { weight: -1 }],
         ["PUT", `${ISSUE}/weight`, { weight: 1.5 }],
+        ["PUT", `${ISSUE}/assignees`, { assignee_ids: [2], expected_assignee_ids: "2" }],
+        ["PUT", `${ISSUE}/assignees`, { assignee_ids: [2], expected_assignee_ids: [0] }],
+        ["PUT", `${ISSUE}/milestone`, { milestone_id: null, expected_milestone_id: 0 }],
+        ["PUT", `${ISSUE}/due-date`, { due_date: null, expected_due_date: "2025-02-30" }],
+        ["PUT", `${ISSUE}/title`, { title: "x", expected_title: "" }],
+        ["PUT", `${ISSUE}/weight`, { weight: null, expected_weight: -1 }],
         ["POST", `${ISSUE}/links`, { target_project_id: 99, target_issue_iid: 4, link_type: "duplicates" }],
         ["POST", `${ISSUE}/links`, { target_project_id: 0, target_issue_iid: 4, link_type: "relates_to" }],
         ["DELETE", `${ISSUE}/links/0`, undefined],

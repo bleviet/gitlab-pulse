@@ -21,8 +21,10 @@ export function toHttpError(error: unknown): unknown {
   const status = error.status as HttpError["status"];
   return new HttpError(
     status,
-    error.problems === undefined
-      ? error.message
-      : { message: error.message, problems: error.problems.map((p) => ({ path: p.path, message: p.message })) },
+    error.conflict !== undefined
+      ? { message: error.message, conflict: error.conflict }
+      : error.problems === undefined
+        ? error.message
+        : { message: error.message, problems: error.problems.map((p) => ({ path: p.path, message: p.message })) },
   );
 }

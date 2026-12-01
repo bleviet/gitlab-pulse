@@ -4,6 +4,7 @@
  * path, or an HTTP URL. A bad value is a 422 `HostError`.
  */
 
+import type { Expected } from "../gitlab/types.js";
 import { invalidArgument } from "./errors.js";
 import { asObject, field } from "./parse.js";
 import type { Issue } from "./parse.js";
@@ -49,6 +50,18 @@ export function idList(value: unknown, label: string): number[] {
 /** A positive id, or null for "none". */
 export function optionalId(value: unknown, label: string): number | null {
   return value === null ? null : positiveId(value, label);
+}
+
+/**
+ * The optional `expected` of an issue write: null or undefined (no conflict
+ * check) or `{ value }`, with `value` checked like the new value.
+ */
+export function expectedArg<T>(value: unknown, check: (value: unknown) => T): Expected<T> | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "object" || Array.isArray(value) || !("value" in value)) {
+    throw invalidArgument("The expected value must be an object with a value.");
+  }
+  return { value: check(value.value) };
 }
 
 /** "close" or "reopen", GitLab's `state_event` values. */

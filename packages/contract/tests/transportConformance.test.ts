@@ -48,7 +48,7 @@ import { VsCodeBridgeTransport, handleRpcRequest } from "../../ui/src/lib/bridge
 import type { PulseRpcResponse } from "../../ui/src/lib/bridge";
 import { ApiError, HttpTransport } from "../../ui/src/lib/transport";
 import type { PulseHostEvent, PulseTransport } from "../../ui/src/lib/transport";
-import type { RuleProblem, RuleSetBody } from "../../ui/src/lib/types";
+import type { IssueConflict, RuleProblem, RuleSetBody } from "../../ui/src/lib/types";
 import { SECRETS, SERVER_TOKEN, USER_TOKEN } from "../src/dataset.js";
 import { MockGitLab } from "../src/mockGitLab.js";
 import { normalize } from "../src/normalize.js";
@@ -123,7 +123,7 @@ const NO_ERROR_PATH: ReadonlySet<Method> = new Set([
 
 type Outcome =
   | { ok: true; value: unknown }
-  | { ok: false; status: number; message: string; problems: RuleProblem[] };
+  | { ok: false; status: number; message: string; problems: RuleProblem[]; conflict?: IssueConflict };
 
 const ok = (value: unknown): Outcome => ({ ok: true, value });
 const fail = (status: number, message: string, problems: RuleProblem[] = []): Outcome => ({
@@ -140,7 +140,13 @@ async function capture(task: () => Promise<unknown>, scrub: (text: string) => st
     return ok(normalize(JSON.parse(scrub(JSON.stringify(value ?? null)))));
   } catch (error) {
     if (error instanceof ApiError) {
-      return { ok: false, status: error.status, message: scrub(error.message), problems: error.problems };
+      return {
+        ok: false,
+        status: error.status,
+        message: scrub(error.message),
+        problems: error.problems,
+        conflict: error.conflict,
+      };
     }
     return fail(-1, `not an ApiError: ${error instanceof Error ? error.stack : String(error)}`);
   }
@@ -307,7 +313,7 @@ interface Case {
   token?: string | null;
   call: (t: PulseTransport) => Promise<unknown>;
   /** The outcome all of http, local and remote must show, checked on top of their equality. */
-  expect: "ok" | { status: number; message?: string | RegExp };
+  expect: "ok" | { status: number; message?: string | RegExp; conflict?: IssueConflict };
   /**
    * An intentional Local-profile difference: what Local does instead, as a
    * function of what the server (http) answered. Local must produce exactly this.
@@ -321,6 +327,7 @@ const BAD_NAME = "Rule set names may only use lowercase letters, digits, '-' and
 const CONFLICT = "These rules were changed by someone else. Reload to see the latest version.";
 const NOT_FOUND_GITLAB = "Not found in GitLab.";
 const STALE_ISSUE = "This issue was changed in GitLab since you opened it. Reload to see the latest version.";
+const FIELD_CHANGED = "This field was changed in GitLab since you opened it.";
 const NOT_AN_IMAGE = "Only image uploads can be shown in GitLab Pulse.";
 const LOCAL_IS_ADMIN = "A Local profile is always admin authenticated: there is no login and no 401 on admin calls.";
 const LOCAL_NO_SERVER_TOKEN = "A Local profile has no server token to fall back to; GitLab calls need the user's token.";
@@ -1273,6 +1280,19 @@ const CASES: Case[] = [
     local: serverWriteFlag(),
   },
   {
+    method: "updateIssueAssignees",
+    title: "answers 409 with the current assignees when they are not those the editor opened with",
+    call: (t) => t.updateIssueAssignees(99, 3, [2], [4]),
+    expect: { status: 409, message: FIELD_CHANGED, conflict: { field: "assignees", current: [] } },
+  },
+  {
+    method: "updateIssueAssignees",
+    title: "assigns when the assignees are still those the editor opened with",
+    call: (t) => t.updateIssueAssignees(99, 3, [2], []),
+    expect: "ok",
+    local: serverWriteFlag(),
+  },
+  {
     method: "updateIssueMilestone",
     title: "answers 401 without a user token",
     token: null,
@@ -1296,6 +1316,19 @@ const CASES: Case[] = [
     method: "updateIssueMilestone",
     title: "clears the milestone",
     call: (t) => t.updateIssueMilestone(99, 3, null),
+    expect: "ok",
+    local: serverWriteFlag(),
+  },
+  {
+    method: "updateIssueMilestone",
+    title: "answers 409 with the current milestone when it is not the one the editor opened with",
+    call: (t) => t.updateIssueMilestone(99, 3, 5001, 5002),
+    expect: { status: 409, message: FIELD_CHANGED, conflict: { field: "milestone", current: null } },
+  },
+  {
+    method: "updateIssueMilestone",
+    title: "sets the milestone when it is still the one the editor opened with (none)",
+    call: (t) => t.updateIssueMilestone(99, 3, 5001, null),
     expect: "ok",
     local: serverWriteFlag(),
   },
@@ -1354,6 +1387,19 @@ const CASES: Case[] = [
     local: serverWriteFlag(),
   },
   {
+    method: "updateIssueDueDate",
+    title: "answers 409 with the current due date when it is not the one the editor opened with",
+    call: (t) => t.updateIssueDueDate(99, 3, "2031-01-01", "2030-05-06"),
+    expect: { status: 409, message: FIELD_CHANGED, conflict: { field: "due_date", current: null } },
+  },
+  {
+    method: "updateIssueDueDate",
+    title: "sets the due date when it is still the one the editor opened with (none)",
+    call: (t) => t.updateIssueDueDate(99, 3, "2031-01-01", null),
+    expect: "ok",
+    local: serverWriteFlag(),
+  },
+  {
     method: "updateIssueTitle",
     title: "answers 401 without a user token",
     token: null,
@@ -1386,6 +1432,25 @@ const CASES: Case[] = [
     local: serverWriteFlag(),
   },
   {
+    method: "updateIssueTitle",
+    title: "answers 409 with the current title when it is not the one the editor opened with",
+    call: (t) => t.updateIssueTitle(99, 3, "Mine", "Old title"),
+    expect: { status: 409, message: FIELD_CHANGED, conflict: { field: "title", current: "Renamed" } },
+  },
+  {
+    method: "updateIssueTitle",
+    title: "answers 422 for an expected title that is empty",
+    call: (t) => t.updateIssueTitle(99, 3, "Mine", "  "),
+    expect: { status: 422 },
+  },
+  {
+    method: "updateIssueTitle",
+    title: "renames when the title is still the one the editor opened with",
+    call: (t) => t.updateIssueTitle(99, 3, "Renamed again", "Renamed"),
+    expect: "ok",
+    local: serverWriteFlag(),
+  },
+  {
     method: "updateIssueWeight",
     title: "answers 401 without a user token",
     token: null,
@@ -1409,6 +1474,19 @@ const CASES: Case[] = [
     method: "updateIssueWeight",
     title: "clears the weight",
     call: (t) => t.updateIssueWeight(99, 3, null),
+    expect: "ok",
+    local: serverWriteFlag(),
+  },
+  {
+    method: "updateIssueWeight",
+    title: "answers 409 with the current weight when it is not the one the editor opened with",
+    call: (t) => t.updateIssueWeight(99, 3, 8, 3),
+    expect: { status: 409, message: FIELD_CHANGED, conflict: { field: "weight", current: null } },
+  },
+  {
+    method: "updateIssueWeight",
+    title: "sets the weight when it is still the one the editor opened with (none)",
+    call: (t) => t.updateIssueWeight(99, 3, 8, null),
     expect: "ok",
     local: serverWriteFlag(),
   },
@@ -1664,6 +1742,9 @@ describe("transport conformance", () => {
       const { status, message } = testCase.expect;
       expect(http, "the case must fail on the server").toMatchObject({ ok: false, status });
       if (message !== undefined && !http.ok) expect(matches(http.message, message), `message: ${http.message}`).toBe(true);
+      if (testCase.expect.conflict !== undefined) {
+        expect(http.ok ? undefined : http.conflict, "the conflict on the server").toEqual(testCase.expect.conflict);
+      }
     }
 
     expect(remote, "remote vs http").toEqual(http);

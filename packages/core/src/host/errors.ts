@@ -4,7 +4,14 @@
  * `apps/server` wraps a `HostError` in its `{"detail": ...}` envelope and the bridge hosts send it over RPC unchanged.
  */
 
-import { GitLabApiError, GitLabRejectionError, ISSUE_CHANGED_MESSAGE, IssueChangedError } from "../gitlab/client.js";
+import {
+  GitLabApiError,
+  GitLabRejectionError,
+  ISSUE_CHANGED_MESSAGE,
+  IssueChangedError,
+  IssueFieldConflictError,
+} from "../gitlab/client.js";
+import type { IssueConflict } from "../gitlab/types.js";
 import {
   InvalidRuleSetNameError,
   RevisionConflictError,
@@ -35,6 +42,8 @@ export class HostError extends Error {
     message: string,
     /** Rule validation problems, for a 422 that lists them. */
     readonly problems?: readonly RuleSetProblem[],
+    /** The field another user changed, for a 409 from an issue write that carried `expected`. */
+    readonly conflict?: IssueConflict,
   ) {
     super(message);
     this.name = "HostError";
@@ -69,6 +78,9 @@ export function mapStoreError(error: unknown): unknown {
 export function mapGitLabError(error: unknown): unknown {
   if (!(error instanceof GitLabApiError)) return error;
   if (error instanceof IssueChangedError) return new HostError(409, ISSUE_CHANGED_MESSAGE);
+  if (error instanceof IssueFieldConflictError) {
+    return new HostError(409, error.detail, undefined, error.conflict);
+  }
   if (error instanceof GitLabRejectionError) return new HostError(422, error.detail);
   const message = PASSTHROUGH_MESSAGES[error.status];
   return message === undefined

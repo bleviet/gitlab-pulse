@@ -1,5 +1,5 @@
 import { getGitLabToken } from "./gitlabToken";
-import { ApiError, type PulseHostEvent, type PulseTransport } from "./transport";
+import { ApiError, parseIssueConflict, type PulseHostEvent, type PulseTransport } from "./transport";
 
 export type { PulseHostEvent };
 import type { DiscoveredProject, PulseHost, Profile } from "./host";
@@ -8,6 +8,7 @@ import type {
   AdminStatusResponse,
   DashboardPayload,
   GitLabUser,
+  IssueConflict,
   IssueDetail,
   IssueEditState,
   IssueLabel,
@@ -28,6 +29,15 @@ import type {
   SyncSchedulerStatus,
 } from "./types";
 
+/** The `expected` value of an issue write on the wire: wrapped so "none" (`null`) differs from "not sent". */
+interface Expected<T> {
+  value: T;
+}
+
+function expectedArg<T>(expected: T | undefined): Expected<T> | null {
+  return expected === undefined ? null : { value: expected };
+}
+
 /** Webview to host request. `method` is a PulseTransport method or a `host.*` method. */
 export interface PulseRpcRequest {
   kind: "pulse-rpc";
@@ -40,6 +50,7 @@ export interface PulseRpcErrorBody {
   message: string;
   status: number;
   problems?: RuleProblem[];
+  conflict?: IssueConflict;
 }
 
 export type PulseRpcResponse =
@@ -165,12 +176,14 @@ export type PulseTransportHandlers = Omit<PulseTransport, GitLabCalls | "subscri
     projectId: number,
     iid: number,
     assigneeIds: number[],
+    expected?: Expected<number[]> | null,
     userToken?: string | null,
   ): Promise<IssueDetail>;
   updateIssueMilestone(
     projectId: number,
     iid: number,
     milestoneId: number | null,
+    expected?: Expected<number | null> | null,
     userToken?: string | null,
   ): Promise<IssueDetail>;
   updateIssueState(
@@ -183,18 +196,21 @@ export type PulseTransportHandlers = Omit<PulseTransport, GitLabCalls | "subscri
     projectId: number,
     iid: number,
     dueDate: string | null,
+    expected?: Expected<string | null> | null,
     userToken?: string | null,
   ): Promise<IssueDetail>;
   updateIssueTitle(
     projectId: number,
     iid: number,
     title: string,
+    expected?: Expected<string> | null,
     userToken?: string | null,
   ): Promise<IssueDetail>;
   updateIssueWeight(
     projectId: number,
     iid: number,
     weight: number | null,
+    expected?: Expected<number | null> | null,
     userToken?: string | null,
   ): Promise<IssueDetail>;
   addIssueLink(
@@ -272,7 +288,7 @@ export async function handleRpcRequest(
   } catch (err) {
     const error: PulseRpcErrorBody =
       err instanceof ApiError
-        ? { message: err.message, status: err.status, problems: err.problems }
+        ? { message: err.message, status: err.status, problems: err.problems, conflict: err.conflict }
         : { message: err instanceof Error ? err.message : "Request failed", status: 500 };
     return { kind: "pulse-rpc-result", id: request.id, ok: false, error };
   }
@@ -393,7 +409,12 @@ export class BridgeRpc {
     }
     const error = isRecord(message.error) ? (message.error as unknown as PulseRpcErrorBody) : null;
     entry.reject(
-      new ApiError(error?.message ?? "Request failed", error?.status ?? 500, error?.problems ?? []),
+      new ApiError(
+        error?.message ?? "Request failed",
+        error?.status ?? 500,
+        error?.problems ?? [],
+        parseIssueConflict(error?.conflict),
+      ),
     );
   }
 }
@@ -586,16 +607,30 @@ export class VsCodeBridgeTransport implements PulseTransport {
     projectId: number,
     iid: number,
     assigneeIds: number[],
+    expected?: number[],
   ): Promise<IssueDetail> {
-    return this.rpc.call("updateIssueAssignees", [projectId, iid, assigneeIds, getGitLabToken()]);
+    return this.rpc.call("updateIssueAssignees", [
+      projectId,
+      iid,
+      assigneeIds,
+      expectedArg(expected),
+      getGitLabToken(),
+    ]);
   }
 
   updateIssueMilestone(
     projectId: number,
     iid: number,
     milestoneId: number | null,
+    expected?: number | null,
   ): Promise<IssueDetail> {
-    return this.rpc.call("updateIssueMilestone", [projectId, iid, milestoneId, getGitLabToken()]);
+    return this.rpc.call("updateIssueMilestone", [
+      projectId,
+      iid,
+      milestoneId,
+      expectedArg(expected),
+      getGitLabToken(),
+    ]);
   }
 
   updateIssueState(
@@ -606,16 +641,44 @@ export class VsCodeBridgeTransport implements PulseTransport {
     return this.rpc.call("updateIssueState", [projectId, iid, stateEvent, getGitLabToken()]);
   }
 
-  updateIssueDueDate(projectId: number, iid: number, dueDate: string | null): Promise<IssueDetail> {
-    return this.rpc.call("updateIssueDueDate", [projectId, iid, dueDate, getGitLabToken()]);
+  updateIssueDueDate(
+    projectId: number,
+    iid: number,
+    dueDate: string | null,
+    expected?: string | null,
+  ): Promise<IssueDetail> {
+    return this.rpc.call("updateIssueDueDate", [
+      projectId,
+      iid,
+      dueDate,
+      expectedArg(expected),
+      getGitLabToken(),
+    ]);
   }
 
-  updateIssueTitle(projectId: number, iid: number, title: string): Promise<IssueDetail> {
-    return this.rpc.call("updateIssueTitle", [projectId, iid, title, getGitLabToken()]);
+  updateIssueTitle(projectId: number, iid: number, title: string, expected?: string): Promise<IssueDetail> {
+    return this.rpc.call("updateIssueTitle", [
+      projectId,
+      iid,
+      title,
+      expectedArg(expected),
+      getGitLabToken(),
+    ]);
   }
 
-  updateIssueWeight(projectId: number, iid: number, weight: number | null): Promise<IssueDetail> {
-    return this.rpc.call("updateIssueWeight", [projectId, iid, weight, getGitLabToken()]);
+  updateIssueWeight(
+    projectId: number,
+    iid: number,
+    weight: number | null,
+    expected?: number | null,
+  ): Promise<IssueDetail> {
+    return this.rpc.call("updateIssueWeight", [
+      projectId,
+      iid,
+      weight,
+      expectedArg(expected),
+      getGitLabToken(),
+    ]);
   }
 
   addIssueLink(

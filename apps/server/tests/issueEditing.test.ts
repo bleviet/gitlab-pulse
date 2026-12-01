@@ -383,6 +383,67 @@ describe("writes", () => {
     expect(puts()).toEqual([]);
   });
 
+  describe("with the value the editor started from", () => {
+    const FIELD_CHANGED = "This field was changed in GitLab since you opened it.";
+    const ADA = { id: 5, name: "Ada", username: "ada", avatar_url: null, web_url: "https://x/ada" };
+
+    it("writes when the field still has that value, without sending expected_* on to GitLab", async () => {
+      await harness();
+      const sent: [string, unknown][] = [
+        ["assignees", { assignee_ids: [6], expected_assignee_ids: [5] }],
+        ["milestone", { milestone_id: null, expected_milestone_id: 31 }],
+        ["due-date", { due_date: "2025-03-04", expected_due_date: null }],
+        ["title", { title: "New", expected_title: "T" }],
+        ["weight", { weight: 3, expected_weight: null }],
+      ];
+      for (const [route, json] of sent) {
+        const res = await h.request(`${ISSUE}/${route}`, { method: "PUT", json, headers });
+        expect(res.status, route).toBe(200);
+      }
+      expect(puts().map((r) => r.body)).toEqual([
+        { assignee_ids: [6] },
+        { milestone_id: 0 },
+        { due_date: "2025-03-04" },
+        { title: "New" },
+        { weight: 3 },
+      ]);
+    });
+
+    it.each([
+      ["assignees", { assignee_ids: [6], expected_assignee_ids: [7] }, { field: "assignees", current: [ADA] }],
+      ["milestone", { milestone_id: null, expected_milestone_id: null }, { field: "milestone", current: { id: 31, title: "v1" } }],
+      ["due-date", { due_date: null, expected_due_date: "2030-01-01" }, { field: "due_date", current: null }],
+      ["title", { title: "New", expected_title: "Old" }, { field: "title", current: "T" }],
+      ["weight", { weight: 3, expected_weight: 1 }, { field: "weight", current: null }],
+    ])("answers 409 with the current %s value and writes nothing", async (route, json, conflict) => {
+      await harness();
+      const res = await h.request(`${ISSUE}/${route}`, { method: "PUT", json, headers });
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ detail: { message: FIELD_CHANGED, conflict } });
+      expect(puts()).toEqual([]);
+    });
+
+    it("writes without reading the issue when no expected value is sent", async () => {
+      await harness();
+      await h.request(`${ISSUE}/title`, { method: "PUT", json: { title: "New" }, headers });
+      expect(h.gitlab.requests[0]?.method).toBe("PUT");
+    });
+
+    it.each([
+      ["assignees", { assignee_ids: [6], expected_assignee_ids: "5" }],
+      ["assignees", { assignee_ids: [6], expected_assignee_ids: [0] }],
+      ["milestone", { milestone_id: null, expected_milestone_id: 0 }],
+      ["due-date", { due_date: null, expected_due_date: "2025-02-30" }],
+      ["title", { title: "New", expected_title: " " }],
+      ["weight", { weight: 1, expected_weight: -1 }],
+    ])("rejects a bad expected value for %s with a 422 before calling GitLab", async (route, json) => {
+      await harness();
+      const res = await h.request(`${ISSUE}/${route}`, { method: "PUT", json, headers });
+      expect(res.status).toBe(422);
+      expect(h.gitlab.requests).toEqual([]);
+    });
+  });
+
   it("maps a GitLab rejection of the write", async () => {
     await harness();
     const base = h.gitlab.override;

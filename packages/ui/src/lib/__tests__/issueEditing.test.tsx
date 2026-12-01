@@ -272,7 +272,7 @@ describe("assignee editor", () => {
     fireEvent.click(save);
 
     await waitFor(() => expect(screen.queryByRole("group", { name: "Edit assignees" })).toBeNull());
-    expect(body(fetchMock, "PUT", "/issues/7/assignees")).toEqual({ assignee_ids: [12, 11] });
+    expect(body(fetchMock, "PUT", "/issues/7/assignees")).toEqual({ assignee_ids: [12, 11], expected_assignee_ids: [11] });
     expect(screen.queryByText(/GitLab kept/)).not.toBeInTheDocument();
     await waitFor(() => expect(onDataChanged).toHaveBeenCalled());
   });
@@ -291,7 +291,7 @@ describe("assignee editor", () => {
     fireEvent.click(within(panel).getByRole("button", { name: "Save" }));
 
     expect(await screen.findByText(/GitLab kept 1 of 3 assignees \(@grace\)/)).toBeInTheDocument();
-    expect(body(fetchMock, "PUT", "/issues/7/assignees")).toEqual({ assignee_ids: [13, 12, 11] });
+    expect(body(fetchMock, "PUT", "/issues/7/assignees")).toEqual({ assignee_ids: [13, 12, 11], expected_assignee_ids: [11] });
   });
 
   it("searches the members by the typed text", async () => {
@@ -317,7 +317,7 @@ describe("assignee editor", () => {
     fireEvent.click(within(panel).getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(screen.queryByRole("group", { name: "Edit assignees" })).toBeNull());
-    expect(body(fetchMock, "PUT", "/issues/7/assignees")).toEqual({ assignee_ids: [] });
+    expect(body(fetchMock, "PUT", "/issues/7/assignees")).toEqual({ assignee_ids: [], expected_assignee_ids: [11] });
     expect(await screen.findByText("Unassigned")).toBeInTheDocument();
   });
 
@@ -377,7 +377,7 @@ describe("milestone editor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(screen.queryByRole("combobox", { name: "Milestone" })).toBeNull());
-    expect(body(fetchMock, "PUT", "/issues/7/milestone")).toEqual({ milestone_id: 2 });
+    expect(body(fetchMock, "PUT", "/issues/7/milestone")).toEqual({ milestone_id: 2, expected_milestone_id: 1 });
   });
 
   it("clears the milestone with null", async () => {
@@ -391,7 +391,7 @@ describe("milestone editor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(screen.queryByRole("combobox", { name: "Milestone" })).toBeNull());
-    expect(body(fetchMock, "PUT", "/issues/7/milestone")).toEqual({ milestone_id: null });
+    expect(body(fetchMock, "PUT", "/issues/7/milestone")).toEqual({ milestone_id: null, expected_milestone_id: 1 });
   });
 
   it("still lets the user clear the milestone when the list could not be loaded", async () => {
@@ -409,7 +409,7 @@ describe("milestone editor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(screen.queryByRole("combobox", { name: "Milestone" })).toBeNull());
-    expect(body(fetchMock, "PUT", "/issues/7/milestone")).toEqual({ milestone_id: null });
+    expect(body(fetchMock, "PUT", "/issues/7/milestone")).toEqual({ milestone_id: null, expected_milestone_id: 1 });
   });
 
   it("keeps a current milestone the list does not contain", async () => {
@@ -557,7 +557,7 @@ describe("state, due date and weight", () => {
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
 
     await waitFor(() => expect(screen.queryByLabelText("Due date")).toBeNull());
-    expect(body(fetchMock, "PUT", "/issues/7/due-date")).toEqual({ due_date: "2030-05-06" });
+    expect(body(fetchMock, "PUT", "/issues/7/due-date")).toEqual({ due_date: "2030-05-06", expected_due_date: null });
   });
 
   it("shows the current due date and clears it with null", async () => {
@@ -573,7 +573,7 @@ describe("state, due date and weight", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
 
     await waitFor(() => expect(screen.queryByLabelText("Due date")).toBeNull());
-    expect(body(fetchMock, "PUT", "/issues/7/due-date")).toEqual({ due_date: null });
+    expect(body(fetchMock, "PUT", "/issues/7/due-date")).toEqual({ due_date: null, expected_due_date: "2030-05-06" });
   });
 
   it("closes the due date editor with Cancel without writing", async () => {
@@ -615,7 +615,7 @@ describe("state, due date and weight", () => {
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
 
     await waitFor(() => expect(screen.queryByLabelText("Weight")).toBeNull());
-    expect(body(fetchMock, "PUT", "/issues/7/weight")).toEqual({ weight: 0 });
+    expect(body(fetchMock, "PUT", "/issues/7/weight")).toEqual({ weight: 0, expected_weight: null });
   });
 
   it("shows the current weight and clears it with null", async () => {
@@ -631,7 +631,7 @@ describe("state, due date and weight", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
 
     await waitFor(() => expect(screen.queryByLabelText("Weight")).toBeNull());
-    expect(body(fetchMock, "PUT", "/issues/7/weight")).toEqual({ weight: null });
+    expect(body(fetchMock, "PUT", "/issues/7/weight")).toEqual({ weight: null, expected_weight: 5 });
   });
 
   it("shows a failed weight write inside the editor", async () => {
@@ -688,7 +688,7 @@ describe("title editor", () => {
     fireEvent.click(save);
 
     await waitFor(() => expect(screen.queryByLabelText("Title")).toBeNull());
-    expect(body(fetchMock, "PUT", "/issues/7/title")).toEqual({ title: "Login fails on Firefox" });
+    expect(body(fetchMock, "PUT", "/issues/7/title")).toEqual({ title: "Login fails on Firefox", expected_title: "Login fails on Safari" });
     expect(heading()).toHaveTextContent("Login fails on Firefox");
     expect(screen.getByRole("button", { name: "Edit title" })).toHaveFocus();
     await waitFor(() => expect(onDataChanged).toHaveBeenCalled());
@@ -705,7 +705,7 @@ describe("title editor", () => {
     fireEvent.keyDown(input, { key: "Enter" });
 
     await waitFor(() => expect(heading()).toHaveTextContent("Renamed"));
-    expect(body(fetchMock, "PUT", "/issues/7/title")).toEqual({ title: "Renamed" });
+    expect(body(fetchMock, "PUT", "/issues/7/title")).toEqual({ title: "Renamed", expected_title: "Login fails on Safari" });
   });
 
   it("cancels on Escape and on Cancel without writing or closing the drawer", async () => {
@@ -753,7 +753,7 @@ describe("title editor", () => {
 
     expect(body(fetchMock, "PUT", "/issues/7/title")).toBeUndefined();
     fireEvent.keyDown(input, { key: "Enter" });
-    await waitFor(() => expect(body(fetchMock, "PUT", "/issues/7/title")).toEqual({ title: "Renamed" }));
+    await waitFor(() => expect(body(fetchMock, "PUT", "/issues/7/title")).toEqual({ title: "Renamed", expected_title: "Login fails on Safari" }));
   });
 });
 

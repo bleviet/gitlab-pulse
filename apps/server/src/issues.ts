@@ -12,12 +12,12 @@ import {
   mapGitLabError,
   resolveImageMediaType,
 } from "@gitlab-pulse/core";
-import type { GitLabClient, PulseEngine } from "@gitlab-pulse/core";
+import type { Expected, GitLabClient, PulseEngine } from "@gitlab-pulse/core";
 
 import { HttpError, toHttpError } from "./errors.js";
 import type { PipelineJobs } from "./pipeline.js";
 import { fail, field, int, intParam, list, parseBody, str } from "./validation.js";
-import type { Parser } from "./validation.js";
+import type { Issue, Loc, Parser } from "./validation.js";
 
 const TOKEN_HEADER = "X-GitLab-Token";
 const SECRET_PATTERN = /^[0-9a-f]{32}$/;
@@ -149,18 +149,23 @@ const linkType: Parser<checks.LinkType> = (value, loc, issues) => {
   return undefined;
 };
 
-/** A title with text in it, trimmed, of at most 255 characters. */
-const issueTitle: Parser<string> = (value, loc, issues) => {
-  const parsed = str(value, loc, issues);
-  if (parsed === undefined) return undefined;
-  try {
-    return checks.issueTitle(parsed, "The title");
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : "Invalid title";
-    issues.push({ type: "value_error", loc, msg: `Value error, ${msg}`, input: value, ctx: { error: {} } });
-    return undefined;
-  }
-};
+/** A title with text in it, trimmed, of at most 255 characters; `label` starts the message. */
+function titleParser(label: string): Parser<string> {
+  return (value, loc, issues) => {
+    const parsed = str(value, loc, issues);
+    if (parsed === undefined) return undefined;
+    try {
+      return checks.issueTitle(parsed, label);
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : "Invalid title";
+      issues.push({ type: "value_error", loc, msg: `Value error, ${msg}`, input: value, ctx: { error: {} } });
+      return undefined;
+    }
+  };
+}
+
+const issueTitle = titleParser("The title");
+const expectedTitle = titleParser("The expected title");
 
 const nullableWeight: Parser<number | null> = (value, loc, issues) => {
   if (value === null) return null;
@@ -177,6 +182,22 @@ const nullableWeight: Parser<number | null> = (value, loc, issues) => {
   }
   return parsed;
 };
+
+const nullablePositiveInt: Parser<number | null> = (value, loc, issues) =>
+  value === null ? null : positiveInt(value, loc, issues);
+
+/** The optional `expected_*` key: absent skips the conflict check; present is parsed like the new value. */
+function expectedField<T>(
+  o: Record<string, unknown>,
+  key: string,
+  loc: Loc,
+  issues: Issue[],
+  parser: Parser<T>,
+): Expected<T> | undefined {
+  if (o[key] === undefined) return undefined;
+  const value = parser(o[key], [...loc, key], issues);
+  return value === undefined ? undefined : { value };
+}
 
 /** A path parameter that must be a positive integer. */
 function positiveIntParam(name: string, raw: string | undefined): number {
@@ -486,12 +507,13 @@ export function createIssuesRoutes(
     const iid = intParam("iid", c.req.param("iid"));
     const payload = await parseBody(c, (o, loc, issues) => {
       const ids = field(o, "assignee_ids", loc, issues, assigneeIds);
-      return ids === undefined ? undefined : { ids };
+      const expected = expectedField(o, "expected_assignee_ids", loc, issues, assigneeIds);
+      return ids === undefined ? undefined : { ids, expected };
     });
     const client = writeClient(c.req.header(TOKEN_HEADER));
     return c.json(
       await mapped(async () => {
-        await client.updateAssignees(projectId, iid, payload.ids);
+        await client.updateAssignees(projectId, iid, payload.ids, payload.expected);
         return refreshed(client, projectId, iid);
       }),
     );
@@ -501,15 +523,14 @@ export function createIssuesRoutes(
     const projectId = intParam("project_id", c.req.param("projectId"));
     const iid = intParam("iid", c.req.param("iid"));
     const payload = await parseBody(c, (o, loc, issues) => {
-      const nullableId: Parser<number | null> = (value, at, found) =>
-        value === null ? null : positiveInt(value, at, found);
-      const id = field(o, "milestone_id", loc, issues, nullableId);
-      return id === undefined ? undefined : { id };
+      const id = field(o, "milestone_id", loc, issues, nullablePositiveInt);
+      const expected = expectedField(o, "expected_milestone_id", loc, issues, nullablePositiveInt);
+      return id === undefined ? undefined : { id, expected };
     });
     const client = writeClient(c.req.header(TOKEN_HEADER));
     return c.json(
       await mapped(async () => {
-        await client.updateMilestone(projectId, iid, payload.id);
+        await client.updateMilestone(projectId, iid, payload.id, payload.expected);
         return refreshed(client, projectId, iid);
       }),
     );
@@ -536,12 +557,13 @@ export function createIssuesRoutes(
     const iid = intParam("iid", c.req.param("iid"));
     const payload = await parseBody(c, (o, loc, issues) => {
       const dueDate = field(o, "due_date", loc, issues, nullableDate);
-      return dueDate === undefined ? undefined : { dueDate };
+      const expected = expectedField(o, "expected_due_date", loc, issues, nullableDate);
+      return dueDate === undefined ? undefined : { dueDate, expected };
     });
     const client = writeClient(c.req.header(TOKEN_HEADER));
     return c.json(
       await mapped(async () => {
-        await client.updateDueDate(projectId, iid, payload.dueDate);
+        await client.updateDueDate(projectId, iid, payload.dueDate, payload.expected);
         return refreshed(client, projectId, iid);
       }),
     );
@@ -552,12 +574,13 @@ export function createIssuesRoutes(
     const iid = intParam("iid", c.req.param("iid"));
     const payload = await parseBody(c, (o, loc, issues) => {
       const title = field(o, "title", loc, issues, issueTitle);
-      return title === undefined ? undefined : { title };
+      const expected = expectedField(o, "expected_title", loc, issues, expectedTitle);
+      return title === undefined ? undefined : { title, expected };
     });
     const client = writeClient(c.req.header(TOKEN_HEADER));
     return c.json(
       await mapped(async () => {
-        await client.updateTitle(projectId, iid, payload.title);
+        await client.updateTitle(projectId, iid, payload.title, payload.expected);
         return refreshed(client, projectId, iid);
       }),
     );
@@ -568,12 +591,13 @@ export function createIssuesRoutes(
     const iid = intParam("iid", c.req.param("iid"));
     const payload = await parseBody(c, (o, loc, issues) => {
       const weight = field(o, "weight", loc, issues, nullableWeight);
-      return weight === undefined ? undefined : { weight };
+      const expected = expectedField(o, "expected_weight", loc, issues, nullableWeight);
+      return weight === undefined ? undefined : { weight, expected };
     });
     const client = writeClient(c.req.header(TOKEN_HEADER));
     return c.json(
       await mapped(async () => {
-        await client.updateWeight(projectId, iid, payload.weight);
+        await client.updateWeight(projectId, iid, payload.weight, payload.expected);
         return refreshed(client, projectId, iid);
       }),
     );

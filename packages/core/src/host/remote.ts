@@ -15,6 +15,7 @@ import {
   boundedText,
   commentBody,
   discussionId,
+  expectedArg,
   httpUrl,
   idList,
   issueTitle,
@@ -42,6 +43,7 @@ import {
   VERSION_NOT_FOUND_MESSAGE,
 } from "../rules/store.js";
 import type { RuleSetProblem } from "../rules/store.js";
+import type { IssueConflict, IssueMember } from "../gitlab/types.js";
 import type { TransportHandlers } from "./types.js";
 
 /** The `GET /api/health` `api_version` this client speaks. */
@@ -60,12 +62,59 @@ export interface RemoteHandlerOptions {
   token: string | null;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function memberFrom(value: unknown): IssueMember | undefined {
+  if (!isRecord(value)) return undefined;
+  const { id, name, username, avatar_url: avatar, web_url: url } = value;
+  if (typeof id !== "number" || !Number.isInteger(id) || typeof name !== "string" || typeof username !== "string") {
+    return undefined;
+  }
+  if ((typeof avatar !== "string" && avatar !== null) || (typeof url !== "string" && url !== null)) return undefined;
+  return { id, name, username, avatar_url: avatar, web_url: url };
+}
+
+/**
+ * The `conflict` of a 409 detail, checked field by field; anything else (an unknown field,
+ * a `current` of the wrong type) is undefined, so the error stays an ordinary one.
+ */
+function conflictFrom(value: unknown): IssueConflict | undefined {
+  if (!isRecord(value)) return undefined;
+  const { field, current } = value;
+  switch (field) {
+    case "assignees": {
+      if (!Array.isArray(current)) return undefined;
+      const members = current.map(memberFrom);
+      return members.every((m) => m !== undefined) ? { field, current: members } : undefined;
+    }
+    case "milestone":
+      if (current === null) return { field, current };
+      return isRecord(current) && typeof current.id === "number" && Number.isInteger(current.id) && typeof current.title === "string"
+        ? { field, current: { id: current.id, title: current.title } }
+        : undefined;
+    case "due_date":
+      return typeof current === "string" || current === null ? { field, current } : undefined;
+    case "weight":
+      return typeof current === "number" || current === null ? { field, current } : undefined;
+    case "title":
+      return typeof current === "string" ? { field, current } : undefined;
+    default:
+      return undefined;
+  }
+}
+
 async function errorFromResponse(response: Response): Promise<HostError> {
   let message = `Request failed (${response.status})`;
   let problems: RuleSetProblem[] | undefined;
+  let conflict: IssueConflict | undefined;
   try {
     const body = (await response.json()) as {
-      detail?: string | { msg?: unknown }[] | { message?: string; problems?: RuleSetProblem[] };
+      detail?:
+        | string
+        | { msg?: unknown }[]
+        | { message?: string; problems?: RuleSetProblem[]; conflict?: unknown };
     };
     if (typeof body.detail === "string" && body.detail) {
       message = body.detail;
@@ -76,11 +125,12 @@ async function errorFromResponse(response: Response): Promise<HostError> {
     } else if (body.detail && typeof body.detail === "object") {
       if (body.detail.message) message = body.detail.message;
       if (Array.isArray(body.detail.problems)) problems = body.detail.problems;
+      conflict = conflictFrom(body.detail.conflict);
     }
   } catch {
     // keep the status message for a non-JSON body
   }
-  return new HostError(response.status, message, problems);
+  return new HostError(response.status, message, problems, conflict);
 }
 
 /**
@@ -318,16 +368,22 @@ export function createRemoteHandlers(options: RemoteHandlerOptions): TransportHa
         post({ text: boundedText(markdown, "The text", MAX_DESCRIPTION_LENGTH) }),
         user(userToken),
       ),
-    updateIssueAssignees: (projectId, iid, assigneeIds, userToken) =>
+    updateIssueAssignees: (projectId, iid, assigneeIds, expected, userToken) =>
       server.json(
         `${issuePath(projectId, iid)}/assignees`,
-        put({ assignee_ids: idList(assigneeIds, "The assignees") }),
+        put({
+          assignee_ids: idList(assigneeIds, "The assignees"),
+          expected_assignee_ids: expectedArg(expected, (value) => idList(value, "The expected assignees"))?.value,
+        }),
         user(userToken),
       ),
-    updateIssueMilestone: (projectId, iid, milestoneId, userToken) =>
+    updateIssueMilestone: (projectId, iid, milestoneId, expected, userToken) =>
       server.json(
         `${issuePath(projectId, iid)}/milestone`,
-        put({ milestone_id: optionalId(milestoneId, "The milestone id") }),
+        put({
+          milestone_id: optionalId(milestoneId, "The milestone id"),
+          expected_milestone_id: expectedArg(expected, (value) => optionalId(value, "The expected milestone id"))?.value,
+        }),
         user(userToken),
       ),
     updateIssueState: (projectId, iid, event, userToken) =>
@@ -336,22 +392,31 @@ export function createRemoteHandlers(options: RemoteHandlerOptions): TransportHa
         put({ state_event: stateEvent(event, "The state event") }),
         user(userToken),
       ),
-    updateIssueDueDate: (projectId, iid, dueDate, userToken) =>
+    updateIssueDueDate: (projectId, iid, dueDate, expected, userToken) =>
       server.json(
         `${issuePath(projectId, iid)}/due-date`,
-        put({ due_date: optionalDate(dueDate, "The due date") }),
+        put({
+          due_date: optionalDate(dueDate, "The due date"),
+          expected_due_date: expectedArg(expected, (value) => optionalDate(value, "The expected due date"))?.value,
+        }),
         user(userToken),
       ),
-    updateIssueTitle: (projectId, iid, title, userToken) =>
+    updateIssueTitle: (projectId, iid, title, expected, userToken) =>
       server.json(
         `${issuePath(projectId, iid)}/title`,
-        put({ title: issueTitle(title, "The title") }),
+        put({
+          title: issueTitle(title, "The title"),
+          expected_title: expectedArg(expected, (value) => issueTitle(value, "The expected title"))?.value,
+        }),
         user(userToken),
       ),
-    updateIssueWeight: (projectId, iid, weight, userToken) =>
+    updateIssueWeight: (projectId, iid, weight, expected, userToken) =>
       server.json(
         `${issuePath(projectId, iid)}/weight`,
-        put({ weight: optionalWeight(weight, "The weight") }),
+        put({
+          weight: optionalWeight(weight, "The weight"),
+          expected_weight: expectedArg(expected, (value) => optionalWeight(value, "The expected weight"))?.value,
+        }),
         user(userToken),
       ),
     addIssueLink: (projectId, iid, targetProjectId, targetIid, type, userToken) =>

@@ -133,6 +133,12 @@ const TEXT_ENTRY_SELECTOR = 'input:not([type="checkbox"]):not([type="radio"]), t
 const OVERLAY_SELECTOR = '[role="dialog"], [role="menu"], [role="listbox"]';
 // The description editor, the reply and edit forms and the comment form, with their previews.
 const UNSAVED_TEXT_SELECTOR = ".issue-edit-panel, .issue-drawer-comment";
+// The editors and forms; the comment form is always present and is judged by its text instead.
+const OPEN_FORM_SELECTOR = ".issue-edit-panel";
+// The dashboard's `updated_at` has milliseconds (REST), the detail's has seconds (GraphQL).
+const secondsOf = (iso: string): number => Math.floor(Date.parse(iso) / 1000);
+// A tab that becomes visible refetches the detail when the last fetch is at least this old.
+const VISIBLE_REFETCH_MS = 60_000;
 const DRAWER_WIDTH_KEY = "pulse_issue_drawer_width";
 const DEFAULT_DRAWER_WIDTH = 560;
 const MIN_DRAWER_WIDTH = 360;
@@ -1625,14 +1631,26 @@ function LabelPicker({ current, projectId, onApply, onCancel }: LabelPickerProps
 }
 
 /** Attribute sidebar and main column; the DOM order is the narrow order, a container query puts them side by side. */
-function DrawerLayout({ sidebar, children }: { sidebar: ReactNode; children: ReactNode }) {
+function DrawerLayout({
+  banner = null,
+  sidebar,
+  children,
+}: {
+  /** Shown above both columns, at the top of the drawer body. */
+  banner?: ReactNode;
+  sidebar: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <div className="issue-drawer-layout">
-      <aside className="issue-drawer-sidebar" aria-label="Issue attributes">
-        {sidebar}
-      </aside>
-      <div className="issue-drawer-main">{children}</div>
-    </div>
+    <>
+      {banner}
+      <div className="issue-drawer-layout">
+        <aside className="issue-drawer-sidebar" aria-label="Issue attributes">
+          {sidebar}
+        </aside>
+        <div className="issue-drawer-main">{children}</div>
+      </div>
+    </>
   );
 }
 
@@ -1651,12 +1669,17 @@ interface IssueGitLabProps {
   onStateChange: (state: string | null) => void;
   /** The title of the loaded detail and how to save a new one, or null while there is no detail. */
   onTitleChange: (live: LiveTitle | null) => void;
+  /** Whether an editor or form of the drawer is open, its text not yet saved. */
+  hasOpenForm: () => boolean;
 }
 
 /** What the drawer header shows for the title: `save` is null where the title cannot be edited. */
 interface LiveTitle {
   title: string;
-  save: ((title: string) => Promise<void>) | null;
+  /** `expected` is the title the editor opened with. */
+  save: ((title: string, expected: string) => Promise<void>) | null;
+  /** Loads the detail again without closing anything, for "Use theirs" after a title conflict. */
+  reload?: () => void;
 }
 
 type IssueEditor = "labels" | "assignees" | "milestone" | "dueDate" | "weight" | "description";
@@ -1678,6 +1701,7 @@ function IssueGitLab({
   onServerWriteChange,
   onStateChange,
   onTitleChange,
+  hasOpenForm,
 }: IssueGitLabProps) {
   const [state, setState] = useState<DetailState>({ status: "loading" });
   const [comment, setComment] = useState(() => loadDraft("comment", issue.project_id, issue.iid));
@@ -1695,7 +1719,11 @@ function IssueGitLab({
   const [syncFailed, setSyncFailed] = useState(false);
   const [olderBusy, setOlderBusy] = useState(false);
   const [olderError, setOlderError] = useState<string | null>(null);
+  const [staleNotice, setStaleNotice] = useState(false);
+  const [reloadError, setReloadError] = useState<string | null>(null);
   const activeRef = useRef(true);
+  const lastFetchAt = useRef(Date.now());
+  const quietFetch = useRef<AbortController | null>(null);
   const { token } = account;
 
   useEffect(() => {
@@ -1707,22 +1735,33 @@ function IssueGitLab({
 
   useEffect(() => {
     const controller = new AbortController();
+    quietFetch.current?.abort();
     setState({ status: "loading" });
     setOlderError(null);
+    setStaleNotice(false);
+    setReloadError(null);
     fetchIssueDetail(issue.project_id, issue.iid, controller.signal)
       .then((detail) => {
         if (controller.signal.aborted) return;
+        lastFetchAt.current = Date.now();
         onServerWriteChange(Boolean(detail.server_write_enabled));
+        setStaleNotice(false);
+        setReloadError(null);
         setState({ status: "loaded", detail });
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
         setState({ status: "error", message: errorMessage(err, "Could not load issue") });
       });
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      quietFetch.current?.abort();
+    };
   }, [issue.project_id, issue.iid, token, reloads, onServerWriteChange]);
 
   const detail = state.status === "loaded" ? state.detail : null;
+  const detailRef = useRef(detail);
+  detailRef.current = detail;
   const { canWrite } = account;
   const detailState = detail?.state ?? null;
 
@@ -1771,6 +1810,8 @@ function IssueGitLab({
         status: "loaded",
         detail: keepOlderNotes(prev.status === "loaded" ? prev.detail : null, detail, options),
       }));
+      lastFetchAt.current = Date.now();
+      setStaleNotice(false);
       setSyncFailed(false);
     }
     syncProject(issue.project_id)
@@ -1782,6 +1823,80 @@ function IssueGitLab({
         if (activeRef.current) setSyncFailed(true);
       });
   };
+
+  // Text the user has not saved: an editor or form is open, or the comment box has text.
+  const unsavedRef = useRef<() => boolean>(() => false);
+  unsavedRef.current = () => editor !== null || comment.trim() !== "" || hasOpenForm();
+
+  /** Reads the detail again without leaving the one on screen; null when it was superseded or aborted. */
+  const fetchFresh = useCallback(async (): Promise<IssueDetail | null> => {
+    quietFetch.current?.abort();
+    const controller = new AbortController();
+    quietFetch.current = controller;
+    try {
+      const fresh = await fetchIssueDetail(issue.project_id, issue.iid, controller.signal);
+      if (controller.signal.aborted || !activeRef.current) return null;
+      lastFetchAt.current = Date.now();
+      return fresh;
+    } catch (err) {
+      if (controller.signal.aborted) return null;
+      throw err;
+    }
+  }, [issue.project_id, issue.iid]);
+
+  /** Swaps in a newer detail; open editors stay mounted and the edit state is read again for them. */
+  const showFresh = useCallback(
+    (fresh: IssueDetail) => {
+      onServerWriteChange(Boolean(fresh.server_write_enabled));
+      setState((prev) => ({
+        status: "loaded",
+        detail: keepOlderNotes(prev.status === "loaded" ? prev.detail : null, fresh),
+      }));
+      setStaleNotice(false);
+      setReloadError(null);
+    },
+    [onServerWriteChange],
+  );
+
+  const reloadQuietly = useCallback(async () => {
+    try {
+      const fresh = await fetchFresh();
+      if (fresh) showFresh(fresh);
+    } catch (err) {
+      if (!activeRef.current) return;
+      setReloadError(errorMessage(err, "Could not reload the issue"));
+      setStaleNotice(true);
+    }
+  }, [fetchFresh, showFresh]);
+
+  // The dashboard knows a newer `updated_at` than the loaded detail: someone changed the issue in
+  // GitLab. An own write returns the fresh detail, so after it the two agree and nothing happens.
+  const detailUpdatedAt = detail?.updated_at ?? null;
+  const stale = detailUpdatedAt !== null && secondsOf(issue.updated_at) > secondsOf(detailUpdatedAt);
+  useEffect(() => {
+    if (!stale) return;
+    if (unsavedRef.current()) setStaleNotice(true);
+    else void reloadQuietly();
+  }, [stale, issue.updated_at, reloadQuietly]);
+
+  // A tab that was in the background may have missed changes the dashboard has not synced yet.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      if (detailRef.current === null || Date.now() - lastFetchAt.current < VISIBLE_REFETCH_MS) return;
+      fetchFresh()
+        .then((fresh) => {
+          if (!fresh || !activeRef.current) return;
+          if (!unsavedRef.current()) showFresh(fresh);
+          else if (secondsOf(fresh.updated_at) > secondsOf(detailRef.current?.updated_at ?? "")) {
+            setStaleNotice(true);
+          }
+        })
+        .catch(() => undefined);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [fetchFresh, showFresh]);
 
   const updateComment = (text: string) => {
     setComment(text);
@@ -1810,8 +1925,8 @@ function IssueGitLab({
     afterWrite(updated);
   };
 
-  const handleApplyAssignees = async (assigneeIds: number[]) => {
-    const updated = await updateIssueAssignees(issue.project_id, issue.iid, assigneeIds);
+  const handleApplyAssignees = async (assigneeIds: number[], expected: number[]) => {
+    const updated = await updateIssueAssignees(issue.project_id, issue.iid, assigneeIds, expected);
     if (activeRef.current) {
       setEditor(null);
       setAssigneeNotice(
@@ -1825,23 +1940,29 @@ function IssueGitLab({
     afterWrite(updated);
   };
 
-  const handleApplyMilestone = async (milestoneId: number | null) => {
-    const updated = await updateIssueMilestone(issue.project_id, issue.iid, milestoneId);
+  const handleApplyMilestone = async (milestoneId: number | null, expected: number | null) => {
+    const updated = await updateIssueMilestone(issue.project_id, issue.iid, milestoneId, expected);
     if (activeRef.current) setEditor(null);
     afterWrite(updated);
   };
 
-  const handleApplyDueDate = async (dueDate: string | null) => {
-    const updated = await updateIssueDueDate(issue.project_id, issue.iid, dueDate);
+  const handleApplyDueDate = async (dueDate: string | null, expected: string | null) => {
+    const updated = await updateIssueDueDate(issue.project_id, issue.iid, dueDate, expected);
     if (activeRef.current) setEditor(null);
     afterWrite(updated);
   };
 
-  const handleApplyTitle = async (title: string) => {
-    afterWrite(await updateIssueTitle(issue.project_id, issue.iid, title));
+  const handleApplyTitle = async (title: string, expected: string) => {
+    afterWrite(await updateIssueTitle(issue.project_id, issue.iid, title, expected));
   };
   const saveTitle = useRef(handleApplyTitle);
   saveTitle.current = handleApplyTitle;
+
+  /** "Use theirs": drops the edit and shows what GitLab has, without clearing the screen. */
+  const handleUseTheirs = () => {
+    setEditor(null);
+    void reloadQuietly();
+  };
 
   const detailTitle = detail?.title ?? null;
   const titleEditable = edit !== null;
@@ -1850,12 +1971,16 @@ function IssueGitLab({
     onTitleChange(
       detailTitle === null
         ? null
-        : { title: detailTitle, save: titleEditable ? (title) => saveTitle.current(title) : null },
+        : {
+            title: detailTitle,
+            save: titleEditable ? (title, expected) => saveTitle.current(title, expected) : null,
+            reload: () => void reloadQuietly(),
+          },
     );
-  }, [detailTitle, titleEditable, onTitleChange]);
+  }, [detailTitle, titleEditable, onTitleChange, reloadQuietly]);
 
-  const handleApplyWeight = async (weight: number | null) => {
-    const updated = await updateIssueWeight(issue.project_id, issue.iid, weight);
+  const handleApplyWeight = async (weight: number | null, expected: number | null) => {
+    const updated = await updateIssueWeight(issue.project_id, issue.iid, weight, expected);
     if (activeRef.current) setEditor(null);
     afterWrite(updated);
   };
@@ -2210,6 +2335,7 @@ function IssueGitLab({
               projectId={issue.project_id}
               current={edit.assignees}
               onApply={handleApplyAssignees}
+              onUseTheirs={handleUseTheirs}
               onCancel={() => setEditor(null)}
             />
           )}
@@ -2219,6 +2345,7 @@ function IssueGitLab({
               currentId={edit.milestone_id}
               currentTitle={detail.milestone}
               onApply={handleApplyMilestone}
+              onUseTheirs={handleUseTheirs}
               onCancel={() => setEditor(null)}
             />
           )}
@@ -2226,6 +2353,7 @@ function IssueGitLab({
             <DueDateEditor
               current={edit.due_date}
               onApply={handleApplyDueDate}
+              onUseTheirs={handleUseTheirs}
               onCancel={() => setEditor(null)}
             />
           )}
@@ -2233,6 +2361,7 @@ function IssueGitLab({
             <WeightEditor
               current={edit.weight}
               onApply={handleApplyWeight}
+              onUseTheirs={handleUseTheirs}
               onCancel={() => setEditor(null)}
             />
           )}
@@ -2241,8 +2370,25 @@ function IssueGitLab({
     </section>
   );
 
+  // The status region is always present, so a screen reader announces the text when it is filled.
+  const staleBar = detail ? (
+    <div className={`issue-drawer-updated${staleNotice ? "" : " is-idle"}`}>
+      <span role="status">{staleNotice ? "This issue was updated in GitLab." : ""}</span>
+      {staleNotice && (
+        <button type="button" className="pulse-btn-secondary" onClick={() => void reloadQuietly()}>
+          Reload
+        </button>
+      )}
+      {staleNotice && reloadError && (
+        <span className="issue-drawer-error" role="alert">
+          {reloadError}
+        </span>
+      )}
+    </div>
+  ) : null;
+
   return (
-    <DrawerLayout sidebar={<>{pulse}{attributes}</>}>
+    <DrawerLayout banner={staleBar} sidebar={<>{pulse}{attributes}</>}>
       {detail && (
         <div className="issue-drawer-section">
           {edit && editor === "description" ? (
@@ -2372,12 +2518,14 @@ function GitLabSection({
   onLoadedChange,
   onStateChange,
   onTitleChange,
+  hasOpenForm,
 }: Pick<IssueDrawerProps, "issue" | "issues" | "onShowIssue" | "onDataChanged"> & {
   pulse: ReactNode;
   childItems: (editing: ChildEditing | null) => ReactNode;
   onLoadedChange: (loaded: boolean) => void;
   onStateChange: (state: string | null) => void;
   onTitleChange: (live: LiveTitle | null) => void;
+  hasOpenForm: () => boolean;
 }) {
   const [serverWriteEnabled, setServerWriteEnabled] = useState(false);
   const account = useGitLabAccount(serverWriteEnabled);
@@ -2395,11 +2543,12 @@ function GitLabSection({
       onServerWriteChange={setServerWriteEnabled}
       onStateChange={onStateChange}
       onTitleChange={onTitleChange}
+      hasOpenForm={hasOpenForm}
     />
   );
 }
 
-function IssueTitle({ title, save, headingRef }: LiveTitle & { headingRef: RefObject<HTMLHeadingElement | null> }) {
+function IssueTitle({ title, save, reload, headingRef }: LiveTitle & { headingRef: RefObject<HTMLHeadingElement | null> }) {
   const [editing, setEditing] = useState(false);
   const editRef = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(false);
@@ -2418,9 +2567,13 @@ function IssueTitle({ title, save, headingRef }: LiveTitle & { headingRef: RefOb
     return (
       <TitleEditor
         current={title}
-        onApply={async (next) => {
-          await save(next);
+        onApply={async (next, expected) => {
+          await save(next, expected);
           setEditing(false);
+        }}
+        onUseTheirs={() => {
+          setEditing(false);
+          reload?.();
         }}
         onCancel={() => setEditing(false)}
       />
@@ -2461,7 +2614,9 @@ export function IssueDrawer({
   const [liveState, setLiveState] = useState<string | null>(null);
   const [liveTitle, setLiveTitle] = useState<LiveTitle | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const drawerRef = useRef<HTMLElement>(null);
   const shownIssueId = useRef(issue.id);
+  const hasOpenForm = useCallback(() => drawerRef.current?.querySelector(OPEN_FORM_SELECTOR) != null, []);
 
   // Switching to another issue (a link, a row or Back) would drop keyboard focus with the old content.
   useEffect(() => {
@@ -2642,6 +2797,7 @@ export function IssueDrawer({
 
   return (
     <aside
+      ref={drawerRef}
       className={`issue-drawer${resizing ? " is-resizing" : ""}`}
       role="complementary"
       aria-label={`Issue #${issue.iid} details`}
@@ -2682,6 +2838,7 @@ export function IssueDrawer({
             headingRef={headingRef}
             title={liveTitle?.title ?? issue.title}
             save={liveTitle?.save ?? null}
+            reload={liveTitle?.reload}
           />
         </div>
         <div className="issue-drawer-head-actions">
@@ -2724,6 +2881,7 @@ export function IssueDrawer({
             onLoadedChange={setDetailLoaded}
             onStateChange={setLiveState}
             onTitleChange={setLiveTitle}
+            hasOpenForm={hasOpenForm}
           />
         )}
       </div>

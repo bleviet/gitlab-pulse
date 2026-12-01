@@ -13,6 +13,7 @@
 import type { DashboardPayload } from "../dashboard/types.js";
 import type { SchedulerStatus } from "../engine.js";
 import type {
+  Expected,
   GitLabUser,
   IssueDetail,
   IssueEditState,
@@ -179,12 +180,14 @@ export interface TransportHandlers {
     projectId: number,
     iid: number,
     assigneeIds: number[],
+    expected?: Expected<number[]> | null,
     userToken?: string | null,
   ): Promise<IssueDetailResult>;
   updateIssueMilestone(
     projectId: number,
     iid: number,
     milestoneId: number | null,
+    expected?: Expected<number | null> | null,
     userToken?: string | null,
   ): Promise<IssueDetailResult>;
   updateIssueState(
@@ -197,18 +200,21 @@ export interface TransportHandlers {
     projectId: number,
     iid: number,
     dueDate: string | null,
+    expected?: Expected<string | null> | null,
     userToken?: string | null,
   ): Promise<IssueDetailResult>;
   updateIssueTitle(
     projectId: number,
     iid: number,
     title: string,
+    expected?: Expected<string> | null,
     userToken?: string | null,
   ): Promise<IssueDetailResult>;
   updateIssueWeight(
     projectId: number,
     iid: number,
     weight: number | null,
+    expected?: Expected<number | null> | null,
     userToken?: string | null,
   ): Promise<IssueDetailResult>;
   addIssueLink(
