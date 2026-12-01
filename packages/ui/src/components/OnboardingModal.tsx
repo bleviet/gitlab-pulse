@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { DiscoveredProject, Profile, PulseHost } from "../lib/host";
+import { clearGitLabCache } from "../lib/api";
 import type { GitLabUser } from "../lib/types";
 
 const DEFAULT_SYNC_INTERVAL_MINUTES = 5;
@@ -137,6 +138,7 @@ export function OnboardingModal({
     setError(null);
     try {
       await host.saveProfile(profile, kind === "local" && token ? token : undefined);
+      clearGitLabCache();
       if (activate) await host.switchProfile(profile.id);
       onSaved(profile);
     } catch (err) {

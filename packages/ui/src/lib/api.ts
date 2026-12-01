@@ -28,6 +28,7 @@ import type {
   SyncSchedulerStatus,
 } from "./types";
 import { assetUrl } from "./assetUrl";
+import { getGitLabToken } from "./gitlabToken";
 import { ApiError, HttpTransport, requestJson, type PulseTransport } from "./transport";
 
 export { ApiError };
@@ -36,6 +37,38 @@ let activeTransport: PulseTransport = new HttpTransport();
 
 export function setTransport(transport: PulseTransport): void {
   activeTransport = transport;
+  clearGitLabCache();
+}
+
+const PICKER_CACHE_TTL_MS = 5 * 60 * 1000;
+const cache = new Map<string, { promise: Promise<unknown>; expires: number; pending: boolean }>();
+
+/** Forgets every cached picker list and GitLab profile; call when the token or the transport changes. */
+export function clearGitLabCache(): void {
+  cache.clear();
+}
+
+/** Shares one in-flight request per key and keeps a successful result for `ttlMs` (0: only while in flight); a failure is not kept. */
+function memoized<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
+  const hit = cache.get(key);
+  if (hit && (hit.pending || hit.expires > Date.now())) return hit.promise as Promise<T>;
+  const entry = { promise: load(), expires: Date.now() + ttlMs, pending: true };
+  cache.set(key, entry);
+  const forget = () => {
+    if (cache.get(key) === entry) cache.delete(key);
+  };
+  entry.promise.then(
+    () => {
+      entry.pending = false;
+      if (ttlMs === 0) forget();
+    },
+    forget,
+  );
+  return entry.promise;
+}
+
+function pickerKey(kind: string, projectId: number, extra = ""): string {
+  return JSON.stringify([kind, getGitLabToken(), projectId, extra]);
 }
 
 export function getTransport(): PulseTransport {
@@ -140,7 +173,7 @@ export function previewRuleImport(
 }
 
 export function fetchGitLabUser(token?: string | null): Promise<GitLabUser> {
-  return activeTransport.fetchGitLabUser(token);
+  return memoized(JSON.stringify(["user", token ?? null]), 0, () => activeTransport.fetchGitLabUser(token));
 }
 
 export function fetchIssueDetail(
@@ -161,7 +194,9 @@ export function fetchIssueUpload(
 }
 
 export function fetchProjectLabels(projectId: number): Promise<IssueLabel[]> {
-  return activeTransport.fetchProjectLabels(projectId);
+  return memoized(pickerKey("labels", projectId), PICKER_CACHE_TTL_MS, () =>
+    activeTransport.fetchProjectLabels(projectId),
+  );
 }
 
 export function postIssueNote(
@@ -226,15 +261,22 @@ export function fetchIssueEditState(projectId: number, iid: number): Promise<Iss
 }
 
 export function fetchProjectMembers(projectId: number, query: string): Promise<IssueMember[]> {
-  return activeTransport.fetchProjectMembers(projectId, query);
+  const trimmed = query.trim();
+  return memoized(pickerKey("members", projectId, trimmed), PICKER_CACHE_TTL_MS, () =>
+    activeTransport.fetchProjectMembers(projectId, query),
+  );
 }
 
 export function fetchProjectMilestones(projectId: number): Promise<IssueMilestone[]> {
-  return activeTransport.fetchProjectMilestones(projectId);
+  return memoized(pickerKey("milestones", projectId), PICKER_CACHE_TTL_MS, () =>
+    activeTransport.fetchProjectMilestones(projectId),
+  );
 }
 
 export function fetchIssueTemplates(projectId: number): Promise<IssueTemplateRef[]> {
-  return activeTransport.fetchIssueTemplates(projectId);
+  return memoized(pickerKey("templates", projectId), PICKER_CACHE_TTL_MS, () =>
+    activeTransport.fetchIssueTemplates(projectId),
+  );
 }
 
 export function fetchIssueTemplate(projectId: number, key: string): Promise<{ content: string }> {

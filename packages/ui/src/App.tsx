@@ -20,6 +20,7 @@ import { TopBar } from "./components/TopBar";
 import {
   adminLogin,
   adminLogout,
+  clearGitLabCache,
   fetchAdminStatus,
   fetchDashboard,
   getTransport,
@@ -441,6 +442,7 @@ export function App() {
   const setup = useSetupNudge({ enabled: !IS_DEMO, payload });
 
   const handleProfileSwitched = () => {
+    clearGitLabCache();
     setOpenIssueId(null);
     setAdminModalOpen(false);
     ruleEditor.reset();

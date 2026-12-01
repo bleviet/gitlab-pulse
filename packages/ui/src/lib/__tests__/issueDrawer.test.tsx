@@ -626,6 +626,27 @@ describe("IssueDrawer", () => {
     expect(localStorage.getItem("pulse_gitlab_token")).toBeNull();
   });
 
+  it("validates the stored token again on a later open and clears it on 401", async () => {
+    localStorage.setItem("pulse_gitlab_token", "glpat-secret");
+    let userStatus = 200;
+    const fetchMock = mockFetch({
+      "GET /api/gitlab/user": () =>
+        userStatus === 200
+          ? jsonResponse({ name: "Me", username: "me", avatar_url: null, web_url: null })
+          : jsonResponse({ detail: "GitLab rejected the access token." }, 401),
+      [DETAIL_ROUTE]: () => jsonResponse(makeDetail()),
+    });
+    renderDrawer();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/gitlab/user", expect.anything()));
+    cleanup();
+
+    userStatus = 401;
+    renderDrawer();
+
+    expect(await screen.findByLabelText("Connect GitLab account")).toBeInTheDocument();
+    expect(localStorage.getItem("pulse_gitlab_token")).toBeNull();
+  });
+
   it("does not render scripts from the description", async () => {
     mockFetch({
       [DETAIL_ROUTE]: () =>

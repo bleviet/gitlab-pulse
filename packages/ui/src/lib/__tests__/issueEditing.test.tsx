@@ -244,6 +244,40 @@ describe("edit controls", () => {
   });
 });
 
+describe("edit state loading", () => {
+  const editCalls = (fetchMock: ReturnType<typeof mockFetch>) =>
+    fetchMock.mock.calls.filter(([url]) => String(url) === `${P}/issues/7/edit`);
+
+  it("is requested once, before the detail resolves, and again after a write", async () => {
+    let resolveDetail: (r: Response) => void = () => {};
+    const detailGate = new Promise<Response>((resolve) => {
+      resolveDetail = resolve;
+    });
+    const fetchMock = mockFetch({
+      [USER]: () => json(ME),
+      [DETAIL]: () => detailGate,
+      [EDIT_ROUTE]: () => json(EDIT),
+      [`GET ${P}/members?query=`]: () => json([ADA, GRACE]),
+      [`GET ${P}/labels`]: () => json([]),
+      [`GET ${P}/milestones`]: () => json([]),
+      [`PUT ${P}/issues/7/assignees`]: () => json(makeDetail({ assignees: [] })),
+      [SYNC]: () => json({ success: true }),
+    });
+    renderDrawer();
+
+    await waitFor(() => expect(editCalls(fetchMock)).toHaveLength(1));
+    resolveDetail(json(makeDetail()));
+
+    fireEvent.click(await screen.findByRole("button", { name: /edit assignees/i }));
+    const panel = await screen.findByRole("group", { name: "Edit assignees" });
+    expect(editCalls(fetchMock)).toHaveLength(1);
+
+    fireEvent.click(await within(panel).findByRole("checkbox", { name: /Ada Lovelace/ }));
+    fireEvent.click(within(panel).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(editCalls(fetchMock)).toHaveLength(2));
+  });
+});
+
 describe("assignee editor", () => {
   const routes = (put: Handler) => ({
     [USER]: () => json(ME),

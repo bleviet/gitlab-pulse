@@ -40,6 +40,7 @@ import {
   addChildItem,
   addIssueLink,
   ApiError,
+  clearGitLabCache,
   createChildTask,
   deleteIssueNote,
   fetchGitLabUser,
@@ -48,6 +49,8 @@ import {
   fetchIssueNotesBefore,
   fetchIssueUpload,
   fetchProjectLabels,
+  fetchProjectMembers,
+  fetchProjectMilestones,
   IS_DEMO,
   postIssueNote,
   removeChildItem,
@@ -257,6 +260,7 @@ function useGitLabAccount(serverWriteEnabled: boolean): GitLabAccount {
   }, [token, serverWriteEnabled]);
 
   const connect = useCallback(async (nextToken: string) => {
+    clearGitLabCache();
     const profile = await fetchGitLabUser(nextToken);
     setGitLabToken(nextToken);
     setToken(nextToken);
@@ -264,6 +268,7 @@ function useGitLabAccount(serverWriteEnabled: boolean): GitLabAccount {
   }, []);
 
   const disconnect = useCallback(() => {
+    clearGitLabCache();
     clearGitLabToken();
     setToken(null);
     setUser(null);
@@ -1738,6 +1743,7 @@ function IssueGitLab({
   const activeRef = useRef(true);
   const lastFetchAt = useRef(Date.now());
   const quietFetch = useRef<AbortController | null>(null);
+  const firstDetailPending = useRef(true);
   const { token } = account;
 
   useEffect(() => {
@@ -1754,6 +1760,7 @@ function IssueGitLab({
     setOlderError(null);
     setStaleNotice(false);
     setReloadError(null);
+    firstDetailPending.current = true;
     fetchIssueDetail(issue.project_id, issue.iid, controller.signal)
       .then((detail) => {
         if (controller.signal.aborted) return;
@@ -1788,31 +1795,58 @@ function IssueGitLab({
   }, [detailState, onStateChange]);
 
   // Only the Node server answers this. A 404 or 405 means a server without the editors and
-  // hides them silently; any other failure hides them too but says why. Read again
-  // after every write, which moves `updated_at`.
-  useEffect(() => {
-    if (!detail || !canWrite) {
-      setEdit(null);
-      setEditError(null);
-      return;
-    }
-    let cancelled = false;
+  // hides them silently; any other failure hides them too but says why. It is requested together
+  // with the detail on open and read again after every write, which moves `updated_at`.
+  const editSeq = useRef(0);
+  const readEditState = useCallback(() => {
+    const seq = ++editSeq.current;
     fetchIssueEditState(issue.project_id, issue.iid)
       .then((next) => {
-        if (cancelled) return;
+        if (seq !== editSeq.current) return;
         setEdit(next);
         setEditError(null);
       })
       .catch((err: unknown) => {
-        if (cancelled) return;
+        if (seq !== editSeq.current) return;
         setEdit(null);
         const unsupported = err instanceof ApiError && (err.status === 404 || err.status === 405);
         setEditError(unsupported ? null : errorMessage(err, "GitLab could not be reached"));
       });
+  }, [issue.project_id, issue.iid]);
+
+  const canWriteRef = useRef(canWrite);
+  canWriteRef.current = canWrite;
+  const readEditRef = useRef(readEditState);
+  readEditRef.current = readEditState;
+
+  useEffect(() => {
+    setEdit(null);
+    setEditError(null);
+    if (!canWrite) {
+      editSeq.current++;
+      return;
+    }
+    readEditState();
+    for (const warm of [
+      fetchProjectLabels(issue.project_id),
+      fetchProjectMilestones(issue.project_id),
+      fetchProjectMembers(issue.project_id, ""),
+    ]) {
+      warm.catch(() => {});
+    }
     return () => {
-      cancelled = true;
+      editSeq.current++;
     };
-  }, [detail, canWrite, issue.project_id, issue.iid]);
+  }, [token, reloads, canWrite, issue.project_id, issue.iid, readEditState]);
+
+  useEffect(() => {
+    if (!detail) return;
+    if (firstDetailPending.current) {
+      firstDetailPending.current = false;
+      return;
+    }
+    if (canWriteRef.current) readEditRef.current();
+  }, [detail]);
 
   /**
    * Shows the detail a write returned, with the older notes loaded earlier kept in front of its

@@ -496,6 +496,11 @@ function nextPage(response: Response): string {
   return response.headers.get("X-Next-Page")?.trim() ?? "";
 }
 
+function totalPages(response: Response): number {
+  const total = Number.parseInt(response.headers.get("X-Total-Pages")?.trim() ?? "", 10);
+  return Number.isInteger(total) && total > 0 ? total : 0;
+}
+
 function retryDelayMs(response: Response, attempt: number): number {
   const header = response.headers.get("Retry-After")?.trim();
   const seconds = header ? Number(header) : Number.NaN;
@@ -838,22 +843,16 @@ export class GitLabClient {
 
   /** Lists all labels available to a project, including group labels. */
   async listProjectLabels(projectId: number): Promise<IssueLabel[]> {
-    const labels: IssueLabel[] = [];
-    let page = "1";
-    while (page) {
-      const response = await this.request("GET", `/api/v4/projects/${projectId}/labels`, {
-        params: { per_page: PER_PAGE, page, include_ancestor_groups: "true" },
-        retry: false,
-      });
-      for (const item of await jsonList(response)) {
-        labels.push({
-          name: this.str(item, "name"),
-          color: this.str(item, "color"),
-          text_color: this.str(item, "text_color"),
-        });
-      }
-      page = nextPage(response);
-    }
+    const rows = await this.listPages(
+      `/api/v4/projects/${projectId}/labels`,
+      { per_page: PER_PAGE, include_ancestor_groups: "true" },
+      Number.POSITIVE_INFINITY,
+    );
+    const labels = rows.map((item): IssueLabel => ({
+      name: this.str(item, "name"),
+      color: this.str(item, "color"),
+      text_color: this.str(item, "text_color"),
+    }));
     return labels;
   }
 
@@ -957,10 +956,11 @@ export class GitLabClient {
   async listIssueMilestones(projectId: number): Promise<IssueMilestone[]> {
     const path = `/api/v4/projects/${projectId}/milestones`;
     const common = { per_page: PER_PAGE, include_ancestors: "true" };
-    const rows = [
-      ...(await this.pickerRows(path, { ...common, state: "active" })),
-      ...(await this.pickerRows(path, { ...common, state: "closed" })),
-    ];
+    const [active, closed] = await Promise.all([
+      this.pickerRows(path, { ...common, state: "active" }),
+      this.pickerRows(path, { ...common, state: "closed" }),
+    ]);
+    const rows = [...active, ...closed];
     const unique = [...new Map(rows.map((row) => [row.id, row])).values()];
     const milestones = parsed(() =>
       unique.map((row): IssueMilestone => ({
@@ -1323,11 +1323,32 @@ export class GitLabClient {
   }
 
   /** Up to {@link MAX_PICKER_PAGES} pages of a list endpoint. */
-  private async pickerRows(path: string, params: Record<string, string>): Promise<JsonObject[]> {
-    const rows: JsonObject[] = [];
-    let page = "1";
-    for (let fetched = 0; page && fetched < MAX_PICKER_PAGES; fetched++) {
-      const response = await this.request("GET", path, { params: { ...params, page }, retry: false });
+  private pickerRows(path: string, params: Record<string, string>): Promise<JsonObject[]> {
+    return this.listPages(path, params, MAX_PICKER_PAGES);
+  }
+
+  /**
+   * Up to `maxPages` pages of a list endpoint. Page 1 reports `X-Total-Pages`,
+   * so the remaining pages are requested concurrently; GitLab omits the header
+   * above 10,000 rows, and then the pages are followed one by one via `X-Next-Page`.
+   */
+  private async listPages(path: string, params: Record<string, string>, maxPages: number): Promise<JsonObject[]> {
+    const fetchPage = (page: string): Promise<Response> =>
+      this.request("GET", path, { params: { ...params, page }, retry: false });
+    const first = await fetchPage("1");
+    const rows = await jsonList(first);
+    const total = totalPages(first);
+    if (total > 0) {
+      const last = Math.min(total, maxPages);
+      const rest = await Promise.all(
+        Array.from({ length: Math.max(last - 1, 0) }, async (_, i) => jsonList(await fetchPage(String(i + 2)))),
+      );
+      for (const pageRows of rest) rows.push(...pageRows);
+      return rows;
+    }
+    let page = nextPage(first);
+    for (let fetched = 1; page && fetched < maxPages; fetched++) {
+      const response = await fetchPage(page);
       rows.push(...(await jsonList(response)));
       page = nextPage(response);
     }

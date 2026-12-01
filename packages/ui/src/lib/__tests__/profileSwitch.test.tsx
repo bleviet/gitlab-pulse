@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App";
+import { fetchProjectLabels, getTransport, setTransport } from "../api";
+import { HttpTransport } from "../transport";
 import { setHost, type Profile, type PulseHost } from "../host";
 import type { DashboardPayload, RuleSetsResponse } from "../types";
 
@@ -138,5 +140,28 @@ describe("switching profile resets instance state", () => {
     expect(window.location.search).not.toContain("issue=");
     expect(await screen.findByText("Ops")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Unlock rules to edit" })).toBeInTheDocument();
+  });
+
+  it("forgets cached GitLab lists, so the pickers ask the new instance", async () => {
+    const original = getTransport();
+    const transport = new HttpTransport();
+    const labels = vi.spyOn(transport, "fetchProjectLabels").mockResolvedValue([]);
+    setTransport(transport);
+    try {
+      render(<App />);
+      await screen.findByRole("button", { name: "Instance: Local · Work" });
+      await fetchProjectLabels(3);
+      await fetchProjectLabels(3);
+      expect(labels).toHaveBeenCalledTimes(1);
+
+      fireEvent.click(screen.getByRole("button", { name: "Instance: Local · Work" }));
+      fireEvent.click(screen.getByRole("button", { name: "Remote · lab.example.com" }));
+      await waitFor(() => expect(screen.queryByTestId("issue-drawer")).toBeNull());
+
+      await fetchProjectLabels(3);
+      expect(labels).toHaveBeenCalledTimes(2);
+    } finally {
+      setTransport(original);
+    }
   });
 });

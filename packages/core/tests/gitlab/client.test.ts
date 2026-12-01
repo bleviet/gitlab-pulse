@@ -11,6 +11,7 @@ import {
   IssueFieldConflictError,
   parseRestIssue,
 } from "../../src/gitlab/client.js";
+import type { HttpFetcher } from "../../src/adapters.js";
 import { BASE_URL, MockGitLab, restIssue } from "./mockGitLab.js";
 
 function makeClient(gitlab: MockGitLab, sleep = vi.fn(async () => {})) {
@@ -367,6 +368,7 @@ describe("live issue operations", () => {
     gitlab.addProject(7, []);
     const { client, sleep } = makeClient(gitlab);
     const fetchDetail = () => client.fetchIssueDetail(7, 1, { includeInternalNotes: false });
+    const listMilestones = () => client.listIssueMilestones(7);
     const operations: Array<() => Promise<unknown>> = [
       () => client.getCurrentUser(),
       () => client.checkProjectAccess(7),
@@ -381,7 +383,7 @@ describe("live issue operations", () => {
       () => client.updateLabels(7, 1, ["a"], []),
       () => client.getIssueEditState(7, 1),
       () => client.listProjectMembers(7, "a"),
-      () => client.listIssueMilestones(7),
+      listMilestones,
       () => client.updateAssignees(7, 1, [1]),
       () => client.updateMilestone(7, 1, 2),
       () => client.updateState(7, 1, "close"),
@@ -399,7 +401,7 @@ describe("live issue operations", () => {
       gitlab.requests.length = 0;
       gitlab.rateLimit = { count: 5, retryAfter: "1" };
       await expect(operation()).rejects.toMatchObject({ status: 429 });
-      expect(gitlab.requests).toHaveLength(operation === fetchDetail ? 6 : 1);
+      expect(gitlab.requests).toHaveLength(operation === fetchDetail ? 6 : operation === listMilestones ? 2 : 1);
     }
     expect(sleep).not.toHaveBeenCalled();
   });
@@ -1927,5 +1929,77 @@ describe("creating issues and issue templates", () => {
       method: "GET",
       path: "/api/v4/projects/7/templates/issues/Bug%20report%2Fx",
     });
+  });
+});
+
+describe("parallel picker pagination", () => {
+  /** Serves `total` pages of one row each; every page request waits until `release` is called. */
+  function gated(total: number | null, onlyPage1Gate = false) {
+    const seen: string[] = [];
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const fetch: HttpFetcher = async (url) => {
+      const u = new URL(url);
+      const page = Number(u.searchParams.get("page"));
+      seen.push(`${u.searchParams.get("state") ?? ""}${page}`);
+      if (!(onlyPage1Gate && page === 1)) await gate;
+      const headers: Record<string, string> = {};
+      if (total !== null) headers["X-Total-Pages"] = String(total);
+      headers["X-Next-Page"] = page < (total ?? 4) ? String(page + 1) : "";
+      return Response.json(
+        [{ id: page, name: `u${page}`, username: `u${page}`, state: "active", avatar_url: null, web_url: null, color: "#000", text_color: "#fff" }],
+        { headers },
+      );
+    };
+    return { client: new GitLabClient({ baseUrl: `${BASE_URL}/`, token: "tok", fetch }), seen, release };
+  }
+
+  it("requests pages 2..N concurrently and keeps page order", async () => {
+    const { client: gl, seen, release } = gated(3, true);
+    const result = gl.listProjectMembers(7, "");
+    await vi.waitFor(() => expect(seen).toEqual(["1", "2", "3"]));
+    release();
+    expect((await result).map((m) => m.id)).toEqual([1, 2, 3]);
+  });
+
+  it("honours the picker page cap", async () => {
+    const { client: gl, seen, release } = gated(9, true);
+    release();
+    expect(await gl.listProjectMembers(7, "")).toHaveLength(3);
+    expect(seen).toHaveLength(3);
+  });
+
+  it("falls back to X-Next-Page when X-Total-Pages is missing", async () => {
+    const { client: gl, seen, release } = gated(null);
+    release();
+    expect(await gl.listProjectMembers(7, "")).toHaveLength(3);
+    expect(seen).toEqual(["1", "2", "3"]);
+  });
+
+  it("does not cap labels", async () => {
+    const { client: gl, release } = gated(5);
+    release();
+    expect(await gl.listProjectLabels(7)).toHaveLength(5);
+  });
+
+  it("requests active and closed milestones concurrently", async () => {
+    const seen: string[] = [];
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const fetch: HttpFetcher = async (url) => {
+      const state = new URL(url).searchParams.get("state") ?? "";
+      seen.push(state);
+      await gate;
+      return Response.json([{ id: state === "active" ? 1 : 2, title: state, state, due_date: null }]);
+    };
+    const gl = new GitLabClient({ baseUrl: `${BASE_URL}/`, token: "tok", fetch });
+    const result = gl.listIssueMilestones(7);
+    await vi.waitFor(() => expect(seen).toEqual(["active", "closed"]));
+    release();
+    expect((await result).map((m) => m.title)).toEqual(["active", "closed"]);
   });
 });
