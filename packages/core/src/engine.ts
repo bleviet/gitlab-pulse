@@ -433,6 +433,27 @@ export class PulseEngine {
     return this.store.searchIssueText(query, limit);
   }
 
+  /** Ids of all issues whose description matches `query` (`PulseStore.searchIssueTextIds`). */
+  searchIssueTextIds(query: string): Promise<number[]> {
+    return this.store.searchIssueTextIds(query);
+  }
+
+  /** Snippets of `query` for the given issue ids (`PulseStore.issueTextSnippets`). */
+  issueTextSnippets(query: string, ids: readonly number[]): Promise<Map<number, string>> {
+    return this.store.issueTextSnippets(query, ids);
+  }
+
+  /** The stored issue (with its description), or null when it is not in the store. */
+  async getStoredIssue(projectId: number, iid: number): Promise<RawIssue | null> {
+    const issues = await this.store.listIssues(projectId);
+    return issues.find((issue) => issue.iid === iid) ?? null;
+  }
+
+  /** The stored project rows (id, path, sync state). */
+  listStoredProjects(): Promise<ProjectSyncRow[]> {
+    return this.store.listProjects();
+  }
+
   /** Fetches one issue with its hierarchy into the store and drops the cached payload. */
   async syncSingleIssue(projectId: number, iid: number): Promise<RawIssue> {
     try {

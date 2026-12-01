@@ -224,6 +224,36 @@ export class PulseStore {
     }
   }
 
+  /** Ids of every issue whose description matches `query`, best match first; no cap, no snippets. */
+  async searchIssueTextIds(query: string): Promise<number[]> {
+    const match = issueTextMatch(query);
+    if (match === null) return [];
+    try {
+      const rows = await this.driver.query<{ id: number }>(
+        "SELECT rowid AS id FROM issues_fts WHERE issues_fts MATCH ? ORDER BY rank",
+        [match],
+      );
+      return rows.map((row) => row.id);
+    } catch (error) {
+      if (error instanceof Error && /no such table/i.test(error.message)) return [];
+      throw error;
+    }
+  }
+
+  /** The snippets of `query` for the given issue ids only, keyed by issue id. */
+  async issueTextSnippets(query: string, ids: readonly number[]): Promise<Map<number, string>> {
+    const match = issueTextMatch(query);
+    const snippets = new Map<number, string>();
+    if (match === null || ids.length === 0) return snippets;
+    const rows = await this.driver.query<{ id: number; snippet: string }>(
+      `SELECT rowid AS id, snippet(issues_fts, 0, ?, ?, '…', 12) AS snippet
+       FROM issues_fts WHERE issues_fts MATCH ? AND rowid IN (${ids.map(() => "?").join(", ")})`,
+      [SNIPPET_MARK_START, SNIPPET_MARK_END, match, ...ids],
+    );
+    for (const row of rows) snippets.set(row.id, row.snippet);
+    return snippets;
+  }
+
   async replaceLabels(projectId: number, labels: RawLabel[]): Promise<void> {
     await this.driver.transaction(async (tx) => {
       await tx.run("DELETE FROM labels WHERE project_id = ?", [projectId]);

@@ -30,6 +30,8 @@ export interface ServerConfig {
   uiDist: string;
   /** `SEED_LOCAL_DATA=true`: seed synthetic issues at startup when no real data is present (see `seedIfEmpty`). */
   seedLocalData: boolean;
+  /** `PULSE_MCP_ALLOWED_ORIGINS`: exact browser origins allowed to call `/mcp`; empty by default. */
+  mcpAllowedOrigins: string[];
 }
 
 const repoPath = (relative: string): string =>
@@ -114,5 +116,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): ServerConfig {
     rulesTemplateDir: resolve(env.PULSE_RULES_TEMPLATE || repoPath("packages/core/templates/rules")),
     uiDist: resolve(env.PULSE_UI_DIST || repoPath("packages/ui/dist")),
     seedLocalData: env.SEED_LOCAL_DATA === "true",
+    mcpAllowedOrigins: (env.PULSE_MCP_ALLOWED_ORIGINS ?? "")
+      .split(",")
+      .map((origin) => origin.trim().replace(/\/+$/, ""))
+      .filter((origin) => origin !== ""),
   };
 }

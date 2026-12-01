@@ -17,6 +17,7 @@ The server exposes the HTTP API (`TSD_Layer3_PresentationLayer.md`, section 2), 
 | `src/issues.ts` | `/api/gitlab/*` drawer endpoints |
 | `src/pipeline.ts` | Admin jobs and the lock that serializes them |
 | `src/static.ts`, `src/compress.ts` | SPA serving, gzip/brotli |
+| `src/mcp.ts` | `POST /mcp` route, Origin guard, body limit |
 | `src/validation.ts`, `src/errors.ts`, `src/methods.ts` | 422 bodies, error envelope, 405 with `Allow` |
 | `src/tools/` | Data tools (section 7) |
 
@@ -45,6 +46,7 @@ The contract suite (`packages/contract`) pins the API. Additions over the earlie
 | `POST .../issues/{iid}/discussions/{discussion_id}/notes`, `PUT .../issues/{iid}/notes/{note_id}`, `DELETE .../issues/{iid}/notes/{note_id}` | Reply to a thread, edit and delete a note; need a user token (section 6) |
 | `GET /api/gitlab/projects/{id}/issues/{iid}/edit`, `GET .../projects/{id}/members?query=`, `GET .../projects/{id}/milestones`, `POST .../projects/{id}/markdown`, `PUT .../issues/{iid}/assignees`, `PUT .../issues/{iid}/milestone`, `PUT .../issues/{iid}/description` | **New, TypeScript server only.** Issue editors, section 6; need a user token |
 | `POST /api/gitlab/projects/{id}/sync` | `engine.sync({projectIds: [id]})`; never reconciles |
+| `POST /mcp` | **New.** Read-only MCP server (Streamable HTTP, JSON response mode; spec versions 2025-06-18 and 2025-03-26). One JSON-RPC message per `POST`, answered as `application/json`; a notification or a client response gets `202` with no body; invalid JSON gets `400` with `-32700`; a body over 1 MiB gets `413`. `GET` and `DELETE` get `405` with `Allow: POST` (no SSE stream, no sessions). A request that carries an `Origin` header gets `403` unless that exact origin is listed in `PULSE_MCP_ALLOWED_ORIGINS`; requests without `Origin` (MCP clients, curl) pass. Browsers send `Origin` on cross-origin and DNS-rebinding requests, and a rebinding page's `Origin` matches its own `Host`, so the guard cannot compare the two. A `MCP-Protocol-Version` header with an unsupported value gets `400`; an absent one is accepted. The `query` of `search_issues` is limited to 500 characters like the dashboard search. Same exposure as `/api/dashboard`: no authentication, and descriptions of confidential issues are readable. Tools (`search_issues`, `get_issue`, `list_attention`, `summarize`, `list_values`) read the dashboard payload and the database only, never GitLab, and need no token. Code: `src/mcp.ts` over `packages/core/src/mcp/` |
 | `GET /`, `GET /*` | SPA fallback. Unknown `/api/*` is `404` JSON, a wrong method on a known path is `405` with `Allow` |
 
 Errors use `{"detail": ...}`. Validation errors of request bodies use the `[{type, loc, msg, input}]` shape but are not coerced: a string where an integer is expected is rejected, and `msg` covers the common cases only. A body is parsed as JSON only for `application/json` and `application/*+json`, so a cross-site HTML form cannot post as `GITLAB_DEFAULT_USER_TOKEN`. CORS allows `http://localhost:5173` and `http://127.0.0.1:5173` (Vite dev) with credentials.
@@ -65,6 +67,7 @@ Errors use `{"detail": ...}`. Validation errors of request bodies use the `[{typ
 | `PULSE_RULES_TEMPLATE` | `packages/core/templates/rules` | Template rules, used until the rules directory has a `*.yaml` |
 | `PULSE_UI_DIST` | `packages/ui/dist` | Built SPA |
 | `PULSE_ALLOW_DEFAULT_ADMIN_PASSWORD` | unset | `1` allows the default password on a non-loopback `HOST` |
+| `PULSE_MCP_ALLOWED_ORIGINS` | none | Comma-separated browser origins (for example `https://tool.example.com`) allowed to call `POST /mcp`; trailing slashes are ignored. Requests without an `Origin` header are always allowed |
 | `SEED_LOCAL_DATA` | unset | `true` seeds 1000 synthetic issues (projects 101 to 103) before listening, unless `pulse.db` has data, `data/processed/issues_*.parquet` (left by a deployment from before the TypeScript server) exists, or `GITLAB_TOKEN` or `PROJECT_IDS` is set |
 
 A `.env` file in the working directory is loaded with `process.loadEnvFile()` (variables already in the environment win; no `${VAR}` interpolation; `HOST` and `PORT` from `.env` take effect). Startup guard: if `HOST` is not loopback and `ADMIN_PASSWORD` is unset, empty, or `admin`, the server refuses to start unless `PULSE_ALLOW_DEFAULT_ADMIN_PASSWORD=1`.

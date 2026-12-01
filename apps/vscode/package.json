@@ -58,6 +58,12 @@
         "category": "GitLab Pulse"
       }
     ],
+    "mcpServerDefinitionProviders": [
+      {
+        "id": "gitlabPulse.mcp",
+        "label": "GitLab Pulse"
+      }
+    ],
     "viewsContainers": {
       "activitybar": [
         {

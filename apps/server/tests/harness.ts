@@ -43,6 +43,7 @@ export interface HarnessOptions {
   defaultUserToken?: string | null;
   withUi?: boolean;
   sseHeartbeatMs?: number;
+  mcpAllowedOrigins?: string[];
   shutdownSignal?: AbortSignal;
 }
 
@@ -178,6 +179,7 @@ export async function makeHarness(options: HarnessOptions = {}): Promise<Harness
     version: "0.1.0",
     sseHeartbeatMs: options.sseHeartbeatMs,
     shutdownSignal: options.shutdownSignal,
+    mcpAllowedOrigins: options.mcpAllowedOrigins,
   };
   const app = createApp(engine, config);
 

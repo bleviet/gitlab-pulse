@@ -27,3 +27,4 @@ export * from "./rules/store.js";
 export * from "./dashboard/index.js";
 export * from "./engine.js";
 export * from "./host/index.js";
+export * from "./mcp/index.js";

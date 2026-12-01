@@ -32,6 +32,9 @@ contains the editor glue: profiles, the lock, the webview, the views, and Git.
   message instead.
 - In the rule editor, `Export YAML` opens VS Code's save dialog (a webview cannot
   download files).
+- A read-only MCP server named *GitLab Pulse* (VS Code 1.101 or later) that lets
+  chat agents search and summarise the synced issues. See
+  [Ask an AI assistant about your issues](../../docs/variants/how-to/ask-an-ai-assistant.md).
 
 ## Setting up a connection
 

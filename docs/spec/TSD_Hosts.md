@@ -14,7 +14,9 @@ Both hosts run the shared UI (`packages/ui`) and answer its requests through the
 | Secrets | VS Code `SecretStorage`, keys `gitlabPulse.token.<profile id>` (read token) and `gitlabPulse.writeToken.<profile id>` (write token) | OS keychain, service `gitlab-pulse`, keys `token.<profileId>` and `writeToken.<profileId>` |
 | Rule files | `NodeRuleFileStore` | `TauriRuleFileStore` over Rust `rules_*` commands |
 | HTTP | Node `fetch` in the extension host | `@tauri-apps/plugin-http` (no CORS, cookie jar) |
-| Extras | Activity Bar tree, status bar, `Create branch` (Git API), `Copy #iid` | Tray, window state, single instance, updater, rule export dialog |
+| Extras | Activity Bar tree, status bar, `Create branch` (Git API), `Copy #iid`, MCP server definition (below) | Tray, window state, single instance, updater, rule export dialog |
+
+**MCP (VS Code only).** The extension contributes `mcpServerDefinitionProviders` (`gitlabPulse.mcp`, label "GitLab Pulse") and registers `McpProvider` (`apps/vscode/src/mcp.ts`) with `vscode.lm.registerMcpServerDefinitionProvider`. For a Remote profile it returns `<serverUrl>/mcp` without headers. For a Local profile it starts, on first use, an HTTP server on `127.0.0.1` with a random port and path `/mcp`; every request must carry `Authorization: Bearer <secret>`, a random value created per activation and compared in constant time. Requests go to the active Local session's core MCP handler (`LocalSession.mcp`); with no Local profile active the server answers `503`. The provider fires `onDidChangeMcpServerDefinitions` when the active profile changes, and closes the server on dispose. With no profile, no server is offered. The tools are read-only and never call GitLab. The desktop app has no MCP server.
 
 The UI interface for a host is `PulseHost` (`packages/ui/src/lib/host.ts`): `listProfiles`, `saveProfile`, `deleteProfile`, `activeProfileId`, `switchProfile`, `validateGitLab`, `discoverProjects`, and optional capabilities (`createBranch`, `saveTextFile`). Desktop offers no `createBranch`, so the UI hides it.
 

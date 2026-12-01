@@ -106,6 +106,7 @@ the background.
 - [Sync and run a full check](how-to/sync-and-full-check.md)
 - [Edit an issue from Pulse](how-to/edit-an-issue-from-pulse.md)
 - [Create a branch from an issue](how-to/create-branch-from-issue.md)
+- [Ask an AI assistant about your issues](how-to/ask-an-ai-assistant.md)
 - [Build from source](how-to/build-from-source.md)
 - [Troubleshooting](how-to/troubleshooting.md)
 

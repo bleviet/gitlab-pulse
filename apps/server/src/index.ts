@@ -57,6 +57,7 @@ async function main(): Promise<void> {
     adminPassword: config.adminPassword,
     uiDist: config.uiDist,
     version,
+    mcpAllowedOrigins: config.mcpAllowedOrigins,
     shutdownSignal: shutdownController.signal,
   });
 

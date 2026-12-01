@@ -39,6 +39,10 @@ export class EventEmitter<T> {
   fire(value: T): void {
     for (const listener of this.listeners) listener(value);
   }
+
+  dispose(): void {
+    this.listeners.clear();
+  }
 }
 
 interface FakeExtension {
@@ -60,6 +64,7 @@ export const extensions = {
 };
 
 export const Uri = {
+  parse: (value: string) => ({ fsPath: value, path: value, toString: () => value }),
   file: (path: string) => ({ fsPath: path, path, toString: () => `file://${path}` }),
   joinPath: (base: { path: string }, ...parts: string[]) => {
     const path = [base.path, ...parts].join("/");
@@ -96,5 +101,23 @@ export const workspace = {
     writeFile: async (uri: { path: string }, bytes: Uint8Array) => {
       dialog.written.push({ path: uri.path, text: new TextDecoder().decode(bytes) });
     },
+  },
+};
+
+export class McpHttpServerDefinition {
+  constructor(
+    public readonly label: string,
+    public readonly uri: { toString(): string },
+    public readonly headers: Record<string, string> = {},
+  ) {}
+}
+
+/** Test hook: the providers `lm.registerMcpServerDefinitionProvider` received, by id. */
+export const mcpProviders = new Map<string, unknown>();
+
+export const lm = {
+  registerMcpServerDefinitionProvider: (id: string, provider: unknown) => {
+    mcpProviders.set(id, provider);
+    return { dispose: () => mcpProviders.delete(id) };
   },
 };

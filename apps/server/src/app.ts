@@ -10,6 +10,7 @@ import { AdminSessions, createAdminRoutes } from "./admin.js";
 import { compress } from "./compress.js";
 import { HttpError } from "./errors.js";
 import { createIssuesRoutes } from "./issues.js";
+import { createMcpRoutes } from "./mcp.js";
 import { allowedMethods } from "./methods.js";
 import { PipelineJobs } from "./pipeline.js";
 import { createRulesRoutes } from "./rules.js";
@@ -30,6 +31,8 @@ export interface AppConfig {
   adminPassword: string;
   /** Directory of the built SPA. */
   uiDist: string;
+  /** `PULSE_MCP_ALLOWED_ORIGINS`: browser origins allowed to call `/mcp`; requests without `Origin` always pass. */
+  mcpAllowedOrigins?: string[];
   /** Server version for `GET /api/health`. */
   version: string;
   /** Interval of the SSE heartbeat comment; defaults to 15 s. */
@@ -144,6 +147,7 @@ export function createApp(engine: PulseEngine, config: AppConfig): Hono {
   app.route("/api/admin", createAdminRoutes(engine, sessions, jobs, config.adminPassword));
   app.route("/", createRulesRoutes(engine, sessions, jobs));
   app.route("/api/gitlab", createIssuesRoutes(engine, jobs, config));
+  app.route("/", createMcpRoutes(engine, config.version, config.mcpAllowedOrigins ?? []));
 
   mountStatic(app, config.uiDist);
   return app;

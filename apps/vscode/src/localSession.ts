@@ -8,11 +8,12 @@
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 
-import { PulseEngine, createLocalHandlers } from "@gitlab-pulse/core";
+import { PulseEngine, createLocalHandlers, createMcpHandler } from "@gitlab-pulse/core";
 import type {
   DashboardPayload,
   GitLabUser,
   HttpFetcher,
+  McpHandler,
   PulseEvent,
   SqlDriver,
   TransportHandlers,
@@ -96,6 +97,8 @@ export interface LocalSessionOptions {
 export class LocalSession implements Session {
   readonly kind = "local";
   readonly handlers: TransportHandlers;
+  /** The read-only MCP server over this profile's data; `McpProvider` serves it over HTTP. */
+  readonly mcp: McpHandler;
 
   private readonly events = new Emitter<SyncEvent>();
   private readonly timers = new Set<ReturnType<typeof setTimeout>>();
@@ -112,8 +115,10 @@ export class LocalSession implements Session {
     private readonly token: string | null,
     writeToken: string | null,
     private readonly log: (message: string) => void,
+    version: string,
   ) {
     this.handlers = createLocalHandlers(engine, { token, writeToken });
+    this.mcp = createMcpHandler(engine, { version });
     this.unsubscribeEngine = engine.subscribe((event) => this.forward(event));
   }
 
@@ -140,6 +145,7 @@ export class LocalSession implements Session {
         options.token,
         options.writeToken,
         options.log,
+        options.version,
       );
       void session.startBackground();
       return session;

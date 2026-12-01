@@ -13,6 +13,14 @@ describe("loadConfig", () => {
     expect(load({ SEED_LOCAL_DATA: "true" }).seedLocalData).toBe(true);
   });
 
+  it("reads PULSE_MCP_ALLOWED_ORIGINS as a trimmed list without trailing slashes", () => {
+    expect(load({}).mcpAllowedOrigins).toEqual([]);
+    expect(load({ PULSE_MCP_ALLOWED_ORIGINS: " https://a.example/, ,https://b.example:8443 " }).mcpAllowedOrigins).toEqual([
+      "https://a.example",
+      "https://b.example:8443",
+    ]);
+  });
+
   it("applies the documented defaults", () => {
     const config = load({});
     expect(config).toMatchObject({

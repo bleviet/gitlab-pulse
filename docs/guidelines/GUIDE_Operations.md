@@ -160,7 +160,7 @@ The image sets these variables; override them with `-e` or `.env` only when you 
 | `PULSE_UI_DIST` | `/app/packages/ui/dist` | Built SPA |
 | `PULSE_RULES_TEMPLATE` | `/app/packages/core/templates/rules` | Template rules used until `DATA_DIR/rules` holds a `*.yaml` |
 
-All other variables (`GITLAB_URL`, `GITLAB_TOKEN`, `PROJECT_IDS`, `ADMIN_PASSWORD`, `SYNC_INTERVAL_MINUTES`, `FULL_SYNC_INTERVAL_HOURS`, `GITLAB_DEFAULT_USER_TOKEN`, `SEED_LOCAL_DATA`) behave as described in `apps/server/README.md`.
+All other variables (`GITLAB_URL`, `GITLAB_TOKEN`, `PROJECT_IDS`, `ADMIN_PASSWORD`, `SYNC_INTERVAL_MINUTES`, `FULL_SYNC_INTERVAL_HOURS`, `GITLAB_DEFAULT_USER_TOKEN`, `SEED_LOCAL_DATA`, `PULSE_MCP_ALLOWED_ORIGINS`) behave as described in `apps/server/README.md`.
 
 Because `HOST` is `0.0.0.0`, the server refuses to start with the default `ADMIN_PASSWORD` (`admin`, empty, or unset). Set a secret value. `PULSE_ALLOW_DEFAULT_ADMIN_PASSWORD=1` bypasses the check for a local evaluation only.
 

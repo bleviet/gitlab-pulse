@@ -26,6 +26,7 @@ substitution in `.env`.
 | `PULSE_RULES_TEMPLATE` | `packages/core/templates/rules` in the repository (the image sets `/app/packages/core/templates/rules`) | Template rules, used until `<DATA_DIR>/rules` holds a `*.yaml` file. |
 | `PULSE_UI_DIST` | `packages/ui/dist` in the repository (the image sets `/app/packages/ui/dist`) | The built web page. |
 | `PULSE_ALLOW_DEFAULT_ADMIN_PASSWORD` | unset | `1` allows the default password even when `HOST` is not local. For local tests only. |
+| `PULSE_MCP_ALLOWED_ORIGINS` | unset | Comma-separated browser origins allowed to call `POST /mcp`. Requests without an `Origin` header always pass. |
 | `SEED_LOCAL_DATA` | unset | `true` (exactly) creates 1000 made-up issues in projects 101, 102 and 103 at start, with some errors on purpose. See the rules below. |
 
 ### The admin password guard

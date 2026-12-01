@@ -42,6 +42,7 @@ A second signal exits at once.
 | `PULSE_RULES_TEMPLATE` | `packages/core/templates/rules` of the repository | Template rules used until the rules directory has a `*.yaml` |
 | `PULSE_UI_DIST` | `packages/ui/dist` of the repository | Built SPA |
 | `PULSE_ALLOW_DEFAULT_ADMIN_PASSWORD` | unset | `1` allows the default password on a non-loopback `HOST` |
+| `PULSE_MCP_ALLOWED_ORIGINS` | unset | Comma-separated browser origins allowed to call `POST /mcp`; requests without `Origin` always pass |
 
 Team-deployment guard: if `HOST` is not a loopback address (`127.x`, `::1`,
 `localhost`) and `ADMIN_PASSWORD` is unset, empty, or `admin`, the server

@@ -5,6 +5,7 @@ import { createBranchInFirstRepository } from "./git";
 import { createHostHandlers } from "./hostHandlers";
 import { IssuesTreeProvider, OPEN_ISSUE_COMMAND } from "./issuesTree";
 import { LocalSession } from "./localSession";
+import { MCP_PROVIDER_ID, McpProvider } from "./mcp";
 import { ProfileStore } from "./profiles";
 import { RemoteSession } from "./remoteSession";
 import { bridgeHandlers, withApiErrors } from "./rpc";
@@ -168,10 +169,14 @@ export function activate(context: vscode.ExtensionContext): PulseTestApi | undef
     else await sessions.switchTo(picked.id);
   };
 
+  const mcp = new McpProvider(sessions);
+
   context.subscriptions.push(
     output,
     status,
     panel,
+    mcp,
+    vscode.lm.registerMcpServerDefinitionProvider(MCP_PROVIDER_ID, mcp),
     vscode.window.createTreeView("gitlabPulse.issuesView", { treeDataProvider: tree }),
     vscode.commands.registerCommand("gitlabPulse.openDashboard", () => panel.show()),
     vscode.commands.registerCommand("gitlabPulse.configureConnection", () => panel.show()),
