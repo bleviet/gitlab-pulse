@@ -1287,6 +1287,7 @@ export class GitLabClient {
         error.status in STATUS_TEXTS &&
         error.detail.trim() !== "" &&
         error.detail !== STATUS_TEXTS[error.status] &&
+        !(error.status === 403 && error.detail === "insufficient_scope") &&
         !/^\d{3}\s/.test(error.detail)
       ) {
         throw new GitLabRejectionError(error.detail);

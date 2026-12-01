@@ -755,6 +755,14 @@ describe("local handlers: issue editing", () => {
       });
     });
 
+    it("tells a read-only token what it needs", async () => {
+      gitlab.override = () => json({ error: "insufficient_scope", scope: "api" }, 403);
+      await expect(handlers.createIssue(1, FIELDS)).rejects.toMatchObject({
+        status: 403,
+        message: "Your GitLab token can only read. Creating and changing issues needs a token with the api scope.",
+      });
+    });
+
     it("requires a token and validates every argument before any request", async () => {
       const tokenless = createLocalHandlers(engine, { token: null });
       await expect(tokenless.createIssue(1, FIELDS)).rejects.toMatchObject({ status: 401 });

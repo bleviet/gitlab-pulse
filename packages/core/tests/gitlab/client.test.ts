@@ -1893,6 +1893,15 @@ describe("creating issues and issue templates", () => {
     expect(generic).toMatchObject({ status: 403 });
   });
 
+  it("keeps a 403 insufficient_scope as the original error", async () => {
+    const { client: readOnly } = client(() =>
+      Response.json({ error: "insufficient_scope", error_description: "x", scope: "api" }, { status: 403 }),
+    );
+    const error = await readOnly.createIssue(7, EMPTY).catch((e: unknown) => e);
+    expect(error).not.toBeInstanceOf(GitLabRejectionError);
+    expect(error).toMatchObject({ status: 403, detail: "insufficient_scope" });
+  });
+
   it("answers 502 when the response is not an issue", async () => {
     const { client: gl } = client(() => Response.json({ id: 1 }, { status: 201 }));
     await expect(gl.createIssue(7, EMPTY)).rejects.toMatchObject({ status: 502 });

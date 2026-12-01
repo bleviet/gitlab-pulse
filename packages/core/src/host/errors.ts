@@ -28,6 +28,8 @@ export const CONFLICT_PREVIEW_MESSAGE =
   "to fix this.";
 export const TOKEN_REQUIRED_MESSAGE =
   "A personal GitLab access token is required for this action.";
+export const INSUFFICIENT_SCOPE_MESSAGE =
+  "Your GitLab token can only read. Creating and changing issues needs a token with the api scope.";
 
 const PASSTHROUGH_MESSAGES: Readonly<Record<number, string>> = {
   401: "GitLab rejected the access token.",
@@ -82,6 +84,9 @@ export function mapGitLabError(error: unknown): unknown {
     return new HostError(409, error.detail, undefined, error.conflict);
   }
   if (error instanceof GitLabRejectionError) return new HostError(422, error.detail);
+  if (error.status === 403 && error.detail === "insufficient_scope") {
+    return new HostError(403, INSUFFICIENT_SCOPE_MESSAGE);
+  }
   const message = PASSTHROUGH_MESSAGES[error.status];
   return message === undefined
     ? new HostError(502, "GitLab request failed.")

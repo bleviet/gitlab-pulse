@@ -6,7 +6,7 @@ import {
   IssueChangedError,
   IssueFieldConflictError,
 } from "../../src/gitlab/client.js";
-import { HostError, mapGitLabError, mapStoreError, problemsError } from "../../src/host/errors.js";
+import { HostError, INSUFFICIENT_SCOPE_MESSAGE, mapGitLabError, mapStoreError, problemsError } from "../../src/host/errors.js";
 import { bodyToRule, duplicateClassificationProblems, ruleSetBody, ruleToBody } from "../../src/host/ruleBody.js";
 import type { RuleSetBody } from "../../src/host/ruleBody.js";
 import { defaultRule } from "../../src/rules/loader.js";
@@ -53,6 +53,17 @@ describe("error mapping", () => {
     });
     const other = new Error("boom");
     expect(mapGitLabError(other)).toBe(other);
+  });
+
+  it("explains a token that can only read, and keeps the generic 403 otherwise", () => {
+    expect(mapGitLabError(new GitLabApiError(403, "insufficient_scope"))).toMatchObject({
+      status: 403,
+      message: INSUFFICIENT_SCOPE_MESSAGE,
+    });
+    expect(mapGitLabError(new GitLabApiError(403, "Forbidden"))).toMatchObject({
+      status: 403,
+      message: "GitLab denied this action for your account.",
+    });
   });
 
   it("summarizes problems like _problems_error", () => {

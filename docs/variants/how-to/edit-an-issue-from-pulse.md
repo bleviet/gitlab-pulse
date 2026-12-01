@@ -427,6 +427,7 @@ without a message. Update the server to get it.
 | `A personal GitLab access token is required for this action.` | Connect your token in the drawer. |
 | `GitLab rejected the access token.` | The token expired or was revoked. Disconnect and connect again. |
 | `GitLab denied this action for your account.` | Your role in the project does not allow this change. |
+| `Your GitLab token can only read. Creating and changing issues needs a token with the api scope.` | The token has only the `read_api` scope. Create a new token with the `api` scope in GitLab and connect it in the drawer. |
 | `Not found in GitLab.` | The issue or project no longer exists, or your token cannot see it. |
 | `GitLab request failed.` | GitLab refused the change or could not be reached. Try again, or make the change in GitLab. |
 | `This issue was changed in GitLab since you opened it. Reload to see the latest version.` | See [When someone else changed the issue](#when-someone-else-changed-the-issue). |
