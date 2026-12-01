@@ -379,6 +379,36 @@ const CALLS: Record<Exclude<keyof PulseTransport, "subscribeHostEvents">, Call> 
       headers: TOKEN_HEADERS,
     },
   },
+  updateIssueState: {
+    run: (t) => t.updateIssueState(3, 7, "close"),
+    url: "/api/gitlab/projects/3/issues/7/state",
+    init: {
+      method: "PUT",
+      body: JSON.stringify({ state_event: "close" }),
+      credentials: "include",
+      headers: TOKEN_HEADERS,
+    },
+  },
+  updateIssueDueDate: {
+    run: (t) => t.updateIssueDueDate(3, 7, null),
+    url: "/api/gitlab/projects/3/issues/7/due-date",
+    init: {
+      method: "PUT",
+      body: JSON.stringify({ due_date: null }),
+      credentials: "include",
+      headers: TOKEN_HEADERS,
+    },
+  },
+  updateIssueWeight: {
+    run: (t) => t.updateIssueWeight(3, 7, 0),
+    url: "/api/gitlab/projects/3/issues/7/weight",
+    init: {
+      method: "PUT",
+      body: JSON.stringify({ weight: 0 }),
+      credentials: "include",
+      headers: TOKEN_HEADERS,
+    },
+  },
   updateIssueDescription: {
     run: (t) => t.updateIssueDescription(3, 7, "text", "2026-01-02T00:00:00.000Z"),
     url: "/api/gitlab/projects/3/issues/7/description",

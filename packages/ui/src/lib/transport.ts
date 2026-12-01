@@ -96,6 +96,9 @@ export interface PulseTransport {
     iid: number,
     milestoneId: number | null,
   ): Promise<IssueDetail>;
+  updateIssueState(projectId: number, iid: number, stateEvent: "close" | "reopen"): Promise<IssueDetail>;
+  updateIssueDueDate(projectId: number, iid: number, dueDate: string | null): Promise<IssueDetail>;
+  updateIssueWeight(projectId: number, iid: number, weight: number | null): Promise<IssueDetail>;
   updateIssueDescription(
     projectId: number,
     iid: number,
@@ -383,6 +386,34 @@ export class HttpTransport implements PulseTransport {
       method: "PUT",
       headers: gitLabHeaders(),
       body: JSON.stringify({ milestone_id: milestoneId }),
+    });
+  }
+
+  updateIssueState(
+    projectId: number,
+    iid: number,
+    stateEvent: "close" | "reopen",
+  ): Promise<IssueDetail> {
+    return this.request<IssueDetail>(`${issuePath(projectId, iid)}/state`, {
+      method: "PUT",
+      headers: gitLabHeaders(),
+      body: JSON.stringify({ state_event: stateEvent }),
+    });
+  }
+
+  updateIssueDueDate(projectId: number, iid: number, dueDate: string | null): Promise<IssueDetail> {
+    return this.request<IssueDetail>(`${issuePath(projectId, iid)}/due-date`, {
+      method: "PUT",
+      headers: gitLabHeaders(),
+      body: JSON.stringify({ due_date: dueDate }),
+    });
+  }
+
+  updateIssueWeight(projectId: number, iid: number, weight: number | null): Promise<IssueDetail> {
+    return this.request<IssueDetail>(`${issuePath(projectId, iid)}/weight`, {
+      method: "PUT",
+      headers: gitLabHeaders(),
+      body: JSON.stringify({ weight }),
     });
   }
 

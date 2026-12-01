@@ -160,6 +160,24 @@ export interface TransportHandlers {
     milestoneId: number | null,
     userToken?: string | null,
   ): Promise<IssueDetailResult>;
+  updateIssueState(
+    projectId: number,
+    iid: number,
+    stateEvent: "close" | "reopen",
+    userToken?: string | null,
+  ): Promise<IssueDetailResult>;
+  updateIssueDueDate(
+    projectId: number,
+    iid: number,
+    dueDate: string | null,
+    userToken?: string | null,
+  ): Promise<IssueDetailResult>;
+  updateIssueWeight(
+    projectId: number,
+    iid: number,
+    weight: number | null,
+    userToken?: string | null,
+  ): Promise<IssueDetailResult>;
   updateIssueDescription(
     projectId: number,
     iid: number,
@@ -203,6 +221,9 @@ export const TRANSPORT_METHOD_NAMES = [
   "previewIssueMarkdown",
   "updateIssueAssignees",
   "updateIssueMilestone",
+  "updateIssueState",
+  "updateIssueDueDate",
+  "updateIssueWeight",
   "updateIssueDescription",
   "syncProject",
 ] as const satisfies readonly (keyof TransportHandlers)[];

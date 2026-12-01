@@ -678,6 +678,9 @@ export class GitLabClient {
         this.parseMember(objectOrThrow(user)),
       ),
       milestone_id: milestone ? requireInt(milestone, "id") : null,
+      due_date: optString(raw, "due_date"),
+      weight: optInt(raw, "weight"),
+      weight_available: "weight" in raw,
     }));
   }
 
@@ -734,6 +737,21 @@ export class GitLabClient {
   /** Sets the milestone; null clears it (GitLab's `milestone_id: 0`). */
   async updateMilestone(projectId: number, iid: number, milestoneId: number | null): Promise<void> {
     await this.updateIssue(projectId, iid, { milestone_id: milestoneId ?? 0 });
+  }
+
+  /** Closes or reopens the issue (`state_event`). */
+  async updateState(projectId: number, iid: number, stateEvent: "close" | "reopen"): Promise<void> {
+    await this.updateIssue(projectId, iid, { state_event: stateEvent });
+  }
+
+  /** Sets the due date (`YYYY-MM-DD`); null clears it. */
+  async updateDueDate(projectId: number, iid: number, dueDate: string | null): Promise<void> {
+    await this.updateIssue(projectId, iid, { due_date: dueDate });
+  }
+
+  /** Sets the weight (paid tiers only); null clears it. */
+  async updateWeight(projectId: number, iid: number, weight: number | null): Promise<void> {
+    await this.updateIssue(projectId, iid, { weight });
   }
 
   /**

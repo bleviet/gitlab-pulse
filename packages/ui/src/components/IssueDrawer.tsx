@@ -25,8 +25,11 @@ import {
   syncProject,
   updateIssueAssignees,
   updateIssueDescription,
+  updateIssueDueDate,
   updateIssueLabels,
   updateIssueMilestone,
+  updateIssueState,
+  updateIssueWeight,
 } from "../lib/api";
 import { isPlainLeftClick } from "../lib/clicks";
 import { hexWithAlpha } from "../lib/colors";
@@ -45,7 +48,14 @@ import type {
   IssueNote,
   LabelStyle,
 } from "../lib/types";
-import { AssigneePicker, DescriptionEditor, MarkdownField, MilestonePicker } from "./IssueEditors";
+import {
+  AssigneePicker,
+  DescriptionEditor,
+  DueDateEditor,
+  MarkdownField,
+  MilestonePicker,
+  WeightEditor,
+} from "./IssueEditors";
 import { IssueHostActions } from "./IssueHostActions";
 import { LabelPill } from "./LabelPill";
 
@@ -970,7 +980,7 @@ interface IssueGitLabProps {
   onServerWriteChange: (enabled: boolean) => void;
 }
 
-type IssueEditor = "labels" | "assignees" | "milestone" | "description";
+type IssueEditor = "labels" | "assignees" | "milestone" | "dueDate" | "weight" | "description";
 
 type DetailState =
   | { status: "loading" }
@@ -996,6 +1006,8 @@ function IssueGitLab({
   const [editError, setEditError] = useState<string | null>(null);
   const [reloads, setReloads] = useState(0);
   const [assigneeNotice, setAssigneeNotice] = useState<string | null>(null);
+  const [stateBusy, setStateBusy] = useState(false);
+  const [stateError, setStateError] = useState<string | null>(null);
   const [overrideOpen, setOverrideOpen] = useState(false);
   const [syncFailed, setSyncFailed] = useState(false);
   const activeRef = useRef(true);
@@ -1117,6 +1129,33 @@ function IssueGitLab({
     afterWrite(updated);
   };
 
+  const handleApplyDueDate = async (dueDate: string | null) => {
+    const updated = await updateIssueDueDate(issue.project_id, issue.iid, dueDate);
+    if (activeRef.current) setEditor(null);
+    afterWrite(updated);
+  };
+
+  const handleApplyWeight = async (weight: number | null) => {
+    const updated = await updateIssueWeight(issue.project_id, issue.iid, weight);
+    if (activeRef.current) setEditor(null);
+    afterWrite(updated);
+  };
+
+  const handleToggleState = async (stateEvent: "close" | "reopen") => {
+    if (stateBusy) return;
+    setStateBusy(true);
+    setStateError(null);
+    try {
+      afterWrite(await updateIssueState(issue.project_id, issue.iid, stateEvent));
+    } catch (err) {
+      if (activeRef.current) {
+        setStateError(errorMessage(err, `Could not ${stateEvent} the issue`));
+      }
+    } finally {
+      if (activeRef.current) setStateBusy(false);
+    }
+  };
+
   const handleApplyDescription = async (description: string, updatedAt: string) => {
     const updated = await updateIssueDescription(
       issue.project_id,
@@ -1214,6 +1253,27 @@ function IssueGitLab({
                   </button>
                 )}
               </dd>
+              {edit && (
+                <>
+                  <dt>State</dt>
+                  <dd>
+                    {detail.state === "closed" ? "Closed" : "Open"}
+                    <button
+                      type="button"
+                      className="issue-drawer-link issue-drawer-edit"
+                      disabled={stateBusy}
+                      onClick={() => void handleToggleState(detail.state === "closed" ? "reopen" : "close")}
+                    >
+                      {detail.state === "closed" ? (
+                        <CircleDot size={12} aria-hidden="true" />
+                      ) : (
+                        <SquareCheckBig size={12} aria-hidden="true" />
+                      )}{" "}
+                      {detail.state === "closed" ? "Reopen issue" : "Close issue"}
+                    </button>
+                  </dd>
+                </>
+              )}
               {(detail.milestone || edit) && (
                 <>
                   <dt>Milestone</dt>
@@ -1237,7 +1297,46 @@ function IssueGitLab({
                   </dd>
                 </>
               )}
+              {edit && (
+                <>
+                  <dt>Due date</dt>
+                  <dd>
+                    {edit.due_date ? formatDate(edit.due_date) : <span className="issue-drawer-dim">None</span>}
+                    {editor !== "dueDate" && (
+                      <button
+                        type="button"
+                        className="issue-drawer-link issue-drawer-edit"
+                        onClick={() => openEditor("dueDate")}
+                      >
+                        <Pencil size={12} aria-hidden="true" /> Edit due date
+                      </button>
+                    )}
+                  </dd>
+                </>
+              )}
+              {edit?.weight_available && (
+                <>
+                  <dt>Weight</dt>
+                  <dd>
+                    {edit.weight !== null ? edit.weight : <span className="issue-drawer-dim">None</span>}
+                    {editor !== "weight" && (
+                      <button
+                        type="button"
+                        className="issue-drawer-link issue-drawer-edit"
+                        onClick={() => openEditor("weight")}
+                      >
+                        <Pencil size={12} aria-hidden="true" /> Edit weight
+                      </button>
+                    )}
+                  </dd>
+                </>
+              )}
             </dl>
+            {stateError && (
+              <p className="issue-drawer-error" role="alert">
+                {stateError}
+              </p>
+            )}
             {assigneeNotice && <p className="issue-drawer-dim">{assigneeNotice}</p>}
             {editError && (
               <p className="issue-drawer-dim">
@@ -1266,6 +1365,20 @@ function IssueGitLab({
                 currentId={edit.milestone_id}
                 currentTitle={detail.milestone}
                 onApply={handleApplyMilestone}
+                onCancel={() => setEditor(null)}
+              />
+            )}
+            {edit && editor === "dueDate" && (
+              <DueDateEditor
+                current={edit.due_date}
+                onApply={handleApplyDueDate}
+                onCancel={() => setEditor(null)}
+              />
+            )}
+            {edit && editor === "weight" && (
+              <WeightEditor
+                current={edit.weight}
+                onApply={handleApplyWeight}
                 onCancel={() => setEditor(null)}
               />
             )}

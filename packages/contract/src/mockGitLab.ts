@@ -67,6 +67,8 @@ export interface IssuePatch {
   state?: "opened" | "closed";
   assigneeUsername?: string | null;
   milestoneId?: number | null;
+  dueDate?: string | null;
+  weight?: number | null;
 }
 
 export class MockGitLab {
@@ -140,6 +142,8 @@ export class MockGitLab {
     if (patch.labels !== undefined) issue.labels = [...patch.labels];
     if (patch.assigneeUsername !== undefined) issue.assigneeUsername = patch.assigneeUsername;
     if (patch.milestoneId !== undefined) issue.milestoneId = patch.milestoneId;
+    if (patch.dueDate !== undefined) issue.dueDate = patch.dueDate;
+    if (patch.weight !== undefined) issue.weight = patch.weight;
     if (patch.state !== undefined && patch.state !== issue.state) {
       issue.state = patch.state;
       issue.closedAt = patch.state === "closed" ? now : null;
@@ -344,6 +348,8 @@ export class MockGitLab {
       closed_at: issue.closedAt,
       labels: issue.labels,
       milestone: milestone ? this.restMilestone(project, milestone) : null,
+      due_date: issue.dueDate,
+      ...(issue.weight === undefined ? {} : { weight: issue.weight }),
       assignees: assignee ? [this.restUser(assignee)] : [],
       assignee: assignee ? this.restUser(assignee) : null,
       author: author ? this.restUser(author) : null,
@@ -511,7 +517,8 @@ export class MockGitLab {
 
   /**
    * `assignee_ids` keeps only the first user, as GitLab Free does; `milestone_id` 0 clears the
-   * milestone; `description` replaces the text.
+   * milestone; `description` replaces the text; `state_event` closes or reopens; `due_date` null or ""
+   * clears the date; `weight` is applied only to issues that have the paid-tier key.
    */
   private putIssue(project: MockProject, issue: MockIssue, request: LoggedRequest): Reply {
     const body = isObject(request.body) ? request.body : {};
@@ -529,6 +536,13 @@ export class MockGitLab {
       patch.milestoneId = body.milestone_id === 0 ? null : body.milestone_id;
     }
     if (typeof body.description === "string") patch.description = body.description;
+    if (body.state_event === "close") patch.state = "closed";
+    if (body.state_event === "reopen") patch.state = "opened";
+    if (body.due_date === null || body.due_date === "") patch.dueDate = null;
+    else if (typeof body.due_date === "string") patch.dueDate = body.due_date;
+    if (issue.weight !== undefined && (body.weight === null || typeof body.weight === "number")) {
+      patch.weight = body.weight;
+    }
     this.updateIssue(project.id, issue.iid, patch);
     return json(200, this.restIssue(project, issue));
   }

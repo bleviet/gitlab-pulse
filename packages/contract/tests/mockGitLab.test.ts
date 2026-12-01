@@ -117,6 +117,30 @@ describe("mock GitLab REST", () => {
     expect(Date.parse(edited.updated_at as string)).toBeGreaterThan(Date.parse(before as string));
   });
 
+  it("applies state_event and due_date, and weight only where the issue has the paid-tier key", async () => {
+    const put = (iid: number, body: Json) =>
+      call(`/api/v4/projects/99/issues/${iid}`, { method: "PUT", body: JSON.stringify(body) }, USER_TOKEN).then(
+        (r) => r.json() as Promise<Json>,
+      );
+
+    const closed = await put(3, { state_event: "close" });
+    expect(closed.state).toBe("closed");
+    expect(closed.closed_at).not.toBeNull();
+    const reopened = await put(3, { state_event: "reopen" });
+    expect(reopened.state).toBe("opened");
+    expect(reopened.closed_at).toBeNull();
+
+    expect((await put(3, { due_date: "2030-05-06" })).due_date).toBe("2030-05-06");
+    expect((await put(3, { due_date: null })).due_date).toBeNull();
+    expect((await put(3, { due_date: "2030-05-06" })).due_date).toBe("2030-05-06");
+    expect((await put(3, { due_date: "" })).due_date).toBeNull();
+
+    expect((await put(3, { weight: 5 })).weight).toBe(5);
+    expect((await put(3, { weight: null })).weight).toBeNull();
+    const free = await put(1, { weight: 5 });
+    expect(free).not.toHaveProperty("weight");
+  });
+
   it("searches members by name and username and renders Markdown", async () => {
     const members = await call("/api/v4/projects/99/members/all?query=CAR", {}, USER_TOKEN);
     expect(((await members.json()) as Json[]).map((m) => m.username)).toEqual(["carol"]);

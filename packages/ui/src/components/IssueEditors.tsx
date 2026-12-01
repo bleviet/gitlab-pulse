@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import {
   ApiError,
   fetchProjectMembers,
@@ -277,6 +277,116 @@ export function MilestonePicker({
         onApply={() => void handleApply()}
       />
     </div>
+  );
+}
+
+interface ValueEditorProps {
+  label: string;
+  inputProps: InputHTMLAttributes<HTMLInputElement>;
+  /** The saved value as the input shows it; "" when none. */
+  current: string;
+  /** The value to send for the typed text, or null when it is not valid. */
+  parse: (text: string) => string | number | null;
+  onApply: (value: string | number | null) => Promise<void>;
+  onCancel: () => void;
+  failure: string;
+}
+
+/** One input with Apply, Clear (sends null) and Cancel, for a single optional field. */
+function ValueEditor({ label, inputProps, current, parse, onApply, onCancel, failure }: ValueEditorProps) {
+  const [text, setText] = useState(current);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const parsed = parse(text);
+
+  const submit = async (value: string | number | null) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await onApply(value);
+    } catch (err) {
+      setError(errorMessage(err, failure));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="issue-edit-panel" role="group" aria-label={`Edit ${label.toLowerCase()}`}>
+      <input
+        {...inputProps}
+        className="issue-drawer-input"
+        aria-label={label}
+        value={text}
+        disabled={busy}
+        onChange={(e) => setText(e.target.value)}
+      />
+      {error && (
+        <span className="issue-drawer-error" role="alert">
+          {error}
+        </span>
+      )}
+      <div className="issue-drawer-row">
+        <button type="button" className="pulse-btn-secondary" onClick={onCancel} disabled={busy}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="pulse-btn-secondary"
+          disabled={busy || current === ""}
+          onClick={() => void submit(null)}
+        >
+          Clear
+        </button>
+        <button
+          type="button"
+          className="pulse-btn-primary"
+          disabled={busy || parsed === null || text === current}
+          onClick={() => void submit(parsed)}
+        >
+          {busy ? "Saving..." : "Apply"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface DueDateEditorProps {
+  current: string | null;
+  onApply: (dueDate: string | null) => Promise<void>;
+  onCancel: () => void;
+}
+
+export function DueDateEditor({ current, onApply, onCancel }: DueDateEditorProps) {
+  return (
+    <ValueEditor
+      label="Due date"
+      inputProps={{ type: "date" }}
+      current={current ?? ""}
+      parse={(text) => (text === "" ? null : text)}
+      onApply={(value) => onApply(value === null ? null : String(value))}
+      onCancel={onCancel}
+      failure="Could not update the due date"
+    />
+  );
+}
+
+interface WeightEditorProps {
+  current: number | null;
+  onApply: (weight: number | null) => Promise<void>;
+  onCancel: () => void;
+}
+
+export function WeightEditor({ current, onApply, onCancel }: WeightEditorProps) {
+  return (
+    <ValueEditor
+      label="Weight"
+      inputProps={{ type: "number", min: 0, step: 1 }}
+      current={current === null ? "" : String(current)}
+      parse={(text) => (/^\d+$/.test(text) ? Number(text) : null)}
+      onApply={(value) => onApply(value === null ? null : Number(value))}
+      onCancel={onCancel}
+      failure="Could not update the weight"
+    />
   );
 }
 

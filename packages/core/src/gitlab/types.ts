@@ -73,14 +73,18 @@ export interface IssueMilestone {
 
 /**
  * What the issue editors need beyond `IssueDetail`: the raw Markdown source,
- * the assignee and milestone ids, and the `updated_at` the next description
- * save is checked against.
+ * the assignee and milestone ids, the due date, the weight (paid tiers), and
+ * the `updated_at` the next description save is checked against.
  */
 export interface IssueEditState {
   description: string;
   updated_at: string;
   assignees: IssueMember[];
   milestone_id: number | null;
+  due_date: string | null;
+  weight: number | null;
+  /** False on GitLab editions whose REST issue has no `weight` key (Free/CE). */
+  weight_available: boolean;
 }
 
 /** Hierarchy data for one work item, keyed by IID in the client result. */

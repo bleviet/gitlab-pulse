@@ -24,7 +24,7 @@ has run it on that system yet.
 | Copy `#iid` button | No | Yes | Yes |
 | Issue panel: comment and change labels | Yes | Yes | Yes |
 | Issue panel: scoped labels (`type::bug`) shown in two parts; labels are sent as chosen and GitLab paid plans keep one per scope | Yes | Yes | Yes |
-| Issue panel: edit assignees, milestone and description, with a Markdown preview | Yes | Yes with a Local profile. With a Remote profile only if the server supports it. | Same as the VS Code extension |
+| Issue panel: edit assignees, milestone, due date, weight, state and description, with a Markdown preview | Yes | Yes with a Local profile. With a Remote profile only if the server supports it. | Same as the VS Code extension |
 | Install as an app (PWA) | Yes, on `https://` or `localhost` | No | Not applicable |
 | Automatic updates | You rebuild the image | Through the editor, once published | Only in builds with the updater; the draft release has none. Not tested. |
 | Rule export | Browser download | Save dialog | Save dialog |

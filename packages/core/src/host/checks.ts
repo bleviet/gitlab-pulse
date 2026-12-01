@@ -51,6 +51,33 @@ export function optionalId(value: unknown, label: string): number | null {
   return value === null ? null : positiveId(value, label);
 }
 
+/** "close" or "reopen", GitLab's `state_event` values. */
+export function stateEvent(value: unknown, label: string): "close" | "reopen" {
+  if (value !== "close" && value !== "reopen") throw invalidArgument(`${label} must be "close" or "reopen".`);
+  return value;
+}
+
+/** A real calendar date as `YYYY-MM-DD`, or null for "none". */
+export function optionalDate(value: unknown, label: string): string | null {
+  if (value === null) return null;
+  const checked = text(value, label);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(checked);
+  const date = match === null ? null : new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  if (date === null || Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== checked) {
+    throw invalidArgument(`${label} must be a date as YYYY-MM-DD.`);
+  }
+  return checked;
+}
+
+/** A non-negative integer, or null for "none". */
+export function optionalWeight(value: unknown, label: string): number | null {
+  if (value === null) return null;
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) {
+    throw invalidArgument(`${label} must be a non-negative integer.`);
+  }
+  return value;
+}
+
 /** Text of at most `max` characters. */
 export function boundedText(value: unknown, label: string, max: number): string {
   const checked = text(value, label);

@@ -62,6 +62,9 @@ describe("token rules", () => {
     ["POST", `${PROJECT}/markdown`, { text: "x" }],
     ["PUT", `${ISSUE}/assignees`, { assignee_ids: [5] }],
     ["PUT", `${ISSUE}/milestone`, { milestone_id: null }],
+    ["PUT", `${ISSUE}/state`, { state_event: "close" }],
+    ["PUT", `${ISSUE}/due-date`, { due_date: null }],
+    ["PUT", `${ISSUE}/weight`, { weight: null }],
     ["PUT", `${ISSUE}/description`, { description: "x", updated_at: "2025-01-02T10:00:00.123Z" }],
   ];
 
@@ -98,7 +101,22 @@ describe("reads", () => {
       updated_at: "2025-01-02T10:00:00.123Z",
       assignees: [{ id: 5, name: "Ada", username: "ada", avatar_url: null, web_url: "https://x/ada" }],
       milestone_id: 31,
+      due_date: null,
+      weight: null,
+      weight_available: false,
     });
+  });
+
+  it("returns the due date and, when GitLab sends a weight key, the weight", async () => {
+    await harness({}, { ...REST_ISSUE, due_date: "2025-03-04", weight: 3 });
+    const res = await h.request(`${ISSUE}/edit`, { headers: { [TOKEN]: "pat" } });
+    expect(await res.json()).toMatchObject({ due_date: "2025-03-04", weight: 3, weight_available: true });
+  });
+
+  it("reports an unset weight as available when GitLab sends weight: null", async () => {
+    await harness({}, { ...REST_ISSUE, weight: null });
+    const res = await h.request(`${ISSUE}/edit`, { headers: { [TOKEN]: "pat" } });
+    expect(await res.json()).toMatchObject({ weight: null, weight_available: true });
   });
 
   it("searches active members and lists milestones", async () => {
@@ -173,6 +191,29 @@ describe("writes", () => {
     expect(puts().map((r) => r.body)).toEqual([{ milestone_id: 31 }, { milestone_id: 0 }]);
   });
 
+  it("closes and reopens the issue", async () => {
+    await harness();
+    await h.request(`${ISSUE}/state`, { method: "PUT", json: { state_event: "close" }, headers });
+    await h.request(`${ISSUE}/state`, { method: "PUT", json: { state_event: "reopen" }, headers });
+    expect(puts().map((r) => r.body)).toEqual([{ state_event: "close" }, { state_event: "reopen" }]);
+  });
+
+  it("sets and clears the due date", async () => {
+    await harness();
+    await h.request(`${ISSUE}/due-date`, { method: "PUT", json: { due_date: "2025-03-04" }, headers });
+    await h.request(`${ISSUE}/due-date`, { method: "PUT", json: { due_date: null }, headers });
+    expect(puts().map((r) => r.body)).toEqual([{ due_date: "2025-03-04" }, { due_date: null }]);
+  });
+
+  it("sets, zeroes and clears the weight", async () => {
+    await harness();
+    for (const weight of [5, 0, null]) {
+      const res = await h.request(`${ISSUE}/weight`, { method: "PUT", json: { weight }, headers });
+      expect(res.status).toBe(200);
+    }
+    expect(puts().map((r) => r.body)).toEqual([{ weight: 5 }, { weight: 0 }, { weight: null }]);
+  });
+
   it("saves the description when updated_at is the one the user loaded", async () => {
     await harness();
     const res = await h.request(`${ISSUE}/description`, {
@@ -242,6 +283,36 @@ describe("validation", () => {
     expect(h.gitlab.requests).toEqual([]);
   });
 
+  it("rejects a state_event that is not close or reopen", async () => {
+    await harness();
+    for (const value of ["closed", "", 1, null]) {
+      const res = await h.request(`${ISSUE}/state`, { method: "PUT", json: { state_event: value }, headers });
+      expect(res.status, String(value)).toBe(422);
+    }
+    expect((await h.request(`${ISSUE}/state`, { method: "PUT", json: {}, headers })).status).toBe(422);
+    expect(h.gitlab.requests).toEqual([]);
+  });
+
+  it("rejects a due_date that is not a real YYYY-MM-DD date or null", async () => {
+    await harness();
+    for (const value of ["2025-02-30", "2025-3-4", "03/04/2025", "", 20250304]) {
+      const res = await h.request(`${ISSUE}/due-date`, { method: "PUT", json: { due_date: value }, headers });
+      expect(res.status, String(value)).toBe(422);
+    }
+    expect((await h.request(`${ISSUE}/due-date`, { method: "PUT", json: {}, headers })).status).toBe(422);
+    expect(h.gitlab.requests).toEqual([]);
+  });
+
+  it("rejects a weight that is not a non-negative integer or null", async () => {
+    await harness();
+    for (const value of [-1, 1.5, "3"]) {
+      const res = await h.request(`${ISSUE}/weight`, { method: "PUT", json: { weight: value }, headers });
+      expect(res.status, String(value)).toBe(422);
+    }
+    expect((await h.request(`${ISSUE}/weight`, { method: "PUT", json: {}, headers })).status).toBe(422);
+    expect(h.gitlab.requests).toEqual([]);
+  });
+
   it("rejects a bad description body", async () => {
     await harness();
     const stamp = "2025-01-02T10:00:00.123Z";
@@ -296,6 +367,9 @@ describe("validation", () => {
     for (const [method, path] of [
       ["PUT", `${ISSUE}/assignees`],
       ["PUT", `${ISSUE}/milestone`],
+      ["PUT", `${ISSUE}/state`],
+      ["PUT", `${ISSUE}/due-date`],
+      ["PUT", `${ISSUE}/weight`],
       ["PUT", `${ISSUE}/description`],
       ["POST", `${PROJECT}/markdown`],
     ] as const) {

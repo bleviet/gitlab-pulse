@@ -133,6 +133,10 @@ export interface IssueEditState {
   updated_at: string;
   assignees: IssueMember[];
   milestone_id: number | null;
+  due_date: string | null;
+  weight: number | null;
+  /** False when GitLab sends no `weight` (Free edition): the weight row is hidden. */
+  weight_available: boolean;
 }
 
 export interface IssueLabel {

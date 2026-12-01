@@ -15,10 +15,13 @@ import {
   boundedText,
   httpUrl,
   idList,
+  optionalDate,
   optionalId,
   optionalToken,
+  optionalWeight,
   positiveId,
   ruleBodyArg,
+  stateEvent,
   stringList,
   text,
   timestamp,
@@ -296,6 +299,24 @@ export function createRemoteHandlers(options: RemoteHandlerOptions): TransportHa
       server.json(
         `${issuePath(projectId, iid)}/milestone`,
         put({ milestone_id: optionalId(milestoneId, "The milestone id") }),
+        user(userToken),
+      ),
+    updateIssueState: (projectId, iid, event, userToken) =>
+      server.json(
+        `${issuePath(projectId, iid)}/state`,
+        put({ state_event: stateEvent(event, "The state event") }),
+        user(userToken),
+      ),
+    updateIssueDueDate: (projectId, iid, dueDate, userToken) =>
+      server.json(
+        `${issuePath(projectId, iid)}/due-date`,
+        put({ due_date: optionalDate(dueDate, "The due date") }),
+        user(userToken),
+      ),
+    updateIssueWeight: (projectId, iid, weight, userToken) =>
+      server.json(
+        `${issuePath(projectId, iid)}/weight`,
+        put({ weight: optionalWeight(weight, "The weight") }),
         user(userToken),
       ),
     updateIssueDescription: (projectId, iid, description, updatedAt, userToken) =>

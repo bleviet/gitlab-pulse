@@ -89,6 +89,9 @@ describe("remote handlers: forwarding", () => {
     await handlers.previewIssueMarkdown(1, "# hi");
     await handlers.updateIssueAssignees(1, 2, [5]);
     await handlers.updateIssueMilestone(1, 2, null);
+    await handlers.updateIssueState(1, 2, "close");
+    await handlers.updateIssueDueDate(1, 2, "2025-03-04");
+    await handlers.updateIssueWeight(1, 2, null);
     await handlers.updateIssueDescription(1, 2, "text", "2025-01-01T00:00:00.000Z");
 
     const requests = s.calls.filter((c) => !c.url.endsWith("/api/health"));
@@ -99,18 +102,24 @@ describe("remote handlers: forwarding", () => {
       "POST /api/gitlab/projects/1/markdown",
       "PUT /api/gitlab/projects/1/issues/2/assignees",
       "PUT /api/gitlab/projects/1/issues/2/milestone",
+      "PUT /api/gitlab/projects/1/issues/2/state",
+      "PUT /api/gitlab/projects/1/issues/2/due-date",
+      "PUT /api/gitlab/projects/1/issues/2/weight",
       "PUT /api/gitlab/projects/1/issues/2/description",
     ]);
     expect(requests.slice(3).map((c) => c.body)).toEqual([
       { text: "# hi" },
       { assignee_ids: [5] },
       { milestone_id: null },
+      { state_event: "close" },
+      { due_date: "2025-03-04" },
+      { weight: null },
       { description: "text", updated_at: "2025-01-01T00:00:00.000Z" },
     ]);
     expect(requests.map((c) => c.headers["X-GitLab-Token"])).toEqual([
       ...Array<string>(2).fill("profile-pat"),
       "webview-pat",
-      ...Array<string>(4).fill("profile-pat"),
+      ...Array<string>(7).fill("profile-pat"),
     ]);
   });
 
@@ -412,6 +421,13 @@ describe("remote handlers: argument validation", () => {
       handlers.updateIssueAssignees("../1" as never, 2, [5]),
       handlers.updateIssueMilestone(1, 2, 0),
       handlers.updateIssueMilestone(1, 2, "3" as never),
+      handlers.updateIssueState(1, 2, "closed" as never),
+      handlers.updateIssueDueDate(1, 2, "2025-02-30"),
+      handlers.updateIssueDueDate(1, 2, "" as never),
+      handlers.updateIssueDueDate(1, 2, undefined as never),
+      handlers.updateIssueWeight(1, 2, -1),
+      handlers.updateIssueWeight(1, 2, 1.5),
+      handlers.updateIssueWeight(1, 2, "3" as never),
       handlers.updateIssueDescription(1, 2, tooLong, "2025-01-01T00:00:00Z"),
       handlers.updateIssueDescription(1, 2, "x", "yesterday"),
       handlers.previewIssueMarkdown(1, tooLong),

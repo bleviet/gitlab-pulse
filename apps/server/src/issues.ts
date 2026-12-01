@@ -86,6 +86,47 @@ const timestamp: Parser<string> = (value, loc, issues) => {
   return parsed;
 };
 
+const stateEvent: Parser<"close" | "reopen"> = (value, loc, issues) => {
+  if (value === "close" || value === "reopen") return value;
+  issues.push({
+    type: "literal_error",
+    loc,
+    msg: "Input should be 'close' or 'reopen'",
+    input: value,
+    ctx: { expected: "'close' or 'reopen'" },
+  });
+  return undefined;
+};
+
+/** A real calendar date as `YYYY-MM-DD`, or null. */
+const nullableDate: Parser<string | null> = (value, loc, issues) => {
+  if (value === null) return null;
+  const parsed = str(value, loc, issues);
+  if (parsed === undefined) return undefined;
+  try {
+    return checks.optionalDate(parsed, "The due date");
+  } catch {
+    issues.push({ type: "date_parsing", loc, msg: "Input should be a valid date in the format YYYY-MM-DD", input: value });
+    return undefined;
+  }
+};
+
+const nullableWeight: Parser<number | null> = (value, loc, issues) => {
+  if (value === null) return null;
+  const parsed = int(value, loc, issues);
+  if (parsed !== undefined && parsed < 0) {
+    issues.push({
+      type: "greater_than_equal",
+      loc,
+      msg: "Input should be greater than or equal to 0",
+      input: value,
+      ctx: { ge: 0 },
+    });
+    return undefined;
+  }
+  return parsed;
+};
+
 function httpError(error: unknown): unknown {
   return toHttpError(mapGitLabError(error));
 }
@@ -330,6 +371,54 @@ export function createIssuesRoutes(
     return c.json(
       await mapped(async () => {
         await client.updateMilestone(projectId, iid, payload.id);
+        return refreshed(client, projectId, iid);
+      }),
+    );
+  });
+
+  routes.put("/projects/:projectId/issues/:iid/state", async (c) => {
+    const projectId = intParam("project_id", c.req.param("projectId"));
+    const iid = intParam("iid", c.req.param("iid"));
+    const payload = await parseBody(c, (o, loc, issues) => {
+      const event = field(o, "state_event", loc, issues, stateEvent);
+      return event === undefined ? undefined : { event };
+    });
+    const client = writeClient(c.req.header(TOKEN_HEADER));
+    return c.json(
+      await mapped(async () => {
+        await client.updateState(projectId, iid, payload.event);
+        return refreshed(client, projectId, iid);
+      }),
+    );
+  });
+
+  routes.put("/projects/:projectId/issues/:iid/due-date", async (c) => {
+    const projectId = intParam("project_id", c.req.param("projectId"));
+    const iid = intParam("iid", c.req.param("iid"));
+    const payload = await parseBody(c, (o, loc, issues) => {
+      const dueDate = field(o, "due_date", loc, issues, nullableDate);
+      return dueDate === undefined ? undefined : { dueDate };
+    });
+    const client = writeClient(c.req.header(TOKEN_HEADER));
+    return c.json(
+      await mapped(async () => {
+        await client.updateDueDate(projectId, iid, payload.dueDate);
+        return refreshed(client, projectId, iid);
+      }),
+    );
+  });
+
+  routes.put("/projects/:projectId/issues/:iid/weight", async (c) => {
+    const projectId = intParam("project_id", c.req.param("projectId"));
+    const iid = intParam("iid", c.req.param("iid"));
+    const payload = await parseBody(c, (o, loc, issues) => {
+      const weight = field(o, "weight", loc, issues, nullableWeight);
+      return weight === undefined ? undefined : { weight };
+    });
+    const client = writeClient(c.req.header(TOKEN_HEADER));
+    return c.json(
+      await mapped(async () => {
+        await client.updateWeight(projectId, iid, payload.weight);
         return refreshed(client, projectId, iid);
       }),
     );

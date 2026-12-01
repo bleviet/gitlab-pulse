@@ -12,7 +12,7 @@ const STALE = "This issue was changed in GitLab since you opened it. Reload to s
 const ISSUE = "/api/gitlab/projects/99/issues/3";
 const PROJECT = "/api/gitlab/projects/99";
 
-/** Editing assignees, milestone and description with the user's own token. */
+/** Editing assignees, milestone, state, due date, weight and description with the user's own token. */
 export function issueEditing(ctx: () => Ctx): void {
   describe("issue editing", () => {
     it("requires a user token on every route and never uses the server token", async () => {
@@ -25,6 +25,9 @@ export function issueEditing(ctx: () => Ctx): void {
         ["POST", `${PROJECT}/markdown`, { text: "x" }],
         ["PUT", `${ISSUE}/assignees`, { assignee_ids: [2] }],
         ["PUT", `${ISSUE}/milestone`, { milestone_id: null }],
+        ["PUT", `${ISSUE}/state`, { state_event: "close" }],
+        ["PUT", `${ISSUE}/due-date`, { due_date: null }],
+        ["PUT", `${ISSUE}/weight`, { weight: null }],
         ["PUT", `${ISSUE}/description`, { description: "x", updated_at: "2025-01-01T00:00:00Z" }],
       ];
       for (const [method, path, json] of requests) {
@@ -47,6 +50,50 @@ export function issueEditing(ctx: () => Ctx): void {
       const milestones = await anon.get(`${PROJECT}/milestones`, { headers: user });
       expectReply(milestones, 200, arr(issueMilestone));
       expect((milestones.json as { state: string }[]).map((m) => m.state)).toEqual(["active", "closed"]);
+    });
+
+    it("reports the due date and whether the issue has a weight", async () => {
+      const { anon, mock } = ctx();
+      const paid = await anon.get(`${ISSUE}/edit`, { headers: user });
+      expectReply(paid, 200, issueEditState);
+      expect(asObject(paid.json)).toMatchObject({ due_date: null, weight: null, weight_available: true });
+      expect(mock.issue(99, 3).weight).toBeNull();
+
+      const free = await anon.get(`${PROJECT}/issues/1/edit`, { headers: user });
+      expectReply(free, 200, issueEditState);
+      expect(asObject(free.json)).toMatchObject({ weight: null, weight_available: false });
+    });
+
+    it("closes and reopens the issue, sets and clears the due date and weight, and returns the refreshed detail", async () => {
+      const { anon, mock } = ctx();
+      const since = mock.requests.length;
+      expectReply(await anon.put(`${ISSUE}/state`, { state_event: "close" }, { headers: user }), 200, issueDetail);
+      expect(mock.issue(99, 3).state).toBe("closed");
+      expectReply(await anon.put(`${ISSUE}/state`, { state_event: "reopen" }, { headers: user }), 200, issueDetail);
+      expect(mock.issue(99, 3).state).toBe("opened");
+
+      expectReply(await anon.put(`${ISSUE}/due-date`, { due_date: "2030-05-06" }, { headers: user }), 200, issueDetail);
+      expect(asObject((await anon.get(`${ISSUE}/edit`, { headers: user })).json).due_date).toBe("2030-05-06");
+      expectReply(await anon.put(`${ISSUE}/due-date`, { due_date: null }, { headers: user }), 200, issueDetail);
+      expect(asObject((await anon.get(`${ISSUE}/edit`, { headers: user })).json).due_date).toBeNull();
+
+      expectReply(await anon.put(`${ISSUE}/weight`, { weight: 0 }, { headers: user }), 200, issueDetail);
+      expect(asObject((await anon.get(`${ISSUE}/edit`, { headers: user })).json).weight).toBe(0);
+      expectReply(await anon.put(`${ISSUE}/weight`, { weight: 8 }, { headers: user }), 200, issueDetail);
+      expect(asObject((await anon.get(`${ISSUE}/edit`, { headers: user })).json).weight).toBe(8);
+      expectReply(await anon.put(`${ISSUE}/weight`, { weight: null }, { headers: user }), 200, issueDetail);
+      expect(asObject((await anon.get(`${ISSUE}/edit`, { headers: user })).json).weight).toBeNull();
+
+      const puts = mock.requests.slice(since).filter((r) => r.method === "PUT");
+      expect(puts.map((r) => [r.token, r.body])).toEqual([
+        [USER_TOKEN, { state_event: "close" }],
+        [USER_TOKEN, { state_event: "reopen" }],
+        [USER_TOKEN, { due_date: "2030-05-06" }],
+        [USER_TOKEN, { due_date: null }],
+        [USER_TOKEN, { weight: 0 }],
+        [USER_TOKEN, { weight: 8 }],
+        [USER_TOKEN, { weight: null }],
+      ]);
     });
 
     it("renders Markdown in the project's context", async () => {
@@ -105,6 +152,11 @@ export function issueEditing(ctx: () => Ctx): void {
         ["PUT", `${ISSUE}/assignees`, { assignee_ids: [0] }],
         ["PUT", `${ISSUE}/assignees`, { assignee_ids: [2, 2] }],
         ["PUT", `${ISSUE}/milestone`, { milestone_id: 0 }],
+        ["PUT", `${ISSUE}/state`, { state_event: "closed" }],
+        ["PUT", `${ISSUE}/due-date`, { due_date: "2025-02-30" }],
+        ["PUT", `${ISSUE}/due-date`, { due_date: "" }],
+        ["PUT", `${ISSUE}/weight`, { weight: -1 }],
+        ["PUT", `${ISSUE}/weight`, { weight: 1.5 }],
         ["PUT", `${ISSUE}/description`, { description: "x" }],
         ["PUT", `${ISSUE}/description`, { description: "x", updated_at: "yesterday" }],
         ["POST", `${PROJECT}/markdown`, {}],

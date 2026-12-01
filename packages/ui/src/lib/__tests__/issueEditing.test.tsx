@@ -73,6 +73,9 @@ const EDIT: IssueEditState = {
   updated_at: "2026-01-02T00:00:00.000Z",
   assignees: [ADA],
   milestone_id: 1,
+  due_date: null,
+  weight: null,
+  weight_available: false,
 };
 
 function json(body: unknown, status = 200): Response {
@@ -189,7 +192,7 @@ describe("edit controls", () => {
     expect(await screen.findByText("Steps to reproduce")).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: /edit labels/i })).toBeInTheDocument();
     await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledWith(`${P}/issues/7/edit`, expect.anything()));
-    for (const name of [/edit assignees/i, /edit milestone/i, /edit description/i]) {
+    for (const name of [/edit assignees/i, /edit milestone/i, /edit due date/i, /^close issue$/i, /edit description/i]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
   });
@@ -229,7 +232,7 @@ describe("edit controls", () => {
     mockFetch({ [USER]: () => json(ME), [DETAIL]: () => json(makeDetail()), [EDIT_ROUTE]: () => json(EDIT) });
     renderDrawer();
 
-    for (const name of [/edit assignees/i, /edit milestone/i, /edit description/i]) {
+    for (const name of [/edit assignees/i, /edit milestone/i, /edit due date/i, /^close issue$/i, /edit description/i]) {
       expect(await screen.findByRole("button", { name })).toBeInTheDocument();
     }
   });
@@ -416,6 +419,166 @@ describe("milestone editor", () => {
     await waitFor(() => expect(within(select).getByRole("option", { name: "Archived" })).toBeInTheDocument());
     expect(select).toHaveValue("99");
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+});
+
+describe("state, due date and weight", () => {
+  const routes = (extra: Record<string, Handler>, edit: IssueEditState = EDIT) => ({
+    [USER]: () => json(ME),
+    [DETAIL]: () => json(makeDetail()),
+    [EDIT_ROUTE]: () => json(edit),
+    [SYNC]: () => json({ success: true }),
+    ...extra,
+  });
+
+  it("closes an open issue, then reads the edit state and syncs like the other writes", async () => {
+    const fetchMock = mockFetch(
+      routes({ [`PUT ${P}/issues/7/state`]: () => json(makeDetail({ state: "closed" })) }),
+    );
+    const { onDataChanged } = renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Close issue" }));
+
+    expect(await screen.findByRole("button", { name: "Reopen issue" })).toBeInTheDocument();
+    expect(body(fetchMock, "PUT", "/issues/7/state")).toEqual({ state_event: "close" });
+    await waitFor(() => expect(onDataChanged).toHaveBeenCalled());
+    expect(fetchMock).toHaveBeenCalledWith(`${P}/sync`, expect.objectContaining({ method: "POST" }));
+  });
+
+  it("reopens a closed issue", async () => {
+    const fetchMock = mockFetch(
+      routes({
+        [DETAIL]: () => json(makeDetail({ state: "closed" })),
+        [`PUT ${P}/issues/7/state`]: () => json(makeDetail({ state: "opened" })),
+      }),
+    );
+    renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Reopen issue" }));
+
+    expect(await screen.findByRole("button", { name: "Close issue" })).toBeInTheDocument();
+    expect(body(fetchMock, "PUT", "/issues/7/state")).toEqual({ state_event: "reopen" });
+  });
+
+  it("shows the error when closing fails and keeps the button", async () => {
+    mockFetch(routes({ [`PUT ${P}/issues/7/state`]: () => json({ detail: "GitLab denied this action for your account." }, 403) }));
+    renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Close issue" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("GitLab denied this action");
+    expect(screen.getByRole("button", { name: "Close issue" })).toBeEnabled();
+  });
+
+  it("shows None for a missing due date and sets one with Apply", async () => {
+    const fetchMock = mockFetch(
+      routes({ [`PUT ${P}/issues/7/due-date`]: () => json(makeDetail()) }),
+    );
+    renderDrawer();
+
+    const row = (await screen.findByText("Due date")).nextElementSibling as HTMLElement;
+    expect(within(row).getByText("None")).toBeInTheDocument();
+    fireEvent.click(within(row).getByRole("button", { name: /edit due date/i }));
+    const input = await screen.findByLabelText("Due date");
+    expect(input).toHaveAttribute("type", "date");
+    expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Clear" })).toBeDisabled();
+    fireEvent.change(input, { target: { value: "2030-05-06" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    await waitFor(() => expect(screen.queryByLabelText("Due date")).toBeNull());
+    expect(body(fetchMock, "PUT", "/issues/7/due-date")).toEqual({ due_date: "2030-05-06" });
+  });
+
+  it("shows the current due date and clears it with null", async () => {
+    const fetchMock = mockFetch(
+      routes({ [`PUT ${P}/issues/7/due-date`]: () => json(makeDetail()) }, { ...EDIT, due_date: "2030-05-06" }),
+    );
+    renderDrawer();
+
+    const row = (await screen.findByText("Due date")).nextElementSibling as HTMLElement;
+    expect(row).toHaveTextContent("May 6, 2030");
+    fireEvent.click(within(row).getByRole("button", { name: /edit due date/i }));
+    expect(await screen.findByLabelText("Due date")).toHaveValue("2030-05-06");
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+
+    await waitFor(() => expect(screen.queryByLabelText("Due date")).toBeNull());
+    expect(body(fetchMock, "PUT", "/issues/7/due-date")).toEqual({ due_date: null });
+  });
+
+  it("closes the due date editor with Cancel without writing", async () => {
+    const fetchMock = mockFetch(routes({}));
+    renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: /edit due date/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByLabelText("Due date")).toBeNull();
+    expect(body(fetchMock, "PUT", "/issues/7/due-date")).toBeUndefined();
+  });
+
+  it("hides the weight row when GitLab sends no weight", async () => {
+    mockFetch(routes({}));
+    renderDrawer();
+
+    await screen.findByText("Due date");
+    expect(screen.queryByText("Weight")).toBeNull();
+    expect(screen.queryByRole("button", { name: /edit weight/i })).toBeNull();
+  });
+
+  it("shows None for an unset weight and sets zero or more with Apply", async () => {
+    const fetchMock = mockFetch(
+      routes({ [`PUT ${P}/issues/7/weight`]: () => json(makeDetail()) }, { ...EDIT, weight_available: true }),
+    );
+    renderDrawer();
+
+    const row = (await screen.findByText("Weight")).nextElementSibling as HTMLElement;
+    expect(within(row).getByText("None")).toBeInTheDocument();
+    fireEvent.click(within(row).getByRole("button", { name: /edit weight/i }));
+    const input = await screen.findByLabelText("Weight");
+    expect(input).toHaveAttribute("type", "number");
+    fireEvent.change(input, { target: { value: "-1" } });
+    expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
+    fireEvent.change(input, { target: { value: "1.5" } });
+    expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
+    fireEvent.change(input, { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    await waitFor(() => expect(screen.queryByLabelText("Weight")).toBeNull());
+    expect(body(fetchMock, "PUT", "/issues/7/weight")).toEqual({ weight: 0 });
+  });
+
+  it("shows the current weight and clears it with null", async () => {
+    const fetchMock = mockFetch(
+      routes({ [`PUT ${P}/issues/7/weight`]: () => json(makeDetail()) }, { ...EDIT, weight: 5, weight_available: true }),
+    );
+    renderDrawer();
+
+    const row = (await screen.findByText("Weight")).nextElementSibling as HTMLElement;
+    expect(row).toHaveTextContent("5");
+    fireEvent.click(within(row).getByRole("button", { name: /edit weight/i }));
+    expect(await screen.findByLabelText("Weight")).toHaveValue(5);
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+
+    await waitFor(() => expect(screen.queryByLabelText("Weight")).toBeNull());
+    expect(body(fetchMock, "PUT", "/issues/7/weight")).toEqual({ weight: null });
+  });
+
+  it("shows a failed weight write inside the editor", async () => {
+    mockFetch(
+      routes(
+        { [`PUT ${P}/issues/7/weight`]: () => json({ detail: "GitLab denied this action for your account." }, 403) },
+        { ...EDIT, weight_available: true },
+      ),
+    );
+    renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: /edit weight/i }));
+    fireEvent.change(await screen.findByLabelText("Weight"), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    const panel = screen.getByRole("group", { name: "Edit weight" });
+    expect(await within(panel).findByRole("alert")).toHaveTextContent("GitLab denied this action");
   });
 });
 

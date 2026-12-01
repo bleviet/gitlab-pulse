@@ -377,6 +377,9 @@ describe("live issue operations", () => {
       () => client.listIssueMilestones(7),
       () => client.updateAssignees(7, 1, [1]),
       () => client.updateMilestone(7, 1, 2),
+      () => client.updateState(7, 1, "close"),
+      () => client.updateDueDate(7, 1, "2025-01-01"),
+      () => client.updateWeight(7, 1, 3),
       () => client.updateDescription(7, 1, "x", "2025-01-01T00:00:00Z"),
       () => client.renderMarkdown(7, "x"),
     ];
@@ -662,6 +665,9 @@ describe("issue editing operations", () => {
       updated_at: "2025-03-04T08:20:30.123Z",
       assignees: [{ id: 5, name: "Ada", username: "ada", avatar_url: `${BASE_URL}/ada.png`, web_url: "https://x/ada" }],
       milestone_id: 31,
+      due_date: null,
+      weight: null,
+      weight_available: false,
     });
     expect(gitlab.requests[0]).toMatchObject({ method: "GET", path: "/api/v4/projects/7/issues/12" });
   });
@@ -672,6 +678,15 @@ describe("issue editing operations", () => {
     );
 
     expect(await gl.getIssueEditState(7, 12)).toMatchObject({ description: "", assignees: [], milestone_id: null });
+  });
+
+  it("reads the due date and weight, and reports the weight as available only when GitLab sends the key", async () => {
+    const { client: gl } = client((r) =>
+      Response.json(r.path.endsWith("/12") ? rest({ due_date: "2025-03-04", weight: 3 }) : rest({ weight: null })),
+    );
+
+    expect(await gl.getIssueEditState(7, 12)).toMatchObject({ due_date: "2025-03-04", weight: 3, weight_available: true });
+    expect(await gl.getIssueEditState(7, 13)).toMatchObject({ due_date: null, weight: null, weight_available: true });
   });
 
   it("answers 502 for a malformed edit state instead of throwing a bare Error", async () => {
@@ -758,6 +773,26 @@ describe("issue editing operations", () => {
       ["PUT", "/api/v4/projects/7/issues/12", { assignee_ids: [] }],
       ["PUT", "/api/v4/projects/7/issues/12", { milestone_id: 31 }],
       ["PUT", "/api/v4/projects/7/issues/12", { milestone_id: 0 }],
+    ]);
+  });
+
+  it("sends state_event, due_date and weight, with null clearing the last two", async () => {
+    const { client: gl, gitlab } = client(() => Response.json({}));
+
+    await gl.updateState(7, 12, "close");
+    await gl.updateState(7, 12, "reopen");
+    await gl.updateDueDate(7, 12, "2025-03-04");
+    await gl.updateDueDate(7, 12, null);
+    await gl.updateWeight(7, 12, 0);
+    await gl.updateWeight(7, 12, null);
+
+    expect(gitlab.requests.map((r) => [r.method, r.path, r.body])).toEqual([
+      ["PUT", "/api/v4/projects/7/issues/12", { state_event: "close" }],
+      ["PUT", "/api/v4/projects/7/issues/12", { state_event: "reopen" }],
+      ["PUT", "/api/v4/projects/7/issues/12", { due_date: "2025-03-04" }],
+      ["PUT", "/api/v4/projects/7/issues/12", { due_date: null }],
+      ["PUT", "/api/v4/projects/7/issues/12", { weight: 0 }],
+      ["PUT", "/api/v4/projects/7/issues/12", { weight: null }],
     ]);
   });
 

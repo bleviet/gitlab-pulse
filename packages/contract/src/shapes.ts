@@ -259,6 +259,9 @@ export const issueEditState = obj({
   updated_at: str,
   assignees: arr(issueMember),
   milestone_id: orNull(int),
+  due_date: orNull(str),
+  weight: orNull(int),
+  weight_available: bool,
 });
 
 export const issueMilestone = obj({

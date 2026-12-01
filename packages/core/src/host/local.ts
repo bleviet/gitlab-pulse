@@ -31,10 +31,13 @@ import {
   MAX_SEARCH_LENGTH,
   boundedText,
   idList,
+  optionalDate,
   optionalId,
   optionalToken,
+  optionalWeight,
   positiveId,
   ruleBodyArg,
+  stateEvent,
   stringList,
   text,
   timestamp,
@@ -408,6 +411,36 @@ export function createLocalHandlers(
       const gitlab = client(userToken);
       return withWriteFlag(async () => {
         await gitlab.updateMilestone(pid, issue, milestone);
+        return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
+      });
+    },
+
+    updateIssueState: async (projectId, iid, event, userToken) => {
+      const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
+      const stateChange = stateEvent(event, "The state event");
+      const gitlab = client(userToken);
+      return withWriteFlag(async () => {
+        await gitlab.updateState(pid, issue, stateChange);
+        return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
+      });
+    },
+
+    updateIssueDueDate: async (projectId, iid, dueDate, userToken) => {
+      const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
+      const date = optionalDate(dueDate, "The due date");
+      const gitlab = client(userToken);
+      return withWriteFlag(async () => {
+        await gitlab.updateDueDate(pid, issue, date);
+        return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
+      });
+    },
+
+    updateIssueWeight: async (projectId, iid, weight, userToken) => {
+      const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
+      const checked = optionalWeight(weight, "The weight");
+      const gitlab = client(userToken);
+      return withWriteFlag(async () => {
+        await gitlab.updateWeight(pid, issue, checked);
         return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
       });
     },

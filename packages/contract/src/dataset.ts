@@ -50,6 +50,9 @@ export interface MockIssue {
   labels: string[];
   assigneeUsername: string | null;
   milestoneId: number | null;
+  dueDate: string | null;
+  /** Paid tiers only: when undefined, the REST issue has no `weight` key, as on GitLab Free. */
+  weight?: number | null;
   confidential: boolean;
   authorUsername: string;
   workItemType: string;
@@ -148,6 +151,8 @@ interface IssueSpec {
   closedDaysAgo?: number;
   assignee?: string;
   milestoneId?: number;
+  dueDate?: string;
+  weight?: number | null;
   confidential?: boolean;
   description?: string;
   author?: string;
@@ -210,6 +215,8 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
         labels: spec.labels,
         assigneeUsername: spec.assignee ?? null,
         milestoneId: spec.milestoneId ?? null,
+        dueDate: spec.dueDate ?? null,
+        ...(spec.weight === undefined ? {} : { weight: spec.weight }),
         confidential: spec.confidential ?? false,
         authorUsername: spec.author ?? "alice",
         workItemType: spec.workItemType ?? "Issue",
@@ -279,6 +286,7 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
         updatedDaysAgo: 3,
         assignee: "alice",
         milestoneId: 5001,
+        weight: null,
         parentIid: 1,
         workItemType: "Task",
         description: "See ![diagram](/uploads/0123456789abcdef0123456789abcdef/screen.png).",

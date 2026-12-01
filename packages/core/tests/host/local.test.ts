@@ -453,6 +453,27 @@ describe("local handlers: issue editing", () => {
     }
   });
 
+  it("writes the state, due date and weight and returns the refreshed detail", async () => {
+    const closed = await handlers.updateIssueState(1, 2, "close");
+    await handlers.updateIssueState(1, 2, "reopen");
+    const due = await handlers.updateIssueDueDate(1, 2, "2025-03-04");
+    await handlers.updateIssueDueDate(1, 2, null);
+    const weight = await handlers.updateIssueWeight(1, 2, 0);
+    await handlers.updateIssueWeight(1, 2, null);
+
+    expect(writes().map((r) => r.body)).toEqual([
+      { state_event: "close" },
+      { state_event: "reopen" },
+      { due_date: "2025-03-04" },
+      { due_date: null },
+      { weight: 0 },
+      { weight: null },
+    ]);
+    for (const detail of [closed, due, weight]) {
+      expect(detail).toMatchObject({ iid: 2, server_write_enabled: true });
+    }
+  });
+
   it("answers 409 with the shared message and writes nothing when the issue changed", async () => {
     await expect(handlers.updateIssueDescription(1, 2, "New", "2025-03-04T10:20:29.000Z")).rejects.toMatchObject({
       status: 409,
@@ -474,6 +495,7 @@ describe("local handlers: issue editing", () => {
   it("requires a token", async () => {
     const tokenless = createLocalHandlers(engine, { token: null });
     await expect(tokenless.updateIssueAssignees(1, 2, [5])).rejects.toMatchObject({ status: 401 });
+    await expect(tokenless.updateIssueState(1, 2, "close")).rejects.toMatchObject({ status: 401 });
     await expect(tokenless.fetchIssueEditState(1, 2)).rejects.toMatchObject({ status: 401 });
     await expect(tokenless.previewIssueMarkdown(1, "x")).rejects.toMatchObject({ status: 401 });
     expect(gitlab.requests).toEqual([]);
@@ -491,6 +513,16 @@ describe("local handlers: issue editing", () => {
       handlers.updateIssueMilestone(1, 2, 0),
       handlers.updateIssueMilestone(1, 2, "3" as never),
       handlers.updateIssueMilestone(1, 2, undefined as never),
+      handlers.updateIssueState(1, 2, "closed" as never),
+      handlers.updateIssueState(1, 2, undefined as never),
+      handlers.updateIssueDueDate(1, 2, "2025-02-30"),
+      handlers.updateIssueDueDate(1, 2, "2025-3-4"),
+      handlers.updateIssueDueDate(1, 2, "" as never),
+      handlers.updateIssueDueDate(1, 2, undefined as never),
+      handlers.updateIssueWeight(1, 2, -1),
+      handlers.updateIssueWeight(1, 2, 1.5),
+      handlers.updateIssueWeight(1, 2, "3" as never),
+      handlers.updateIssueWeight(1, 2, undefined as never),
       handlers.updateIssueDescription(1, 2, 5 as never, "2025-01-01T00:00:00Z"),
       handlers.updateIssueDescription(1, 2, tooLong, "2025-01-01T00:00:00Z"),
       handlers.updateIssueDescription(1, 2, "x", "yesterday"),

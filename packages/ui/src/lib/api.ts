@@ -205,6 +205,30 @@ export function updateIssueMilestone(
   return activeTransport.updateIssueMilestone(projectId, iid, milestoneId);
 }
 
+export function updateIssueState(
+  projectId: number,
+  iid: number,
+  stateEvent: "close" | "reopen",
+): Promise<IssueDetail> {
+  return activeTransport.updateIssueState(projectId, iid, stateEvent);
+}
+
+export function updateIssueDueDate(
+  projectId: number,
+  iid: number,
+  dueDate: string | null,
+): Promise<IssueDetail> {
+  return activeTransport.updateIssueDueDate(projectId, iid, dueDate);
+}
+
+export function updateIssueWeight(
+  projectId: number,
+  iid: number,
+  weight: number | null,
+): Promise<IssueDetail> {
+  return activeTransport.updateIssueWeight(projectId, iid, weight);
+}
+
 export function updateIssueDescription(
   projectId: number,
   iid: number,

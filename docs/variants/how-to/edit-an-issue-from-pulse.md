@@ -3,8 +3,8 @@
 For: people who use the issue panel (the drawer) and want to change an issue
 without leaving Pulse.
 
-This solves: changing the labels, assignees, milestone or description of an
-issue, and understanding why a change is refused or shortened.
+This solves: changing the labels, assignees, milestone, due date, weight, state or
+description of an issue, and understanding why a change is refused or shortened.
 
 ## What you need
 
@@ -78,6 +78,28 @@ narrow it.
    parent groups are listed too and marked `group`.
 3. Click **Save**.
 
+## Due date
+
+1. Click **Edit due date**. The row shows the current date, or `None`.
+2. Pick a date, then click **Apply**, or click **Clear** to remove the date.
+   **Cancel** closes the editor without a change.
+
+## Weight
+
+The **Weight** row appears only when your GitLab sends a weight for the issue.
+Weight is a paid-plan feature, so on GitLab Free the row is not shown.
+
+1. Click **Edit weight**. The row shows the current weight, or `None`.
+2. Type a whole number of 0 or more, then click **Apply**, or click **Clear**
+   to remove the weight. **Cancel** closes the editor without a change.
+
+## Close or reopen
+
+The **State** row shows whether the issue is open or closed. Click **Close
+issue** or **Reopen issue**. The change is made at once, without a
+confirmation, and the drawer and the board update when Pulse has synced the
+project.
+
 ## Description
 
 1. Click **Edit description**. The box holds the description as Markdown, the
@@ -121,5 +143,5 @@ save. GitLab offers no way to make that part atomic.
 | `Not found in GitLab.` | The issue or project no longer exists, or your token cannot see it. |
 | `GitLab request failed.` | GitLab refused the change or could not be reached. Try again, or make the change in GitLab. |
 | `This issue was changed in GitLab since you opened it. Reload to see the latest version.` | See [When someone else changed the issue](#when-someone-else-changed-the-issue). |
-| No **Edit assignees**, **Edit milestone** or **Edit description** | The server does not support editing (an older server), or the token is missing. See [What you need](#what-you-need). |
+| No **Edit assignees**, **Edit milestone**, **Edit due date** or **Edit description** | The server does not support editing (an older server), or the token is missing. See [What you need](#what-you-need). |
 | `Editing assignees, milestone and description is unavailable: <reason>` | The server could not read the issue for editing. Read the reason: a rejected token, missing rights, or GitLab not answering. Labels can still be edited. |

@@ -247,6 +247,9 @@ describe("GitLab token forwarding", () => {
       "previewIssueMarkdown",
       "updateIssueAssignees",
       "updateIssueMilestone",
+      "updateIssueState",
+      "updateIssueDueDate",
+      "updateIssueWeight",
       "updateIssueDescription",
       "syncProject",
     ];
@@ -268,6 +271,9 @@ describe("GitLab token forwarding", () => {
     await transport.previewIssueMarkdown(1, "# hi");
     await transport.updateIssueAssignees(1, 2, [5]);
     await transport.updateIssueMilestone(1, 2, null);
+    await transport.updateIssueState(1, 2, "reopen");
+    await transport.updateIssueDueDate(1, 2, "2030-05-06");
+    await transport.updateIssueWeight(1, 2, null);
     await transport.updateIssueDescription(1, 2, "text", "2026-01-02T00:00:00.000Z");
     await transport.syncProject(1);
 
@@ -284,6 +290,9 @@ describe("GitLab token forwarding", () => {
       previewIssueMarkdown: [1, "# hi", "glpat-me"],
       updateIssueAssignees: [1, 2, [5], "glpat-me"],
       updateIssueMilestone: [1, 2, null, "glpat-me"],
+      updateIssueState: [1, 2, "reopen", "glpat-me"],
+      updateIssueDueDate: [1, 2, "2030-05-06", "glpat-me"],
+      updateIssueWeight: [1, 2, null, "glpat-me"],
       updateIssueDescription: [1, 2, "text", "2026-01-02T00:00:00.000Z", "glpat-me"],
       syncProject: [1, "glpat-me"],
     });

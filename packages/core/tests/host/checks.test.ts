@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { boundedText, idList, optionalId, timestamp } from "../../src/host/checks.js";
+import { boundedText, idList, optionalDate, optionalId, optionalWeight, stateEvent, timestamp } from "../../src/host/checks.js";
 import { httpUrl } from "../../src/host/checks.js";
 
 describe("httpUrl", () => {
@@ -54,5 +54,26 @@ describe("issue editor arguments", () => {
   it("accepts a readable timestamp only", () => {
     expect(timestamp("2025-01-02T10:00:00.123Z", "t")).toBe("2025-01-02T10:00:00.123Z");
     for (const value of ["yesterday", "", 5, null]) rejects(() => timestamp(value, "t"));
+  });
+
+  it("accepts close and reopen as the state event", () => {
+    expect(stateEvent("close", "e")).toBe("close");
+    expect(stateEvent("reopen", "e")).toBe("reopen");
+    for (const value of ["closed", "", null, undefined, 1]) rejects(() => stateEvent(value, "e"));
+  });
+
+  it("accepts null or a real YYYY-MM-DD date", () => {
+    expect(optionalDate(null, "d")).toBeNull();
+    expect(optionalDate("2024-02-29", "d")).toBe("2024-02-29");
+    for (const value of ["2025-02-29", "2025-13-01", "2025-3-4", "2025-03-04T00:00:00Z", "", undefined, 20250304]) {
+      rejects(() => optionalDate(value, "d"));
+    }
+  });
+
+  it("accepts null or a non-negative integer weight", () => {
+    expect(optionalWeight(null, "w")).toBeNull();
+    expect(optionalWeight(0, "w")).toBe(0);
+    expect(optionalWeight(8, "w")).toBe(8);
+    for (const value of [-1, 1.5, "3", undefined, Number.NaN]) rejects(() => optionalWeight(value, "w"));
   });
 });
