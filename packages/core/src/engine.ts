@@ -428,6 +428,11 @@ export class PulseEngine {
     return this.store.hasIssues(projectId);
   }
 
+  /** Issues whose description matches `query`, with highlighted snippets (`PulseStore.searchIssueText`). */
+  searchIssueText(query: string, limit?: number): Promise<{ id: number; snippet: string }[]> {
+    return this.store.searchIssueText(query, limit);
+  }
+
   /** Fetches one issue with its hierarchy into the store and drops the cached payload. */
   async syncSingleIssue(projectId: number, iid: number): Promise<RawIssue> {
     try {

@@ -149,6 +149,7 @@ export function applyFacets(
   issues: IssueItem[],
   facets: IssueFacets,
   now: Date = new Date(),
+  textHits?: ReadonlyMap<number, string>,
 ): IssueItem[] {
   const effectiveState = facets.state ?? "opened";
 
@@ -192,7 +193,7 @@ export function applyFacets(
   });
 
   if (facets.query) {
-    result = filterIssuesBySearch(result, facets.query);
+    result = filterIssuesBySearch(result, facets.query, textHits);
   }
   return result;
 }

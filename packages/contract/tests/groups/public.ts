@@ -164,6 +164,35 @@ export function dashboard(ctx: () => Ctx): void {
   });
 }
 
+export function dashboardSearch(ctx: () => Ctx): void {
+  describe("GET /api/dashboard/search", () => {
+    it("finds issues by description text with a marked snippet, without a token", async () => {
+      const reply = await ctx().anon.get("/api/dashboard/search?q=CHECKOUT");
+      expectReply(reply, 200);
+      expectJson(reply);
+      const hits = asObject(reply.json).hits as { id: number; snippet: string }[];
+      const epic = findIssue(dashboardIssues((await ctx().anon.get("/api/dashboard")).json), 99, 1);
+      expect(hits.map((hit) => hit.id)).toContain(epic.id);
+      expect(hits.find((hit) => hit.id === epic.id)?.snippet).toContain("\u0002checkout\u0003");
+    });
+
+    it("answers an empty list for terms the index cannot match", async () => {
+      for (const q of ["ab", "~checkout", "zzzznotthere"]) {
+        const reply = await ctx().anon.get(`/api/dashboard/search?q=${encodeURIComponent(q)}`);
+        expectReply(reply, 200);
+        expect(asObject(reply.json)).toEqual({ hits: [] });
+      }
+    });
+
+    it("rejects a missing, blank or oversized q with 422", async () => {
+      const { anon } = ctx();
+      for (const path of ["/api/dashboard/search", "/api/dashboard/search?q=", `/api/dashboard/search?q=${"x".repeat(501)}`]) {
+        expectReply(await anon.get(path), 422);
+      }
+    });
+  });
+}
+
 export function rulesRead(ctx: () => Ctx): void {
   const templatePath = join(REPO_ROOT, "packages", "core", "templates", "rules", "default.yaml");
 

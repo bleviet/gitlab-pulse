@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { getBoardLanes } from "../lib/board";
 import { applyFacets, buildFacetChips, withoutFacet } from "../lib/facets";
+import { useIssueTextHits } from "../lib/useIssueTextHits";
 import {
   createEmptyStandupState,
   filterIssuesByCoverage,
@@ -50,6 +51,8 @@ interface IssuePanelProps {
   theme: ThemeMode;
   valueMode: ValueMode;
   summaryBar?: ReactNode;
+  /** Changes when the dashboard data is reloaded; description hits are fetched again. */
+  dataVersion?: string;
   onChangeViewMode: (mode: IssueViewMode) => void;
   onChangeFacets: (next: IssueFacets) => void;
   onRemoveSidebarFilter: (key: string) => void;
@@ -78,6 +81,7 @@ export function IssuePanel({
   theme,
   valueMode,
   summaryBar,
+  dataVersion,
   onChangeViewMode,
   onChangeFacets,
   onRemoveSidebarFilter,
@@ -116,7 +120,17 @@ export function IssuePanel({
     [standupState.coveredIds],
   );
 
-  const facetFilteredIssues = useMemo(() => applyFacets(issues, facets), [issues, facets]);
+  const textHits = useIssueTextHits(facets.query ?? "", dataVersion);
+  const facetFilteredIssues = useMemo(
+    () => applyFacets(issues, facets, undefined, textHits),
+    [issues, facets, textHits],
+  );
+
+  const snippets = useMemo(() => {
+    if (textHits.size === 0) return textHits;
+    const byFields = new Set(applyFacets(issues, facets).map((issue) => issue.id));
+    return new Map([...textHits].filter(([id]) => !byFields.has(id)));
+  }, [issues, facets, textHits]);
 
   const coveredInViewCount = useMemo(
     () => facetFilteredIssues.filter((issue) => coveredSet.has(issue.id)).length,
@@ -148,11 +162,11 @@ export function IssuePanel({
   const laneCountSource = useMemo(
     () =>
       filterIssuesByCoverage(
-        applyFacets(issues, withoutFacet(withoutFacet(facets, "stage"), "priority")),
+        applyFacets(issues, withoutFacet(withoutFacet(facets, "stage"), "priority"), undefined, textHits),
         coveredSet,
         effectiveCoveredFilter,
       ),
-    [issues, facets, coveredSet, effectiveCoveredFilter],
+    [issues, facets, textHits, coveredSet, effectiveCoveredFilter],
   );
 
   const chips = useMemo(
@@ -425,6 +439,7 @@ export function IssuePanel({
           <IssueTable
             issues={filteredIssues}
             facets={facets}
+            snippets={snippets}
             labelStyles={labelStyles}
             palette={palette}
             priorityOrder={priorityOrder}

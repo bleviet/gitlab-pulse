@@ -134,6 +134,16 @@ export function boundedText(value: unknown, label: string, max: number): string 
   return checked;
 }
 
+/** Longest issue search text accepted for the description index. */
+export const MAX_ISSUE_SEARCH_LENGTH = 500;
+
+/** Issue search text: not blank, at most {@link MAX_ISSUE_SEARCH_LENGTH} characters. */
+export function issueSearchText(value: unknown, label: string): string {
+  const checked = boundedText(value, label, MAX_ISSUE_SEARCH_LENGTH);
+  if (checked.trim() === "") throw invalidArgument(`${label} must not be empty.`);
+  return checked;
+}
+
 /** A timestamp string that `Date` can read, as returned by `getIssueEditState`. */
 export function timestamp(value: unknown, label: string): string {
   const checked = text(value, label);

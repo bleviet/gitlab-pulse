@@ -36,6 +36,7 @@ import {
   discussionId,
   expectedArg,
   idList,
+  issueSearchText,
   issueTitle,
   linkType,
   newIssueArg,
@@ -202,6 +203,9 @@ export function createLocalHandlers(
   return {
     fetchDashboard: () => engine.getDashboard(),
     fetchSyncSchedulerStatus: () => engine.schedulerStatus(),
+    searchIssueText: async (query) => ({
+      hits: await engine.searchIssueText(issueSearchText(query, "The search text")),
+    }),
 
     fetchAdminStatus: async () => ({ authenticated: true }),
     adminLogin: async () => ({ authenticated: true }),

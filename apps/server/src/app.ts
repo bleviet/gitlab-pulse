@@ -3,6 +3,7 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 
+import { checks } from "@gitlab-pulse/core";
 import type { PulseEngine } from "@gitlab-pulse/core";
 
 import { AdminSessions, createAdminRoutes } from "./admin.js";
@@ -13,6 +14,7 @@ import { allowedMethods } from "./methods.js";
 import { PipelineJobs } from "./pipeline.js";
 import { createRulesRoutes } from "./rules.js";
 import { mountStatic } from "./static.js";
+import { fail } from "./validation.js";
 
 /** Reported by `GET /api/health`; bump when a breaking API change ships. */
 export const API_VERSION = "1";
@@ -124,6 +126,20 @@ export function createApp(engine: PulseEngine, config: AppConfig): Hono {
     ),
   );
   app.get("/api/dashboard", async (c) => c.json(await engine.getDashboard()));
+  app.get("/api/dashboard/search", async (c) => {
+    const raw = c.req.query("q");
+    if (raw === undefined) {
+      return fail([{ type: "missing", loc: ["query", "q"], msg: "Field required", input: null }]);
+    }
+    let query: string;
+    try {
+      query = checks.issueSearchText(raw, "The search text");
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : "Invalid value";
+      return fail([{ type: "value_error", loc: ["query", "q"], msg: `Value error, ${msg}`, input: raw, ctx: { error: {} } }]);
+    }
+    return c.json({ hits: await engine.searchIssueText(query) });
+  });
 
   app.route("/api/admin", createAdminRoutes(engine, sessions, jobs, config.adminPassword));
   app.route("/", createRulesRoutes(engine, sessions, jobs));

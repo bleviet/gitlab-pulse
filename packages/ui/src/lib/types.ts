@@ -67,6 +67,11 @@ export interface SyncStatus {
   projects?: ProjectSyncSummary[];
 }
 
+/** Issues whose description matches a search; `snippet` marks hits with \u0002 and \u0003. */
+export interface IssueTextSearchResponse {
+  hits: { id: number; snippet: string }[];
+}
+
 export interface SyncSchedulerStatus {
   enabled: boolean;
   interval_minutes: number;

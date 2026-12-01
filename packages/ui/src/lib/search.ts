@@ -98,7 +98,40 @@ function hasLabelNames(issue: IssueItem, labelTerms: string[]): boolean {
   return labelTerms.every((term) => names.has(term));
 }
 
-export function filterIssuesBySearch(issues: IssueItem[], query: string): IssueItem[] {
+/** The shortest term the description index can match (trigram). */
+const MIN_TEXT_TERM_LENGTH = 3;
+
+/** Whether the query has a term the description search can use: not a label term, at least three characters. */
+export function hasDescriptionTerm(query: string): boolean {
+  return splitLabelTerms(query)
+    .rest.split(/\s+/)
+    .some((term) => [...term].length >= MIN_TEXT_TERM_LENGTH);
+}
+
+/**
+ * Issues matching the query in their cells, then issues whose description
+ * matched (`textHits`, keyed by issue id in hit order) and are not in the
+ * first group. Label terms must hold for both groups.
+ */
+export function filterIssuesBySearch(
+  issues: IssueItem[],
+  query: string,
+  textHits?: ReadonlyMap<number, string>,
+): IssueItem[] {
+  const matched = filterIssuesByCells(issues, query);
+  if (textHits === undefined || textHits.size === 0) return matched;
+  const { labelTerms } = splitLabelTerms(query);
+  const known = new Set(matched.map((issue) => issue.id));
+  const byId = new Map(issues.map((issue) => [issue.id, issue]));
+  const appended: IssueItem[] = [];
+  for (const id of textHits.keys()) {
+    const issue = byId.get(id);
+    if (issue !== undefined && !known.has(id) && hasLabelNames(issue, labelTerms)) appended.push(issue);
+  }
+  return appended.length === 0 ? matched : [...matched, ...appended];
+}
+
+function filterIssuesByCells(issues: IssueItem[], query: string): IssueItem[] {
   const { labelTerms, rest } = splitLabelTerms(query);
   const normalizedQuery = normalizeSearchText(rest);
   if (!normalizedQuery) {

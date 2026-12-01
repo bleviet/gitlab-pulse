@@ -120,6 +120,28 @@ async function upsertProjectOn(
   await db.run(`UPDATE projects SET ${assignments} WHERE id = ?`, [...params, projectId]);
 }
 
+/** Delimiters of the highlighted parts of a snippet; control characters never occur in markdown text. */
+export const SNIPPET_MARK_START = "\u0002";
+export const SNIPPET_MARK_END = "\u0003";
+
+/** The shortest term the trigram index can match. */
+const MIN_TEXT_TERM_LENGTH = 3;
+
+/**
+ * The FTS5 MATCH expression of a search query, or null when nothing in it can
+ * be searched in descriptions. Label terms (`::` or a leading `~`) belong to
+ * the client-side search, and terms under three characters have no trigram.
+ * Each remaining term is a quoted string, all of them ANDed.
+ */
+export function issueTextMatch(query: string): string | null {
+  const terms = query
+    .split(/\s+/)
+    .filter((term) => term !== "" && !term.includes("::") && !term.startsWith("~"))
+    .filter((term) => [...term].length >= MIN_TEXT_TERM_LENGTH)
+    .map((term) => `"${term.replaceAll('"', '""')}"`);
+  return terms.length === 0 ? null : terms.join(" AND ");
+}
+
 function toIssue(row: IssueRow, childIds: number[]): RawIssue {
   const { labels_json, ...rest } = row;
   return { ...rest, labels: JSON.parse(labels_json) as string[], child_ids: childIds };
@@ -179,6 +201,27 @@ export class PulseStore {
       else children.set(key, [child_iid]);
     }
     return rows.map((row) => toIssue(row, children.get(`${row.project_id}:${row.iid}`) ?? []));
+  }
+
+  /**
+   * Issues whose description contains every searchable term of `query`, best
+   * match first, each with a snippet whose hits are wrapped in
+   * {@link SNIPPET_MARK_START} and {@link SNIPPET_MARK_END}. Empty when the
+   * query has no searchable term or the SQLite build has no FTS5.
+   */
+  async searchIssueText(query: string, limit = 200): Promise<{ id: number; snippet: string }[]> {
+    const match = issueTextMatch(query);
+    if (match === null) return [];
+    try {
+      return await this.driver.query<{ id: number; snippet: string }>(
+        `SELECT rowid AS id, snippet(issues_fts, 0, ?, ?, '…', 12) AS snippet
+         FROM issues_fts WHERE issues_fts MATCH ? ORDER BY rank LIMIT ?`,
+        [SNIPPET_MARK_START, SNIPPET_MARK_END, match, limit],
+      );
+    } catch (error) {
+      if (error instanceof Error && /no such table/i.test(error.message)) return [];
+      throw error;
+    }
   }
 
   async replaceLabels(projectId: number, labels: RawLabel[]): Promise<void> {

@@ -12,6 +12,7 @@ import type {
   IssueMilestone,
   IssueNotesPage,
   IssueTemplateRef,
+  IssueTextSearchResponse,
   LinkType,
   MergeRequestSuggestion,
   NewIssueFields,
@@ -86,6 +87,12 @@ export function fetchDashboard(): Promise<DashboardPayload> {
 
 export function fetchSyncSchedulerStatus(): Promise<SyncSchedulerStatus> {
   return activeTransport.fetchSyncSchedulerStatus();
+}
+
+/** Description search of the local database; the static demo has no database and finds nothing. */
+export function searchIssueText(query: string): Promise<IssueTextSearchResponse> {
+  if (IS_DEMO) return Promise.resolve({ hits: [] });
+  return activeTransport.searchIssueText(query);
 }
 
 export function fetchAdminStatus(): Promise<AdminStatusResponse> {

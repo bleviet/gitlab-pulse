@@ -18,6 +18,7 @@ import {
   expectedArg,
   httpUrl,
   idList,
+  issueSearchText,
   issueTitle,
   linkType,
   newIssueArg,
@@ -281,6 +282,8 @@ export function createRemoteHandlers(options: RemoteHandlerOptions): TransportHa
   const handlers: TransportHandlers = {
     fetchDashboard: () => server.json("/api/dashboard"),
     fetchSyncSchedulerStatus: () => server.json("/api/sync/status"),
+    searchIssueText: (query) =>
+      server.json(`/api/dashboard/search?q=${encodeURIComponent(issueSearchText(query, "The search text"))}`),
     fetchAdminStatus: () => server.json("/api/admin/status"),
     adminLogin: (password) =>
       server.json("/api/admin/login", post({ password: text(password, "The password") })),

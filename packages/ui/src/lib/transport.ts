@@ -12,6 +12,7 @@ import type {
   IssueMilestone,
   IssueNotesPage,
   IssueTemplateRef,
+  IssueTextSearchResponse,
   LinkType,
   MergeRequestSuggestion,
   NewIssueFields,
@@ -99,6 +100,7 @@ export type PulseHostEvent =
 export interface PulseTransport {
   fetchDashboard(): Promise<DashboardPayload>;
   fetchSyncSchedulerStatus(): Promise<SyncSchedulerStatus>;
+  searchIssueText(query: string): Promise<IssueTextSearchResponse>;
   fetchAdminStatus(): Promise<AdminStatusResponse>;
   adminLogin(password: string): Promise<AdminStatusResponse>;
   adminLogout(): Promise<AdminStatusResponse>;
@@ -296,6 +298,10 @@ export class HttpTransport implements PulseTransport {
 
   fetchSyncSchedulerStatus(): Promise<SyncSchedulerStatus> {
     return this.request<SyncSchedulerStatus>("/api/sync/status");
+  }
+
+  searchIssueText(query: string): Promise<IssueTextSearchResponse> {
+    return this.request<IssueTextSearchResponse>(`/api/dashboard/search?q=${encodeURIComponent(query)}`);
   }
 
   fetchAdminStatus(): Promise<AdminStatusResponse> {

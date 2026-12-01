@@ -44,7 +44,7 @@ Each board lane shows its stage's priority mix; pick a priority there, or a pill
 ### Search
 Use the TopBar scope bar to fuzzy-search `Context`, `Milestone`, or `Team` (`proj v14`), or press `Ctrl+K` (`⌘K` on macOS) to focus the toolbar issue search field with typo-tolerant matching across title, assignee, context, milestone, priority, and stage.
 
-In the issue search, a term with `::` or a leading `~` (`sprint::XYZ`, `~bug`) matches whole label names exactly, ignoring case.
+In the issue search, a term with `::` or a leading `~` (`sprint::XYZ`, `~bug`) matches whole label names exactly, ignoring case. The issue search also finds issues by the text of their description and shows an excerpt with the match highlighted; terms need at least 3 characters to match there, and comments are not searched. On the server, excerpts of confidential issues are visible to anyone who can open the dashboard, as their titles already are.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots/hp_search_dark.png">

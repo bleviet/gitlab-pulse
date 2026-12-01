@@ -18,6 +18,7 @@ import type {
   IssueMilestone,
   IssueNotesPage,
   IssueTemplateRef,
+  IssueTextSearchResponse,
   LinkType,
   MergeRequestSuggestion,
   NewIssueFields,
@@ -480,6 +481,10 @@ export class VsCodeBridgeTransport implements PulseTransport {
 
   fetchSyncSchedulerStatus(): Promise<SyncSchedulerStatus> {
     return this.rpc.call("fetchSyncSchedulerStatus");
+  }
+
+  searchIssueText(query: string): Promise<IssueTextSearchResponse> {
+    return this.rpc.call("searchIssueText", [query]);
   }
 
   fetchAdminStatus(): Promise<AdminStatusResponse> {

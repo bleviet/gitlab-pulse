@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { boundedText, commentBody, discussionId, expectedArg, idList, issueTitle, linkType, newIssueArg, notesCursor, optionalDate, optionalId, optionalWeight, reactionName, reactionTarget, stateEvent, templateKey, timestamp } from "../../src/host/checks.js";
+import { boundedText, commentBody, discussionId, expectedArg, idList, issueSearchText, issueTitle, linkType, newIssueArg, notesCursor, optionalDate, optionalId, optionalWeight, reactionName, reactionTarget, stateEvent, templateKey, timestamp } from "../../src/host/checks.js";
 import { httpUrl } from "../../src/host/checks.js";
 
 describe("httpUrl", () => {
@@ -59,6 +59,12 @@ describe("issue editor arguments", () => {
     expect(boundedText("abc", "t", 3)).toBe("abc");
     rejects(() => boundedText("abcd", "t", 3));
     rejects(() => boundedText(3, "t", 3));
+  });
+
+  it("accepts issue search text that is not blank and at most 500 characters", () => {
+    expect(issueSearchText(" a b ", "q")).toBe(" a b ");
+    expect(issueSearchText("x".repeat(500), "q")).toHaveLength(500);
+    for (const value of ["", "  ", "x".repeat(501), 5, null]) rejects(() => issueSearchText(value, "q"));
   });
 
   it("accepts a readable timestamp only", () => {

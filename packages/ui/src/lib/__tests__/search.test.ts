@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterIssuesBySearch, normalizeSearchText } from "../search";
+import { filterIssuesBySearch, hasDescriptionTerm, normalizeSearchText } from "../search";
 import type { IssueItem } from "../types";
 
 function makeIssue(partial: Partial<IssueItem>): IssueItem {
@@ -127,5 +127,50 @@ describe("search", () => {
       const items = [makeIssue({ id: 1 }), makeIssue({ id: 2 })];
       expect(ids(items, "~")).toEqual([1, 2]);
     });
+  });
+});
+
+describe("search with description hits", () => {
+  const items = [
+    makeIssue({ id: 1, title: "Login crash", labels: ["type::bug"] }),
+    makeIssue({ id: 2, title: "Unrelated", labels: ["type::bug"] }),
+    makeIssue({ id: 3, title: "Other", labels: ["type::feature"] }),
+    makeIssue({ id: 4, title: "Gateway notes", labels: [] }),
+  ];
+  const ids = (q: string, hits?: ReadonlyMap<number, string>) =>
+    filterIssuesBySearch(items, q, hits).map((i) => i.id);
+
+  it("is unchanged without hits", () => {
+    expect(ids("gateway")).toEqual([4]);
+    expect(ids("gateway", new Map())).toEqual([4]);
+  });
+
+  it("puts field matches first and appends the other hits in hit order", () => {
+    const hits = new Map([
+      [3, "a"],
+      [4, "b"],
+      [1, "c"],
+    ]);
+    expect(ids("gateway", hits)).toEqual([4, 3, 1]);
+  });
+
+  it("keeps label terms for appended hits", () => {
+    const hits = new Map([
+      [3, "a"],
+      [2, "b"],
+    ]);
+    expect(ids("gateway type::bug", hits)).toEqual([2]);
+    expect(ids("gateway ~type::feature", hits)).toEqual([3]);
+  });
+
+  it("ignores hits for issues that are not in the list", () => {
+    expect(ids("gateway", new Map([[99, "x"]]))).toEqual([4]);
+  });
+
+  it("tells whether a query has a term the description search can use", () => {
+    expect(hasDescriptionTerm("ab")).toBe(false);
+    expect(hasDescriptionTerm("ab ~bug type::bug")).toBe(false);
+    expect(hasDescriptionTerm("ab abc")).toBe(true);
+    expect(hasDescriptionTerm("")).toBe(false);
   });
 });

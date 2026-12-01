@@ -13,11 +13,14 @@ import { sortIssuesDefault, sortIssuesHierarchy, type HierarchyRow } from "../li
 import { isPlainLeftClick } from "../lib/clicks";
 import { getPriorityColor, hexWithAlpha } from "../lib/colors";
 import type { IssueFacets, IssueItem, LabelStyle, ThemeMode } from "../lib/types";
+import { IssueSnippet } from "./IssueSnippet";
 import { LabelPill } from "./LabelPill";
 
 interface IssueTableProps {
   issues: IssueItem[];
   facets: IssueFacets;
+  /** Description excerpts by issue id, for the issues the search found only there. */
+  snippets?: ReadonlyMap<number, string>;
   labelStyles: Record<string, LabelStyle>;
   palette: Record<string, string>;
   priorityOrder: string[];
@@ -36,6 +39,7 @@ const columnHelper = createColumnHelper<HierarchyRow>();
 export function IssueTable({
   issues,
   facets,
+  snippets,
   labelStyles,
   palette,
   priorityOrder,
@@ -97,7 +101,9 @@ export function IssueTable({
               </span>
             </>
           );
+          const snippet = snippets?.get(issue.id);
           return (
+            <>
             <div className="issue-title-cell" style={{ minWidth: "240px" }}>
               <button
                 type="button"
@@ -167,6 +173,8 @@ export function IssueTable({
                 </span>
               )}
             </div>
+            {snippet !== undefined && <IssueSnippet snippet={snippet} />}
+            </>
           );
         },
       }),
@@ -298,6 +306,7 @@ export function IssueTable({
     onToggleCovered,
     palette,
     priorityOrder,
+    snippets,
     sorting.length,
     theme,
   ]);

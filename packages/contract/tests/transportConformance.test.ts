@@ -63,6 +63,7 @@ const realFetch = globalThis.fetch;
 const METHODS = {
   fetchDashboard: true,
   fetchSyncSchedulerStatus: true,
+  searchIssueText: true,
   fetchAdminStatus: true,
   adminLogin: true,
   adminLogout: true,
@@ -416,6 +417,15 @@ const CASES: Case[] = [
   // -- reads
   { method: "fetchDashboard", title: "returns the payload", call: (t) => t.fetchDashboard(), expect: "ok" },
   { method: "fetchSyncSchedulerStatus", title: "returns the scheduler status", call: (t) => t.fetchSyncSchedulerStatus(), expect: "ok" },
+  { method: "searchIssueText", title: "finds issues by description text", auth: "anon", call: (t) => t.searchIssueText("checkout"), expect: "ok" },
+  { method: "searchIssueText", title: "finds nothing for terms under three characters", auth: "anon", call: (t) => t.searchIssueText("ab"), expect: "ok" },
+  {
+    method: "searchIssueText",
+    title: "rejects blank search text",
+    auth: "anon",
+    call: (t) => t.searchIssueText("  "),
+    expect: { status: 422, message: "The search text must not be empty." },
+  },
   { method: "fetchRules", title: "lists the template rule set without admin rights", auth: "anon", call: (t) => t.fetchRules(), expect: "ok" },
 
   // -- admin session

@@ -94,9 +94,16 @@ export interface BinaryResult {
   contentType: string;
 }
 
+export interface IssueTextSearchResult {
+  /** Best match first; `snippet` marks hits with \u0002 and \u0003. */
+  hits: { id: number; snippet: string }[];
+}
+
 export interface TransportHandlers {
   fetchDashboard(): Promise<DashboardPayload>;
   fetchSyncSchedulerStatus(): Promise<SchedulerStatus>;
+  /** Issues whose description matches the search text; reads the local database only. */
+  searchIssueText(query: string): Promise<IssueTextSearchResult>;
   fetchAdminStatus(): Promise<AdminStatus>;
   adminLogin(password: string): Promise<AdminStatus>;
   adminLogout(): Promise<AdminStatus>;
@@ -294,6 +301,7 @@ export interface TransportHandlers {
 export const TRANSPORT_METHOD_NAMES = [
   "fetchDashboard",
   "fetchSyncSchedulerStatus",
+  "searchIssueText",
   "fetchAdminStatus",
   "adminLogin",
   "adminLogout",

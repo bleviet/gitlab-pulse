@@ -57,6 +57,29 @@ describe("health, sync status, dashboard", () => {
     expect(payload.issues[0]?.priority).toBe("P1");
     expect(payload.version).toBe("0.1.0");
   });
+
+  it("GET /api/dashboard/search finds issues by description from the local database", async () => {
+    h.gitlab.addProject(1, [
+      restIssue(1, 1, "2025-01-01T10:00:00.000Z", { description: "The Gateway times out" }),
+      restIssue(1, 2, "2025-01-01T10:01:00.000Z", { description: "nothing here" }),
+    ]);
+    await h.engine.sync();
+
+    const found = await h.request("/api/dashboard/search?q=gate%20zzz");
+    expect(await found.json()).toEqual({ hits: [] });
+    const res = await h.request("/api/dashboard/search?q=gateway");
+    expect(res.status).toBe(200);
+    const { hits } = (await res.json()) as { hits: { id: number; snippet: string }[] };
+    expect(hits.map((hit) => hit.id)).toEqual([1001]);
+    expect(hits[0]?.snippet).toContain("\u0002Gateway\u0003");
+    expect(await (await h.request("/api/dashboard/search?q=ab")).json()).toEqual({ hits: [] });
+  });
+
+  it("GET /api/dashboard/search answers 422 for a missing, blank or oversized q", async () => {
+    for (const path of ["/api/dashboard/search", "/api/dashboard/search?q=%20", `/api/dashboard/search?q=${"x".repeat(501)}`]) {
+      expect((await h.request(path)).status).toBe(422);
+    }
+  });
 });
 
 describe("admin session", () => {

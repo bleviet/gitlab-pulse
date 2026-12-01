@@ -62,6 +62,7 @@ describe("remote handlers: forwarding", () => {
     const handlers = createRemoteHandlers({ baseUrl: `${SERVER}/`, fetch: s.fetch, token: null });
 
     await handlers.fetchDashboard();
+    await handlers.searchIssueText("a b&c");
     await handlers.saveRuleSet("my-rules", "rev1", RULE as never);
     await handlers.deleteRuleSet("default", "r 2");
     await handlers.previewRuleImport("new", "team: x");
@@ -70,13 +71,14 @@ describe("remote handlers: forwarding", () => {
     const requests = s.calls.filter((c) => !c.url.endsWith("/api/health"));
     expect(requests.map((c) => `${c.method} ${c.url.slice(SERVER.length)}`)).toEqual([
       "GET /api/dashboard",
+      "GET /api/dashboard/search?q=a%20b%26c",
       "PUT /api/admin/rules/my-rules",
       "DELETE /api/admin/rules/default?revision=r%202",
       "POST /api/admin/rules/new/import/preview",
       "POST /api/admin/run/collector",
     ]);
-    expect(requests[1]?.body).toMatchObject({ revision: "rev1", rule: { team: "t" } });
-    expect(requests[3]?.body).toEqual({ text: "team: x" });
+    expect(requests[2]?.body).toMatchObject({ revision: "rev1", rule: { team: "t" } });
+    expect(requests[4]?.body).toEqual({ text: "team: x" });
   });
 
   it("forwards the issue editors to the server paths of the HTTP transport with the token", async () => {
@@ -631,6 +633,9 @@ describe("remote handlers: argument validation", () => {
       handlers.updateIssueDescription(1, 2, tooLong, "2025-01-01T00:00:00Z"),
       handlers.updateIssueDescription(1, 2, "x", "yesterday"),
       handlers.previewIssueMarkdown(1, tooLong),
+      handlers.searchIssueText(" "),
+      handlers.searchIssueText("x".repeat(501)),
+      handlers.searchIssueText(5 as never),
       handlers.fetchProjectMembers(1, 5 as never),
       handlers.fetchProjectMembers(1, "x".repeat(101)),
       handlers.fetchIssueEditState(1, "x" as never),

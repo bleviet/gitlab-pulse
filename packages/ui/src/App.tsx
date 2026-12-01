@@ -793,6 +793,7 @@ export function App() {
             onOpenRulePopover={ruleEditor.openPopover}
             issuePanel={
               <IssuePanel
+                dataVersion={payload?.generated_at}
                 issues={scopedIssues}
                 overviewStages={overviewStages}
                 facets={facets}

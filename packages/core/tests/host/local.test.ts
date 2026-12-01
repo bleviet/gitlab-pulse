@@ -132,6 +132,20 @@ describe("local handlers: dashboard and admin", () => {
     expect(await handlers.adminLogout()).toEqual({ authenticated: true });
   });
 
+  it("searches issue descriptions in the local database and checks the text", async () => {
+    expect(await handlers.searchIssueText("gateway")).toEqual({ hits: [] });
+    gitlab.addProject(1, [
+      restIssue(1, 1, "2025-01-01T10:01:00.000Z", { description: "The Gateway times out" }),
+      restIssue(1, 2, "2025-01-01T10:02:00.000Z", { description: "unrelated" }),
+    ]);
+    await handlers.runCollector();
+    const { hits } = await handlers.searchIssueText("gateway");
+    expect(hits).toHaveLength(1);
+    expect(hits[0]?.snippet).toContain("\u0002Gateway\u0003");
+    await expect(handlers.searchIssueText(" ")).rejects.toMatchObject({ status: 422 });
+    await expect(handlers.searchIssueText("x".repeat(501))).rejects.toMatchObject({ status: 422 });
+  });
+
   it("reports the scheduler as off while this host does not run it", async () => {
     expect(await handlers.fetchSyncSchedulerStatus()).toMatchObject({ enabled: false, running: false });
   });

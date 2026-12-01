@@ -1590,6 +1590,21 @@ select {
   text-align: left;
 }
 
+.issue-snippet {
+  margin-top: 0.15rem;
+  padding-left: 22px;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.issue-snippet mark {
+  background: var(--accent-soft);
+  color: var(--text);
+  border-radius: 2px;
+}
+
 .issue-hierarchy-arrow {
   color: var(--muted);
   margin-right: 0.3rem;
