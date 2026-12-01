@@ -114,8 +114,8 @@ export function App() {
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [newIssueOpen, setNewIssueOpen] = useState(false);
   // A created issue waits here until the reloaded dashboard shows whether it is in the payload.
-  const [createdIssue, setCreatedIssue] = useState<CreatedIssue | null>(null);
-  const [createdNotice, setCreatedNotice] = useState<CreatedIssue | null>(null);
+  const [createdIssue, setCreatedIssue] = useState<(CreatedIssue & { syncFailed: boolean }) | null>(null);
+  const [createdNotice, setCreatedNotice] = useState<(CreatedIssue & { syncFailed: boolean }) | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
 
   const [globalFilters, setGlobalFilters] = useState<GlobalFilters>(() => ({
@@ -415,9 +415,12 @@ export function App() {
     setNewIssueOpen(false);
     setCreatedNotice(null);
     // The issue is already in GitLab: a failing sync only leaves it out of the dashboard.
-    await syncProject(created.project_id).catch(() => undefined);
+    const synced = await syncProject(created.project_id).then(
+      (res) => res.success,
+      () => false,
+    );
     await loadData(true);
-    setCreatedIssue(created);
+    setCreatedIssue({ ...created, syncFailed: !synced });
   };
 
   const handleAdminLogin = async (password: string) => {
@@ -559,7 +562,10 @@ export function App() {
         <div className="setup-banner" role="status">
           <Info size={14} aria-hidden="true" />
           <span className="setup-banner-text">
-            Issue #{createdNotice.iid} was created in GitLab but is not shown here: your rules or scope leave it out.{" "}
+            Issue #{createdNotice.iid} was created in GitLab but is not shown here
+            {createdNotice.syncFailed
+              ? " yet: the dashboard could not sync the project. It appears after the next sync."
+              : ": your rules or scope leave it out."}{" "}
             <a href={createdNotice.web_url} target="_blank" rel="noopener noreferrer" className="issue-drawer-link">
               Open in GitLab
             </a>

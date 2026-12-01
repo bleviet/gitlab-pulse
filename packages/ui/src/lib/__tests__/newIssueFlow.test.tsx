@@ -128,6 +128,24 @@ describe("creating an issue from the top bar", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it.each([
+    ["rejects", () => syncProject.mockReset().mockRejectedValue(new Error("not tracked"))],
+    ["reports success: false", () => syncProject.mockReset().mockResolvedValue({ success: false })],
+  ])("blames the sync, not the rules, when the sync %s and the issue is absent", async (_name, failSync) => {
+    failSync();
+    render(<App />);
+    await openDialog();
+
+    fireEvent.click(screen.getByRole("button", { name: "Create (stub)" }));
+
+    const notice = await screen.findByRole("status");
+    expect(notice).toHaveTextContent(
+      "Issue #15 was created in GitLab but is not shown here yet: the dashboard could not sync the project. It appears after the next sync.",
+    );
+    expect(notice).not.toHaveTextContent("rules or scope");
+    expect(screen.getByRole("link", { name: "Open in GitLab" })).toHaveAttribute("href", created.web_url);
+  });
+
   it("still reloads and shows the issue when the sync fails", async () => {
     syncProject.mockReset().mockRejectedValue(new Error("not tracked"));
     render(<App />);
