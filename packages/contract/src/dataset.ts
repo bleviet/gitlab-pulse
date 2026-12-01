@@ -6,6 +6,8 @@
  * as long as a run finishes within 12 hours of building the dataset.
  */
 
+import { createHash } from "node:crypto";
+
 export const SERVER_TOKEN = "server-token";
 export const USER_TOKEN = "user-token";
 export const OTHER_USER_TOKEN = "other-user-token";
@@ -29,6 +31,8 @@ export interface MockUser {
 
 export interface MockNote {
   id: number;
+  /** The thread: 40 lowercase hex characters, as GitLab's discussion ids. */
+  discussionId: string;
   body: string;
   bodyHtml: string;
   system: boolean;
@@ -206,12 +210,14 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
     username,
     ...detail,
   });
+  let discussionSeq = 0;
   const note = (
     daysAgo: number,
     authorUsername: string,
     body: string,
     flags: { system?: boolean; internal?: boolean } = {},
   ): Omit<MockNote, "id"> => ({
+    discussionId: createHash("sha1").update(`mock-discussion-${discussionSeq++}`).digest("hex"),
     body,
     bodyHtml: `<p>${body}</p>`,
     system: flags.system ?? false,

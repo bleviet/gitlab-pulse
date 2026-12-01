@@ -85,6 +85,10 @@ const METHODS = {
   fetchIssueUpload: true,
   fetchProjectLabels: true,
   postIssueNote: true,
+  fetchIssueNotesBefore: true,
+  replyToIssueNote: true,
+  updateIssueNote: true,
+  deleteIssueNote: true,
   updateIssueLabels: true,
   fetchIssueEditState: true,
   fetchProjectMembers: true,
@@ -364,6 +368,20 @@ const importText = async (t: PulseTransport): Promise<string> =>
     .replace(/^project_ids:\n(- \d+\n)+/m, "project_ids:\n- 102\n");
 
 const BLANK_COMMENT = /Comment body must not be blank\./;
+
+/** A well-formed discussion id no issue has. */
+const NO_THREAD = "0".repeat(40);
+
+/** The ids of a note of issue 99#3 by `username`, optionally with this raw text; the case fails when there is none. */
+async function noteBy(t: PulseTransport, username: string, body?: string): Promise<{ note_id: number; discussion_id: string }> {
+  const found = (await t.fetchIssueDetail(99, 3)).notes.find(
+    (n) => n.author?.username === username && (body === undefined || n.body === body),
+  );
+  if (found?.note_id == null || found.discussion_id === null) {
+    throw new Error(`issue 99#3 has no note by ${username}${body === undefined ? "" : ` with ${body}`}`);
+  }
+  return { note_id: found.note_id, discussion_id: found.discussion_id };
+}
 
 /**
  * Execution order matters: read-only cases first, then rule edits (create,
@@ -847,6 +865,62 @@ const CASES: Case[] = [
     expect: { status: 401, message: "GitLab rejected the access token." },
   },
 
+  {
+    method: "fetchIssueNotesBefore",
+    title: "returns the notes before a cursor with the user's token",
+    call: (t) => t.fetchIssueNotesBefore(99, 3, "1"),
+    expect: "ok",
+  },
+  {
+    method: "fetchIssueNotesBefore",
+    title: "returns an empty last page for the first cursor",
+    call: (t) => t.fetchIssueNotesBefore(99, 3, "0"),
+    expect: "ok",
+  },
+  {
+    method: "fetchIssueNotesBefore",
+    title: "serves a tracked project with the server token when the user has none",
+    token: null,
+    call: (t) => t.fetchIssueNotesBefore(99, 2, "3"),
+    expect: "ok",
+    local: { reason: LOCAL_NO_SERVER_TOKEN, expected: () => fail(401, NEED_TOKEN) },
+  },
+  {
+    method: "fetchIssueNotesBefore",
+    title: "refuses an untracked project without a user token with 401",
+    token: null,
+    call: (t) => t.fetchIssueNotesBefore(103, 1, "1"),
+    expect: { status: 401, message: "A personal GitLab access token is required for this project." },
+    local: { reason: LOCAL_NO_SERVER_TOKEN, expected: () => fail(401, NEED_TOKEN) },
+  },
+  {
+    method: "fetchIssueNotesBefore",
+    title: "refuses a confidential issue to the server token with 403",
+    token: null,
+    call: (t) => t.fetchIssueNotesBefore(99, 9, "1"),
+    expect: { status: 403, message: "Connect your GitLab account to view this confidential issue." },
+    local: { reason: LOCAL_NO_SERVER_TOKEN, expected: () => fail(401, NEED_TOKEN) },
+  },
+  {
+    method: "fetchIssueNotesBefore",
+    title: "rejects a malformed cursor with 422",
+    call: (t) => t.fetchIssueNotesBefore(99, 3, "not a cursor"),
+    expect: { status: 422, message: "The cursor is not a valid page cursor." },
+  },
+  {
+    method: "fetchIssueNotesBefore",
+    title: "passes through GitLab's 404 for an unknown issue",
+    call: (t) => t.fetchIssueNotesBefore(99, 999, "1"),
+    expect: { status: 404, message: NOT_FOUND_GITLAB },
+  },
+  {
+    method: "fetchIssueNotesBefore",
+    title: "passes through GitLab's 401 for a rejected token",
+    token: "bad-token",
+    call: (t) => t.fetchIssueNotesBefore(99, 2, "3"),
+    expect: { status: 401, message: "GitLab rejected the access token." },
+  },
+
   // -- GitLab: uploads (type sniffing)
   {
     method: "fetchIssueUpload",
@@ -946,6 +1020,102 @@ const CASES: Case[] = [
     method: "postIssueNote",
     title: "adds the note and returns the refreshed detail",
     call: (t) => t.postIssueNote(99, 3, "conformance note"),
+    expect: "ok",
+    local: serverWriteFlag(),
+  },
+  {
+    method: "replyToIssueNote",
+    title: "answers 401 without a user token",
+    token: null,
+    call: (t) => t.replyToIssueNote(99, 3, NO_THREAD, "hi"),
+    expect: { status: 401, message: NEED_TOKEN },
+  },
+  {
+    method: "replyToIssueNote",
+    title: "rejects a discussion id that is not 40 hex characters with 422",
+    call: (t) => t.replyToIssueNote(99, 3, "not-a-discussion", "hi"),
+    expect: { status: 422, message: /The discussion id must be 40 lowercase hex characters\./ },
+  },
+  {
+    method: "replyToIssueNote",
+    title: "rejects a blank reply with 422",
+    call: (t) => t.replyToIssueNote(99, 3, NO_THREAD, "  "),
+    expect: { status: 422, message: BLANK_COMMENT },
+  },
+  {
+    method: "replyToIssueNote",
+    title: "passes through GitLab's 404 for an unknown issue",
+    call: (t) => t.replyToIssueNote(99, 999, NO_THREAD, "x"),
+    expect: { status: 404, message: NOT_FOUND_GITLAB },
+  },
+  {
+    method: "replyToIssueNote",
+    title: "passes through GitLab's 404 for an unknown discussion",
+    call: (t) => t.replyToIssueNote(99, 3, NO_THREAD, "x"),
+    expect: { status: 404, message: NOT_FOUND_GITLAB },
+  },
+  {
+    method: "replyToIssueNote",
+    title: "adds the reply to the thread and returns the refreshed detail",
+    call: async (t) => t.replyToIssueNote(99, 3, (await noteBy(t, "carol")).discussion_id, "conformance reply"),
+    expect: "ok",
+    local: serverWriteFlag(),
+  },
+  {
+    method: "updateIssueNote",
+    title: "answers 401 without a user token",
+    token: null,
+    call: (t) => t.updateIssueNote(99, 3, 1, "hi"),
+    expect: { status: 401, message: NEED_TOKEN },
+  },
+  {
+    method: "updateIssueNote",
+    title: "rejects a blank text with 422",
+    call: (t) => t.updateIssueNote(99, 3, 1, " "),
+    expect: { status: 422, message: BLANK_COMMENT },
+  },
+  {
+    method: "updateIssueNote",
+    title: "passes through GitLab's 404 for an unknown note",
+    call: (t) => t.updateIssueNote(99, 3, 987654, "x"),
+    expect: { status: 404, message: NOT_FOUND_GITLAB },
+  },
+  {
+    method: "updateIssueNote",
+    title: "passes through GitLab's 403 for another user's note",
+    call: async (t) => t.updateIssueNote(99, 3, (await noteBy(t, "carol")).note_id, "mine now"),
+    expect: { status: 403, message: "GitLab denied this action for your account." },
+  },
+  {
+    method: "updateIssueNote",
+    title: "saves the new text and returns the refreshed detail",
+    call: async (t) => t.updateIssueNote(99, 3, (await noteBy(t, "alice", "conformance reply")).note_id, "conformance edited"),
+    expect: "ok",
+    local: serverWriteFlag(),
+  },
+  {
+    method: "deleteIssueNote",
+    title: "answers 401 without a user token",
+    token: null,
+    call: (t) => t.deleteIssueNote(99, 3, 1),
+    expect: { status: 401, message: NEED_TOKEN },
+  },
+  {
+    method: "deleteIssueNote",
+    title: "passes through GitLab's 404 for an unknown note",
+    call: (t) => t.deleteIssueNote(99, 3, 987654),
+    expect: { status: 404, message: NOT_FOUND_GITLAB },
+  },
+  {
+    method: "deleteIssueNote",
+    title: "passes through GitLab's 403 for another user's note",
+    call: async (t) => t.deleteIssueNote(99, 3, (await noteBy(t, "carol")).note_id),
+    expect: { status: 403, message: "GitLab denied this action for your account." },
+  },
+  {
+    method: "deleteIssueNote",
+    title: "deletes the note and returns the refreshed detail",
+    call: async (t) => t.deleteIssueNote(99, 3, (await noteBy(t, "alice", "conformance edited")).note_id),
     expect: "ok",
     local: serverWriteFlag(),
   },

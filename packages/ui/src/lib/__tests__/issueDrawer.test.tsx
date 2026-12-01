@@ -69,6 +69,7 @@ function makeDetail(overrides: Partial<IssueDetail> = {}): IssueDetail {
     events: [],
     notes: [],
     notes_truncated: false,
+    notes_cursor: null,
     ...overrides,
   };
 }
@@ -321,10 +322,14 @@ describe("IssueDrawer", () => {
       notes: [
         {
           id: "gid://gitlab/Note/1",
+          note_id: 1,
+          discussion_id: "d1",
           author: { name: "Ada Lovelace", username: "ada", avatar_url: null, web_url: null },
+          body: "Looks good to me",
           body_html: "<p>Looks good to me</p>",
           system: false,
           created_at: "2026-01-03T00:00:00Z",
+          can_edit: true,
         },
       ],
     });
@@ -393,10 +398,14 @@ describe("IssueDrawer", () => {
     const bob = { name: "Bob Builder", username: "bob", avatar_url: null, web_url: null };
     const note = (id: string, who: typeof ada, body: string, created_at: string, system = false) => ({
       id,
+      note_id: Number(id),
+      discussion_id: `d${id}`,
       author: who,
+      body,
       body_html: `<p>${body}</p>`,
       system,
       created_at,
+      can_edit: false,
     });
     const timeline = makeDetail({
       notes: [

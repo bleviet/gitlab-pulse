@@ -30,9 +30,12 @@ import {
   MAX_DESCRIPTION_LENGTH,
   MAX_SEARCH_LENGTH,
   boundedText,
+  commentBody,
+  discussionId,
   idList,
   issueTitle,
   linkType,
+  notesCursor,
   optionalDate,
   optionalId,
   optionalToken,
@@ -354,6 +357,47 @@ export function createLocalHandlers(
       const gitlab = client(userToken);
       return withWriteFlag(async () => {
         await gitlab.addNote(pid, issue, note);
+        return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
+      });
+    },
+
+    fetchIssueNotesBefore: async (projectId, iid, cursor, userToken) => {
+      const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
+      const before = notesCursor(cursor, "The cursor");
+      const gitlab = client(userToken);
+      return mapped(() =>
+        gitlab.fetchIssueNotesBefore(pid, issue, before, { includeInternalNotes: true, allowConfidential: true }),
+      );
+    },
+
+    replyToIssueNote: async (projectId, iid, thread, body, userToken) => {
+      const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
+      const discussion = discussionId(thread, "The discussion id");
+      const reply = commentBody(body, "The comment");
+      const gitlab = client(userToken);
+      return withWriteFlag(async () => {
+        await gitlab.replyToNote(pid, issue, discussion, reply);
+        return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
+      });
+    },
+
+    updateIssueNote: async (projectId, iid, noteId, body, userToken) => {
+      const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
+      const note = positiveId(noteId, "The note id");
+      const content = commentBody(body, "The comment");
+      const gitlab = client(userToken);
+      return withWriteFlag(async () => {
+        await gitlab.updateNote(pid, issue, note, content);
+        return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
+      });
+    },
+
+    deleteIssueNote: async (projectId, iid, noteId, userToken) => {
+      const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
+      const note = positiveId(noteId, "The note id");
+      const gitlab = client(userToken);
+      return withWriteFlag(async () => {
+        await gitlab.deleteNote(pid, issue, note);
         return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
       });
     },

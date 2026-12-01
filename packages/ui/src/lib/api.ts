@@ -8,6 +8,7 @@ import type {
   IssueLabel,
   IssueMember,
   IssueMilestone,
+  IssueNotesPage,
   LinkType,
   ProjectSyncResponse,
   RuleDeleteResponse,
@@ -163,6 +164,37 @@ export function postIssueNote(
   body: string,
 ): Promise<IssueDetail> {
   return activeTransport.postIssueNote(projectId, iid, body);
+}
+
+export function fetchIssueNotesBefore(
+  projectId: number,
+  iid: number,
+  cursor: string,
+  signal?: AbortSignal,
+): Promise<IssueNotesPage> {
+  return activeTransport.fetchIssueNotesBefore(projectId, iid, cursor, signal);
+}
+
+export function replyToIssueNote(
+  projectId: number,
+  iid: number,
+  discussionId: string,
+  body: string,
+): Promise<IssueDetail> {
+  return activeTransport.replyToIssueNote(projectId, iid, discussionId, body);
+}
+
+export function updateIssueNote(
+  projectId: number,
+  iid: number,
+  noteId: number,
+  body: string,
+): Promise<IssueDetail> {
+  return activeTransport.updateIssueNote(projectId, iid, noteId, body);
+}
+
+export function deleteIssueNote(projectId: number, iid: number, noteId: number): Promise<IssueDetail> {
+  return activeTransport.deleteIssueNote(projectId, iid, noteId);
 }
 
 export function updateIssueLabels(

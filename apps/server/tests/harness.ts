@@ -84,7 +84,7 @@ function detailPayload(notes: Record<string, unknown>[], confidential = false) {
               assignees: { nodes: [] },
               labels: { nodes: [{ title: "bug", color: "#f00", textColor: "#fff" }] },
               milestone: null,
-              notes: { pageInfo: { hasPreviousPage: false }, nodes: notes },
+              notes: { pageInfo: { hasPreviousPage: false, startCursor: "cursor-1" }, nodes: notes },
             },
           },
         ],
@@ -93,9 +93,23 @@ function detailPayload(notes: Record<string, unknown>[], confidential = false) {
   };
 }
 
+export const DISCUSSION = "a".repeat(40);
+
+const gqlNote = (n: number, bodyHtml: string, internal: boolean, createdAt: string) => ({
+  id: `gid://gitlab/Note/${n}`,
+  body: bodyHtml.replace(/<[^>]+>/g, ""),
+  bodyHtml,
+  system: false,
+  internal,
+  createdAt,
+  discussion: { id: `gid://gitlab/Discussion/${DISCUSSION}` },
+  userPermissions: { adminNote: true },
+  author: null,
+});
+
 export const NOTES = [
-  { id: "n1", bodyHtml: "<p>public</p>", system: false, internal: false, createdAt: "2025-01-03T00:00:00Z", author: null },
-  { id: "n2", bodyHtml: "<p>secret</p>", system: false, internal: true, createdAt: "2025-01-04T00:00:00Z", author: null },
+  gqlNote(1, "<p>public</p>", false, "2025-01-03T00:00:00Z"),
+  gqlNote(2, "<p>secret</p>", true, "2025-01-04T00:00:00Z"),
 ];
 
 export async function makeHarness(options: HarnessOptions = {}): Promise<Harness> {
@@ -124,7 +138,7 @@ export async function makeHarness(options: HarnessOptions = {}): Promise<Harness
     const isLive =
       request.path === "/api/v4/user" ||
       /\/uploads\//.test(request.path) ||
-      (/\/issues\/\d+(\/notes)?$/.test(request.path) && request.method !== "GET") ||
+      (/\/issues\/\d+(\/notes(\/\d+)?|\/discussions\/[0-9a-f]{40}\/notes)?$/.test(request.path) && request.method !== "GET") ||
       /\/issues\/\d+\/links$/.test(request.path) ||
       (request.path === "/api/graphql" && request.body?.query?.includes("projects(ids"));
     if (!isLive) return undefined;

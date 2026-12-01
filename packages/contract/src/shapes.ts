@@ -287,6 +287,18 @@ const issueEvent: Shape = {
   ],
 };
 
+const issueNote = obj({
+  id: str,
+  note_id: orNull(int),
+  discussion_id: orNull(str),
+  author: orNull(gitlabUser),
+  body: str,
+  body_html: str,
+  system: bool,
+  created_at: str,
+  can_edit: bool,
+});
+
 export const issueDetail = obj({
   project_id: int,
   iid: int,
@@ -306,10 +318,14 @@ export const issueDetail = obj({
     arr(obj({ issue_link_id: int, project_id: int, iid: int, title: str, state: str, web_url: orNull(str), reference: str, link_type: str })),
   ),
   events: orNull(arr(issueEvent)),
-  notes: arr(obj({ id: str, author: orNull(gitlabUser), body_html: str, system: bool, created_at: str })),
+  notes: arr(issueNote),
   notes_truncated: bool,
+  notes_cursor: orNull(str),
   server_write_enabled: bool,
 });
+
+/** The page `GET .../issues/{iid}/notes?before=` answers: older notes, oldest first. */
+export const issueNotesPage = obj({ notes: arr(issueNote), notes_truncated: bool, notes_cursor: orNull(str) });
 
 /** Validation error: `detail` is a list of located messages. */
 export const validationError = obj({

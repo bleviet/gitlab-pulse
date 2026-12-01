@@ -13,10 +13,13 @@ import {
   MAX_DESCRIPTION_LENGTH,
   MAX_SEARCH_LENGTH,
   boundedText,
+  commentBody,
+  discussionId,
   httpUrl,
   idList,
   issueTitle,
   linkType,
+  notesCursor,
   optionalDate,
   optionalId,
   optionalToken,
@@ -269,6 +272,30 @@ export function createRemoteHandlers(options: RemoteHandlerOptions): TransportHa
       server.json(`${gitlab(projectId)}/labels`, {}, user(userToken)),
     postIssueNote: (projectId, iid, body, userToken) =>
       server.json(`${issuePath(projectId, iid)}/notes`, post({ body: text(body, "The comment") }), user(userToken)),
+    fetchIssueNotesBefore: (projectId, iid, cursor, userToken) =>
+      server.json(
+        `${issuePath(projectId, iid)}/notes?before=${encodeURIComponent(notesCursor(cursor, "The cursor"))}`,
+        {},
+        user(userToken),
+      ),
+    replyToIssueNote: (projectId, iid, thread, body, userToken) =>
+      server.json(
+        `${issuePath(projectId, iid)}/discussions/${discussionId(thread, "The discussion id")}/notes`,
+        post({ body: commentBody(body, "The comment") }),
+        user(userToken),
+      ),
+    updateIssueNote: (projectId, iid, noteId, body, userToken) =>
+      server.json(
+        `${issuePath(projectId, iid)}/notes/${positiveId(noteId, "The note id")}`,
+        put({ body: commentBody(body, "The comment") }),
+        user(userToken),
+      ),
+    deleteIssueNote: (projectId, iid, noteId, userToken) =>
+      server.json(
+        `${issuePath(projectId, iid)}/notes/${positiveId(noteId, "The note id")}`,
+        { method: "DELETE" },
+        user(userToken),
+      ),
     updateIssueLabels: (projectId, iid, add, remove, userToken) =>
       server.json(
         `${issuePath(projectId, iid)}/labels`,

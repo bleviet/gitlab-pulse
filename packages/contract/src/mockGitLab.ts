@@ -276,6 +276,22 @@ export class MockGitLab {
       return json(200, issue.events.filter((e) => e.kind === eventsMatch[2]).map((e) => this.restEvent(project, e)));
     }
 
+    const replyMatch = /^issues\/(\d+)\/discussions\/([^/]+)\/notes$/.exec(rest);
+    if (replyMatch?.[1] && replyMatch[2] && method === "POST") {
+      const issue = project.issues.find((i) => i.iid === Number(replyMatch[1]));
+      if (!issue) return NOT_FOUND("404 Not found");
+      return this.postReply(issue, replyMatch[2], request, user);
+    }
+
+    const noteMatch = /^issues\/(\d+)\/notes\/(\d+)$/.exec(rest);
+    if (noteMatch?.[1] && noteMatch[2] && (method === "PUT" || method === "DELETE")) {
+      const issue = project.issues.find((i) => i.iid === Number(noteMatch[1]));
+      if (!issue) return NOT_FOUND("404 Not found");
+      return method === "PUT"
+        ? this.putNote(issue, Number(noteMatch[2]), request, user)
+        : this.deleteNote(issue, Number(noteMatch[2]), user);
+    }
+
     const issueMatch = /^issues\/(\d+)(?:\/(notes|links))?$/.exec(rest);
     if (issueMatch?.[1]) {
       const issue = project.issues.find((i) => i.iid === Number(issueMatch[1]));
@@ -547,8 +563,10 @@ export class MockGitLab {
     if (typeof body !== "string" || !body.trim()) {
       return json(400, { error: "body is missing" });
     }
+    const id = this.noteSeq++;
     const note: MockNote = {
-      id: this.noteSeq++,
+      id,
+      discussionId: createHash("sha1").update(`posted-discussion-${id}`).digest("hex"),
       body,
       bodyHtml: `<p>${body}</p>`,
       system: false,
@@ -559,6 +577,57 @@ export class MockGitLab {
     issue.notes.push(note);
     issue.updatedAt = this.tick();
     return json(201, this.restNote(note));
+  }
+
+  /** A reply joins the thread of an existing note; an unknown discussion id is a 404. */
+  private postReply(issue: MockIssue, discussionId: string, request: LoggedRequest, user: MockUser): Reply {
+    const thread = issue.notes.find((n) => n.discussionId === discussionId);
+    if (!thread) return NOT_FOUND("404 Discussion Not Found");
+    const body = isObject(request.body) ? request.body.body : undefined;
+    if (typeof body !== "string" || !body.trim()) return json(400, { error: "body is missing" });
+    const note: MockNote = {
+      id: this.noteSeq++,
+      discussionId,
+      body,
+      bodyHtml: `<p>${body}</p>`,
+      system: false,
+      internal: thread.internal,
+      createdAt: this.tick().replace(/\.\d{3}Z$/, "Z"),
+      authorUsername: user.username,
+    };
+    issue.notes.push(note);
+    issue.updatedAt = this.tick();
+    return json(201, this.restNote(note));
+  }
+
+  /** Only the author may change a note, and never a system note, as `adminNote` says in GraphQL. */
+  private editableNote(issue: MockIssue, noteId: number, user: MockUser): MockNote | Reply {
+    const note = issue.notes.find((n) => n.id === noteId);
+    if (!note) return NOT_FOUND("404 Note Not Found");
+    return this.mayEdit(note, user) ? note : json(403, { message: "403 Forbidden" });
+  }
+
+  private mayEdit(note: MockNote, user: MockUser): boolean {
+    return !note.system && note.authorUsername === user.username;
+  }
+
+  private putNote(issue: MockIssue, noteId: number, request: LoggedRequest, user: MockUser): Reply {
+    const note = this.editableNote(issue, noteId, user);
+    if ("status" in note) return note;
+    const body = isObject(request.body) ? request.body.body : undefined;
+    if (typeof body !== "string" || !body.trim()) return json(400, { error: "body is missing" });
+    note.body = body;
+    note.bodyHtml = `<p>${body}</p>`;
+    issue.updatedAt = this.tick();
+    return json(200, this.restNote(note));
+  }
+
+  private deleteNote(issue: MockIssue, noteId: number, user: MockUser): Reply {
+    const note = this.editableNote(issue, noteId, user);
+    if ("status" in note) return note;
+    issue.notes.splice(issue.notes.indexOf(note), 1);
+    issue.updatedAt = this.tick();
+    return { status: 204 };
   }
 
   /**
@@ -643,6 +712,7 @@ export class MockGitLab {
     if (query.includes("workItems(")) return this.gqlHierarchy(variables, user);
     if (query.includes("issues(first: 100, after")) return this.gqlSweep(variables, user);
     if (/\bp0: project\(/.test(query)) return this.gqlPreflight(variables, user);
+    if (query.includes("notes(last: 100, before")) return this.gqlNotesBefore(variables, user);
     if (query.includes("projects(ids:")) return this.gqlIssueDetail(variables, user);
     return json(200, { errors: [{ message: "mock: unsupported query" }] });
   }
@@ -820,7 +890,11 @@ export class MockGitLab {
     };
   }
 
-  private gqlIssueDetail(variables: JsonObject, user: MockUser): Reply {
+  /** The project and issue a `projects(ids:) { issue(iid:) }` query names; `issue` is null when it does not exist. */
+  private issueOfQuery(
+    variables: JsonObject,
+    user: MockUser,
+  ): { project: MockProject; issue: MockIssue | null } | null {
     const ids = Array.isArray(variables.ids) ? variables.ids.map(String) : [];
     const projectId = /^gid:\/\/gitlab\/Project\/(\d+)$/.exec(ids[0] ?? "")?.[1];
     const project = this.dataset.projects.find((p) => String(p.id) === projectId);
@@ -828,12 +902,55 @@ export class MockGitLab {
       project !== undefined &&
       project.failStatus === null &&
       (!project.onlyUsers || project.onlyUsers.includes(user.username));
-    const issue = visible ? project.issues.find((i) => String(i.iid) === String(variables.iid)) : undefined;
-    if (!visible || !issue) {
-      return json(200, { data: { projects: { nodes: visible ? [{ issue: null }] : [] } } });
-    }
+    if (!visible) return null;
+    return { project, issue: project.issues.find((i) => String(i.iid) === String(variables.iid)) ?? null };
+  }
+
+  private gqlNotes(notes: readonly MockNote[], user: MockUser, startIndex: number, truncated: boolean): JsonObject {
+    return {
+      pageInfo: {
+        hasPreviousPage: truncated || startIndex > 0,
+        startCursor: notes.length > 0 ? String(startIndex) : null,
+      },
+      nodes: notes.map((note) => ({
+        id: note.system ? `gid://gitlab/LabelNote/${note.discussionId}` : `gid://gitlab/Note/${note.id}`,
+        body: note.body,
+        bodyHtml: note.bodyHtml,
+        system: note.system,
+        internal: note.internal,
+        createdAt: note.createdAt,
+        discussion: { id: `gid://gitlab/Discussion/${note.discussionId}` },
+        userPermissions: { adminNote: this.mayEdit(note, user) },
+        author: this.gqlUser(note.authorUsername),
+      })),
+    };
+  }
+
+  /** Cursors are the index of a page's first note; a page holds at most 100 notes. */
+  private gqlNotesBefore(variables: JsonObject, user: MockUser): Reply {
+    const found = this.issueOfQuery(variables, user);
+    if (!found) return json(200, { data: { projects: { nodes: [] } } });
+    const { issue } = found;
+    if (!issue) return json(200, { data: { projects: { nodes: [{ issue: null }] } } });
+    const end = typeof variables.before === "string" && /^\d+$/.test(variables.before) ? Number(variables.before) : null;
+    if (end === null) return json(200, { errors: [{ message: "mock: invalid cursor" }] });
+    const start = Math.max(0, end - 100);
+    return json(200, {
+      data: {
+        projects: {
+          nodes: [{ issue: { confidential: issue.confidential, notes: this.gqlNotes(issue.notes.slice(start, end), user, start, false) } }],
+        },
+      },
+    });
+  }
+
+  private gqlIssueDetail(variables: JsonObject, user: MockUser): Reply {
+    const found = this.issueOfQuery(variables, user);
+    if (!found) return json(200, { data: { projects: { nodes: [] } } });
+    const { project, issue } = found;
+    if (!issue) return json(200, { data: { projects: { nodes: [{ issue: null }] } } });
     const milestone = this.milestoneFor(project, issue.milestoneId);
-    const notes = issue.notes.slice(-100);
+    const start = Math.max(0, issue.notes.length - 100);
     return json(200, {
       data: {
         projects: {
@@ -858,17 +975,7 @@ export class MockGitLab {
                   }),
                 },
                 milestone: milestone ? { title: milestone.title, dueDate: milestone.dueDate } : null,
-                notes: {
-                  pageInfo: { hasPreviousPage: issue.notesTruncated || issue.notes.length > 100 },
-                  nodes: notes.map((note) => ({
-                    id: `gid://gitlab/Note/${note.id}`,
-                    bodyHtml: note.bodyHtml,
-                    system: note.system,
-                    internal: note.internal,
-                    createdAt: note.createdAt,
-                    author: this.gqlUser(note.authorUsername),
-                  })),
-                },
+                notes: this.gqlNotes(issue.notes.slice(start), user, start, issue.notesTruncated),
               },
             },
           ],

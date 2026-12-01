@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { boundedText, idList, issueTitle, linkType, optionalDate, optionalId, optionalWeight, stateEvent, timestamp } from "../../src/host/checks.js";
+import { boundedText, commentBody, discussionId, idList, issueTitle, linkType, notesCursor, optionalDate, optionalId, optionalWeight, stateEvent, timestamp } from "../../src/host/checks.js";
 import { httpUrl } from "../../src/host/checks.js";
 
 describe("httpUrl", () => {
@@ -86,5 +86,22 @@ describe("issue editor arguments", () => {
     expect(optionalWeight(0, "w")).toBe(0);
     expect(optionalWeight(8, "w")).toBe(8);
     for (const value of [-1, 1.5, "3", undefined, Number.NaN]) rejects(() => optionalWeight(value, "w"));
+  });
+
+  it("accepts a 40-character lowercase hex discussion id only", () => {
+    expect(discussionId("0".repeat(40), "d")).toBe("0".repeat(40));
+    for (const value of ["", "a".repeat(39), "a".repeat(41), "A".repeat(40), `${"a".repeat(39)}g`, `${"a".repeat(38)}/.`, null, 5]) {
+      rejects(() => discussionId(value, "d"));
+    }
+  });
+
+  it("accepts an opaque base64-like cursor and rejects anything else", () => {
+    for (const value of ["eyJpZCI6IjEifQ", "abc+/=", "a-b_c", "7"]) expect(notesCursor(value, "c")).toBe(value);
+    for (const value of ["", "a b", "a?b=1", "../x", "a\nb", "x".repeat(501), null, 5]) rejects(() => notesCursor(value, "c"));
+  });
+
+  it("accepts a comment with text and rejects a blank or non-string one", () => {
+    expect(commentBody(" hi ", "c")).toBe(" hi ");
+    for (const value of ["", "  \n", null, 5]) rejects(() => commentBody(value, "c"));
   });
 });

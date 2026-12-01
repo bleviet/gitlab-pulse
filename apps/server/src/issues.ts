@@ -77,6 +77,32 @@ function limitedStr(max: number): Parser<string> {
   };
 }
 
+/** A non-blank comment body, as for a new comment. */
+const commentBody: Parser<string> = (value, loc, issues) => {
+  const parsed = str(value, loc, issues);
+  if (parsed !== undefined && parsed.trim() === "") {
+    issues.push({
+      type: "value_error",
+      loc,
+      msg: "Value error, Comment body must not be blank.",
+      input: value,
+      ctx: { error: {} },
+    });
+    return undefined;
+  }
+  return parsed;
+};
+
+/** A path or query value checked by `check`, which throws the host's 422 message; the same message as a `Value error`. */
+function checkedParam(location: "path" | "query", name: string, raw: string, check: (value: string) => string): string {
+  try {
+    return check(raw);
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : "Invalid value";
+    return fail([{ type: "value_error", loc: [location, name], msg: `Value error, ${msg}`, input: raw, ctx: { error: {} } }]);
+  }
+}
+
 const timestamp: Parser<string> = (value, loc, issues) => {
   const parsed = str(value, loc, issues);
   if (parsed !== undefined && Number.isNaN(Date.parse(parsed))) {
@@ -348,6 +374,77 @@ export function createIssuesRoutes(
     const iid = intParam("iid", c.req.param("iid"));
     const client = writeClient(c.req.header(TOKEN_HEADER));
     return c.json(await mapped(() => client.getIssueEditState(projectId, iid)));
+  });
+
+  routes.get("/projects/:projectId/issues/:iid/notes", async (c) => {
+    const projectId = intParam("project_id", c.req.param("projectId"));
+    const iid = intParam("iid", c.req.param("iid"));
+    const before = checkedParam("query", "before", c.req.query("before") ?? "", (value) =>
+      checks.notesCursor(value, "The cursor"),
+    );
+    const { client, isUserToken } = await readClient(projectId, c.req.header(TOKEN_HEADER));
+    try {
+      return c.json(
+        await client.fetchIssueNotesBefore(projectId, iid, before, {
+          includeInternalNotes: isUserToken,
+          allowConfidential: isUserToken,
+        }),
+      );
+    } catch (error) {
+      if (error instanceof ConfidentialIssueError) {
+        throw new HttpError(403, "Connect your GitLab account to view this confidential issue.");
+      }
+      throw httpError(error);
+    }
+  });
+
+  routes.post("/projects/:projectId/issues/:iid/discussions/:discussionId/notes", async (c) => {
+    const projectId = intParam("project_id", c.req.param("projectId"));
+    const iid = intParam("iid", c.req.param("iid"));
+    const discussion = checkedParam("path", "discussion_id", c.req.param("discussionId"), (value) =>
+      checks.discussionId(value, "The discussion id"),
+    );
+    const payload = await parseBody(c, (o, loc, issues) => {
+      const body = field(o, "body", loc, issues, commentBody);
+      return body === undefined ? undefined : { body };
+    });
+    const client = writeClient(c.req.header(TOKEN_HEADER));
+    return c.json(
+      await mapped(async () => {
+        await client.replyToNote(projectId, iid, discussion, payload.body);
+        return refreshed(client, projectId, iid);
+      }),
+    );
+  });
+
+  routes.put("/projects/:projectId/issues/:iid/notes/:noteId", async (c) => {
+    const projectId = intParam("project_id", c.req.param("projectId"));
+    const iid = intParam("iid", c.req.param("iid"));
+    const noteId = positiveIntParam("note_id", c.req.param("noteId"));
+    const payload = await parseBody(c, (o, loc, issues) => {
+      const body = field(o, "body", loc, issues, commentBody);
+      return body === undefined ? undefined : { body };
+    });
+    const client = writeClient(c.req.header(TOKEN_HEADER));
+    return c.json(
+      await mapped(async () => {
+        await client.updateNote(projectId, iid, noteId, payload.body);
+        return refreshed(client, projectId, iid);
+      }),
+    );
+  });
+
+  routes.delete("/projects/:projectId/issues/:iid/notes/:noteId", async (c) => {
+    const projectId = intParam("project_id", c.req.param("projectId"));
+    const iid = intParam("iid", c.req.param("iid"));
+    const noteId = positiveIntParam("note_id", c.req.param("noteId"));
+    const client = writeClient(c.req.header(TOKEN_HEADER));
+    return c.json(
+      await mapped(async () => {
+        await client.deleteNote(projectId, iid, noteId);
+        return refreshed(client, projectId, iid);
+      }),
+    );
   });
 
   routes.get("/projects/:projectId/members", async (c) => {

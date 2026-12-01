@@ -19,11 +19,20 @@ export interface IssueLabel {
 }
 
 export interface IssueNote {
+  /** GraphQL global id, for example `gid://gitlab/Note/42`. */
   id: string;
+  /** The number in `id`: the note id of the REST edit and delete calls; `null` for a note whose gid is not recognised. */
+  note_id: number | null;
+  /** The thread the note belongs to: the 40-character hex id the REST reply call takes; `null` when GitLab sent none that is recognised. */
+  discussion_id: string | null;
   author: GitLabUser | null;
+  /** Raw Markdown, what the edit form starts from. */
+  body: string;
   body_html: string;
   system: boolean;
   created_at: string;
+  /** Whether the current user may edit and delete the note (`userPermissions.adminNote`); false when `note_id` or `body` is missing. */
+  can_edit: boolean;
 }
 
 interface IssueEventBase {
@@ -79,7 +88,17 @@ export interface IssueDetail {
   /** `null` when any resource event request failed; the rest of the detail is still valid. */
   events: IssueEvent[] | null;
   notes: IssueNote[];
+  /** Whether notes older than `notes` exist. */
   notes_truncated: boolean;
+  /** Pass to `fetchIssueNotesBefore` for the page before `notes`; `null` when there are no notes. */
+  notes_cursor: string | null;
+}
+
+/** One page of older notes, oldest first; `notes_cursor` and `notes_truncated` continue the paging. */
+export interface IssueNotesPage {
+  notes: IssueNote[];
+  notes_truncated: boolean;
+  notes_cursor: string | null;
 }
 
 /** A milestone an issue can be moved to; `from_group` marks one inherited from a parent group. */

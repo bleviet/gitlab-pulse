@@ -34,6 +34,9 @@ export function issueEditing(ctx: () => Ctx): void {
         ["POST", `${ISSUE}/children/new`, { title: "x" }],
         ["DELETE", `${ISSUE}/children/8`, undefined],
         ["PUT", `${ISSUE}/description`, { description: "x", updated_at: "2025-01-01T00:00:00Z" }],
+        ["POST", `${ISSUE}/discussions/${"0".repeat(40)}/notes`, { body: "x" }],
+        ["PUT", `${ISSUE}/notes/1`, { body: "x" }],
+        ["DELETE", `${ISSUE}/notes/1`, undefined],
       ];
       for (const [method, path, json] of requests) {
         expectDetail(await anon.request(method, path, { json }), 401, NEED_TOKEN);
@@ -171,6 +174,63 @@ export function issueEditing(ctx: () => Ctx): void {
       expect(mock.issue(99, 1).parentIid).toBeNull();
     });
 
+    it("replies to a thread, edits and deletes the user's own note, and returns the refreshed detail", async () => {
+      const { anon, mock } = ctx();
+      const issue = mock.issue(99, 3);
+      const thread = issue.notes.find((n) => n.authorUsername === "carol");
+      if (thread === undefined) throw new Error("the dataset has no note by carol on 99#3");
+      const count = issue.notes.length;
+      const since = mock.requests.length;
+      try {
+        const replied = await anon.post(`${ISSUE}/discussions/${thread.discussionId}/notes`, { body: "A reply" }, { headers: user });
+        expectReply(replied, 200, issueDetail);
+        const reply = issue.notes.at(-1);
+        expect(reply).toMatchObject({ discussionId: thread.discussionId, body: "A reply", authorUsername: "alice" });
+        const notes = asObject(replied.json).notes as { discussion_id: string; body: string; can_edit: boolean }[];
+        expect(notes.filter((n) => n.discussion_id === thread.discussionId).map((n) => [n.body, n.can_edit])).toEqual([
+          ["Mockups are ready.", false],
+          ["A reply", true],
+        ]);
+
+        const edited = await anon.put(`${ISSUE}/notes/${reply?.id}`, { body: "An edited reply" }, { headers: user });
+        expectReply(edited, 200, issueDetail);
+        expect(reply?.body).toBe("An edited reply");
+        expect((asObject(edited.json).notes as { body_html: string }[]).at(-1)?.body_html).toBe("<p>An edited reply</p>");
+
+        const deleted = await anon.request("DELETE", `${ISSUE}/notes/${reply?.id}`, { headers: user });
+        expectReply(deleted, 200, issueDetail);
+        expect(issue.notes).toHaveLength(count);
+
+        const writes = mock.requests.slice(since).filter((r) => r.method !== "GET" && r.path.includes("/notes"));
+        expect(writes.map((r) => [r.method, r.token, r.body])).toEqual([
+          ["POST", USER_TOKEN, { body: "A reply" }],
+          ["PUT", USER_TOKEN, { body: "An edited reply" }],
+          ["DELETE", USER_TOKEN, null],
+        ]);
+      } finally {
+        issue.notes = issue.notes.slice(0, count);
+      }
+    });
+
+    it("passes on GitLab's 403 for another user's note and 404 for an unknown note or discussion", async () => {
+      const { anon, mock } = ctx();
+      const issue = mock.issue(99, 3);
+      const count = issue.notes.length;
+      const carols = issue.notes.find((n) => n.authorUsername === "carol");
+      const denied = "GitLab denied this action for your account.";
+      expectDetail(await anon.put(`${ISSUE}/notes/${carols?.id}`, { body: "mine" }, { headers: user }), 403, denied);
+      expectDetail(await anon.request("DELETE", `${ISSUE}/notes/${carols?.id}`, { headers: user }), 403, denied);
+      expectDetail(await anon.put(`${ISSUE}/notes/987654`, { body: "x" }, { headers: user }), 404, "Not found in GitLab.");
+      expectDetail(await anon.request("DELETE", `${ISSUE}/notes/987654`, { headers: user }), 404, "Not found in GitLab.");
+      expectDetail(
+        await anon.post(`${ISSUE}/discussions/${"0".repeat(40)}/notes`, { body: "x" }, { headers: user }),
+        404,
+        "Not found in GitLab.",
+      );
+      expect(carols?.body).toBe("Mockups are ready.");
+      expect(issue.notes).toHaveLength(count);
+    });
+
     it("renders Markdown in the project's context", async () => {
       const { anon, mock } = ctx();
       const reply = await anon.post(`${PROJECT}/markdown`, { text: "**hi**" }, { headers: user });
@@ -241,6 +301,14 @@ export function issueEditing(ctx: () => Ctx): void {
         ["PUT", `${ISSUE}/description`, { description: "x" }],
         ["PUT", `${ISSUE}/description`, { description: "x", updated_at: "yesterday" }],
         ["POST", `${PROJECT}/markdown`, {}],
+        ["POST", `${ISSUE}/discussions/short/notes`, { body: "x" }],
+        ["POST", `${ISSUE}/discussions/${"A".repeat(40)}/notes`, { body: "x" }],
+        ["POST", `${ISSUE}/discussions/${"0".repeat(40)}/notes`, { body: "  " }],
+        ["POST", `${ISSUE}/discussions/${"0".repeat(40)}/notes`, {}],
+        ["PUT", `${ISSUE}/notes/0`, { body: "x" }],
+        ["PUT", `${ISSUE}/notes/1`, { body: "" }],
+        ["PUT", `${ISSUE}/notes/1`, {}],
+        ["DELETE", `${ISSUE}/notes/0`, undefined],
       ] as const) {
         expectReply(await anon.request(method, path, { json, headers: user }), 422, validationError);
       }

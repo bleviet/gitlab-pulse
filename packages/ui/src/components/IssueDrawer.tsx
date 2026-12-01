@@ -23,8 +23,10 @@ import {
   Minimize2,
   Pencil,
   Plus,
+  Reply,
   SquareCheckBig,
   Tag,
+  Trash2,
   X,
 } from "lucide-react";
 import {
@@ -32,21 +34,25 @@ import {
   addIssueLink,
   ApiError,
   createChildTask,
+  deleteIssueNote,
   fetchGitLabUser,
   fetchIssueDetail,
   fetchIssueEditState,
+  fetchIssueNotesBefore,
   fetchIssueUpload,
   fetchProjectLabels,
   IS_DEMO,
   postIssueNote,
   removeChildItem,
   removeIssueLink,
+  replyToIssueNote,
   syncProject,
   updateIssueAssignees,
   updateIssueDescription,
   updateIssueDueDate,
   updateIssueLabels,
   updateIssueMilestone,
+  updateIssueNote,
   updateIssueState,
   updateIssueWeight,
 } from "../lib/api";
@@ -54,8 +60,10 @@ import {
   buildActivity,
   formatRelative,
   initials,
+  keepOlderNotes,
   labelNoun,
   loadActivityView,
+  prependNotes,
   saveActivityView,
   type ActivityEntry,
   type ActivityFilter,
@@ -76,6 +84,7 @@ import type {
   IssueItem,
   IssueLabel,
   IssueLink,
+  IssueNote,
   LabelStyle,
   LinkType,
 } from "../lib/types";
@@ -87,6 +96,7 @@ import {
   DueDateEditor,
   MarkdownField,
   MilestonePicker,
+  NoteForm,
   WeightEditor,
 } from "./IssueEditors";
 import { IssueHostActions } from "./IssueHostActions";
@@ -948,6 +958,13 @@ function GitLabHtml({
   );
 }
 
+/** What the comment threads can do; null when no GitLab account is connected. */
+interface NoteActions {
+  reply: (discussionId: string, body: string) => Promise<void>;
+  edit: (note: IssueNote, noteId: number, body: string) => Promise<void>;
+  remove: (note: IssueNote, noteId: number) => Promise<void>;
+}
+
 interface ActivityItemProps {
   entry: ActivityEntry;
   /** Username of the issue author, for the Author badge on their comments. */
@@ -955,6 +972,9 @@ interface ActivityItemProps {
   baseUrl: string;
   projectId: number;
   token: string | null;
+  issues: IssueItem[];
+  renderPreview: (html: string) => ReactNode;
+  noteActions: NoteActions | null;
 }
 
 function ActivityTime({ iso }: { iso: string }) {
@@ -976,33 +996,205 @@ function LabelList({ labels }: { labels: IssueLabel[] }) {
   );
 }
 
-function ActivityItem({ entry, issueAuthor, baseUrl, projectId, token }: ActivityItemProps) {
+interface NoteViewProps extends Omit<ActivityItemProps, "entry"> {
+  note: IssueNote;
+}
+
+/** One comment of a thread: its head, its text or its editor, and for the user's own comments the edit and delete buttons. */
+function NoteView({ note, issueAuthor, baseUrl, projectId, token, issues, renderPreview, noteActions }: NoteViewProps) {
+  const [mode, setMode] = useState<"view" | "edit" | "delete">("view");
+  const [removing, setRemoving] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const name = note.author?.name ?? "Unknown";
+  const editable =
+    noteActions && note.can_edit && note.note_id !== null ? { actions: noteActions, noteId: note.note_id } : null;
+  const entryRef = useRef<HTMLDivElement>(null);
+  const editRef = useRef<HTMLButtonElement>(null);
+  const deleteRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const previousMode = useRef(mode);
+
+  // Entering a mode moves focus into it; leaving it returns focus to the button that opened it.
+  useEffect(() => {
+    const was = previousMode.current;
+    previousMode.current = mode;
+    if (mode === "edit") entryRef.current?.querySelector("textarea")?.focus();
+    else if (mode === "delete") cancelRef.current?.focus();
+    else if (was === "edit") editRef.current?.focus();
+    else if (was === "delete") deleteRef.current?.focus();
+  }, [mode]);
+
+  const handleRemove = async () => {
+    if (!editable) return;
+    setRemoving(true);
+    setRemoveError(null);
+    try {
+      await editable.actions.remove(note, editable.noteId);
+    } catch (err) {
+      setRemoveError(errorMessage(err, "Could not delete the comment"));
+      setRemoving(false);
+    }
+  };
+
+  return (
+    <div className="issue-note-entry" ref={entryRef}>
+      <div className="issue-note-head">
+        <span>
+          <span className="issue-note-author">{name}</span>
+          {note.author && <span className="issue-drawer-dim"> @{note.author.username}</span>}
+          {note.author && note.author.username === issueAuthor && (
+            <span className="issue-activity-badge">Author</span>
+          )}
+        </span>
+        <span className="issue-note-meta">
+          <ActivityTime iso={note.created_at} />
+          {editable && mode === "view" && (
+            <>
+              <button
+                ref={editRef}
+                type="button"
+                className="issue-note-action"
+                aria-label="Edit comment"
+                title="Edit comment"
+                onClick={() => setMode("edit")}
+              >
+                <Pencil size={13} aria-hidden="true" />
+              </button>
+              <button
+                ref={deleteRef}
+                type="button"
+                className="issue-note-action"
+                aria-label="Delete comment"
+                title="Delete comment"
+                onClick={() => setMode("delete")}
+              >
+                <Trash2 size={13} aria-hidden="true" />
+              </button>
+            </>
+          )}
+        </span>
+      </div>
+      {editable && mode === "edit" ? (
+        <NoteForm
+          label="Edit comment"
+          placeholder="Edit the comment"
+          submitLabel="Save"
+          busyLabel="Saving..."
+          failure="Could not save the comment"
+          initial={note.body}
+          projectId={projectId}
+          issues={issues}
+          renderPreview={renderPreview}
+          onSubmit={(body) => editable.actions.edit(note, editable.noteId, body)}
+          onClose={() => setMode("view")}
+        />
+      ) : (
+        <GitLabHtml
+          className="gitlab-html"
+          html={note.body_html}
+          baseUrl={baseUrl}
+          projectId={projectId}
+          token={token}
+        />
+      )}
+      {editable && mode === "delete" && (
+        <div className="issue-note-confirm" role="group" aria-label="Confirm delete">
+          <span>Delete this comment?</span>
+          <button
+            type="button"
+            className="pulse-btn-secondary issue-note-danger"
+            disabled={removing}
+            onClick={() => void handleRemove()}
+          >
+            {removing ? "Deleting..." : "Delete"}
+          </button>
+          <button
+            ref={cancelRef}
+            type="button"
+            className="pulse-btn-secondary"
+            disabled={removing}
+            onClick={() => setMode("view")}
+          >
+            Cancel
+          </button>
+          {removeError && (
+            <span className="issue-drawer-error" role="alert">
+              {removeError}
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The reply button of a thread, which turns into the reply form. */
+function ThreadReply({
+  discussionId,
+  projectId,
+  issues,
+  renderPreview,
+  noteActions,
+}: Pick<ActivityItemProps, "projectId" | "issues" | "renderPreview"> & {
+  discussionId: string;
+  noteActions: NoteActions;
+}) {
+  const [open, setOpen] = useState(false);
+  return open ? (
+    <NoteForm
+      label="Reply"
+      placeholder="Reply to the thread"
+      submitLabel="Reply"
+      busyLabel="Replying..."
+      failure="Could not post the reply"
+      initial=""
+      projectId={projectId}
+      issues={issues}
+      renderPreview={renderPreview}
+      onSubmit={(body) => noteActions.reply(discussionId, body)}
+      onClose={() => setOpen(false)}
+    />
+  ) : (
+    <button
+      type="button"
+      className="issue-drawer-link issue-thread-reply-button"
+      aria-label="Reply to thread"
+      onClick={() => setOpen(true)}
+    >
+      <Reply size={13} aria-hidden="true" /> Reply
+    </button>
+  );
+}
+
+function ActivityItem({ entry, ...shared }: ActivityItemProps) {
+  const { baseUrl, projectId, token, noteActions } = shared;
   if (entry.kind === "comment") {
-    const { note } = entry;
-    const name = note.author?.name ?? "Unknown";
+    const { note, replies } = entry;
     return (
       <li className="issue-activity-item issue-activity-comment">
         <span className="issue-activity-avatar" aria-hidden="true">
-          {initials(name)}
+          {initials(note.author?.name ?? "Unknown")}
         </span>
         <div className="issue-note">
-          <div className="issue-note-head">
-            <span>
-              <span className="issue-note-author">{name}</span>
-              {note.author && <span className="issue-drawer-dim"> @{note.author.username}</span>}
-              {note.author && note.author.username === issueAuthor && (
-                <span className="issue-activity-badge">Author</span>
-              )}
-            </span>
-            <ActivityTime iso={entry.created_at} />
-          </div>
-          <GitLabHtml
-            className="gitlab-html"
-            html={note.body_html}
-            baseUrl={baseUrl}
-            projectId={projectId}
-            token={token}
-          />
+          <NoteView note={note} {...shared} />
+          {replies.length > 0 && (
+            <ol className="issue-thread-replies">
+              {replies.map((reply) => (
+                <li key={reply.id} className="issue-thread-reply">
+                  <NoteView note={reply} {...shared} />
+                </li>
+              ))}
+            </ol>
+          )}
+          {noteActions && note.discussion_id !== null && (
+            <ThreadReply
+              discussionId={note.discussion_id}
+              projectId={projectId}
+              issues={shared.issues}
+              renderPreview={shared.renderPreview}
+              noteActions={noteActions}
+            />
+          )}
         </div>
       </li>
     );
@@ -1342,6 +1534,8 @@ function IssueGitLab({
   const [stateError, setStateError] = useState<string | null>(null);
   const [overrideOpen, setOverrideOpen] = useState(false);
   const [syncFailed, setSyncFailed] = useState(false);
+  const [olderBusy, setOlderBusy] = useState(false);
+  const [olderError, setOlderError] = useState<string | null>(null);
   const activeRef = useRef(true);
   const { token } = account;
 
@@ -1355,6 +1549,7 @@ function IssueGitLab({
   useEffect(() => {
     const controller = new AbortController();
     setState({ status: "loading" });
+    setOlderError(null);
     fetchIssueDetail(issue.project_id, issue.iid, controller.signal)
       .then((detail) => {
         if (controller.signal.aborted) return;
@@ -1403,9 +1598,20 @@ function IssueGitLab({
     };
   }, [detail, canWrite, issue.project_id, issue.iid]);
 
-  const afterWrite = (detail: IssueDetail) => {
+  /**
+   * Shows the detail a write returned, with the older notes loaded earlier kept in front of its
+   * newest 100. `omit` is a note the write deleted; `edited` is a note the write changed that may
+   * be older than the returned page.
+   */
+  const afterWrite = (
+    detail: IssueDetail,
+    options: { omit?: string | null; edited?: { id: string; body: string } | null } = {},
+  ) => {
     if (activeRef.current) {
-      setState({ status: "loaded", detail });
+      setState((prev) => ({
+        status: "loaded",
+        detail: keepOlderNotes(prev.status === "loaded" ? prev.detail : null, detail, options),
+      }));
       setSyncFailed(false);
     }
     syncProject(issue.project_id)
@@ -1491,7 +1697,10 @@ function IssueGitLab({
         clearDraft("comment", issue.project_id, issue.iid);
         if (activeRef.current) {
           setComment("");
-          setState({ status: "loaded", detail: withComment });
+          setState((prev) => ({
+            status: "loaded",
+            detail: keepOlderNotes(prev.status === "loaded" ? prev.detail : null, withComment),
+          }));
         }
       }
       afterWrite(await updateIssueState(issue.project_id, issue.iid, stateEvent));
@@ -1502,6 +1711,40 @@ function IssueGitLab({
       }
     } finally {
       if (activeRef.current) setStateBusy(false);
+    }
+  };
+
+  const noteActions: NoteActions | null = account.canWrite
+    ? {
+        reply: async (discussionId, body) =>
+          afterWrite(await replyToIssueNote(issue.project_id, issue.iid, discussionId, body)),
+        edit: async (note, noteId, body) =>
+          afterWrite(await updateIssueNote(issue.project_id, issue.iid, noteId, body), {
+            edited: { id: note.id, body },
+          }),
+        remove: async (note, noteId) =>
+          afterWrite(await deleteIssueNote(issue.project_id, issue.iid, noteId), { omit: note.id }),
+      }
+    : null;
+
+  const handleLoadOlder = async () => {
+    const cursor = detail?.notes_cursor;
+    if (!cursor || olderBusy) return;
+    setOlderBusy(true);
+    setOlderError(null);
+    try {
+      const page = await fetchIssueNotesBefore(issue.project_id, issue.iid, cursor);
+      if (activeRef.current) {
+        setState((prev) =>
+          prev.status === "loaded" && prev.detail.notes_cursor === cursor
+            ? { status: "loaded", detail: prependNotes(prev.detail, page) }
+            : prev,
+        );
+      }
+    } catch (err) {
+      if (activeRef.current) setOlderError(errorMessage(err, "Could not load older activity"));
+    } finally {
+      if (activeRef.current) setOlderBusy(false);
     }
   };
 
@@ -1562,6 +1805,27 @@ function IssueGitLab({
     : `${stateAction.charAt(0).toUpperCase()}${stateAction.slice(1)}`;
   const events = detail?.events ?? null;
   const activity = detail ? buildActivity(detail.notes, events, activityView) : [];
+  const olderActivity = detail?.notes_truncated ? (
+    detail.notes_cursor ? (
+      <div className="issue-activity-older">
+        <button
+          type="button"
+          className="pulse-btn-secondary"
+          disabled={olderBusy}
+          onClick={() => void handleLoadOlder()}
+        >
+          {olderBusy ? "Loading..." : "Show older activity"}
+        </button>
+        {olderError && (
+          <span className="issue-drawer-error" role="alert">
+            {olderError}
+          </span>
+        )}
+      </div>
+    ) : (
+      <p className="issue-drawer-dim">Earlier activity continues in GitLab.</p>
+    )
+  ) : null;
   const commentForm =
     detail && account.canWrite ? (
       <form
@@ -1853,6 +2117,7 @@ function IssueGitLab({
           <ActivityControls view={activityView} onChange={changeActivityView} />
           {commentOnTop && commentForm}
           {activity.length === 0 && <p className="issue-drawer-dim">No activity yet.</p>}
+          {activityView.order === "oldest" && olderActivity}
           <ol className="issue-activity">
             {activity.map((entry) => (
               <ActivityItem
@@ -1862,13 +2127,14 @@ function IssueGitLab({
                 baseUrl={baseUrl}
                 projectId={issue.project_id}
                 token={token}
+                issues={issues}
+                renderPreview={renderPreview}
+                noteActions={noteActions}
               />
             ))}
           </ol>
+          {activityView.order === "newest" && olderActivity}
           {events === null && <p className="issue-drawer-dim">Some history could not be loaded.</p>}
-          {detail.notes_truncated && (
-            <p className="issue-drawer-dim">Earlier activity continues in GitLab.</p>
-          )}
         </section>
       )}
 

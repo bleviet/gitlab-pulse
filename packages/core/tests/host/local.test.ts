@@ -474,6 +474,83 @@ describe("local handlers: issue editing", () => {
     }
   });
 
+  describe("replies, note edits and older notes", () => {
+    const THREAD = "d".repeat(40);
+
+    it("replies, edits and deletes with the REST note paths and returns the refreshed detail", async () => {
+      const before = gitlab.override;
+      gitlab.override = (request) => (request.path.includes("/notes") ? json({}) : before?.(request));
+      const reply = await handlers.replyToIssueNote(1, 2, THREAD, "re");
+      await handlers.updateIssueNote(1, 2, 42, "edited");
+      const deleted = await handlers.deleteIssueNote(1, 2, 42);
+
+      expect(
+        gitlab.requests
+          .filter((r) => r.path.includes("/notes"))
+          .map((r) => [r.method, r.path, r.body]),
+      ).toEqual([
+        ["POST", `/api/v4/projects/1/issues/2/discussions/${THREAD}/notes`, { body: "re" }],
+        ["PUT", "/api/v4/projects/1/issues/2/notes/42", { body: "edited" }],
+        ["DELETE", "/api/v4/projects/1/issues/2/notes/42", null],
+      ]);
+      for (const detail of [reply, deleted]) expect(detail).toMatchObject({ iid: 2, server_write_enabled: true });
+    });
+
+    it("reads the page before a cursor with internal notes included", async () => {
+      const before = gitlab.override;
+      gitlab.override = (request) =>
+        request.path === "/api/graphql" && String((request.body as { query?: unknown }).query).includes("$before")
+          ? json({
+              data: {
+                projects: { nodes: [{ issue: { confidential: true, notes: { pageInfo: { hasPreviousPage: false }, nodes: [] } } }] },
+              },
+            })
+          : before?.(request);
+
+      expect(await handlers.fetchIssueNotesBefore(1, 2, "abc==")).toEqual({
+        notes: [],
+        notes_truncated: false,
+        notes_cursor: null,
+      });
+      const sent = gitlab.requests.find((r) => String((r.body as { query?: unknown } | null)?.query).includes("$before"));
+      expect((sent?.body as { variables?: unknown }).variables).toMatchObject({ before: "abc==" });
+    });
+
+    it("requires a token, a valid discussion id, note id, cursor and text before any request", async () => {
+      gitlab.requests.length = 0;
+      const tokenless = createLocalHandlers(engine, { token: null });
+      await expect(tokenless.deleteIssueNote(1, 2, 3)).rejects.toMatchObject({ status: 401 });
+      const checks: Promise<unknown>[] = [
+        handlers.replyToIssueNote(1, 2, "short", "x"),
+        handlers.replyToIssueNote(1, 2, "D".repeat(40), "x"),
+        handlers.replyToIssueNote(1, 2, `../${"d".repeat(37)}`, "x"),
+        handlers.replyToIssueNote(1, 2, THREAD, "  "),
+        handlers.replyToIssueNote(1, 2, THREAD, 5 as never),
+        handlers.updateIssueNote(1, 2, 0, "x"),
+        handlers.updateIssueNote(1, 2, "3" as never, "x"),
+        handlers.updateIssueNote(1, 2, 3, ""),
+        handlers.deleteIssueNote(1, 2, -1),
+        handlers.deleteIssueNote(1, 2, 1.5),
+        handlers.fetchIssueNotesBefore(1, 2, ""),
+        handlers.fetchIssueNotesBefore(1, 2, "a b"),
+        handlers.fetchIssueNotesBefore(1, 2, "a/../b?x"),
+        handlers.fetchIssueNotesBefore(1, 2, 5 as never),
+      ];
+      for (const result of checks) await expect(result).rejects.toMatchObject({ status: 422 });
+      expect(gitlab.requests).toEqual([]);
+    });
+
+    it("passes GitLab's refusal to edit another user's note on as 403", async () => {
+      const before = gitlab.override;
+      gitlab.override = (request) =>
+        request.method === "PUT" && request.path.endsWith("/notes/7") ? json({ message: "403 Forbidden" }, 403) : before?.(request);
+      await expect(handlers.updateIssueNote(1, 2, 7, "x")).rejects.toMatchObject({
+        status: 403,
+        message: "GitLab denied this action for your account.",
+      });
+    });
+  });
+
   describe("links and child items", () => {
     const gql = (variables: unknown) => (variables as { input?: unknown } | undefined)?.input;
     const base = () => gitlab.override;

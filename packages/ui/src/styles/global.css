@@ -4233,6 +4233,71 @@ textarea.issue-drawer-input {
   color: var(--heading);
 }
 
+.issue-note-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.issue-note-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.issue-note-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.issue-note-action:hover {
+  color: var(--heading);
+  background: var(--surface-hover);
+}
+
+.issue-note-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.5rem;
+  font-size: 0.82rem;
+}
+
+.pulse-btn-secondary.issue-note-danger {
+  border-color: var(--node-pink);
+  color: var(--node-pink);
+}
+
+/* Replies sit indented under the thread start, inside its card. */
+.issue-thread-replies {
+  list-style: none;
+  margin: 0.25rem 0 0;
+  padding: 0 0 0 0.75rem;
+  border-left: 2px solid var(--line-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.issue-thread-reply-button {
+  align-self: flex-start;
+  font-size: 0.78rem;
+}
+
+.issue-activity-older {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 /* Rendered GitLab HTML (description and comments) */
 .gitlab-html {
   font-size: 0.86rem;

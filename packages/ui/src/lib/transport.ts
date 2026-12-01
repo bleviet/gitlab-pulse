@@ -8,6 +8,7 @@ import type {
   IssueLabel,
   IssueMember,
   IssueMilestone,
+  IssueNotesPage,
   LinkType,
   ProjectSyncResponse,
   RuleDeleteResponse,
@@ -80,6 +81,22 @@ export interface PulseTransport {
   ): Promise<Blob>;
   fetchProjectLabels(projectId: number): Promise<IssueLabel[]>;
   postIssueNote(projectId: number, iid: number, body: string): Promise<IssueDetail>;
+  /** The page of notes before `cursor`, a `notes_cursor` from a detail or an earlier page. */
+  fetchIssueNotesBefore(
+    projectId: number,
+    iid: number,
+    cursor: string,
+    signal?: AbortSignal,
+  ): Promise<IssueNotesPage>;
+  /** `discussionId` is the `discussion_id` of any note in the thread. */
+  replyToIssueNote(
+    projectId: number,
+    iid: number,
+    discussionId: string,
+    body: string,
+  ): Promise<IssueDetail>;
+  updateIssueNote(projectId: number, iid: number, noteId: number, body: string): Promise<IssueDetail>;
+  deleteIssueNote(projectId: number, iid: number, noteId: number): Promise<IssueDetail>;
   updateIssueLabels(
     projectId: number,
     iid: number,
@@ -335,6 +352,45 @@ export class HttpTransport implements PulseTransport {
       method: "POST",
       headers: gitLabHeaders(),
       body: JSON.stringify({ body }),
+    });
+  }
+
+  fetchIssueNotesBefore(
+    projectId: number,
+    iid: number,
+    cursor: string,
+    signal?: AbortSignal,
+  ): Promise<IssueNotesPage> {
+    return this.request<IssueNotesPage>(
+      `${issuePath(projectId, iid)}/notes?before=${encodeURIComponent(cursor)}`,
+      { headers: gitLabHeaders(), signal },
+    );
+  }
+
+  replyToIssueNote(
+    projectId: number,
+    iid: number,
+    discussionId: string,
+    body: string,
+  ): Promise<IssueDetail> {
+    return this.request<IssueDetail>(
+      `${issuePath(projectId, iid)}/discussions/${encodeURIComponent(discussionId)}/notes`,
+      { method: "POST", headers: gitLabHeaders(), body: JSON.stringify({ body }) },
+    );
+  }
+
+  updateIssueNote(projectId: number, iid: number, noteId: number, body: string): Promise<IssueDetail> {
+    return this.request<IssueDetail>(`${issuePath(projectId, iid)}/notes/${noteId}`, {
+      method: "PUT",
+      headers: gitLabHeaders(),
+      body: JSON.stringify({ body }),
+    });
+  }
+
+  deleteIssueNote(projectId: number, iid: number, noteId: number): Promise<IssueDetail> {
+    return this.request<IssueDetail>(`${issuePath(projectId, iid)}/notes/${noteId}`, {
+      method: "DELETE",
+      headers: gitLabHeaders(),
     });
   }
 

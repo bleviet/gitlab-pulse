@@ -1,4 +1,4 @@
-import type { GitLabUser, IssueEvent, IssueLabel, IssueNote } from "./types";
+import type { GitLabUser, IssueDetail, IssueEvent, IssueLabel, IssueNote, IssueNotesPage } from "./types";
 
 export type ActivityFilter = "all" | "comments" | "history";
 export type ActivityOrder = "oldest" | "newest";
@@ -15,7 +15,7 @@ interface EntryBase {
 
 /** One line or card of the drawer timeline. */
 export type ActivityEntry =
-  | (EntryBase & { kind: "comment"; note: IssueNote })
+  | (EntryBase & { kind: "comment"; note: IssueNote; replies: IssueNote[] })
   | (EntryBase & { kind: "system"; note: IssueNote })
   | (EntryBase & { kind: "labels"; user: GitLabUser | null; added: IssueLabel[]; removed: IssueLabel[] })
   | (EntryBase & { kind: "milestone"; user: GitLabUser | null; action: "add" | "remove"; title: string | null })
@@ -62,7 +62,9 @@ const timeOf = (iso: string): number => {
 /**
  * Merges the notes and resource events into one timeline. Label events of the
  * same user within the same second (one edit in GitLab) become one entry.
- * `filter` keeps comments, history (system notes and events) or both.
+ * `filter` keeps comments, history (system notes and events) or both. The
+ * comments of one discussion form one entry: the first is the thread start,
+ * the later ones are its `replies`, oldest first.
  */
 export function buildActivity(
   notes: readonly IssueNote[],
@@ -77,12 +79,25 @@ export function buildActivity(
   ].sort((a, b) => a.ms - b.ms);
 
   const entries: ActivityEntry[] = [];
+  const threads = new Map<string, Extract<ActivityEntry, { kind: "comment" }>>();
   let group: { entry: Extract<ActivityEntry, { kind: "labels" }>; username: string | null; second: number } | null = null;
   for (const item of items) {
     if ("note" in item) {
       const { note } = item;
-      entries.push({ kind: note.system ? "system" : "comment", key: `note-${note.id}`, created_at: note.created_at, note });
       group = null;
+      const base = { key: `note-${note.id}`, created_at: note.created_at, note };
+      if (note.system) {
+        entries.push({ kind: "system", ...base });
+        continue;
+      }
+      const thread = note.discussion_id === null ? undefined : threads.get(note.discussion_id);
+      if (thread) {
+        thread.replies.push(note);
+        continue;
+      }
+      const entry: Extract<ActivityEntry, { kind: "comment" }> = { kind: "comment", ...base, replies: [] };
+      if (note.discussion_id !== null) threads.set(note.discussion_id, entry);
+      entries.push(entry);
       continue;
     }
     const { event } = item;
@@ -128,6 +143,43 @@ export function buildActivity(
     );
   }
   return order === "newest" ? entries.reverse() : entries;
+}
+
+/**
+ * `fresh`, a detail GitLab just returned (its newest notes only), with the older
+ * notes `prior` had loaded kept in front of it and the paging fields of `prior`.
+ * The note with the id `omit` is dropped (deleted in GitLab). The kept note `edited.id` takes the
+ * new `edited.body`; its `body_html` stays, because only a note on the fresh page comes back rendered.
+ */
+export function keepOlderNotes(
+  prior: IssueDetail | null,
+  fresh: IssueDetail,
+  { omit = null, edited = null }: { omit?: string | null; edited?: { id: string; body: string } | null } = {},
+): IssueDetail {
+  const first = fresh.notes[0];
+  if (!prior || !first) return fresh;
+  const known = new Set(fresh.notes.map((note) => note.id));
+  const kept = prior.notes
+    .filter((note) => note.id !== omit && !known.has(note.id) && note.created_at <= first.created_at)
+    .map((note) => (note.id === edited?.id ? { ...note, body: edited.body } : note));
+  if (kept.length === 0) return fresh;
+  return {
+    ...fresh,
+    notes: [...kept, ...fresh.notes],
+    notes_truncated: prior.notes_truncated,
+    notes_cursor: prior.notes_cursor,
+  };
+}
+
+/** `detail` with the older notes of `page` in front, without the ones it has, and the paging fields of `page`. */
+export function prependNotes(detail: IssueDetail, page: IssueNotesPage): IssueDetail {
+  const known = new Set(detail.notes.map((note) => note.id));
+  return {
+    ...detail,
+    notes: [...page.notes.filter((note) => !known.has(note.id)), ...detail.notes],
+    notes_truncated: page.notes_truncated,
+    notes_cursor: page.notes_cursor,
+  };
 }
 
 /** "label" or "labels" for the count in "added ~a ~b labels". */

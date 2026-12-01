@@ -372,6 +372,10 @@ describe("live issue operations", () => {
       () => client.listProjectLabels(7),
       () => client.downloadUpload(7, "abc", "a.png"),
       () => client.addNote(7, 1, "x"),
+      () => client.replyToNote(7, 1, "c".repeat(40), "x"),
+      () => client.updateNote(7, 1, 3, "x"),
+      () => client.deleteNote(7, 1, 3),
+      () => client.fetchIssueNotesBefore(7, 1, "c", { includeInternalNotes: false }),
       () => client.updateLabels(7, 1, ["a"], []),
       () => client.getIssueEditState(7, 1),
       () => client.listProjectMembers(7, "a"),
@@ -443,6 +447,20 @@ describe("live issue operations", () => {
     });
   });
 
+  const DISCUSSION = "a".repeat(40);
+  const gqlNote = (n: number, createdAt: string, overrides: Record<string, unknown> = {}) => ({
+    id: `gid://gitlab/Note/${n}`,
+    body: `raw ${n}`,
+    bodyHtml: `html ${n}`,
+    system: false,
+    internal: false,
+    createdAt,
+    discussion: { id: `gid://gitlab/Discussion/${DISCUSSION}` },
+    userPermissions: { adminNote: true },
+    author: null,
+    ...overrides,
+  });
+
   const detailPayload = (overrides: Record<string, unknown> = {}) => ({
     data: {
       projects: {
@@ -463,11 +481,11 @@ describe("live issue operations", () => {
               labels: { nodes: [{ title: "bug", color: "#f00", textColor: "#fff" }] },
               milestone: { title: "v1", dueDate: "2025-06-30" },
               notes: {
-                pageInfo: { hasPreviousPage: true },
+                pageInfo: { hasPreviousPage: true, startCursor: "cursor-2" },
                 nodes: [
-                  { id: "n2", bodyHtml: "second", system: false, internal: false, createdAt: "2025-01-03T00:00:00Z", author: null },
-                  { id: "n3", bodyHtml: "secret", system: false, internal: true, createdAt: "2025-01-04T00:00:00Z", author: null },
-                  { id: "n1", bodyHtml: null, system: true, internal: false, createdAt: "2025-01-02T00:00:00Z", author: null },
+                  gqlNote(2, "2025-01-03T00:00:00Z", { bodyHtml: "second" }),
+                  gqlNote(3, "2025-01-04T00:00:00Z", { bodyHtml: "secret", internal: true }),
+                  gqlNote(1, "2025-01-02T00:00:00Z", { bodyHtml: null, system: true }),
                 ],
               },
               ...overrides,
@@ -537,10 +555,169 @@ describe("live issue operations", () => {
       notes_truncated: true,
       author: { name: "A", avatar_url: `${BASE_URL}/a.png` },
     });
-    expect(detail.notes.map((n) => [n.id, n.body_html])).toEqual([["n1", ""], ["n2", "second"]]);
+    expect(detail.notes_cursor).toBe("cursor-2");
+    expect(detail.notes.map((n) => [n.id, n.body_html])).toEqual([
+      ["gid://gitlab/Note/1", ""],
+      ["gid://gitlab/Note/2", "second"],
+    ]);
 
     const withInternal = await client.fetchIssueDetail(7, 12, { includeInternalNotes: true });
-    expect(withInternal.notes.map((n) => n.id)).toEqual(["n1", "n2", "n3"]);
+    expect(withInternal.notes.map((n) => n.note_id)).toEqual([1, 2, 3]);
+  });
+
+  it("reads each note's REST ids, raw Markdown and edit permission, and asks GraphQL for them", async () => {
+    const gitlab = new MockGitLab();
+    gitlab.override = (r) =>
+      r.path === "/api/graphql"
+        ? Response.json(
+            detailPayload({
+              notes: {
+                pageInfo: { hasPreviousPage: false, startCursor: null },
+                nodes: [
+                  gqlNote(5, "2025-01-02T00:00:00Z", { id: "gid://gitlab/DiscussionNote/5", userPermissions: { adminNote: false } }),
+                ],
+              },
+            }),
+          )
+        : r.path.endsWith("/links") || r.path.includes("/resource_")
+          ? Response.json([])
+          : undefined;
+    const { client } = makeClient(gitlab);
+
+    const detail = await client.fetchIssueDetail(7, 12, { includeInternalNotes: false });
+
+    expect(detail.notes).toEqual([
+      {
+        id: "gid://gitlab/DiscussionNote/5",
+        note_id: 5,
+        discussion_id: DISCUSSION,
+        author: null,
+        body: "raw 5",
+        body_html: "html 5",
+        system: false,
+        created_at: "2025-01-02T00:00:00Z",
+        can_edit: false,
+      },
+    ]);
+    expect([detail.notes_truncated, detail.notes_cursor]).toEqual([false, null]);
+    const query = String(gitlab.requests[0]?.body?.query);
+    expect(query).toContain("discussion { id }");
+    expect(query).toContain("userPermissions { adminNote }");
+    expect(query).toContain("startCursor");
+  });
+
+  it("shows a note it cannot reply to or change instead of failing the detail", async () => {
+    const gitlab = new MockGitLab();
+    const { client } = makeClient(gitlab);
+    const sha = "f".repeat(40);
+    const cases: [string, Record<string, unknown>, Record<string, unknown>][] = [
+      [
+        "a system note with a synthetic gid",
+        { id: `gid://gitlab/LabelNote/${sha}`, system: true, discussion: { id: `gid://gitlab/Discussion/${sha}` } },
+        { id: `gid://gitlab/LabelNote/${sha}`, note_id: null, discussion_id: sha, system: true, can_edit: false },
+      ],
+      ["an unrecognised note gid", { id: "n1" }, { id: "n1", note_id: null, can_edit: false, discussion_id: DISCUSSION }],
+      ["a non-numeric note gid", { id: "gid://gitlab/Note/x" }, { note_id: null, can_edit: false }],
+      ["a thread id that is not a sha", { discussion: { id: "gid://gitlab/Discussion/XYZ" } }, { discussion_id: null, note_id: 1, can_edit: true }],
+      ["a missing discussion", { discussion: null }, { discussion_id: null, note_id: 1, can_edit: true }],
+      ["a discussion without an id", { discussion: {} }, { discussion_id: null, note_id: 1, can_edit: true }],
+      ["a non-boolean permission", { userPermissions: { adminNote: "yes" } }, { can_edit: false, note_id: 1 }],
+      ["missing permissions", { userPermissions: null }, { can_edit: false, note_id: 1 }],
+      ["a missing body", { body: null }, { body: "", can_edit: false, note_id: 1 }],
+    ];
+    for (const [name, override, expected] of cases) {
+      gitlab.override = (r) =>
+        r.path === "/api/graphql"
+          ? Response.json(
+              detailPayload({
+                notes: { pageInfo: {}, nodes: [gqlNote(1, "2025-01-02T00:00:00Z", override)] },
+              }),
+            )
+          : r.path.endsWith("/links") || r.path.includes("/resource_")
+            ? Response.json([])
+            : undefined;
+      const detail = await client.fetchIssueDetail(7, 12, { includeInternalNotes: false });
+      expect(detail.notes, name).toHaveLength(1);
+      expect(detail.notes[0], name).toMatchObject(expected);
+    }
+  });
+
+  it("still fails the detail when a note has no id or creation time or the nodes are not a list", async () => {
+    const gitlab = new MockGitLab();
+    const { client } = makeClient(gitlab);
+    const respond = (notes: unknown) => {
+      gitlab.override = (r) =>
+        r.path === "/api/graphql"
+          ? Response.json(detailPayload({ notes }))
+          : r.path.endsWith("/links") || r.path.includes("/resource_")
+            ? Response.json([])
+            : undefined;
+    };
+    for (const notes of [
+      { pageInfo: {}, nodes: [gqlNote(1, "2025-01-02T00:00:00Z", { id: undefined })] },
+      { pageInfo: {}, nodes: [gqlNote(1, "2025-01-02T00:00:00Z", { createdAt: undefined })] },
+      { pageInfo: {}, nodes: "nope" },
+    ]) {
+      respond(notes);
+      await expect(client.fetchIssueDetail(7, 12, { includeInternalNotes: false })).rejects.toMatchObject({ status: 502 });
+    }
+  });
+
+  describe("older notes", () => {
+    const page = (overrides: Record<string, unknown> = {}) => ({
+      data: {
+        projects: {
+          nodes: [
+            {
+              issue: {
+                confidential: false,
+                notes: {
+                  pageInfo: { hasPreviousPage: true, startCursor: "cursor-1" },
+                  nodes: [
+                    gqlNote(2, "2025-01-03T00:00:00Z"),
+                    gqlNote(1, "2025-01-02T00:00:00Z"),
+                    gqlNote(3, "2025-01-04T00:00:00Z", { internal: true }),
+                  ],
+                },
+                ...overrides,
+              },
+            },
+          ],
+        },
+      },
+    });
+
+    it("sends the cursor as a variable and returns the page sorted, without internal notes unless asked", async () => {
+      const gitlab = new MockGitLab();
+      gitlab.override = (r) => (r.path === "/api/graphql" ? Response.json(page()) : undefined);
+      const { client } = makeClient(gitlab);
+
+      const result = await client.fetchIssueNotesBefore(7, 12, "cursor-2", { includeInternalNotes: false });
+
+      expect(gitlab.requests[0]?.body?.variables).toEqual({
+        ids: ["gid://gitlab/Project/7"],
+        iid: "12",
+        before: "cursor-2",
+      });
+      expect(String(gitlab.requests[0]?.body?.query)).toContain("notes(last: 100, before: $before)");
+      expect(result.notes.map((n) => n.note_id)).toEqual([1, 2]);
+      expect([result.notes_truncated, result.notes_cursor]).toEqual([true, "cursor-1"]);
+      const withInternal = await client.fetchIssueNotesBefore(7, 12, "cursor-2", { includeInternalNotes: true });
+      expect(withInternal.notes.map((n) => n.note_id)).toEqual([1, 2, 3]);
+    });
+
+    it("raises 404 for a missing issue, 403 for a confidential one, 502 for GraphQL errors", async () => {
+      const gitlab = new MockGitLab();
+      const { client } = makeClient(gitlab);
+      const options = { includeInternalNotes: false, allowConfidential: false };
+
+      gitlab.override = () => Response.json({ data: { projects: { nodes: [{ issue: null }] } } });
+      await expect(client.fetchIssueNotesBefore(7, 1, "c", options)).rejects.toMatchObject({ status: 404 });
+      gitlab.override = () => Response.json(page({ confidential: true }));
+      await expect(client.fetchIssueNotesBefore(7, 1, "c", options)).rejects.toBeInstanceOf(ConfidentialIssueError);
+      gitlab.override = () => Response.json({ errors: [{ message: "x" }] });
+      await expect(client.fetchIssueNotesBefore(7, 1, "c", options)).rejects.toMatchObject({ status: 502 });
+    });
   });
 
   it("raises 404 for a missing issue, 403 for confidential ones, 502 for GraphQL errors", async () => {
@@ -651,6 +828,33 @@ describe("live issue operations", () => {
       expect(detail.linked_items).toEqual([]);
       expect(detail.title).toBeDefined();
     }
+  });
+
+  it("replies to a thread, edits and deletes a note with the REST note endpoints", async () => {
+    const gitlab = new MockGitLab();
+    gitlab.override = () => Response.json({});
+    const { client } = makeClient(gitlab);
+    const discussion = "c".repeat(40);
+
+    await client.replyToNote(7, 12, discussion, "re");
+    await client.updateNote(7, 12, 42, "edited");
+    await client.deleteNote(7, 12, 42);
+
+    expect(gitlab.requests.map((r) => [r.method, r.path, r.body])).toEqual([
+      ["POST", `/api/v4/projects/7/issues/12/discussions/${discussion}/notes`, { body: "re" }],
+      ["PUT", "/api/v4/projects/7/issues/12/notes/42", { body: "edited" }],
+      ["DELETE", "/api/v4/projects/7/issues/12/notes/42", null],
+    ]);
+  });
+
+  it("passes GitLab's refusal of a note write on as its status", async () => {
+    const gitlab = new MockGitLab();
+    gitlab.override = () => new Response(JSON.stringify({ message: "403 Forbidden" }), { status: 403 });
+    const { client } = makeClient(gitlab);
+
+    await expect(client.updateNote(7, 12, 42, "x")).rejects.toMatchObject({ status: 403 });
+    await expect(client.deleteNote(7, 12, 42)).rejects.toMatchObject({ status: 403 });
+    await expect(client.replyToNote(7, 12, "c".repeat(40), "x")).rejects.toMatchObject({ status: 403 });
   });
 
   it("lists project labels across pages and posts notes and label updates", async () => {

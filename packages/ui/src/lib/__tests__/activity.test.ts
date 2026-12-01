@@ -4,23 +4,29 @@ import {
   DEFAULT_ACTIVITY_VIEW,
   formatRelative,
   initials,
+  keepOlderNotes,
   labelNoun,
   loadActivityView,
+  prependNotes,
   saveActivityView,
 } from "../activity";
-import type { GitLabUser, IssueEvent, IssueNote } from "../types";
+import type { GitLabUser, IssueDetail, IssueEvent, IssueNote } from "../types";
 
 const ada: GitLabUser = { name: "Ada Lovelace", username: "ada", avatar_url: null, web_url: null };
 const bob: GitLabUser = { name: "Bob", username: "bob", avatar_url: null, web_url: null };
 const bug = { name: "bug", color: "#d9534f", text_color: "#fff" };
 const ui = { name: "ui", color: "#0000ff", text_color: "#fff" };
 
-const note = (id: string, created_at: string, system = false): IssueNote => ({
+const note = (id: string, created_at: string, system = false, discussion_id: string | null = `d${id}`): IssueNote => ({
   id,
+  note_id: Number(id.replace(/\D/g, "")) || 1,
+  discussion_id,
   author: ada,
+  body: id,
   body_html: `<p>${id}</p>`,
   system,
   created_at,
+  can_edit: false,
 });
 
 const label = (
@@ -140,5 +146,103 @@ describe("activity view storage", () => {
     expect(loadActivityView()).toEqual(DEFAULT_ACTIVITY_VIEW);
     localStorage.setItem("pulse_issue_activity_view", JSON.stringify({ filter: "x", order: "newest" }));
     expect(loadActivityView()).toEqual({ filter: "all", order: "newest" });
+  });
+});
+
+describe("threads", () => {
+  it("groups comments of one discussion into the first one and its replies, oldest first", () => {
+    const entries = buildActivity(
+      [
+        note("3", "2026-01-03T00:00:00Z", false, "d1"),
+        note("1", "2026-01-01T00:00:00Z", false, "d1"),
+        note("2", "2026-01-02T00:00:00Z", false, "d2"),
+        note("4", "2026-01-04T00:00:00Z", false, "d1"),
+      ],
+      null,
+      ALL,
+    );
+    expect(entries.map((e) => [e.key, e.kind === "comment" ? e.replies.map((r) => r.id) : null])).toEqual([
+      ["note-1", ["3", "4"]],
+      ["note-2", []],
+    ]);
+  });
+
+  it("treats a note without a discussion as its own thread", () => {
+    const entries = buildActivity(
+      [note("1", "2026-01-01T00:00:00Z", false, null), note("2", "2026-01-02T00:00:00Z", false, null)],
+      null,
+      ALL,
+    );
+    expect(entries.map((e) => [e.key, e.kind === "comment" ? e.replies.length : null])).toEqual([
+      ["note-1", 0],
+      ["note-2", 0],
+    ]);
+  });
+
+  it("never groups system notes, and a filter applies before grouping", () => {
+    const system = [note("1", "2026-01-01T00:00:00Z", true, "d1"), note("2", "2026-01-02T00:00:00Z", true, "d1")];
+    expect(buildActivity(system, null, ALL).map((e) => e.kind)).toEqual(["system", "system"]);
+
+    const entries = buildActivity(
+      [note("1", "2026-01-01T00:00:00Z", false, "d1"), note("2", "2026-01-02T00:00:00Z", false, "d1")],
+      null,
+      { filter: "history", order: "newest" },
+    );
+    expect(entries).toEqual([]);
+  });
+
+  it("keeps the replies oldest first when the timeline is newest first", () => {
+    const [entry] = buildActivity(
+      [note("1", "2026-01-01T00:00:00Z", false, "d1"), note("2", "2026-01-02T00:00:00Z", false, "d1"), note("3", "2026-01-03T00:00:00Z", false, "d1")],
+      null,
+      { filter: "all", order: "newest" },
+    );
+    expect(entry?.kind === "comment" && entry.replies.map((r) => r.id)).toEqual(["2", "3"]);
+  });
+});
+
+describe("older notes", () => {
+  const detail = (notes: IssueNote[], notes_truncated: boolean, notes_cursor: string | null): IssueDetail =>
+    ({ notes, notes_truncated, notes_cursor }) as IssueDetail;
+  const ids = (d: IssueDetail) => d.notes.map((n) => n.id);
+
+  it("prependNotes puts a page in front, skips known ids and takes over the paging fields", () => {
+    const merged = prependNotes(detail([note("3", "2026-01-03T00:00:00Z")], true, "c3"), {
+      notes: [note("2", "2026-01-02T00:00:00Z"), note("3", "2026-01-03T00:00:00Z")],
+      notes_truncated: false,
+      notes_cursor: "c2",
+    });
+    expect(ids(merged)).toEqual(["2", "3"]);
+    expect([merged.notes_truncated, merged.notes_cursor]).toEqual([false, "c2"]);
+  });
+
+  it("keepOlderNotes keeps the older notes the fresh detail lacks and the prior paging fields", () => {
+    const prior = detail(
+      [note("1", "2026-01-01T00:00:00Z"), note("2", "2026-01-02T00:00:00Z"), note("3", "2026-01-03T00:00:00Z")],
+      true,
+      "c1",
+    );
+    const fresh = detail([note("3", "2026-01-03T00:00:00Z"), note("4", "2026-01-04T00:00:00Z")], true, "c3");
+    const merged = keepOlderNotes(prior, fresh);
+    expect(ids(merged)).toEqual(["1", "2", "3", "4"]);
+    expect([merged.notes_truncated, merged.notes_cursor]).toEqual([true, "c1"]);
+  });
+
+  it("keepOlderNotes updates the body of an edited older note and keeps its rendered text", () => {
+    const prior = detail([note("1", "2026-01-01T00:00:00Z"), note("3", "2026-01-03T00:00:00Z")], true, "c1");
+    const fresh = detail([note("3", "2026-01-03T00:00:00Z")], true, "c3");
+    const merged = keepOlderNotes(prior, fresh, { edited: { id: "1", body: "new" } });
+    expect(merged.notes.map((n) => [n.id, n.body, n.body_html])).toEqual([
+      ["1", "new", "<p>1</p>"],
+      ["3", "3", "<p>3</p>"],
+    ]);
+  });
+
+  it("keepOlderNotes drops an omitted note and returns the fresh detail when nothing older is kept", () => {
+    const prior = detail([note("1", "2026-01-01T00:00:00Z"), note("3", "2026-01-03T00:00:00Z")], false, null);
+    const fresh = detail([note("3", "2026-01-03T00:00:00Z")], true, "c3");
+    expect(keepOlderNotes(prior, fresh, { omit: "1" })).toBe(fresh);
+    expect(keepOlderNotes(null, fresh)).toBe(fresh);
+    expect(keepOlderNotes(prior, detail([], false, null))).toEqual(detail([], false, null));
   });
 });

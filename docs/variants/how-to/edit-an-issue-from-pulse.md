@@ -4,7 +4,8 @@ For: people who use the issue panel (the drawer) and want to change an issue
 without leaving Pulse.
 
 This solves: changing the labels, assignees, milestone, due date, weight, state,
-description, linked items or child items of an issue, and understanding why a change is refused or shortened.
+description, linked items or child items of an issue, replying to, editing and deleting comments,
+loading older activity, and understanding why a change is refused or shortened.
 
 ## What you need
 
@@ -121,6 +122,41 @@ first** or **Newest first**. Pulse remembers both choices in this browser. With
 
 If GitLab could not return the change history, the timeline shows the comments
 and system notes and the line `Some history could not be loaded.`
+
+### Reply to a thread
+
+Comments of one thread are shown together: the first comment, and the replies
+indented under it in the same card. Click **Reply** (`Reply to thread`) under a
+thread, write the reply (the box works like the comment box, with suggestions, a
+**Preview** tab and Ctrl/Cmd+Enter) and click **Reply**. **Cancel** closes the
+box. If GitLab refuses the reply, the box stays open with GitLab's message.
+
+### Edit or delete your own comment
+
+Your own comments have a pencil (`Edit comment`) and a trash (`Delete comment`)
+button. Pulse shows them on the comments GitLab says your token may change:
+your own, and others' too when your role allows it.
+
+- **Edit**: the box holds the comment's Markdown. Change it and click **Save**,
+  or **Cancel**. **Save** stays off until the text differs.
+- **Delete**: the card asks `Delete this comment?`. Click **Delete** to remove
+  it in GitLab, or **Cancel**. There is no undo.
+
+If GitLab refuses (`GitLab denied this action for your account.`), the box or
+the question stays and shows the message.
+
+### Older activity
+
+Pulse loads the newest 100 comments and system notes. When there are earlier
+ones, **Show older activity** appears at the oldest end of the timeline: above
+the list with **Oldest first**, below it with **Newest first**. Click it to load
+the 100 before the ones shown; repeat until the button is gone. If loading
+fails, the message shows beside the button and you can click it again. Label,
+milestone and state changes are not loaded this way: Pulse reads them once, up
+to 300 of each kind, when it opens the issue. If you edit a comment that is
+older than the newest 100, the older comments you loaded stay. The edit box then
+holds your new text, but the comment keeps showing the old rendering until you
+reopen the issue.
 
 ## Linked items
 

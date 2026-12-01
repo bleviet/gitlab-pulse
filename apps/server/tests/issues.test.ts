@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { PNG, SECRET, makeHarness, restIssue } from "./harness.js";
+import { DISCUSSION, PNG, SECRET, makeHarness, restIssue } from "./harness.js";
 import type { Harness } from "./harness.js";
 
 const DETAIL = "/api/gitlab/projects/1/issues/1";
@@ -130,6 +130,131 @@ describe("GET /api/gitlab/user and writes", () => {
     expect(res.status).toBe(200);
     const put = h.live.find((r) => r.method === "PUT");
     expect(put?.body).toEqual({ add_labels: "a,b", remove_labels: "c" });
+  });
+});
+
+describe("comment threads, edits and older notes", () => {
+  const user = { [TOKEN]: "pat" };
+  const REPLY = `${DETAIL}/discussions/${DISCUSSION}/notes`;
+
+  it("answers the detail's notes with their ids, raw text, edit permission and cursor", async () => {
+    h = await makeHarness();
+    const res = await h.request(DETAIL, { headers: user });
+    const body = (await res.json()) as { notes: Record<string, unknown>[]; notes_cursor: string };
+    expect(body.notes_cursor).toBe("cursor-1");
+    expect(body.notes[0]).toMatchObject({
+      id: "gid://gitlab/Note/1",
+      note_id: 1,
+      discussion_id: DISCUSSION,
+      body: "public",
+      can_edit: true,
+    });
+  });
+
+  it("replies to a thread, edits and deletes a note, and returns the refreshed detail", async () => {
+    h = await makeHarness();
+    const reply = await h.request(REPLY, { method: "POST", json: { body: "re" }, headers: user });
+    const edit = await h.request(`${DETAIL}/notes/1`, { method: "PUT", json: { body: "edited" }, headers: user });
+    const del = await h.request(`${DETAIL}/notes/1`, { method: "DELETE", headers: user });
+
+    for (const res of [reply, edit, del]) {
+      expect(res.status).toBe(200);
+      expect((await bodies(res)).notes).toHaveLength(2);
+    }
+    expect(h.live.filter((r) => r.method !== "GET" && r.path.includes("/notes")).map((r) => [r.method, r.path, r.body])).toEqual([
+      ["POST", `/api/v4/projects/1/issues/1/discussions/${DISCUSSION}/notes`, { body: "re" }],
+      ["PUT", "/api/v4/projects/1/issues/1/notes/1", { body: "edited" }],
+      ["DELETE", "/api/v4/projects/1/issues/1/notes/1", null],
+    ]);
+  });
+
+  it("requires a user token for the three writes and never uses the server token", async () => {
+    h = await makeHarness();
+    await h.syncProject();
+    h.live.length = 0;
+    for (const [method, path, json] of [
+      ["POST", REPLY, { body: "x" }],
+      ["PUT", `${DETAIL}/notes/1`, { body: "x" }],
+      ["DELETE", `${DETAIL}/notes/1`, undefined],
+    ] as const) {
+      const res = await h.request(path, { method, json });
+      expect(res.status, path).toBe(401);
+      expect(await res.json()).toEqual({ detail: "A personal GitLab access token is required for this action." });
+    }
+    expect(h.live).toEqual([]);
+  });
+
+  it("validates the discussion id, note id and body with a 422 before calling GitLab", async () => {
+    h = await makeHarness();
+    for (const [method, path, json] of [
+      ["POST", `${DETAIL}/discussions/short/notes`, { body: "x" }],
+      ["POST", `${DETAIL}/discussions/${"A".repeat(40)}/notes`, { body: "x" }],
+      ["POST", REPLY, { body: "  " }],
+      ["POST", REPLY, {}],
+      ["PUT", `${DETAIL}/notes/0`, { body: "x" }],
+      ["PUT", `${DETAIL}/notes/abc`, { body: "x" }],
+      ["PUT", `${DETAIL}/notes/1`, { body: "" }],
+      ["DELETE", `${DETAIL}/notes/0`, undefined],
+    ] as const) {
+      const res = await h.request(path, { method, json, headers: user });
+      expect(res.status, `${method} ${path}`).toBe(422);
+    }
+    expect(h.live).toEqual([]);
+  });
+
+  it("maps GitLab refusals of a note write to its pass-through status", async () => {
+    h = await makeHarness();
+    h.liveFail = { status: 403 };
+    const res = await h.request(`${DETAIL}/notes/1`, { method: "DELETE", headers: user });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ detail: "GitLab denied this action for your account." });
+  });
+
+  it("reads the page before a cursor, hiding internal notes for the server token", async () => {
+    h = await makeHarness();
+    await h.syncProject();
+    const before = h.gitlab.override;
+    h.gitlab.override = (request) =>
+      request.path === "/api/graphql" && request.body?.query?.includes("$before")
+        ? Response.json({
+            data: {
+              projects: {
+                nodes: [
+                  {
+                    issue: {
+                      confidential: false,
+                      notes: {
+                        pageInfo: { hasPreviousPage: true, startCursor: "cursor-0" },
+                        nodes: [
+                          { id: "gid://gitlab/Note/7", body: "a", bodyHtml: "<p>a</p>", system: false, internal: false, createdAt: "2025-01-01T00:00:00Z", discussion: { id: `gid://gitlab/Discussion/${DISCUSSION}` }, userPermissions: { adminNote: false }, author: null },
+                          { id: "gid://gitlab/Note/8", body: "b", bodyHtml: "<p>b</p>", system: false, internal: true, createdAt: "2025-01-02T00:00:00Z", discussion: { id: `gid://gitlab/Discussion/${DISCUSSION}` }, userPermissions: { adminNote: false }, author: null },
+                        ],
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+          })
+        : before?.(request);
+
+    const anonymous = await h.request(`${DETAIL}/notes?before=cursor-1`);
+    expect(anonymous.status).toBe(200);
+    const page = (await anonymous.json()) as { notes: { note_id: number }[]; notes_truncated: boolean; notes_cursor: string };
+    expect(page.notes.map((n) => n.note_id)).toEqual([7]);
+    expect([page.notes_truncated, page.notes_cursor]).toEqual([true, "cursor-0"]);
+
+    const withUser = (await (await h.request(`${DETAIL}/notes?before=cursor-1`, { headers: user })).json()) as typeof page;
+    expect(withUser.notes.map((n) => n.note_id)).toEqual([7, 8]);
+  });
+
+  it("rejects a missing or malformed cursor with a 422", async () => {
+    h = await makeHarness();
+    for (const query of ["", "?before=", "?before=a%20b", "?before=a/..%2Fb"]) {
+      const res = await h.request(`${DETAIL}/notes${query}`, { headers: user });
+      expect(res.status, query).toBe(422);
+    }
+    expect(h.live).toEqual([]);
   });
 });
 

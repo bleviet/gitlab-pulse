@@ -19,6 +19,7 @@ import type {
   IssueLabel,
   IssueMember,
   IssueMilestone,
+  IssueNotesPage,
 } from "../gitlab/types.js";
 import type { ImpactSummary } from "../rules/preview.js";
 import type { RuleSetProblem } from "../rules/store.js";
@@ -123,6 +124,32 @@ export interface TransportHandlers {
     projectId: number,
     iid: number,
     body: string,
+    userToken?: string | null,
+  ): Promise<IssueDetailResult>;
+  fetchIssueNotesBefore(
+    projectId: number,
+    iid: number,
+    cursor: string,
+    userToken?: string | null,
+  ): Promise<IssueNotesPage>;
+  replyToIssueNote(
+    projectId: number,
+    iid: number,
+    discussionId: string,
+    body: string,
+    userToken?: string | null,
+  ): Promise<IssueDetailResult>;
+  updateIssueNote(
+    projectId: number,
+    iid: number,
+    noteId: number,
+    body: string,
+    userToken?: string | null,
+  ): Promise<IssueDetailResult>;
+  deleteIssueNote(
+    projectId: number,
+    iid: number,
+    noteId: number,
     userToken?: string | null,
   ): Promise<IssueDetailResult>;
   updateIssueLabels(
@@ -246,6 +273,10 @@ export const TRANSPORT_METHOD_NAMES = [
   "fetchIssueUpload",
   "fetchProjectLabels",
   "postIssueNote",
+  "fetchIssueNotesBefore",
+  "replyToIssueNote",
+  "updateIssueNote",
+  "deleteIssueNote",
   "updateIssueLabels",
   "fetchIssueEditState",
   "fetchProjectMembers",

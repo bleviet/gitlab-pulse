@@ -10,6 +10,8 @@ import type {
   IssueLink,
   IssueMember,
   IssueMilestone,
+  IssueNote,
+  IssueNotesPage,
   IssueSweepEntry,
   WorkItemHierarchy,
 } from "./types.js";
@@ -55,6 +57,18 @@ query GetWorkItems($fullPath: ID!, $iids: [String!]) {
 }
 `;
 
+/** The fields of one note, shared by the detail query and the older-notes query. */
+const NOTE_FIELDS = `
+            id
+            body
+            bodyHtml
+            system
+            internal
+            createdAt
+            discussion { id }
+            userPermissions { adminNote }
+            author { name username avatarUrl webUrl }`;
+
 const ISSUE_DETAIL_QUERY = `
 query($ids: [ID!], $iid: String!) {
   projects(ids: $ids) {
@@ -74,14 +88,25 @@ query($ids: [ID!], $iid: String!) {
         labels { nodes { title color textColor } }
         milestone { title dueDate }
         notes(last: 100) {
-          pageInfo { hasPreviousPage }
-          nodes {
-            id
-            bodyHtml
-            system
-            internal
-            createdAt
-            author { name username avatarUrl webUrl }
+          pageInfo { hasPreviousPage startCursor }
+          nodes {${NOTE_FIELDS}
+          }
+        }
+      }
+    }
+  }
+}
+`;
+
+const ISSUE_NOTES_BEFORE_QUERY = `
+query($ids: [ID!], $iid: String!, $before: String!) {
+  projects(ids: $ids) {
+    nodes {
+      issue(iid: $iid) {
+        confidential
+        notes(last: 100, before: $before) {
+          pageInfo { hasPreviousPage startCursor }
+          nodes {${NOTE_FIELDS}
           }
         }
       }
@@ -129,6 +154,9 @@ const STATUS_TEXTS: Readonly<Record<number, string>> = {
 const MAX_REJECTION_LENGTH = 300;
 
 const ISSUE_GID = /^gid:\/\/gitlab\/Issue\/(\d+)$/;
+/** A reply in a thread has a `DiscussionNote` gid; the numeric id is the REST note id either way. */
+const NOTE_GID = /^gid:\/\/gitlab\/(?:Note|DiscussionNote)\/(\d+)$/;
+const DISCUSSION_GID = /^gid:\/\/gitlab\/Discussion\/([0-9a-f]{40})$/;
 
 const ISSUE_SWEEP_QUERY = `
 query IssueSweep($fullPath: ID!, $after: String) {
@@ -681,6 +709,35 @@ export class GitLabClient {
     return this.parseIssueDetail(projectId, issue, options.includeInternalNotes, await linksRequest, await eventsRequest);
   }
 
+  /**
+   * The page of up to 100 notes before `cursor` (a `notes_cursor` of a detail or
+   * of an earlier page), oldest first. Throws 404 when the issue does not exist.
+   */
+  async fetchIssueNotesBefore(
+    projectId: number,
+    iid: number,
+    cursor: string,
+    options: IssueDetailOptions,
+  ): Promise<IssueNotesPage> {
+    const payload = await this.graphql(
+      ISSUE_NOTES_BEFORE_QUERY,
+      { ids: [`gid://gitlab/Project/${projectId}`], iid: String(iid), before: cursor },
+      false,
+    );
+    if (hasErrors(payload)) {
+      throw new GitLabApiError(NETWORK_ERROR_STATUS, "GraphQL request failed.");
+    }
+    const projects = isObject(payload.data) ? payload.data.projects : null;
+    const nodes = isObject(projects) && Array.isArray(projects.nodes) ? projects.nodes : [];
+    const first: unknown = nodes[0];
+    const issue = isObject(first) ? first.issue : null;
+    if (!isObject(issue)) throw new GitLabApiError(404, "Issue not found.");
+    if (issue.confidential && options.allowConfidential === false) {
+      throw new ConfidentialIssueError();
+    }
+    return this.parseNotes(issue.notes, options.includeInternalNotes);
+  }
+
   /** Lists all labels available to a project, including group labels. */
   async listProjectLabels(projectId: number): Promise<IssueLabel[]> {
     const labels: IssueLabel[] = [];
@@ -707,6 +764,27 @@ export class GitLabClient {
       json: { body },
       retry: false,
     });
+  }
+
+  /** Adds a reply to the thread `discussionId` (the 40-character hex id of `IssueNote.discussion_id`). */
+  async replyToNote(projectId: number, iid: number, discussionId: string, body: string): Promise<void> {
+    await this.request(
+      "POST",
+      `/api/v4/projects/${projectId}/issues/${iid}/discussions/${discussionId}/notes`,
+      { json: { body }, retry: false },
+    );
+  }
+
+  /** Replaces the Markdown of a note the user may edit. */
+  async updateNote(projectId: number, iid: number, noteId: number, body: string): Promise<void> {
+    await this.request("PUT", `/api/v4/projects/${projectId}/issues/${iid}/notes/${noteId}`, {
+      json: { body },
+      retry: false,
+    });
+  }
+
+  async deleteNote(projectId: number, iid: number, noteId: number): Promise<void> {
+    await this.request("DELETE", `/api/v4/projects/${projectId}/issues/${iid}/notes/${noteId}`, LIVE);
   }
 
   /**
@@ -1171,6 +1249,49 @@ export class GitLabClient {
     return nodes;
   }
 
+  /** The notes of a GraphQL `notes` connection, oldest first, with the paging fields. */
+  private parseNotes(connection: unknown, includeInternalNotes: boolean): IssueNotesPage {
+    const notes = this.nodes(connection)
+      .filter((note) => includeInternalNotes || !note.internal)
+      .sort((a, b) => {
+        const left = this.str(a, "createdAt");
+        const right = this.str(b, "createdAt");
+        return left < right ? -1 : left > right ? 1 : 0;
+      })
+      .map((note) => this.parseNote(note));
+    const pageInfo = isObject(connection) && isObject(connection.pageInfo) ? connection.pageInfo : {};
+    return {
+      notes,
+      notes_truncated: Boolean(pageInfo.hasPreviousPage),
+      notes_cursor: firstString(pageInfo.startCursor),
+    };
+  }
+
+  /**
+   * One note. Only `id` and `createdAt` are required: a note with an id or a thread this
+   * client does not recognise (`LabelNote`, a future subclass) is still shown, but cannot be
+   * replied to (`discussion_id` null) or changed (`note_id` null, `can_edit` false).
+   */
+  private parseNote(note: JsonObject): IssueNote {
+    const id = this.str(note, "id");
+    const noteId = NOTE_GID.exec(id)?.[1];
+    const discussion = isObject(note.discussion) ? note.discussion : {};
+    const discussionId = typeof discussion.id === "string" ? DISCUSSION_GID.exec(discussion.id)?.[1] : undefined;
+    const permissions = isObject(note.userPermissions) ? note.userPermissions : {};
+    const body = typeof note.body === "string" ? note.body : null;
+    return {
+      id,
+      note_id: noteId === undefined ? null : Number(noteId),
+      discussion_id: discussionId ?? null,
+      author: this.parseOptionalUser(note.author),
+      body: body ?? "",
+      body_html: firstString(note.bodyHtml) ?? "",
+      system: Boolean(note.system),
+      created_at: this.str(note, "createdAt"),
+      can_edit: noteId !== undefined && body !== null && permissions.adminNote === true,
+    };
+  }
+
   private parseIssueDetail(
     projectId: number,
     issue: JsonObject,
@@ -1178,16 +1299,8 @@ export class GitLabClient {
     linkedItems: IssueLink[] | null,
     events: IssueEvent[] | null,
   ): IssueDetail {
-    const notesConnection = isObject(issue.notes) ? issue.notes : {};
-    const notes = this.nodes(notesConnection)
-      .filter((note) => includeInternalNotes || !note.internal)
-      .sort((a, b) => {
-        const left = this.str(a, "createdAt");
-        const right = this.str(b, "createdAt");
-        return left < right ? -1 : left > right ? 1 : 0;
-      });
+    const { notes, notes_truncated, notes_cursor } = this.parseNotes(issue.notes, includeInternalNotes);
     const milestone = isObject(issue.milestone) ? issue.milestone : {};
-    const pageInfo = isObject(notesConnection.pageInfo) ? notesConnection.pageInfo : {};
     return {
       project_id: projectId,
       iid: Number(issue.iid),
@@ -1209,14 +1322,9 @@ export class GitLabClient {
       closed_at: firstString(issue.closedAt),
       linked_items: linkedItems,
       events,
-      notes: notes.map((note) => ({
-        id: this.str(note, "id"),
-        author: this.parseOptionalUser(note.author),
-        body_html: firstString(note.bodyHtml) ?? "",
-        system: Boolean(note.system),
-        created_at: this.str(note, "createdAt"),
-      })),
-      notes_truncated: Boolean(pageInfo.hasPreviousPage),
+      notes,
+      notes_truncated,
+      notes_cursor,
     };
   }
 }

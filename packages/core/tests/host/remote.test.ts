@@ -123,6 +123,32 @@ describe("remote handlers: forwarding", () => {
     ]);
   });
 
+  it("forwards note replies, edits, deletes and older-note reads to the server paths with the token", async () => {
+    const s = server({ api_version: "1" });
+    const handlers = createRemoteHandlers({ baseUrl: SERVER, fetch: s.fetch, token: "profile-pat" });
+    const thread = "e".repeat(40);
+
+    await handlers.replyToIssueNote(1, 2, thread, "re");
+    await handlers.updateIssueNote(1, 2, 42, "edited");
+    await handlers.deleteIssueNote(1, 2, 42);
+    await handlers.fetchIssueNotesBefore(1, 2, "ab+/=", "webview-pat");
+
+    const requests = s.calls.filter((c) => !c.url.endsWith("/api/health"));
+    expect(requests.map((c) => `${c.method} ${c.url.slice(SERVER.length)}`)).toEqual([
+      `POST /api/gitlab/projects/1/issues/2/discussions/${thread}/notes`,
+      "PUT /api/gitlab/projects/1/issues/2/notes/42",
+      "DELETE /api/gitlab/projects/1/issues/2/notes/42",
+      "GET /api/gitlab/projects/1/issues/2/notes?before=ab%2B%2F%3D",
+    ]);
+    expect(requests.slice(0, 2).map((c) => c.body)).toEqual([{ body: "re" }, { body: "edited" }]);
+    expect(requests.map((c) => c.headers["X-GitLab-Token"])).toEqual([
+      "profile-pat",
+      "profile-pat",
+      "profile-pat",
+      "webview-pat",
+    ]);
+  });
+
   it("forwards link and child item changes to the server paths with the token", async () => {
     const s = server({ api_version: "1" });
     const handlers = createRemoteHandlers({ baseUrl: SERVER, fetch: s.fetch, token: "profile-pat" });
@@ -468,6 +494,21 @@ describe("remote handlers: argument validation", () => {
       handlers.fetchProjectMembers(1, "x".repeat(101)),
       handlers.fetchIssueEditState(1, "x" as never),
       handlers.fetchProjectMilestones(0),
+    ];
+    for (const result of checks) await expect(result).rejects.toMatchObject({ status: 422 });
+    expect(s.calls).toEqual([]);
+  });
+
+  it("rejects bad note arguments before any request", async () => {
+    const { s, handlers } = guarded();
+    const checks: Promise<unknown>[] = [
+      handlers.replyToIssueNote(1, 2, "../x", "x"),
+      handlers.replyToIssueNote(1, 2, "e".repeat(40), " "),
+      handlers.updateIssueNote(1, 2, 0, "x"),
+      handlers.updateIssueNote(1, 2, 3, 5 as never),
+      handlers.deleteIssueNote(1, 2, "3" as never),
+      handlers.fetchIssueNotesBefore(1, 2, "a/../b"),
+      handlers.fetchIssueNotesBefore(1, 2, ""),
     ];
     for (const result of checks) await expect(result).rejects.toMatchObject({ status: 422 });
     expect(s.calls).toEqual([]);

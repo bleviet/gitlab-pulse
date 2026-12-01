@@ -13,6 +13,7 @@ import type {
   IssueLabel,
   IssueMember,
   IssueMilestone,
+  IssueNotesPage,
   LinkType,
   ProjectSyncResponse,
   RuleDeleteResponse,
@@ -66,6 +67,10 @@ type GitLabCalls =
   | "fetchIssueUpload"
   | "fetchProjectLabels"
   | "postIssueNote"
+  | "fetchIssueNotesBefore"
+  | "replyToIssueNote"
+  | "updateIssueNote"
+  | "deleteIssueNote"
   | "updateIssueLabels"
   | "fetchIssueEditState"
   | "fetchProjectMembers"
@@ -104,6 +109,32 @@ export type PulseTransportHandlers = Omit<PulseTransport, GitLabCalls | "subscri
     projectId: number,
     iid: number,
     body: string,
+    userToken?: string | null,
+  ): Promise<IssueDetail>;
+  fetchIssueNotesBefore(
+    projectId: number,
+    iid: number,
+    cursor: string,
+    userToken?: string | null,
+  ): Promise<IssueNotesPage>;
+  replyToIssueNote(
+    projectId: number,
+    iid: number,
+    discussionId: string,
+    body: string,
+    userToken?: string | null,
+  ): Promise<IssueDetail>;
+  updateIssueNote(
+    projectId: number,
+    iid: number,
+    noteId: number,
+    body: string,
+    userToken?: string | null,
+  ): Promise<IssueDetail>;
+  deleteIssueNote(
+    projectId: number,
+    iid: number,
+    noteId: number,
     userToken?: string | null,
   ): Promise<IssueDetail>;
   updateIssueLabels(
@@ -491,6 +522,32 @@ export class VsCodeBridgeTransport implements PulseTransport {
 
   postIssueNote(projectId: number, iid: number, body: string): Promise<IssueDetail> {
     return this.rpc.call("postIssueNote", [projectId, iid, body, getGitLabToken()]);
+  }
+
+  fetchIssueNotesBefore(
+    projectId: number,
+    iid: number,
+    cursor: string,
+    signal?: AbortSignal,
+  ): Promise<IssueNotesPage> {
+    return this.rpc.call("fetchIssueNotesBefore", [projectId, iid, cursor, getGitLabToken()], signal);
+  }
+
+  replyToIssueNote(
+    projectId: number,
+    iid: number,
+    discussionId: string,
+    body: string,
+  ): Promise<IssueDetail> {
+    return this.rpc.call("replyToIssueNote", [projectId, iid, discussionId, body, getGitLabToken()]);
+  }
+
+  updateIssueNote(projectId: number, iid: number, noteId: number, body: string): Promise<IssueDetail> {
+    return this.rpc.call("updateIssueNote", [projectId, iid, noteId, body, getGitLabToken()]);
+  }
+
+  deleteIssueNote(projectId: number, iid: number, noteId: number): Promise<IssueDetail> {
+    return this.rpc.call("deleteIssueNote", [projectId, iid, noteId, getGitLabToken()]);
   }
 
   updateIssueLabels(

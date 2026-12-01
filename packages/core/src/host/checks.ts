@@ -115,6 +115,33 @@ export function timestamp(value: unknown, label: string): string {
   return checked;
 }
 
+/** GitLab's discussion id: the 40-character lowercase hex SHA-1 of the thread. */
+const DISCUSSION_ID_PATTERN = /^[0-9a-f]{40}$/;
+
+export function discussionId(value: unknown, label: string): string {
+  if (typeof value !== "string" || !DISCUSSION_ID_PATTERN.test(value)) {
+    throw invalidArgument(`${label} must be 40 lowercase hex characters.`);
+  }
+  return value;
+}
+
+/** A GraphQL page cursor is opaque base64; this only keeps junk out of the request. */
+const NOTES_CURSOR_PATTERN = /^[A-Za-z0-9+/=_-]{1,500}$/;
+
+export function notesCursor(value: unknown, label: string): string {
+  if (typeof value !== "string" || !NOTES_CURSOR_PATTERN.test(value)) {
+    throw invalidArgument(`${label} is not a valid page cursor.`);
+  }
+  return value;
+}
+
+/** A comment body: a string with text in it. */
+export function commentBody(value: unknown, label: string): string {
+  const checked = text(value, label);
+  if (checked.trim() === "") throw invalidArgument("Comment body must not be blank.");
+  return checked;
+}
+
 export function uploadSecret(value: unknown): string {
   if (typeof value !== "string" || !/^[0-9a-f]{32}$/.test(value)) {
     throw invalidArgument("The upload secret must be 32 lowercase hex characters.");

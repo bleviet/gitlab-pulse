@@ -65,6 +65,7 @@ function makeDetail(overrides: Partial<IssueDetail> = {}): IssueDetail {
     events: [],
     notes: [],
     notes_truncated: false,
+    notes_cursor: null,
     ...overrides,
   };
 }
@@ -485,10 +486,14 @@ describe("state, due date and weight", () => {
   it("posts the comment first when closing with text, and labels the button accordingly", async () => {
     const note = {
       id: "n1",
+      note_id: 1,
+      discussion_id: "d1",
       author: ME,
+      body: "Done",
       body_html: "<p>Done</p>",
       system: false,
       created_at: "2026-01-03T00:00:00Z",
+      can_edit: true,
     };
     const calls: string[] = [];
     mockFetch(

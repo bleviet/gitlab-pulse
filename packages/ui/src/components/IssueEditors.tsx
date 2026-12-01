@@ -801,6 +801,71 @@ export function MarkdownField({
   );
 }
 
+interface NoteFormProps {
+  /** Names the textarea for assistive technology. */
+  label: string;
+  placeholder: string;
+  submitLabel: string;
+  busyLabel: string;
+  failure: string;
+  /** The text the form starts with; saving it unchanged is not offered. */
+  initial: string;
+  projectId: number;
+  issues: IssueItem[];
+  renderPreview: (html: string) => ReactNode;
+  /** A refusal from GitLab throws and keeps the form open with the message. */
+  onSubmit: (body: string) => Promise<void>;
+  onClose: () => void;
+}
+
+/** The inline form of a reply or an edited comment: a Markdown field with a submit and a Cancel button. */
+export function NoteForm({
+  label,
+  placeholder,
+  submitLabel,
+  busyLabel,
+  failure,
+  initial,
+  projectId,
+  issues,
+  renderPreview,
+  onSubmit,
+  onClose,
+}: NoteFormProps) {
+  const [value, setValue] = useState(initial);
+  const { busy, error, run } = useFormAction(failure, onClose);
+  const ready = value.trim() !== "" && value !== initial;
+  const submit = () => {
+    if (!busy && ready) void run(() => onSubmit(value));
+  };
+
+  return (
+    <div className="issue-edit-panel issue-note-form">
+      <MarkdownField
+        label={label}
+        placeholder={placeholder}
+        rows={3}
+        className="issue-drawer-input"
+        value={value}
+        onChange={setValue}
+        projectId={projectId}
+        issues={issues}
+        renderPreview={renderPreview}
+        onSubmitShortcut={submit}
+      />
+      <FormError message={error} />
+      <div className="issue-drawer-row">
+        <button type="button" className="pulse-btn-secondary" disabled={busy} onClick={onClose}>
+          Cancel
+        </button>
+        <button type="button" className="pulse-btn-primary" disabled={busy || !ready} onClick={submit}>
+          {busy ? busyLabel : submitLabel}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 interface DescriptionEditorProps {
   projectId: number;
   iid: number;

@@ -4,7 +4,7 @@ import { SECRETS, SERVER_TOKEN, USER_TOKEN } from "../../src/dataset.js";
 import { asObject, expectDetail, expectReply } from "../../src/context.js";
 import type { Ctx } from "../../src/context.js";
 import { rawRequest } from "../../src/http.js";
-import { arr, bool, gitlabUser, issueDetail, obj, str, validationError } from "../../src/shapes.js";
+import { arr, bool, gitlabUser, issueDetail, issueNotesPage, obj, str, validationError } from "../../src/shapes.js";
 
 const TOKEN = "X-GitLab-Token";
 const user = { [TOKEN]: USER_TOKEN };
@@ -13,6 +13,10 @@ const NEED_TOKEN_FOR_PROJECT = "A personal GitLab access token is required for t
 
 interface DetailNote {
   id: string;
+  note_id: number | null;
+  discussion_id: string | null;
+  body: string;
+  can_edit: boolean;
   body_html: string;
   system: boolean;
   created_at: string;
@@ -160,6 +164,114 @@ export function gitlabUserAndDetail(ctx: () => Ctx): void {
     it("flags a truncated notes list", async () => {
       const reply = await ctx().anon.get("/api/gitlab/projects/99/issues/12", { headers: user });
       expect(asObject(reply.json).notes_truncated).toBe(true);
+    });
+
+    it("gives each note its REST ids, raw text and whether the token's user may edit it", async () => {
+      const { anon, mock } = ctx();
+      const own = notesOf((await anon.get("/api/gitlab/projects/99/issues/2", { headers: user })).json);
+      expect(own.map((n) => [n.body, n.can_edit])).toEqual([
+        ["Reproduced on staging.", true],
+        ["Internal: customer escalation, do not share.", false],
+        ["added ~type::bug label", false],
+      ]);
+      const [first] = mock.issue(99, 2).notes;
+      expect(own[0]).toMatchObject({ id: `gid://gitlab/Note/${first?.id}`, note_id: first?.id, discussion_id: first?.discussionId });
+      expect(own[0]?.discussion_id).toMatch(/^[0-9a-f]{40}$/);
+      const system = own[2];
+      expect(system).toMatchObject({ system: true, can_edit: false, note_id: null });
+      expect(system?.id).toMatch(/^gid:\/\/gitlab\/LabelNote\/[0-9a-f]{40}$/);
+
+      const other = notesOf((await anon.get("/api/gitlab/projects/99/issues/2", { headers: { [TOKEN]: "other-user-token" } })).json);
+      expect(other.map((n) => n.can_edit)).toEqual([false, true, false]);
+    });
+
+    describe("older notes", () => {
+      const ISSUE = "/api/gitlab/projects/99/issues/13";
+
+      /** 230 notes on an issue that has none, removed again afterwards. */
+      async function withManyNotes(run: (ids: number[]) => Promise<void>): Promise<void> {
+        const { mock } = ctx();
+        const issue = mock.issue(99, 13);
+        const before = issue.notes;
+        issue.notes = Array.from({ length: 230 }, (_, index) => ({
+          id: 700_000 + index,
+          discussionId: `${index}`.padStart(40, "0"),
+          body: `note ${index}`,
+          bodyHtml: `<p>note ${index}</p>`,
+          system: false,
+          internal: index === 5,
+          createdAt: new Date(Date.UTC(2025, 0, 1, 0, 0, index)).toISOString().replace(/\.\d{3}Z$/, "Z"),
+          authorUsername: "alice",
+        }));
+        try {
+          await run(issue.notes.map((n) => n.id));
+        } finally {
+          issue.notes = before;
+        }
+      }
+
+      it("pages back through the notes with the cursor, 100 at a time", async () => {
+        await withManyNotes(async (ids) => {
+          const { anon } = ctx();
+          const detail = asObject((await anon.get(ISSUE, { headers: user })).json);
+          expect(detail).toMatchObject({ notes_truncated: true, notes_cursor: "130" });
+          expect(notesOf(detail).map((n) => n.note_id)).toEqual(ids.slice(130));
+
+          const second = await anon.get(`${ISSUE}/notes?before=130`, { headers: user });
+          expectReply(second, 200, issueNotesPage);
+          expect(asObject(second.json)).toMatchObject({ notes_truncated: true, notes_cursor: "30" });
+          expect(notesOf(second.json).map((n) => n.note_id)).toEqual(ids.slice(30, 130));
+
+          const last = await anon.get(`${ISSUE}/notes?before=30`, { headers: user });
+          expectReply(last, 200, issueNotesPage);
+          expect(asObject(last.json)).toMatchObject({ notes_truncated: false, notes_cursor: "0" });
+          expect(notesOf(last.json).map((n) => n.note_id)).toEqual(ids.slice(0, 30));
+        });
+      });
+
+      it("hides internal notes from the server token and sends the cursor to GitLab as a variable", async () => {
+        await withManyNotes(async (ids) => {
+          const { anon, mock } = ctx();
+          const since = mock.requests.length;
+          const page = await anon.get(`${ISSUE}/notes?before=30`);
+          expectReply(page, 200, issueNotesPage);
+          expect(notesOf(page.json).map((n) => n.note_id)).toEqual(ids.slice(0, 30).filter((id) => id !== 700_005));
+          const sent = mock.requests.slice(since).find((r) => r.path === "/api/graphql");
+          expect(sent?.token).toBe(SERVER_TOKEN);
+          expect((sent?.body as { variables: unknown }).variables).toEqual({ ids: ["gid://gitlab/Project/99"], iid: "13", before: "30" });
+        });
+      });
+
+      it("answers an issue's first cursor with an empty last page", async () => {
+        const reply = await ctx().anon.get("/api/gitlab/projects/99/issues/12/notes?before=0", { headers: user });
+        expectReply(reply, 200, issueNotesPage);
+        expect(reply.json).toEqual({ notes: [], notes_truncated: false, notes_cursor: null });
+      });
+
+      it("keeps the token and issue rules of the detail", async () => {
+        const { anon } = ctx();
+        expectDetail(await anon.get("/api/gitlab/projects/103/issues/1/notes?before=1"), 401, NEED_TOKEN_FOR_PROJECT);
+        expectDetail(
+          await anon.get("/api/gitlab/projects/99/issues/9/notes?before=1"),
+          403,
+          "Connect your GitLab account to view this confidential issue.",
+        );
+        expectDetail(await anon.get("/api/gitlab/projects/99/issues/999/notes?before=1", { headers: user }), 404, "Not found in GitLab.");
+        expectDetail(
+          await anon.get(`${ISSUE}/notes?before=1`, { headers: { [TOKEN]: "bad-token" } }),
+          401,
+          "GitLab rejected the access token.",
+        );
+      });
+
+      it("rejects a missing or malformed cursor with a 422 before calling GitLab", async () => {
+        const { anon, mock } = ctx();
+        const since = mock.requests.length;
+        for (const query of ["", "?before=", "?before=a%20b", "?before=..%2Fx"]) {
+          expectReply(await anon.get(`${ISSUE}/notes${query}`, { headers: user }), 422, validationError);
+        }
+        expect(mock.requests.length).toBe(since);
+      });
     });
 
     it("maps GitLab errors: 404 for unknown issues and projects, 401 for bad tokens", async () => {

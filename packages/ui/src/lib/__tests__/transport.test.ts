@@ -324,6 +324,36 @@ const CALLS: Record<Exclude<keyof PulseTransport, "subscribeHostEvents">, Call> 
       headers: TOKEN_HEADERS,
     },
   },
+  fetchIssueNotesBefore: {
+    run: (t) => t.fetchIssueNotesBefore(3, 7, "abc=", signal),
+    url: "/api/gitlab/projects/3/issues/7/notes?before=abc%3D",
+    init: { signal, credentials: "include", headers: TOKEN_HEADERS },
+  },
+  replyToIssueNote: {
+    run: (t) => t.replyToIssueNote(3, 7, "a".repeat(40), "hi"),
+    url: `/api/gitlab/projects/3/issues/7/discussions/${"a".repeat(40)}/notes`,
+    init: {
+      method: "POST",
+      body: JSON.stringify({ body: "hi" }),
+      credentials: "include",
+      headers: TOKEN_HEADERS,
+    },
+  },
+  updateIssueNote: {
+    run: (t) => t.updateIssueNote(3, 7, 42, "edited"),
+    url: "/api/gitlab/projects/3/issues/7/notes/42",
+    init: {
+      method: "PUT",
+      body: JSON.stringify({ body: "edited" }),
+      credentials: "include",
+      headers: TOKEN_HEADERS,
+    },
+  },
+  deleteIssueNote: {
+    run: (t) => t.deleteIssueNote(3, 7, 42),
+    url: "/api/gitlab/projects/3/issues/7/notes/42",
+    init: { method: "DELETE", credentials: "include", headers: TOKEN_HEADERS },
+  },
   updateIssueLabels: {
     run: (t) => t.updateIssueLabels(3, 7, ["a"], ["b"]),
     url: "/api/gitlab/projects/3/issues/7/labels",

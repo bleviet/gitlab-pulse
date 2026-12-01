@@ -147,10 +147,25 @@ export interface IssueLabel {
 
 export interface IssueNote {
   id: string;
+  /** The id the edit and delete calls take; `null` when GitLab's id is not recognised. */
+  note_id: number | null;
+  /** The thread the note is in; replies go to it. `null`: the note is its own thread and has no Reply. */
+  discussion_id: string | null;
   author: GitLabUser | null;
+  /** Raw Markdown, what the edit form starts from. */
+  body: string;
   body_html: string;
   system: boolean;
   created_at: string;
+  /** Whether the current user may edit and delete the note. */
+  can_edit: boolean;
+}
+
+/** One page of older notes, oldest first. */
+export interface IssueNotesPage {
+  notes: IssueNote[];
+  notes_truncated: boolean;
+  notes_cursor: string | null;
 }
 
 interface IssueEventBase {
@@ -199,6 +214,8 @@ export interface IssueDetail {
   events: IssueEvent[] | null;
   notes: IssueNote[];
   notes_truncated: boolean;
+  /** Pass to `fetchIssueNotesBefore` for the page before `notes`. */
+  notes_cursor: string | null;
   server_write_enabled?: boolean;
 }
 
