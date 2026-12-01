@@ -1819,3 +1819,104 @@ describe("issue links and child items", () => {
     await expect(gl.removeChildItem(7, 13)).rejects.toMatchObject({ status: 502 });
   });
 });
+
+describe("creating issues and issue templates", () => {
+  const created = { id: 7100, iid: 100, project_id: 7, web_url: "https://gitlab.example.com/g/p7/-/issues/100", title: "ignored" };
+
+  function client(handler: NonNullable<MockGitLab["override"]>) {
+    const gitlab = new MockGitLab();
+    gitlab.override = handler;
+    return { gitlab, ...makeClient(gitlab) };
+  }
+
+  const EMPTY = {
+    title: "T",
+    description: "",
+    labels: [],
+    assignee_ids: [],
+    milestone_id: null,
+    due_date: null,
+    weight: null,
+  };
+
+  it("posts only the fields that are set and returns the ids and the URL of the new issue", async () => {
+    const { client: gl, gitlab } = client(() => Response.json(created, { status: 201 }));
+
+    expect(await gl.createIssue(7, EMPTY)).toEqual({
+      id: 7100,
+      iid: 100,
+      project_id: 7,
+      web_url: "https://gitlab.example.com/g/p7/-/issues/100",
+    });
+    await gl.createIssue(7, {
+      title: "Full",
+      description: "Text",
+      labels: ["a", "type::bug"],
+      assignee_ids: [5, 6],
+      milestone_id: 31,
+      due_date: "2030-05-06",
+      weight: 0,
+    });
+
+    expect(gitlab.requests.map((r) => [r.method, r.path, r.body])).toEqual([
+      ["POST", "/api/v4/projects/7/issues", { title: "T" }],
+      [
+        "POST",
+        "/api/v4/projects/7/issues",
+        {
+          title: "Full",
+          description: "Text",
+          labels: "a,type::bug",
+          assignee_ids: [5, 6],
+          milestone_id: 31,
+          due_date: "2030-05-06",
+          weight: 0,
+        },
+      ],
+    ]);
+  });
+
+  it("is not retried on 429 and passes GitLab's own message on for 400, 403 and 422", async () => {
+    const { client: limited, gitlab } = client(() => new Response("{}", { status: 429, headers: { "Retry-After": "1" } }));
+    await expect(limited.createIssue(7, EMPTY)).rejects.toMatchObject({ status: 429 });
+    expect(gitlab.requests).toHaveLength(1);
+
+    for (const status of [400, 403, 422]) {
+      const { client: refused } = client(() => Response.json({ message: "Milestone is not valid" }, { status }));
+      const error = await refused.createIssue(7, EMPTY).catch((e: unknown) => e);
+      expect(error, String(status)).toBeInstanceOf(GitLabRejectionError);
+      expect(error).toMatchObject({ status: 422, detail: "Milestone is not valid" });
+    }
+    const { client: plain } = client(() => Response.json({ message: "403 Forbidden" }, { status: 403 }));
+    const generic = await plain.createIssue(7, EMPTY).catch((e: unknown) => e);
+    expect(generic).not.toBeInstanceOf(GitLabRejectionError);
+    expect(generic).toMatchObject({ status: 403 });
+  });
+
+  it("answers 502 when the response is not an issue", async () => {
+    const { client: gl } = client(() => Response.json({ id: 1 }, { status: 201 }));
+    await expect(gl.createIssue(7, EMPTY)).rejects.toMatchObject({ status: 502 });
+  });
+
+  it("lists the templates over every page and reads one by its encoded key", async () => {
+    const { client: gl, gitlab } = client((r) => {
+      if (r.path === "/api/v4/projects/7/templates/issues") {
+        const first = r.params.get("page") === "1";
+        return Response.json(first ? [{ key: "Default", name: "Default" }] : [{ key: "Bug report", name: "Bug report" }], {
+          headers: { "X-Next-Page": first ? "2" : "" },
+        });
+      }
+      return Response.json({ name: "Bug report", content: "## Summary" });
+    });
+
+    expect(await gl.listIssueTemplates(7)).toEqual([
+      { key: "Default", name: "Default" },
+      { key: "Bug report", name: "Bug report" },
+    ]);
+    expect(await gl.getIssueTemplate(7, "Bug report/x")).toBe("## Summary");
+    expect(gitlab.requests.at(-1)).toMatchObject({
+      method: "GET",
+      path: "/api/v4/projects/7/templates/issues/Bug%20report%2Fx",
+    });
+  });
+});

@@ -13,6 +13,7 @@
 import type { DashboardPayload } from "../dashboard/types.js";
 import type { SchedulerStatus } from "../engine.js";
 import type {
+  CreatedIssue,
   EpicSuggestions,
   Expected,
   GitLabUser,
@@ -22,7 +23,9 @@ import type {
   IssueMember,
   IssueMilestone,
   IssueNotesPage,
+  IssueTemplateRef,
   MergeRequestSuggestion,
+  NewIssueFields,
   ReactionTarget,
 } from "../gitlab/types.js";
 import type { ImpactSummary } from "../rules/preview.js";
@@ -182,6 +185,17 @@ export interface TransportHandlers {
     userToken?: string | null,
   ): Promise<IssueMember[]>;
   fetchProjectMilestones(projectId: number, userToken?: string | null): Promise<IssueMilestone[]>;
+  fetchIssueTemplates(projectId: number, userToken?: string | null): Promise<IssueTemplateRef[]>;
+  fetchIssueTemplate(
+    projectId: number,
+    key: string,
+    userToken?: string | null,
+  ): Promise<{ content: string }>;
+  createIssue(
+    projectId: number,
+    fields: NewIssueFields,
+    userToken?: string | null,
+  ): Promise<CreatedIssue>;
   fetchProjectMergeRequests(
     projectId: number,
     query: string,
@@ -311,6 +325,9 @@ export const TRANSPORT_METHOD_NAMES = [
   "fetchIssueEditState",
   "fetchProjectMembers",
   "fetchProjectMilestones",
+  "fetchIssueTemplates",
+  "fetchIssueTemplate",
+  "createIssue",
   "fetchProjectMergeRequests",
   "fetchGroupEpics",
   "previewIssueMarkdown",

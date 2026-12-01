@@ -3,7 +3,7 @@
 For: people who use the issue panel (the drawer) and want to change an issue
 without leaving Pulse.
 
-This solves: changing the title, labels, assignees, milestone, due date, weight, state,
+This solves: creating an issue, changing the title, labels, assignees, milestone, due date, weight, state,
 description, linked items or child items of an issue, replying to, editing and deleting comments,
 loading older activity, and understanding why a change is refused or shortened.
 
@@ -35,6 +35,43 @@ description, a comment or the activity, opens that issue in the drawer. A
 **Back** button (also Alt+Left) in the drawer header returns to the issue you
 came from. Ctrl, Cmd, Shift or middle click still opens the link in GitLab, and
 so does a link to an issue Pulse does not track.
+
+## Create an issue
+
+**New issue** in the top bar opens GitLab's form in a dialog. It needs the same
+token as an edit (a personal access token with the `api` scope) and the right
+to create issues in the project. Where the Pulse server or your profile cannot
+write, GitLab's or Pulse's message appears in the form.
+
+1. Choose the **Project**. The list holds the projects that have issues in the
+   dashboard; with one project it is chosen for you. Changing the project
+   clears the labels, assignees and milestone, because they belong to the
+   project, and loads that project's templates.
+2. Pick a **Template** (the issue templates in the project's
+   `.gitlab/issue_templates`), or **No template**. A template named `Default`,
+   in any case, is chosen for you and fills the description, as in GitLab. A
+   template replaces the description. If you have already typed a description
+   that is not the last template, Pulse asks before it replaces it.
+3. Type the **Title**: 1 to 255 characters, trimmed. **Create issue** stays off
+   until there is a title and a project.
+4. Write the **Description** in Markdown, with the same toolbar, Preview tab and
+   `@`, `%`, `~`, `#` suggestions as the description editor of an issue. Images
+   cannot be uploaded from this form yet.
+5. Optionally tick **Labels** and **Assignees** (search the project's members),
+   and choose the **Milestone**, **Due date** and **Weight**. Weight is a GitLab
+   Premium field; GitLab Free ignores it. Pulse cannot tell before the issue
+   exists whether your GitLab has weights, so the field is always shown.
+6. Click **Create issue**.
+
+If GitLab refuses the issue (for example a milestone it does not accept), the
+message appears in the form and everything you typed stays. When it succeeds the
+dialog closes, Pulse updates that project, and the new issue opens in the drawer.
+If your rules or the project's tracking leave the issue out of the dashboard, a
+notice with a link to the issue in GitLab appears under the top bar instead.
+
+Closing the dialog with Escape, **Cancel** or a click outside it asks
+**Discard what you typed?** when the title or a description you wrote is not
+empty. A description that is still the unchanged template does not count.
 
 ## Title
 

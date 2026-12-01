@@ -280,6 +280,15 @@ export class MockGitLab {
     if (rest === "issues" && method === "GET") return this.listIssues(project, request, req, url);
     if (rest === "milestones" && method === "GET") return this.listMilestones(project, request, req, url);
     if (rest === "labels" && method === "GET") return this.listLabels(project, request, req, url);
+    if (rest === "issues" && method === "POST") return this.postIssue(project, request, user);
+    if (rest === "templates/issues" && method === "GET") {
+      return this.paginate(project, project.issueTemplates.map(({ key, name }) => ({ key, name })), req, url);
+    }
+    const template = /^templates\/issues\/(.+)$/.exec(rest);
+    if (template?.[1] && method === "GET") {
+      const found = project.issueTemplates.find((t) => t.key === decodeURIComponent(template[1] ?? ""));
+      return found ? json(200, { name: found.name, content: found.content }) : NOT_FOUND("404 Template Not Found");
+    }
     if (rest === "merge_requests" && method === "GET") return this.listMergeRequests(project, request, req, url);
     if (rest === "members/all" && method === "GET") return this.listMembers(project, request, req, url);
 
@@ -731,6 +740,52 @@ export class MockGitLab {
     }
     this.updateIssue(project.id, issue.iid, patch);
     return json(200, this.restIssue(project, issue));
+  }
+
+  /**
+   * Creates an issue as the user. `labels` is a comma-separated list, a missing title is a 400 and an
+   * unknown `milestone_id` a 400 with a message; `weight` is kept only where issues have the paid-tier key.
+   */
+  private postIssue(project: MockProject, request: LoggedRequest, user: MockUser): Reply {
+    const body = isObject(request.body) ? request.body : {};
+    if (typeof body.title !== "string" || body.title.trim() === "") return json(400, { error: "title is missing" });
+    const milestoneId = typeof body.milestone_id === "number" ? body.milestone_id : null;
+    if (milestoneId !== null && !this.milestoneFor(project, milestoneId)) {
+      return json(400, { message: "Milestone is not a valid milestone" });
+    }
+    const assigneeIds = Array.isArray(body.assignee_ids) ? body.assignee_ids : [];
+    const iid = Math.max(0, ...project.issues.map((i) => i.iid)) + 1;
+    const now = this.tick();
+    const paid = project.issues.some((i) => i.weight !== undefined);
+    const issue: MockIssue = {
+      id: project.id * 1000 + iid,
+      iid,
+      projectId: project.id,
+      title: body.title,
+      description: typeof body.description === "string" ? body.description : null,
+      state: "opened",
+      createdAt: now,
+      updatedAt: now,
+      closedAt: null,
+      labels: typeof body.labels === "string" ? body.labels.split(",").filter(Boolean) : [],
+      assigneeUsername: this.dataset.users.find((u) => u.id === assigneeIds[0])?.username ?? null,
+      milestoneId,
+      dueDate: typeof body.due_date === "string" ? body.due_date : null,
+      ...(paid ? { weight: typeof body.weight === "number" ? body.weight : null } : {}),
+      confidential: false,
+      authorUsername: user.username,
+      workItemType: "Issue",
+      parentIid: null,
+      childIids: [],
+      notes: [],
+      awards: [],
+      events: [],
+      notesTruncated: false,
+      development: { closingMergeRequests: [], relatedMergeRequests: [], relatedBranches: [] },
+      links: [],
+    };
+    project.issues.push(issue);
+    return json(201, this.restIssue(project, issue));
   }
 
   /** Links in both directions, like GitLab: the target lists the inverse type under the same link id. */

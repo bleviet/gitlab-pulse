@@ -143,6 +143,36 @@ describe("mock GitLab REST", () => {
     expect(free).not.toHaveProperty("weight");
   });
 
+  it("serves issue templates by key and creates an issue that the issue API then returns", async () => {
+    const list = await call("/api/v4/projects/99/templates/issues", {}, USER_TOKEN);
+    expect((await list.json()) as Json[]).toEqual([
+      { key: "Bug report", name: "Bug report" },
+      { key: "Default", name: "Default" },
+    ]);
+    const one = await call("/api/v4/projects/99/templates/issues/Bug%20report", {}, USER_TOKEN);
+    expect(((await one.json()) as Json).content).toBe("## Summary\n\n## Steps to reproduce\n");
+    expect((await call("/api/v4/projects/99/templates/issues/Nope", {}, USER_TOKEN)).status).toBe(404);
+
+    const post = (body: Json) =>
+      call("/api/v4/projects/99/issues", { method: "POST", body: JSON.stringify(body) }, USER_TOKEN);
+    expect((await post({ title: " " })).status).toBe(400);
+    const refused = await post({ title: "x", milestone_id: 987654 });
+    expect(refused.status).toBe(400);
+    expect(((await refused.json()) as Json).message).toBe("Milestone is not a valid milestone");
+
+    const created = await post({ title: "Created", description: "Body", labels: "a,b", assignee_ids: [3], due_date: "2030-05-06" });
+    expect(created.status).toBe(201);
+    const issue = (await created.json()) as Json;
+    try {
+      expect(issue).toMatchObject({ title: "Created", description: "Body", labels: ["a", "b"], due_date: "2030-05-06", project_id: 99 });
+      expect((issue.assignees as Json[]).map((a) => a.username)).toEqual(["bob"]);
+      const read = await call(`/api/v4/projects/99/issues/${String(issue.iid)}`, {}, USER_TOKEN);
+      expect(((await read.json()) as Json).id).toBe(issue.id);
+    } finally {
+      mock.deleteIssue(99, Number(issue.iid));
+    }
+  });
+
   it("searches members by name and username and renders Markdown", async () => {
     const members = await call("/api/v4/projects/99/members/all?query=CAR", {}, USER_TOKEN);
     expect(((await members.json()) as Json[]).map((m) => m.username)).toEqual(["carol"]);

@@ -126,6 +126,37 @@ describe("remote handlers: forwarding", () => {
     ]);
   });
 
+  it("forwards the templates and the new issue to the server with the checked fields and the token", async () => {
+    const s = server({ api_version: "1" });
+    const handlers = createRemoteHandlers({ baseUrl: SERVER, fetch: s.fetch, token: "profile-pat" });
+
+    await handlers.fetchIssueTemplates(1);
+    await handlers.fetchIssueTemplate(1, "Bug report/x", "webview-pat");
+    await handlers.createIssue(1, { title: "  New issue " } as never);
+    await handlers.createIssue(1, {
+      title: "Full",
+      description: "Text",
+      labels: ["bug"],
+      assignee_ids: [5],
+      milestone_id: 31,
+      due_date: "2030-05-06",
+      weight: 0,
+    });
+
+    const requests = s.calls.filter((c) => !c.url.endsWith("/api/health"));
+    expect(requests.map((c) => `${c.method} ${c.url.slice(SERVER.length)}`)).toEqual([
+      "GET /api/gitlab/projects/1/templates/issues",
+      "GET /api/gitlab/projects/1/templates/issues/Bug%20report%2Fx",
+      "POST /api/gitlab/projects/1/issues",
+      "POST /api/gitlab/projects/1/issues",
+    ]);
+    expect(requests.slice(2).map((c) => c.body)).toEqual([
+      { title: "New issue", description: "", labels: [], assignee_ids: [], milestone_id: null, due_date: null, weight: null },
+      { title: "Full", description: "Text", labels: ["bug"], assignee_ids: [5], milestone_id: 31, due_date: "2030-05-06", weight: 0 },
+    ]);
+    expect(requests.map((c) => c.headers["X-GitLab-Token"])).toEqual(["profile-pat", "webview-pat", "profile-pat", "profile-pat"]);
+  });
+
   it("sends the value the editor started from as expected_* and nothing when none is given", async () => {
     const s = server({ api_version: "1" });
     const handlers = createRemoteHandlers({ baseUrl: SERVER, fetch: s.fetch, token: "profile-pat" });
@@ -500,6 +531,33 @@ describe("remote handlers: argument validation", () => {
       await expect(handlers.syncProject(bad as never), String(bad)).rejects.toMatchObject({ status: 422 });
     }
     await expect(handlers.fetchIssueDetail(1, "x" as never)).rejects.toMatchObject({ status: 422 });
+    expect(s.calls).toEqual([]);
+  });
+
+  it("rejects a bad new issue or template key before any request", async () => {
+    const { s, handlers } = guarded();
+    const fields = { title: "T", description: "", labels: [], assignee_ids: [], milestone_id: null, due_date: null, weight: null };
+    const bad = [
+      handlers.createIssue(0, fields),
+      handlers.createIssue(1, null as never),
+      handlers.createIssue(1, {} as never),
+      handlers.createIssue(1, { ...fields, title: " " }),
+      handlers.createIssue(1, { ...fields, title: "x".repeat(256) }),
+      handlers.createIssue(1, { ...fields, description: 5 as never }),
+      handlers.createIssue(1, { ...fields, labels: "bug" as never }),
+      handlers.createIssue(1, { ...fields, assignee_ids: [0] }),
+      handlers.createIssue(1, { ...fields, assignee_ids: [5, 5] }),
+      handlers.createIssue(1, { ...fields, milestone_id: 0 }),
+      handlers.createIssue(1, { ...fields, due_date: "2025-02-30" }),
+      handlers.createIssue(1, { ...fields, weight: -1 }),
+      handlers.fetchIssueTemplates("../x" as never),
+      handlers.fetchIssueTemplate(1, " "),
+      handlers.fetchIssueTemplate(1, "x".repeat(256)),
+      handlers.fetchIssueTemplate(1, 5 as never),
+    ];
+    for (const result of await Promise.allSettled(bad)) {
+      expect(result).toMatchObject({ status: "rejected", reason: { status: 422 } });
+    }
     expect(s.calls).toEqual([]);
   });
 

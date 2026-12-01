@@ -4,10 +4,10 @@
  * path, or an HTTP URL. A bad value is a 422 `HostError`.
  */
 
-import type { Expected, ReactionTarget } from "../gitlab/types.js";
+import type { Expected, NewIssueFields, ReactionTarget } from "../gitlab/types.js";
 import { invalidArgument } from "./errors.js";
 import { asObject, field } from "./parse.js";
-import type { Issue } from "./parse.js";
+import type { Issue, Parser } from "./parse.js";
 import { ruleSetBody } from "./ruleBody.js";
 import type { RuleSetBody } from "./ruleBody.js";
 
@@ -112,6 +112,19 @@ export function issueTitle(value: unknown, label: string): string {
     throw invalidArgument(`${label} must be at most ${MAX_TITLE_LENGTH} characters.`);
   }
   return trimmed;
+}
+
+/** Longest issue template key sent to GitLab. */
+export const MAX_TEMPLATE_KEY_LENGTH = 255;
+
+/** An issue template key: text with something in it, at most {@link MAX_TEMPLATE_KEY_LENGTH} characters. */
+export function templateKey(value: unknown, label: string): string {
+  const checked = text(value, label);
+  if (checked.trim() === "") throw invalidArgument(`${label} must not be empty.`);
+  if (checked.length > MAX_TEMPLATE_KEY_LENGTH) {
+    throw invalidArgument(`${label} must be at most ${MAX_TEMPLATE_KEY_LENGTH} characters.`);
+  }
+  return checked;
 }
 
 /** Text of at most `max` characters. */
@@ -228,4 +241,62 @@ export function ruleBodyArg(value: unknown): RuleSetBody {
     );
   }
   return rule;
+}
+
+/** A check as a field parser: its message becomes the issue of the field. */
+function checkedField<T>(check: (value: unknown, label: string) => T, label: string): Parser<T> {
+  return (value, loc, issues) => {
+    try {
+      return check(value, label);
+    } catch (error) {
+      issues.push({ type: "value_error", loc, msg: error instanceof Error ? error.message : label, input: value });
+      return undefined;
+    }
+  };
+}
+
+/**
+ * Parses the untrusted fields of a new issue; the message of the first problem is the 422 message, the same
+ * text the server gives for its request body. Everything
+ * but the title may be absent: no text, labels or assignees, and no milestone, due date or weight.
+ */
+export function newIssueArg(value: unknown): NewIssueFields {
+  const issues: Issue[] = [];
+  const body = asObject(value, [], issues) ?? {};
+  const title = checkedField(issueTitle, "The title")(body.title, ["title"], issues);
+  const description = field(
+    body,
+    "description",
+    [],
+    issues,
+    checkedField((v, label) => boundedText(v, label, MAX_DESCRIPTION_LENGTH), "The description"),
+    () => "",
+  );
+  const labels = field(body, "labels", [], issues, checkedField(stringList, "The labels"), () => []);
+  const assigneeIds = field(body, "assignee_ids", [], issues, checkedField(idList, "The assignees"), () => []);
+  const milestoneId = field(body, "milestone_id", [], issues, checkedField(optionalId, "The milestone id"), () => null);
+  const dueDate = field(body, "due_date", [], issues, checkedField(optionalDate, "The due date"), () => null);
+  const weight = field(body, "weight", [], issues, checkedField(optionalWeight, "The weight"), () => null);
+  if (
+    issues.length > 0 ||
+    title === undefined ||
+    description === undefined ||
+    labels === undefined ||
+    assigneeIds === undefined ||
+    milestoneId === undefined ||
+    dueDate === undefined ||
+    weight === undefined
+  ) {
+    const first = issues[0];
+    throw invalidArgument(first === undefined ? "The issue is invalid." : first.msg);
+  }
+  return {
+    title,
+    description,
+    labels,
+    assignee_ids: assigneeIds,
+    milestone_id: milestoneId,
+    due_date: dueDate,
+    weight,
+  };
 }

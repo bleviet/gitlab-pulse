@@ -324,6 +324,43 @@ export function createIssuesRoutes(
     return c.json(await mapped(() => client.listProjectLabels(projectId)));
   });
 
+  routes.get("/projects/:projectId/templates/issues", async (c) => {
+    const projectId = intParam("project_id", c.req.param("projectId"));
+    const { client } = await readClient(projectId, c.req.header(TOKEN_HEADER));
+    return c.json(await mapped(() => client.listIssueTemplates(projectId)));
+  });
+
+  routes.get("/projects/:projectId/templates/issues/:key", async (c) => {
+    const projectId = intParam("project_id", c.req.param("projectId"));
+    const key = checkedParam("path", "key", c.req.param("key"), (value) => checks.templateKey(value, "The template key"));
+    const { client } = await readClient(projectId, c.req.header(TOKEN_HEADER));
+    return c.json({ content: await mapped(() => client.getIssueTemplate(projectId, key)) });
+  });
+
+  routes.post("/projects/:projectId/issues", async (c) => {
+    const projectId = intParam("project_id", c.req.param("projectId"));
+    const payload = await parseBody(c, (o, loc, issues) => {
+      const title = field(o, "title", loc, issues, issueTitle);
+      const description = field(o, "description", loc, issues, limitedStr(checks.MAX_DESCRIPTION_LENGTH), () => "");
+      const labels = field(o, "labels", loc, issues, list(str), () => []);
+      const assignee_ids = field(o, "assignee_ids", loc, issues, assigneeIds, () => []);
+      const milestone_id = field(o, "milestone_id", loc, issues, nullablePositiveInt, () => null);
+      const due_date = field(o, "due_date", loc, issues, nullableDate, () => null);
+      const weight = field(o, "weight", loc, issues, nullableWeight, () => null);
+      return title === undefined ||
+        description === undefined ||
+        labels === undefined ||
+        assignee_ids === undefined ||
+        milestone_id === undefined ||
+        due_date === undefined ||
+        weight === undefined
+        ? undefined
+        : { title, description, labels, assignee_ids, milestone_id, due_date, weight };
+    });
+    const client = writeClient(c.req.header(TOKEN_HEADER));
+    return c.json(await mapped(() => client.createIssue(projectId, payload)));
+  });
+
   routes.get("/projects/:projectId/uploads/:secret/:filename", async (c) => {
     const projectId = intParam("project_id", c.req.param("projectId"));
     const secret = c.req.param("secret");

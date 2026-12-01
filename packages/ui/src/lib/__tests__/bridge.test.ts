@@ -267,6 +267,15 @@ describe("GitLab token forwarding", () => {
       calls[name] = params;
       return name === "fetchIssueUpload" ? { base64: "", contentType: "image/png" } : {};
     };
+    const NEW_ISSUE = {
+      title: "New issue",
+      description: "",
+      labels: [],
+      assignee_ids: [],
+      milestone_id: null,
+      due_date: null,
+      weight: null,
+    };
     const names = [
       "fetchGitLabUser",
       "fetchIssueDetail",
@@ -282,6 +291,9 @@ describe("GitLab token forwarding", () => {
       "fetchIssueEditState",
       "fetchProjectMembers",
       "fetchProjectMilestones",
+      "fetchIssueTemplates",
+      "fetchIssueTemplate",
+      "createIssue",
       "fetchProjectMergeRequests",
       "fetchGroupEpics",
       "previewIssueMarkdown",
@@ -319,6 +331,9 @@ describe("GitLab token forwarding", () => {
     await transport.fetchIssueEditState(1, 2);
     await transport.fetchProjectMembers(1, "ad");
     await transport.fetchProjectMilestones(1);
+    await transport.fetchIssueTemplates(1);
+    await transport.fetchIssueTemplate(1, "Bug");
+    await transport.createIssue(1, NEW_ISSUE);
     await transport.fetchProjectMergeRequests(1, "dark");
     await transport.fetchGroupEpics(1, "plat");
     await transport.previewIssueMarkdown(1, "# hi");
@@ -351,6 +366,9 @@ describe("GitLab token forwarding", () => {
       fetchIssueEditState: [1, 2, "glpat-me"],
       fetchProjectMembers: [1, "ad", "glpat-me"],
       fetchProjectMilestones: [1, "glpat-me"],
+      fetchIssueTemplates: [1, "glpat-me"],
+      fetchIssueTemplate: [1, "Bug", "glpat-me"],
+      createIssue: [1, NEW_ISSUE, "glpat-me"],
       fetchProjectMergeRequests: [1, "dark", "glpat-me"],
       fetchGroupEpics: [1, "plat", "glpat-me"],
       previewIssueMarkdown: [1, "# hi", "glpat-me"],

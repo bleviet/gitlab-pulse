@@ -232,6 +232,15 @@ const JSON_HEADERS = { "Content-Type": "application/json" };
 const TOKEN_HEADERS = { ...JSON_HEADERS, "X-GitLab-Token": "tok" };
 const ruleBody = { team: "x" } as unknown as RuleSetBody;
 const signal = new AbortController().signal;
+const NEW_ISSUE = {
+  title: "New issue",
+  description: "Text",
+  labels: ["bug"],
+  assignee_ids: [11],
+  milestone_id: 4,
+  due_date: "2030-05-06",
+  weight: 3,
+};
 
 /** One entry per PulseTransport method: adding a method without a case fails type-checking. */
 const CALLS: Record<Exclude<keyof PulseTransport, "subscribeHostEvents">, Call> = {
@@ -464,6 +473,26 @@ const CALLS: Record<Exclude<keyof PulseTransport, "subscribeHostEvents">, Call> 
     run: (t) => t.fetchProjectMilestones(3),
     url: "/api/gitlab/projects/3/milestones",
     init: { credentials: "include", headers: TOKEN_HEADERS },
+  },
+  fetchIssueTemplates: {
+    run: (t) => t.fetchIssueTemplates(3),
+    url: "/api/gitlab/projects/3/templates/issues",
+    init: { credentials: "include", headers: TOKEN_HEADERS },
+  },
+  fetchIssueTemplate: {
+    run: (t) => t.fetchIssueTemplate(3, "Bug report"),
+    url: "/api/gitlab/projects/3/templates/issues/Bug%20report",
+    init: { credentials: "include", headers: TOKEN_HEADERS },
+  },
+  createIssue: {
+    run: (t) => t.createIssue(3, NEW_ISSUE),
+    url: "/api/gitlab/projects/3/issues",
+    init: {
+      method: "POST",
+      body: JSON.stringify(NEW_ISSUE),
+      credentials: "include",
+      headers: TOKEN_HEADERS,
+    },
   },
   fetchProjectMergeRequests: {
     run: (t) => t.fetchProjectMergeRequests(3, "a b&c"),

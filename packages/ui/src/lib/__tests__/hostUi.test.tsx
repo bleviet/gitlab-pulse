@@ -280,6 +280,7 @@ describe("TopBar host integration", () => {
     onChangeTheme: vi.fn(),
     onChangeColorTheme: vi.fn(),
     onOpenAdmin: vi.fn(),
+    onNewIssue: vi.fn(),
     onToggleEditMode: vi.fn(),
     onCloseUnlockPopover: vi.fn(),
     onLogin: vi.fn(),

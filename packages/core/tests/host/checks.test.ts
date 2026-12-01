@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { boundedText, commentBody, discussionId, expectedArg, idList, issueTitle, linkType, notesCursor, optionalDate, optionalId, optionalWeight, reactionName, reactionTarget, stateEvent, timestamp } from "../../src/host/checks.js";
+import { boundedText, commentBody, discussionId, expectedArg, idList, issueTitle, linkType, newIssueArg, notesCursor, optionalDate, optionalId, optionalWeight, reactionName, reactionTarget, stateEvent, templateKey, timestamp } from "../../src/host/checks.js";
 import { httpUrl } from "../../src/host/checks.js";
 
 describe("httpUrl", () => {
@@ -127,5 +127,40 @@ describe("issue editor arguments", () => {
   it("accepts a comment with text and rejects a blank or non-string one", () => {
     expect(commentBody(" hi ", "c")).toBe(" hi ");
     for (const value of ["", "  \n", null, 5]) rejects(() => commentBody(value, "c"));
+  });
+});
+
+describe("new issue arguments", () => {
+  const rejects = (fn: () => unknown, message?: string | RegExp) =>
+    expect(fn).toThrow(expect.objectContaining({ status: 422, ...(message === undefined ? {} : { message }) }));
+
+  it("accepts a template key with text, at most 255 characters", () => {
+    expect(templateKey("Bug report", "k")).toBe("Bug report");
+    expect(templateKey("x".repeat(255), "k")).toHaveLength(255);
+    for (const value of ["", "  ", "x".repeat(256), 5, null, undefined]) rejects(() => templateKey(value, "k"));
+  });
+
+  it("fills in what is absent and trims the title", () => {
+    expect(newIssueArg({ title: " T " })).toEqual({
+      title: "T",
+      description: "",
+      labels: [],
+      assignee_ids: [],
+      milestone_id: null,
+      due_date: null,
+      weight: null,
+    });
+    expect(
+      newIssueArg({ title: "T", description: "D", labels: ["a"], assignee_ids: [1], milestone_id: 2, due_date: "2030-01-31", weight: 0, extra: 1 }),
+    ).toEqual({ title: "T", description: "D", labels: ["a"], assignee_ids: [1], milestone_id: 2, due_date: "2030-01-31", weight: 0 });
+  });
+
+  it("says what is wrong with the first problem field", () => {
+    rejects(() => newIssueArg({}), "The title must be a string.");
+    rejects(() => newIssueArg({ title: " " }), "The title must not be empty.");
+    rejects(() => newIssueArg({ title: "T", labels: "a" }), "The labels must be a list of strings.");
+    rejects(() => newIssueArg({ title: "T", weight: "3" }), "The weight must be a non-negative integer.");
+    rejects(() => newIssueArg({ title: "T", description: null }), "The description must be a string.");
+    for (const value of [null, undefined, "text", 5, []]) rejects(() => newIssueArg(value));
   });
 });

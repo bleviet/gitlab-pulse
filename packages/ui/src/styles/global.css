@@ -4324,6 +4324,59 @@ textarea.issue-drawer-input {
   gap: 0.3rem;
 }
 
+/* New issue dialog: GitLab's form in a modal, with the drawer's inputs. */
+.new-issue-card {
+  width: min(760px, 100%);
+}
+
+.new-issue-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.new-issue-head h2 {
+  font-size: 1.15rem;
+}
+
+.new-issue-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.new-issue-field > label,
+.new-issue-field-label {
+  font-weight: 700;
+  font-size: 0.84rem;
+  color: var(--heading);
+}
+
+.new-issue-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.75rem;
+}
+
+.new-issue-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--r-sm);
+  background: var(--accent-soft);
+  color: var(--heading);
+  font-size: 0.84rem;
+}
+
+.new-issue-actions {
+  justify-content: flex-end;
+}
+
 .issue-activity-controls {
   display: flex;
   flex-wrap: wrap;

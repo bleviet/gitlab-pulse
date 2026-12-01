@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Info, X } from "lucide-react";
 import { AdminModal } from "./components/AdminModal";
 import { IssueDrawer } from "./components/IssueDrawer";
+import { NewIssueDialog } from "./components/NewIssueDialog";
 import { IssuePanel } from "./components/IssuePanel";
 import { OverviewWorkspace } from "./components/OverviewWorkspace";
 import { ScopeBar } from "./components/ScopeBar";
@@ -22,6 +24,7 @@ import {
   fetchDashboard,
   getTransport,
   IS_DEMO,
+  syncProject,
 } from "./lib/api";
 import { getOverviewStages, getWorkflowStages } from "./lib/board";
 import {
@@ -43,6 +46,7 @@ import {
 } from "./lib/uiThemes";
 import type {
   ActiveChartId,
+  CreatedIssue,
   DashboardPayload,
   GlobalFilters,
   IssueFacets,
@@ -107,6 +111,10 @@ export function App() {
   const [issueTrail, setIssueTrail] = useState<number[]>([]);
 
   const [adminModalOpen, setAdminModalOpen] = useState(false);
+  const [newIssueOpen, setNewIssueOpen] = useState(false);
+  // A created issue waits here until the reloaded dashboard shows whether it is in the payload.
+  const [createdIssue, setCreatedIssue] = useState<CreatedIssue | null>(null);
+  const [createdNotice, setCreatedNotice] = useState<CreatedIssue | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
 
   const [globalFilters, setGlobalFilters] = useState<GlobalFilters>(() => ({
@@ -402,6 +410,15 @@ export function App() {
   }, []);
   const handleReloadData = useCallback(() => void loadData(true), [loadData]);
 
+  const handleIssueCreated = async (created: CreatedIssue) => {
+    setNewIssueOpen(false);
+    setCreatedNotice(null);
+    // The issue is already in GitLab: a failing sync only leaves it out of the dashboard.
+    await syncProject(created.project_id).catch(() => undefined);
+    await loadData(true);
+    setCreatedIssue(created);
+  };
+
   const handleAdminLogin = async (password: string) => {
     const res = await adminLogin(password);
     setIsAdmin(res.authenticated);
@@ -440,6 +457,17 @@ export function App() {
       openIssueId === null ? null : (payload?.issues.find((i) => i.id === openIssueId) ?? null),
     [payload, openIssueId],
   );
+
+  useEffect(() => {
+    if (createdIssue === null || !payload) return;
+    if (payload.issues.some((i) => i.id === createdIssue.id)) {
+      setIssueTrail([]);
+      setOpenIssueId(createdIssue.id);
+    } else {
+      setCreatedNotice(createdIssue);
+    }
+    setCreatedIssue(null);
+  }, [payload, createdIssue]);
 
   useEffect(() => {
     if (payload && openIssueId !== null && !openIssue) setOpenIssueId(null);
@@ -498,6 +526,7 @@ export function App() {
         onChangeTheme={setTheme}
         onChangeColorTheme={setColorTheme}
         onOpenAdmin={() => setAdminModalOpen(true)}
+        onNewIssue={() => setNewIssueOpen(true)}
         onToggleEditMode={ruleEditor.toggleEditMode}
         onCloseUnlockPopover={() => ruleEditor.setUnlockPopoverOpen(false)}
         onLogin={handleAdminLogin}
@@ -523,6 +552,26 @@ export function App() {
           )
         }
       />
+
+      {createdNotice && (
+        <div className="setup-banner" role="status">
+          <Info size={14} aria-hidden="true" />
+          <span className="setup-banner-text">
+            Issue #{createdNotice.iid} was created in GitLab but is not shown here: your rules or scope leave it out.{" "}
+            <a href={createdNotice.web_url} target="_blank" rel="noopener noreferrer" className="issue-drawer-link">
+              Open in GitLab
+            </a>
+          </span>
+          <button
+            type="button"
+            className="pulse-icon-btn rule-popover-close"
+            aria-label="Dismiss"
+            onClick={() => setCreatedNotice(null)}
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
 
       {!IS_DEMO && payload?.processing_errors && payload.processing_errors.length > 0 && (
         <ProcessingErrorBanner errors={payload.processing_errors} />
@@ -567,6 +616,14 @@ export function App() {
             void ruleEditor.load(ruleEditor.selectedName);
           }}
           onLock={ruleEditor.exitEditMode}
+        />
+      )}
+
+      {!IS_DEMO && newIssueOpen && payload && (
+        <NewIssueDialog
+          issues={payload.issues}
+          onClose={() => setNewIssueOpen(false)}
+          onCreated={(created) => void handleIssueCreated(created)}
         />
       )}
 

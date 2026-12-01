@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { BarChart3, Lock, LockOpen, Shield, X } from "lucide-react";
+import { BarChart3, Lock, LockOpen, Plus, Shield, X } from "lucide-react";
 import { IS_DEMO } from "../lib/api";
 import { assetUrl } from "../lib/assetUrl";
 import { useHeightVar } from "../lib/useHeightVar";
@@ -31,6 +31,7 @@ interface TopBarProps {
   onChangeTheme: (mode: ThemeMode) => void;
   onChangeColorTheme: (themeId: UiThemeId) => void;
   onOpenAdmin: () => void;
+  onNewIssue: () => void;
   onToggleEditMode: () => void;
   onCloseUnlockPopover: () => void;
   onLogin: (password: string) => Promise<void>;
@@ -58,6 +59,7 @@ export function TopBar({
   onChangeTheme,
   onChangeColorTheme,
   onOpenAdmin,
+  onNewIssue,
   onToggleEditMode,
   onCloseUnlockPopover,
   onLogin,
@@ -120,6 +122,18 @@ export function TopBar({
           >
             Demo · synthetic data
           </a>
+        )}
+
+        {!IS_DEMO && (
+          <button
+            type="button"
+            className="pulse-icon-btn"
+            onClick={onNewIssue}
+            title="Create an issue in GitLab"
+          >
+            <Plus size={14} aria-hidden="true" />
+            <span>New issue</span>
+          </button>
         )}
 
         {!IS_DEMO && syncStatus && (

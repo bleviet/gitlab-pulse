@@ -2,6 +2,7 @@ import type { HttpFetcher } from "../adapters.js";
 import type { RawIssue, RawLabel, RawMilestone } from "../types.js";
 import type {
   ConditionalList,
+  CreatedIssue,
   EpicSuggestion,
   EpicSuggestions,
   Expected,
@@ -20,7 +21,9 @@ import type {
   IssueNotesPage,
   IssueReaction,
   IssueSweepEntry,
+  IssueTemplateRef,
   MergeRequestSuggestion,
+  NewIssueFields,
   ReactionTarget,
   WorkItemHierarchy,
 } from "./types.js";
@@ -1182,6 +1185,43 @@ export class GitLabClient {
     });
   }
 
+  /**
+   * Creates an issue in the project. Empty text, labels and assignees and null fields are left
+   * out of the request. A refusal (400, 403, 422) is a {@link GitLabRejectionError} with GitLab's message.
+   */
+  async createIssue(projectId: number, fields: NewIssueFields): Promise<CreatedIssue> {
+    const json: JsonObject = { title: fields.title };
+    if (fields.description !== "") json.description = fields.description;
+    if (fields.labels.length > 0) json.labels = fields.labels.join(",");
+    if (fields.assignee_ids.length > 0) json.assignee_ids = fields.assignee_ids;
+    if (fields.milestone_id !== null) json.milestone_id = fields.milestone_id;
+    if (fields.due_date !== null) json.due_date = fields.due_date;
+    if (fields.weight !== null) json.weight = fields.weight;
+    const response = await this.rejecting(() =>
+      this.request("POST", `/api/v4/projects/${projectId}/issues`, { json, retry: false }),
+    );
+    const raw = await jsonObject(response);
+    return parsed(() => ({
+      id: requireInt(raw, "id"),
+      iid: requireInt(raw, "iid"),
+      project_id: requireInt(raw, "project_id"),
+      web_url: requireString(raw, "web_url"),
+    }));
+  }
+
+  /** The issue description templates of the project, from its repository's `.gitlab/issue_templates`. */
+  async listIssueTemplates(projectId: number): Promise<IssueTemplateRef[]> {
+    const rows = await this.pickerRows(`/api/v4/projects/${projectId}/templates/issues`, { per_page: PER_PAGE });
+    return parsed(() => rows.map((row) => ({ key: requireString(row, "key"), name: requireString(row, "name") })));
+  }
+
+  /** The Markdown of one issue template, by the `key` of {@link listIssueTemplates}. */
+  async getIssueTemplate(projectId: number, key: string): Promise<string> {
+    const path = `/api/v4/projects/${projectId}/templates/issues/${encodeURIComponent(key)}`;
+    const raw = await jsonObject(await this.request("GET", path, LIVE));
+    return parsed(() => requireString(raw, "content"));
+  }
+
   /** Creates a task under the issue, in the issue's project. */
   async createChildTask(projectId: number, iid: number, title: string): Promise<void> {
     const parent = await this.workItemGid(projectId, iid);
@@ -1238,9 +1278,9 @@ export class GitLabClient {
   }
 
   /** Passes GitLab's own message on for 400, 403, 409 and 422; a missing message or a bare status text ("403 Forbidden", "Forbidden") stays generic. */
-  private async rejecting(task: () => Promise<unknown>): Promise<void> {
+  private async rejecting<T>(task: () => Promise<T>): Promise<T> {
     try {
-      await task();
+      return await task();
     } catch (error) {
       if (
         error instanceof GitLabApiError &&

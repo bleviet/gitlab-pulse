@@ -63,6 +63,7 @@ describe("token rules", () => {
     ["GET", `${PROJECT}/epics?query=a`, undefined],
     ["POST", `${ISSUE}/reactions`, { name: "rocket" }],
     ["POST", `${PROJECT}/markdown`, { text: "x" }],
+    ["POST", `${PROJECT}/issues`, { title: "T" }],
     ["PUT", `${ISSUE}/assignees`, { assignee_ids: [5] }],
     ["PUT", `${ISSUE}/milestone`, { milestone_id: null }],
     ["PUT", `${ISSUE}/state`, { state_event: "close" }],
@@ -713,5 +714,105 @@ describe("validation", () => {
     await harness();
     const res = await h.request(`${ISSUE}/assignees`, { method: "POST", json: { assignee_ids: [] }, headers });
     expect(res.status).toBe(405);
+  });
+});
+
+describe("new issues and issue templates", () => {
+  const headers = { [TOKEN]: "pat" };
+  const CREATED = { id: 2001, iid: 20, project_id: 1, web_url: "https://gitlab.example.com/g/p1/-/issues/20", title: "T" };
+  const posts = () => h.gitlab.requests.filter((r) => r.method === "POST");
+
+  async function withTemplates() {
+    await harness();
+    const base = h.gitlab.override;
+    h.gitlab.override = (request) => {
+      if (request.method === "POST" && request.path === "/api/v4/projects/1/issues") return Response.json(CREATED, { status: 201 });
+      if (request.path === "/api/v4/projects/1/templates/issues") return Response.json([{ key: "Default", name: "Default" }]);
+      if (request.path === "/api/v4/projects/1/templates/issues/Bug%20report") {
+        return Response.json({ name: "Bug report", content: "## Bug" });
+      }
+      return base?.(request);
+    };
+  }
+
+  it("lists the templates and reads one, with the user's token", async () => {
+    await withTemplates();
+    const list = await h.request(`${PROJECT}/templates/issues`, { headers });
+    expect(await list.json()).toEqual([{ key: "Default", name: "Default" }]);
+    const one = await h.request(`${PROJECT}/templates/issues/Bug%20report`, { headers });
+    expect(await one.json()).toEqual({ content: "## Bug" });
+    expect(h.gitlab.requests.map((r) => r.headers.Authorization)).toEqual(["Bearer pat", "Bearer pat"]);
+  });
+
+  it("rejects a blank or too long template key without calling GitLab", async () => {
+    await withTemplates();
+    for (const key of ["%20", "x".repeat(256)]) {
+      const res = await h.request(`${PROJECT}/templates/issues/${key}`, { headers });
+      expect(res.status, key).toBe(422);
+    }
+    expect(h.gitlab.requests).toEqual([]);
+  });
+
+  it("creates an issue with trimmed title and only the fields that are set", async () => {
+    await withTemplates();
+    const minimal = await h.request(`${PROJECT}/issues`, { method: "POST", json: { title: "  New issue " }, headers });
+    expect(minimal.status).toBe(200);
+    expect(await minimal.json()).toEqual({ id: 2001, iid: 20, project_id: 1, web_url: CREATED.web_url });
+    await h.request(`${PROJECT}/issues`, {
+      method: "POST",
+      json: {
+        title: "Full",
+        description: "Text",
+        labels: ["bug", "type::feature"],
+        assignee_ids: [5],
+        milestone_id: 31,
+        due_date: "2030-05-06",
+        weight: 3,
+      },
+      headers,
+    });
+    expect(posts().map((r) => r.body)).toEqual([
+      { title: "New issue" },
+      {
+        title: "Full",
+        description: "Text",
+        labels: "bug,type::feature",
+        assignee_ids: [5],
+        milestone_id: 31,
+        due_date: "2030-05-06",
+        weight: 3,
+      },
+    ]);
+  });
+
+  it("passes GitLab's refusal on as 422 with its message", async () => {
+    await withTemplates();
+    h.gitlab.override = () => Response.json({ message: "Milestone is not a valid milestone" }, { status: 400 });
+    const res = await h.request(`${PROJECT}/issues`, { method: "POST", json: { title: "T" }, headers });
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({ detail: "Milestone is not a valid milestone" });
+  });
+
+  it.each([
+    ["no title", {}],
+    ["a blank title", { title: "   " }],
+    ["a title over 255 characters", { title: "x".repeat(256) }],
+    ["a title that is not a string", { title: 5 }],
+    ["a description that is not a string", { title: "T", description: 5 }],
+    ["a description over the limit", { title: "T", description: "x".repeat(1_048_577) }],
+    ["labels that are not a list", { title: "T", labels: "bug" }],
+    ["a label that is not a string", { title: "T", labels: [5] }],
+    ["an assignee id of zero", { title: "T", assignee_ids: [0] }],
+    ["a duplicate assignee", { title: "T", assignee_ids: [5, 5] }],
+    ["a milestone id of zero", { title: "T", milestone_id: 0 }],
+    ["an impossible due date", { title: "T", due_date: "2025-02-30" }],
+    ["an empty due date", { title: "T", due_date: "" }],
+    ["a negative weight", { title: "T", weight: -1 }],
+    ["a fractional weight", { title: "T", weight: 1.5 }],
+  ])("rejects %s with 422, without calling GitLab", async (_name, json) => {
+    await withTemplates();
+    const res = await h.request(`${PROJECT}/issues`, { method: "POST", json, headers });
+    expect(res.status).toBe(422);
+    expect(h.gitlab.requests).toEqual([]);
   });
 });

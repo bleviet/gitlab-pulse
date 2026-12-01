@@ -6,6 +6,7 @@ import type { DiscoveredProject, PulseHost, Profile } from "./host";
 import type {
   AdminJobResponse,
   AdminStatusResponse,
+  CreatedIssue,
   DashboardPayload,
   EpicSuggestions,
   GitLabUser,
@@ -16,8 +17,10 @@ import type {
   IssueMember,
   IssueMilestone,
   IssueNotesPage,
+  IssueTemplateRef,
   LinkType,
   MergeRequestSuggestion,
+  NewIssueFields,
   ProjectSyncResponse,
   ReactionTarget,
   RuleDeleteResponse,
@@ -90,6 +93,9 @@ type GitLabCalls =
   | "fetchIssueEditState"
   | "fetchProjectMembers"
   | "fetchProjectMilestones"
+  | "fetchIssueTemplates"
+  | "fetchIssueTemplate"
+  | "createIssue"
   | "fetchProjectMergeRequests"
   | "fetchGroupEpics"
   | "previewIssueMarkdown"
@@ -180,6 +186,17 @@ export type PulseTransportHandlers = Omit<PulseTransport, GitLabCalls | "subscri
     userToken?: string | null,
   ): Promise<IssueMember[]>;
   fetchProjectMilestones(projectId: number, userToken?: string | null): Promise<IssueMilestone[]>;
+  fetchIssueTemplates(projectId: number, userToken?: string | null): Promise<IssueTemplateRef[]>;
+  fetchIssueTemplate(
+    projectId: number,
+    key: string,
+    userToken?: string | null,
+  ): Promise<{ content: string }>;
+  createIssue(
+    projectId: number,
+    fields: NewIssueFields,
+    userToken?: string | null,
+  ): Promise<CreatedIssue>;
   fetchProjectMergeRequests(
     projectId: number,
     query: string,
@@ -620,6 +637,18 @@ export class VsCodeBridgeTransport implements PulseTransport {
 
   fetchProjectMilestones(projectId: number): Promise<IssueMilestone[]> {
     return this.rpc.call("fetchProjectMilestones", [projectId, getGitLabToken()]);
+  }
+
+  fetchIssueTemplates(projectId: number): Promise<IssueTemplateRef[]> {
+    return this.rpc.call("fetchIssueTemplates", [projectId, getGitLabToken()]);
+  }
+
+  fetchIssueTemplate(projectId: number, key: string): Promise<{ content: string }> {
+    return this.rpc.call("fetchIssueTemplate", [projectId, key, getGitLabToken()]);
+  }
+
+  createIssue(projectId: number, fields: NewIssueFields): Promise<CreatedIssue> {
+    return this.rpc.call("createIssue", [projectId, fields, getGitLabToken()]);
   }
 
   fetchProjectMergeRequests(projectId: number, query: string): Promise<MergeRequestSuggestion[]> {

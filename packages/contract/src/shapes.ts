@@ -264,6 +264,12 @@ export const issueEditState = obj({
   weight_available: bool,
 });
 
+/** `GET .../templates/issues` (TypeScript server only). */
+export const issueTemplateRef = obj({ key: str, name: str });
+
+/** `POST .../projects/{id}/issues`: the created issue. */
+export const createdIssue = obj({ id: int, iid: int, project_id: int, web_url: str });
+
 export const issueMilestone = obj({
   id: int,
   title: str,

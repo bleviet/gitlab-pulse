@@ -127,6 +127,31 @@ export interface IssueMilestone {
   from_group: boolean;
 }
 
+/** An issue description template of a project; `key` names it to the template endpoint. */
+export interface IssueTemplateRef {
+  key: string;
+  name: string;
+}
+
+/** The form of a new issue; empty text, labels and assignees, and null fields, are not sent to GitLab. */
+export interface NewIssueFields {
+  title: string;
+  description: string;
+  labels: string[];
+  assignee_ids: number[];
+  milestone_id: number | null;
+  due_date: string | null;
+  weight: number | null;
+}
+
+/** The issue GitLab created: `id` is its database id (the drawer's `issue=` parameter), `iid` its number in the project. */
+export interface CreatedIssue {
+  id: number;
+  iid: number;
+  project_id: number;
+  web_url: string;
+}
+
 /** An open merge request offered after a `!`. */
 export interface MergeRequestSuggestion {
   iid: number;

@@ -36,6 +36,7 @@ import {
   idList,
   issueTitle,
   linkType,
+  newIssueArg,
   notesCursor,
   optionalDate,
   optionalId,
@@ -47,6 +48,7 @@ import {
   ruleBodyArg,
   stateEvent,
   stringList,
+  templateKey,
   text,
   timestamp,
   uploadFilename,
@@ -446,6 +448,26 @@ export function createLocalHandlers(
       const pid = positiveId(projectId, "The project id");
       const gitlab = client(userToken);
       return mapped(() => gitlab.listIssueMilestones(pid));
+    },
+
+    fetchIssueTemplates: async (projectId, userToken) => {
+      const pid = positiveId(projectId, "The project id");
+      const gitlab = client(userToken);
+      return mapped(() => gitlab.listIssueTemplates(pid));
+    },
+
+    fetchIssueTemplate: async (projectId, key, userToken) => {
+      const pid = positiveId(projectId, "The project id");
+      const templateName = templateKey(key, "The template key");
+      const gitlab = client(userToken);
+      return mapped(async () => ({ content: await gitlab.getIssueTemplate(pid, templateName) }));
+    },
+
+    createIssue: async (projectId, fields, userToken) => {
+      const pid = positiveId(projectId, "The project id");
+      const checked = newIssueArg(fields);
+      const gitlab = client(userToken);
+      return mapped(() => gitlab.createIssue(pid, checked));
     },
 
     fetchProjectMergeRequests: async (projectId, query, userToken) => {

@@ -20,6 +20,7 @@ import {
   idList,
   issueTitle,
   linkType,
+  newIssueArg,
   notesCursor,
   optionalDate,
   optionalId,
@@ -31,6 +32,7 @@ import {
   ruleBodyArg,
   stateEvent,
   stringList,
+  templateKey,
   text,
   timestamp,
   uploadFilename,
@@ -375,6 +377,16 @@ export function createRemoteHandlers(options: RemoteHandlerOptions): TransportHa
       ),
     fetchProjectMilestones: (projectId, userToken) =>
       server.json(`${gitlab(projectId)}/milestones`, {}, user(userToken)),
+    fetchIssueTemplates: (projectId, userToken) =>
+      server.json(`${gitlab(projectId)}/templates/issues`, {}, user(userToken)),
+    fetchIssueTemplate: (projectId, key, userToken) =>
+      server.json(
+        `${gitlab(projectId)}/templates/issues/${encodeURIComponent(templateKey(key, "The template key"))}`,
+        {},
+        user(userToken),
+      ),
+    createIssue: (projectId, fields, userToken) =>
+      server.json(`${gitlab(projectId)}/issues`, post(newIssueArg(fields)), user(userToken)),
     fetchProjectMergeRequests: (projectId, query, userToken) =>
       server.json(
         `${gitlab(projectId)}/merge-requests?query=${encodeURIComponent(boundedText(query, "The search text", MAX_SEARCH_LENGTH))}`,

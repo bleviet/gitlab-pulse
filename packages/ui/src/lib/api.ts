@@ -1,6 +1,7 @@
 import type {
   AdminJobResponse,
   AdminStatusResponse,
+  CreatedIssue,
   DashboardPayload,
   EpicSuggestions,
   GitLabUser,
@@ -10,8 +11,10 @@ import type {
   IssueMember,
   IssueMilestone,
   IssueNotesPage,
+  IssueTemplateRef,
   LinkType,
   MergeRequestSuggestion,
+  NewIssueFields,
   ProjectSyncResponse,
   ReactionTarget,
   RuleDeleteResponse,
@@ -228,6 +231,18 @@ export function fetchProjectMembers(projectId: number, query: string): Promise<I
 
 export function fetchProjectMilestones(projectId: number): Promise<IssueMilestone[]> {
   return activeTransport.fetchProjectMilestones(projectId);
+}
+
+export function fetchIssueTemplates(projectId: number): Promise<IssueTemplateRef[]> {
+  return activeTransport.fetchIssueTemplates(projectId);
+}
+
+export function fetchIssueTemplate(projectId: number, key: string): Promise<{ content: string }> {
+  return activeTransport.fetchIssueTemplate(projectId, key);
+}
+
+export function createIssue(projectId: number, fields: NewIssueFields): Promise<CreatedIssue> {
+  return activeTransport.createIssue(projectId, fields);
 }
 
 export function fetchProjectMergeRequests(projectId: number, query: string): Promise<MergeRequestSuggestion[]> {

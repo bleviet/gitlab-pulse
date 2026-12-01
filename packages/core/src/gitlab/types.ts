@@ -182,6 +182,31 @@ export interface IssueMilestone {
   from_group: boolean;
 }
 
+/** The form of a new issue: empty text, labels and assignees are not sent; null leaves the field unset. */
+export interface NewIssueFields {
+  title: string;
+  description: string;
+  labels: string[];
+  assignee_ids: number[];
+  milestone_id: number | null;
+  due_date: string | null;
+  weight: number | null;
+}
+
+/** The issue GitLab created: `id` is its database id, `iid` its number in the project. */
+export interface CreatedIssue {
+  id: number;
+  iid: number;
+  project_id: number;
+  web_url: string;
+}
+
+/** An issue description template of a project, named by `key` in the template endpoints. */
+export interface IssueTemplateRef {
+  key: string;
+  name: string;
+}
+
 /**
  * What the issue editors need beyond `IssueDetail`: the raw Markdown source,
  * the assignee and milestone ids, the due date, the weight (paid tiers), and

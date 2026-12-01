@@ -1,6 +1,7 @@
 import type {
   AdminJobResponse,
   AdminStatusResponse,
+  CreatedIssue,
   DashboardPayload,
   GitLabUser,
   IssueConflict,
@@ -10,8 +11,10 @@ import type {
   IssueMember,
   IssueMilestone,
   IssueNotesPage,
+  IssueTemplateRef,
   LinkType,
   MergeRequestSuggestion,
+  NewIssueFields,
   EpicSuggestions,
   ReactionTarget,
   ProjectSyncResponse,
@@ -159,6 +162,10 @@ export interface PulseTransport {
   fetchIssueEditState(projectId: number, iid: number): Promise<IssueEditState>;
   fetchProjectMembers(projectId: number, query: string): Promise<IssueMember[]>;
   fetchProjectMilestones(projectId: number): Promise<IssueMilestone[]>;
+  fetchIssueTemplates(projectId: number): Promise<IssueTemplateRef[]>;
+  fetchIssueTemplate(projectId: number, key: string): Promise<{ content: string }>;
+  /** Creates an issue with the user's token; the Node server and its hosts only. */
+  createIssue(projectId: number, fields: NewIssueFields): Promise<CreatedIssue>;
   fetchProjectMergeRequests(projectId: number, query: string): Promise<MergeRequestSuggestion[]>;
   fetchGroupEpics(projectId: number, query: string): Promise<EpicSuggestions>;
   previewIssueMarkdown(projectId: number, text: string): Promise<{ html: string }>;
@@ -512,6 +519,27 @@ export class HttpTransport implements PulseTransport {
   fetchProjectMilestones(projectId: number): Promise<IssueMilestone[]> {
     return this.request<IssueMilestone[]>(`/api/gitlab/projects/${projectId}/milestones`, {
       headers: gitLabHeaders(),
+    });
+  }
+
+  fetchIssueTemplates(projectId: number): Promise<IssueTemplateRef[]> {
+    return this.request<IssueTemplateRef[]>(`/api/gitlab/projects/${projectId}/templates/issues`, {
+      headers: gitLabHeaders(),
+    });
+  }
+
+  fetchIssueTemplate(projectId: number, key: string): Promise<{ content: string }> {
+    return this.request<{ content: string }>(
+      `/api/gitlab/projects/${projectId}/templates/issues/${encodeURIComponent(key)}`,
+      { headers: gitLabHeaders() },
+    );
+  }
+
+  createIssue(projectId: number, fields: NewIssueFields): Promise<CreatedIssue> {
+    return this.request<CreatedIssue>(`/api/gitlab/projects/${projectId}/issues`, {
+      method: "POST",
+      headers: gitLabHeaders(),
+      body: JSON.stringify(fields),
     });
   }
 

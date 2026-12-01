@@ -94,6 +94,9 @@ const METHODS = {
   fetchIssueEditState: true,
   fetchProjectMembers: true,
   fetchProjectMilestones: true,
+  fetchIssueTemplates: true,
+  fetchIssueTemplate: true,
+  createIssue: true,
   fetchProjectMergeRequests: true,
   fetchGroupEpics: true,
   previewIssueMarkdown: true,
@@ -377,6 +380,16 @@ const importText = async (t: PulseTransport): Promise<string> =>
   (await t.fetchRuleText(OPS)).text
     .replace(/^team:.*$/m, 'team: "Imported Team"')
     .replace(/^project_ids:\n(- \d+\n)+/m, "project_ids:\n- 102\n");
+
+const NEW_ISSUE = {
+  title: "Conformance issue",
+  description: "Text",
+  labels: ["frontend"],
+  assignee_ids: [3],
+  milestone_id: 5001,
+  due_date: "2030-05-06",
+  weight: null,
+};
 
 const BLANK_COMMENT = /Comment body must not be blank\./;
 
@@ -1014,6 +1027,45 @@ const CASES: Case[] = [
     title: "passes through GitLab's 404",
     call: (t) => t.fetchProjectLabels(998),
     expect: { status: 404, message: NOT_FOUND_GITLAB },
+  },
+
+  {
+    method: "fetchIssueTemplates",
+    title: "lists the project's issue templates",
+    call: (t) => t.fetchIssueTemplates(99),
+    expect: "ok",
+  },
+  {
+    method: "fetchIssueTemplates",
+    title: "serves a tracked project with the server token when the user has none",
+    token: null,
+    call: (t) => t.fetchIssueTemplates(99),
+    expect: "ok",
+    local: { reason: LOCAL_NO_SERVER_TOKEN, expected: () => fail(401, NEED_TOKEN) },
+  },
+  {
+    method: "fetchIssueTemplates",
+    title: "passes through GitLab's 404 for an unknown project",
+    call: (t) => t.fetchIssueTemplates(998),
+    expect: { status: 404, message: NOT_FOUND_GITLAB },
+  },
+  {
+    method: "fetchIssueTemplate",
+    title: "returns the content of a template whose key has a space",
+    call: (t) => t.fetchIssueTemplate(99, "Bug report"),
+    expect: "ok",
+  },
+  {
+    method: "fetchIssueTemplate",
+    title: "passes through GitLab's 404 for an unknown template",
+    call: (t) => t.fetchIssueTemplate(99, "Nope"),
+    expect: { status: 404, message: NOT_FOUND_GITLAB },
+  },
+  {
+    method: "fetchIssueTemplate",
+    title: "answers 422 for a blank key",
+    call: (t) => t.fetchIssueTemplate(99, "  "),
+    expect: { status: 422 },
   },
 
   // -- GitLab: writes
@@ -1714,6 +1766,43 @@ const CASES: Case[] = [
     call: (t) => t.createChildTask(99, 3, "Conformance task"),
     expect: "ok",
     local: serverWriteFlag(),
+  },
+  {
+    method: "createIssue",
+    title: "answers 401 without a user token",
+    token: null,
+    call: (t) => t.createIssue(99, NEW_ISSUE),
+    expect: { status: 401, message: NEED_TOKEN },
+  },
+  {
+    method: "createIssue",
+    title: "answers 422 for a blank title",
+    call: (t) => t.createIssue(99, { ...NEW_ISSUE, title: "   " }),
+    expect: { status: 422 },
+  },
+  {
+    method: "createIssue",
+    title: "answers 422 for a title over 255 characters",
+    call: (t) => t.createIssue(99, { ...NEW_ISSUE, title: "x".repeat(256) }),
+    expect: { status: 422 },
+  },
+  {
+    method: "createIssue",
+    title: "shows GitLab's refusal as a 422 with its message",
+    call: (t) => t.createIssue(99, { ...NEW_ISSUE, milestone_id: 987654 }),
+    expect: { status: 422, message: "Milestone is not a valid milestone" },
+  },
+  {
+    method: "createIssue",
+    title: "passes through GitLab's 404 for an unknown project",
+    call: (t) => t.createIssue(998, NEW_ISSUE),
+    expect: { status: 404, message: NOT_FOUND_GITLAB },
+  },
+  {
+    method: "createIssue",
+    title: "creates the issue",
+    call: (t) => t.createIssue(99, NEW_ISSUE),
+    expect: "ok",
   },
   {
     method: "updateIssueDescription",

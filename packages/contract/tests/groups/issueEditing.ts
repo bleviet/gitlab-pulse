@@ -4,7 +4,18 @@ import { USER_TOKEN } from "../../src/dataset.js";
 import { asObject, expectDetail, expectReply } from "../../src/context.js";
 import type { Ctx } from "../../src/context.js";
 import type { IssuePatch } from "../../src/mockGitLab.js";
-import { arr, issueDetail, issueEditState, issueMember, issueMilestone, obj, str, validationError } from "../../src/shapes.js";
+import {
+  arr,
+  createdIssue,
+  issueDetail,
+  issueEditState,
+  issueMember,
+  issueMilestone,
+  issueTemplateRef,
+  obj,
+  str,
+  validationError,
+} from "../../src/shapes.js";
 
 const TOKEN = "X-GitLab-Token";
 const user = { [TOKEN]: USER_TOKEN };
@@ -91,6 +102,7 @@ export function issueEditing(ctx: () => Ctx): void {
         ["GET", `${PROJECT}/epics?query=a`, undefined],
         ["POST", `${ISSUE}/reactions`, { name: "thumbsup" }],
         ["POST", `${PROJECT}/markdown`, { text: "x" }],
+        ["POST", `${PROJECT}/issues`, { title: "x" }],
         ["PUT", `${ISSUE}/assignees`, { assignee_ids: [2] }],
         ["PUT", `${ISSUE}/milestone`, { milestone_id: null }],
         ["PUT", `${ISSUE}/state`, { state_event: "close" }],
@@ -139,6 +151,78 @@ export function issueEditing(ctx: () => Ctx): void {
       const free = await anon.get(`${PROJECT}/issues/1/edit`, { headers: user });
       expectReply(free, 200, issueEditState);
       expect(asObject(free.json)).toMatchObject({ weight: null, weight_available: false });
+    });
+
+    it("lists the project's issue templates and reads one by its key", async () => {
+      const { anon, mock } = ctx();
+      const list = await anon.get(`${PROJECT}/templates/issues`, { headers: user });
+      expectReply(list, 200, arr(issueTemplateRef));
+      expect(list.json).toEqual([
+        { key: "Bug report", name: "Bug report" },
+        { key: "Default", name: "Default" },
+      ]);
+      const one = await anon.get(`${PROJECT}/templates/issues/Bug%20report`, { headers: user });
+      expectReply(one, 200, obj({ content: str }));
+      expect(asObject(one.json).content).toBe(mock.project(99).issueTemplates[0]?.content);
+      expectDetail(await anon.get(`${PROJECT}/templates/issues/Nope`, { headers: user }), 404, "Not found in GitLab.");
+    });
+
+    it("creates an issue with the user's token and sends only the fields that are set", async () => {
+      const { anon, mock } = ctx();
+      const before = mock.project(99).issues.length;
+      const since = mock.requests.length;
+      const minimal = await anon.post(`${PROJECT}/issues`, { title: "  Contract issue " }, { headers: user });
+      expectReply(minimal, 200, createdIssue);
+      const full = await anon.post(
+        `${PROJECT}/issues`,
+        {
+          title: "Full contract issue",
+          description: "Text",
+          labels: ["frontend", "type::bug"],
+          assignee_ids: [3],
+          milestone_id: 5001,
+          due_date: "2030-05-06",
+          weight: null,
+        },
+        { headers: user },
+      );
+      expectReply(full, 200, createdIssue);
+      const created = mock.project(99).issues.slice(before);
+      try {
+        expect(created.map((i) => [i.iid, i.title, i.labels, i.milestoneId, i.dueDate])).toEqual([
+          [asObject(minimal.json).iid, "Contract issue", [], null, null],
+          [asObject(full.json).iid, "Full contract issue", ["frontend", "type::bug"], 5001, "2030-05-06"],
+        ]);
+        expect(asObject(full.json).project_id).toBe(99);
+        const posts = mock.requests.slice(since).filter((r) => r.method === "POST");
+        expect(posts.map((r) => [r.token, r.body])).toEqual([
+          [USER_TOKEN, { title: "Contract issue" }],
+          [
+            USER_TOKEN,
+            {
+              title: "Full contract issue",
+              description: "Text",
+              labels: "frontend,type::bug",
+              assignee_ids: [3],
+              milestone_id: 5001,
+              due_date: "2030-05-06",
+            },
+          ],
+        ]);
+      } finally {
+        for (const issue of created) mock.deleteIssue(99, issue.iid);
+      }
+    });
+
+    it("shows GitLab's refusal of a new issue as a 422 with its message", async () => {
+      const { anon, mock } = ctx();
+      const before = mock.project(99).issues.length;
+      expectDetail(
+        await anon.post(`${PROJECT}/issues`, { title: "x", milestone_id: 987654 }, { headers: user }),
+        422,
+        "Milestone is not a valid milestone",
+      );
+      expect(mock.project(99).issues).toHaveLength(before);
     });
 
     it("closes and reopens the issue, sets and clears the due date and weight, and returns the refreshed detail", async () => {
@@ -420,6 +504,15 @@ export function issueEditing(ctx: () => Ctx): void {
         ["PUT", `${ISSUE}/description`, { description: "x" }],
         ["PUT", `${ISSUE}/description`, { description: "x", updated_at: "yesterday" }],
         ["POST", `${PROJECT}/markdown`, {}],
+        ["POST", `${PROJECT}/issues`, {}],
+        ["POST", `${PROJECT}/issues`, { title: "  " }],
+        ["POST", `${PROJECT}/issues`, { title: "x".repeat(256) }],
+        ["POST", `${PROJECT}/issues`, { title: "x", description: 5 }],
+        ["POST", `${PROJECT}/issues`, { title: "x", labels: "bug" }],
+        ["POST", `${PROJECT}/issues`, { title: "x", assignee_ids: [0] }],
+        ["POST", `${PROJECT}/issues`, { title: "x", milestone_id: 0 }],
+        ["POST", `${PROJECT}/issues`, { title: "x", due_date: "2025-02-30" }],
+        ["POST", `${PROJECT}/issues`, { title: "x", weight: -1 }],
         ["POST", `${ISSUE}/discussions/short/notes`, { body: "x" }],
         ["POST", `${ISSUE}/discussions/${"A".repeat(40)}/notes`, { body: "x" }],
         ["POST", `${ISSUE}/discussions/${"0".repeat(40)}/notes`, { body: "  " }],

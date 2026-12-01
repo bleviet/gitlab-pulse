@@ -131,6 +131,13 @@ export interface MockLabel {
   description: string | null;
 }
 
+/** An issue description template of the project repository, served by the templates API. */
+export interface MockIssueTemplate {
+  key: string;
+  name: string;
+  content: string;
+}
+
 export interface MockUpload {
   secret: string;
   filename: string;
@@ -163,6 +170,7 @@ export interface MockProject {
   mergeRequests: MockMergeRequest[];
   milestones: MockMilestone[];
   labels: MockLabel[];
+  issueTemplates: MockIssueTemplate[];
   uploads: MockUpload[];
 }
 
@@ -566,6 +574,10 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
       labelDef(9018, "project::B", "#2980b9"),
       labelDef(9019, "frontend", "#ecf0f1", "#333333"),
     ],
+    issueTemplates: [
+      { key: "Bug report", name: "Bug report", content: "## Summary\n\n## Steps to reproduce\n" },
+      { key: "Default", name: "Default", content: "## Description\n\nDescribe the issue." },
+    ],
     uploads: [
       { secret: SECRETS.png, filename: "screen.png", content: PNG_BYTES, contentType: "application/octet-stream" },
       { secret: SECRETS.png, filename: "my pic.png", content: PNG_BYTES, contentType: "application/octet-stream" },
@@ -745,6 +757,7 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
       labelDef(9103, "priority::1", "#aa0000"),
       labelDef(9104, "backend", "#444444"),
     ],
+    issueTemplates: [],
     uploads: [],
   };
 
@@ -767,6 +780,7 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
     mergeRequests: [],
     milestones: [],
     labels: [labelDef(9301, "type::epic", "#8e44ad")],
+    issueTemplates: [],
     uploads: [],
   };
 
@@ -782,6 +796,7 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
     mergeRequests: [],
     milestones: [],
     labels: [],
+    issueTemplates: [],
     uploads: [],
   });
 

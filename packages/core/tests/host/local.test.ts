@@ -700,6 +700,100 @@ describe("local handlers: issue editing", () => {
     await expect(handlers.fetchProjectMilestones(1)).rejects.toMatchObject({ status: 502 });
   });
 
+  describe("new issues and templates", () => {
+    const CREATED = { id: 2100, iid: 100, project_id: 1, web_url: "https://gitlab.example.com/g/p1/-/issues/100" };
+    const FIELDS = {
+      title: "  New issue ",
+      description: "Text",
+      labels: ["bug"],
+      assignee_ids: [5],
+      milestone_id: 31,
+      due_date: "2030-05-06",
+      weight: 2,
+    };
+    const posts = () => gitlab.requests.filter((r) => r.method === "POST");
+
+    beforeEach(() => {
+      const base = gitlab.override;
+      gitlab.override = (request) => {
+        if (request.method === "POST" && request.path === "/api/v4/projects/1/issues") return json(CREATED, 201);
+        if (request.path === "/api/v4/projects/1/templates/issues") return json([{ key: "Default", name: "Default" }]);
+        if (request.path === "/api/v4/projects/1/templates/issues/Bug%20report") return json({ name: "Bug report", content: "## Bug" });
+        return base?.(request);
+      };
+    });
+
+    it("reads the templates and one template with the token precedence", async () => {
+      expect(await handlers.fetchIssueTemplates(1, "webview-pat")).toEqual([{ key: "Default", name: "Default" }]);
+      expect(await handlers.fetchIssueTemplate(1, "Bug report")).toEqual({ content: "## Bug" });
+      expect(gitlab.requests.map((r) => r.headers.Authorization)).toEqual(["Bearer webview-pat", "Bearer profile-pat"]);
+    });
+
+    it("creates an issue from checked fields and returns the ids and URL", async () => {
+      expect(await handlers.createIssue(1, FIELDS)).toEqual(CREATED);
+      await handlers.createIssue(1, { title: "Only a title" } as never);
+
+      expect(posts().map((r) => r.body)).toEqual([
+        {
+          title: "New issue",
+          description: "Text",
+          labels: "bug",
+          assignee_ids: [5],
+          milestone_id: 31,
+          due_date: "2030-05-06",
+          weight: 2,
+        },
+        { title: "Only a title" },
+      ]);
+    });
+
+    it("passes GitLab's refusal on with its message", async () => {
+      gitlab.override = () => json({ message: "Milestone is not a valid milestone" }, 400);
+      await expect(handlers.createIssue(1, FIELDS)).rejects.toMatchObject({
+        status: 422,
+        message: "Milestone is not a valid milestone",
+      });
+    });
+
+    it("requires a token and validates every argument before any request", async () => {
+      const tokenless = createLocalHandlers(engine, { token: null });
+      await expect(tokenless.createIssue(1, FIELDS)).rejects.toMatchObject({ status: 401 });
+      await expect(tokenless.fetchIssueTemplates(1)).rejects.toMatchObject({ status: 401 });
+      await expect(tokenless.fetchIssueTemplate(1, "Default")).rejects.toMatchObject({ status: 401 });
+
+      const bad = [
+        handlers.createIssue(0, FIELDS),
+        handlers.createIssue(1, null as never),
+        handlers.createIssue(1, [] as never),
+        handlers.createIssue(1, {} as never),
+        handlers.createIssue(1, { ...FIELDS, title: "   " }),
+        handlers.createIssue(1, { ...FIELDS, title: "x".repeat(256) }),
+        handlers.createIssue(1, { ...FIELDS, title: 5 as never }),
+        handlers.createIssue(1, { ...FIELDS, description: 5 as never }),
+        handlers.createIssue(1, { ...FIELDS, description: "x".repeat(1_048_577) }),
+        handlers.createIssue(1, { ...FIELDS, labels: "bug" as never }),
+        handlers.createIssue(1, { ...FIELDS, labels: [5 as never] }),
+        handlers.createIssue(1, { ...FIELDS, assignee_ids: [0] }),
+        handlers.createIssue(1, { ...FIELDS, assignee_ids: [5, 5] }),
+        handlers.createIssue(1, { ...FIELDS, assignee_ids: Array.from({ length: 101 }, (_, i) => i + 1) }),
+        handlers.createIssue(1, { ...FIELDS, milestone_id: 0 }),
+        handlers.createIssue(1, { ...FIELDS, due_date: "2025-02-30" }),
+        handlers.createIssue(1, { ...FIELDS, due_date: "" }),
+        handlers.createIssue(1, { ...FIELDS, weight: -1 }),
+        handlers.createIssue(1, { ...FIELDS, weight: 1.5 }),
+        handlers.fetchIssueTemplates(0),
+        handlers.fetchIssueTemplate(1, "  "),
+        handlers.fetchIssueTemplate(1, "x".repeat(256)),
+        handlers.fetchIssueTemplate(1, 5 as never),
+        handlers.fetchIssueTemplate(0, "Default"),
+      ];
+      for (const result of await Promise.allSettled(bad)) {
+        expect(result).toMatchObject({ status: "rejected", reason: { status: 422 } });
+      }
+      expect(gitlab.requests).toEqual([]);
+    });
+  });
+
   it("requires a token", async () => {
     const tokenless = createLocalHandlers(engine, { token: null });
     await expect(tokenless.updateIssueAssignees(1, 2, [5])).rejects.toMatchObject({ status: 401 });

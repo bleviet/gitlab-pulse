@@ -956,7 +956,7 @@ interface GitLabHtmlProps {
   ariaLabel?: string;
 }
 
-function GitLabHtml({
+export function GitLabHtml({
   html,
   baseUrl,
   projectId,
