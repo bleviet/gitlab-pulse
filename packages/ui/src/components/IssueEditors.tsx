@@ -1,4 +1,6 @@
 import {
+  createContext,
+  useContext,
   useEffect,
   useId,
   useMemo,
@@ -16,6 +18,7 @@ import {
 } from "../lib/api";
 import { clearDraft, loadDescriptionDraft, saveDescriptionDraft } from "../lib/drafts";
 import type {
+  GitLabUser,
   IssueConflict,
   IssueEditState,
   IssueItem,
@@ -23,6 +26,7 @@ import type {
   IssueMilestone,
   LinkType,
 } from "../lib/types";
+import { MarkdownToolbar } from "./MarkdownToolbar";
 import { ReferenceTextarea } from "./ReferenceTextarea";
 
 function errorMessage(err: unknown, fallback: string): string {
@@ -30,6 +34,23 @@ function errorMessage(err: unknown, fallback: string): string {
 }
 
 const SEARCH_DELAY_MS = 250;
+const DEFAULT_MARKDOWN_DOCS = "https://docs.gitlab.com/ee/user/markdown.html";
+
+/**
+ * The Markdown help of the GitLab instance the drawer shows, which `MarkdownField` links to. A user's web
+ * URL is the instance's base URL (relative root included) plus `/<username>`, so the first user that has
+ * one gives the base; without one it is GitLab's public documentation.
+ */
+export function markdownHelpUrl(users: readonly (GitLabUser | null)[]): string {
+  for (const user of users) {
+    if (!user?.web_url || !/^https?:\/\//.test(user.web_url)) continue;
+    const suffix = `/${user.username}`;
+    if (user.web_url.endsWith(suffix)) return `${user.web_url.slice(0, -suffix.length)}/help/user/markdown`;
+  }
+  return DEFAULT_MARKDOWN_DOCS;
+}
+
+export const MarkdownHelpContext = createContext(DEFAULT_MARKDOWN_DOCS);
 
 /** What GitLab has now, for "Changed in GitLab to ... since you opened this." */
 function describeConflict(conflict: IssueConflict): string {
@@ -913,6 +934,8 @@ export function MarkdownField({
 }: MarkdownFieldProps) {
   const [mode, setMode] = useState<"edit" | "preview">("edit");
   const [preview, setPreview] = useState<PreviewState>({ status: "idle" });
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const docsUrl = useContext(MarkdownHelpContext);
 
   useEffect(() => {
     if (mode !== "preview") return;
@@ -938,16 +961,20 @@ export function MarkdownField({
 
   return (
     <>
-      <div className="pulse-segmented compact" role="group" aria-label={`${label} view`}>
-        <button type="button" aria-pressed={mode === "edit"} onClick={() => setMode("edit")}>
-          Edit
-        </button>
-        <button type="button" aria-pressed={mode === "preview"} onClick={() => setMode("preview")}>
-          Preview
-        </button>
+      <div className="markdown-field-head">
+        <div className="pulse-segmented compact" role="group" aria-label={`${label} view`}>
+          <button type="button" aria-pressed={mode === "edit"} onClick={() => setMode("edit")}>
+            Edit
+          </button>
+          <button type="button" aria-pressed={mode === "preview"} onClick={() => setMode("preview")}>
+            Preview
+          </button>
+        </div>
+        <MarkdownToolbar textareaRef={textareaRef} disabled={mode === "preview"} label={label} />
       </div>
       {mode === "edit" ? (
         <ReferenceTextarea
+          textareaRef={textareaRef}
           className={className}
           rows={rows}
           aria-label={label}
@@ -969,6 +996,13 @@ export function MarkdownField({
           )}
           {preview.status === "ready" && renderPreview(preview.html)}
         </div>
+      )}
+      {mode === "edit" && (
+        <p className="issue-drawer-dim markdown-field-foot">
+          <a href={docsUrl} target="_blank" rel="noopener noreferrer" className="issue-drawer-link">
+            Markdown supported
+          </a>
+        </p>
       )}
     </>
   );

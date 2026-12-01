@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { IssueSearchInput } from "../../components/IssueSearchInput";
 import { ReferenceTextarea } from "../../components/ReferenceTextarea";
 import {
   fetchGroupEpics,
@@ -393,5 +394,166 @@ describe("ReferenceTextarea", () => {
 
     await waitFor(() => expect(fetchProjectMembers).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+});
+
+describe("ReferenceTextarea formatting keys", () => {
+  function typeAt(text: string, caret = text.length): HTMLTextAreaElement {
+    const textarea = type(text);
+    textarea.setSelectionRange(caret, caret);
+    return textarea;
+  }
+
+  it("applies the toolbar shortcuts with Ctrl or Cmd and prevents the browser's own", () => {
+    render(<Harness />);
+    const textarea = typeAt("word");
+    textarea.setSelectionRange(0, 4);
+
+    expect(fireEvent.keyDown(textarea, { key: "b", ctrlKey: true })).toBe(false);
+    expect(textarea.value).toBe("**word**");
+
+    textarea.setSelectionRange(2, 6);
+    fireEvent.keyDown(textarea, { key: "I", metaKey: true });
+    expect(textarea.value).toBe("**_word_**");
+
+    textarea.setSelectionRange(3, 7);
+    fireEvent.keyDown(textarea, { key: "k", ctrlKey: true });
+    expect(textarea.value).toBe("**_[word](url)_**");
+  });
+
+  it.each([
+    ["x", "KeyX", "~~word~~"],
+    ["&", "Digit7", "1. word"],
+    ["*", "Digit8", "- word"],
+    ["(", "Digit9", "- [ ] word"],
+  ])("applies Ctrl+Shift+%s", (key, code, expected) => {
+    render(<Harness />);
+    const textarea = typeAt("word");
+    textarea.setSelectionRange(0, 4);
+
+    fireEvent.keyDown(textarea, { key, code, ctrlKey: true, shiftKey: true });
+
+    expect(textarea.value).toBe(expected);
+  });
+
+  it("leaves other Ctrl combinations to the browser", () => {
+    render(<Harness />);
+    const textarea = typeAt("word");
+
+    expect(fireEvent.keyDown(textarea, { key: "z", ctrlKey: true })).toBe(true);
+    expect(fireEvent.keyDown(textarea, { key: "b", ctrlKey: true, altKey: true })).toBe(true);
+    expect(textarea.value).toBe("word");
+  });
+
+  it("continues a list on Enter and ends it on an empty item", () => {
+    render(<Harness />);
+    const textarea = typeAt("- one");
+
+    expect(fireEvent.keyDown(textarea, { key: "Enter" })).toBe(false);
+    expect(textarea.value).toBe("- one\n- ");
+    expect(textarea.selectionStart).toBe("- one\n- ".length);
+
+    fireEvent.keyDown(textarea, { key: "Enter" });
+    expect(textarea.value).toBe("- one\n");
+  });
+
+  it("keeps the default Enter outside a list and on Shift+Enter", () => {
+    render(<Harness />);
+    const textarea = typeAt("plain");
+    expect(fireEvent.keyDown(textarea, { key: "Enter" })).toBe(true);
+
+    const list = typeAt("- one");
+    expect(fireEvent.keyDown(list, { key: "Enter", shiftKey: true })).toBe(true);
+    expect(list.value).toBe("- one");
+  });
+
+  it("indents a list item on Tab and outdents it on Shift+Tab", () => {
+    render(<Harness />);
+    const textarea = typeAt("- a\n- b");
+
+    expect(fireEvent.keyDown(textarea, { key: "Tab" })).toBe(false);
+    expect(textarea.value).toBe("- a\n  - b");
+
+    expect(fireEvent.keyDown(textarea, { key: "Tab", shiftKey: true })).toBe(false);
+    expect(textarea.value).toBe("- a\n- b");
+  });
+
+  it("does not trap Tab outside a list", () => {
+    render(<Harness />);
+    const textarea = typeAt("plain text");
+
+    expect(fireEvent.keyDown(textarea, { key: "Tab" })).toBe(true);
+    expect(fireEvent.keyDown(textarea, { key: "Tab", shiftKey: true })).toBe(true);
+    expect(textarea.value).toBe("plain text");
+  });
+
+  it("still inserts the highlighted suggestion on Enter and Tab inside a list item", async () => {
+    vi.mocked(fetchProjectMembers).mockResolvedValue([MARK]);
+    render(<Harness />);
+    const textarea = typeAt("- hi @ma");
+    await screen.findByRole("option", { name: /Mark Twain/ });
+
+    fireEvent.keyDown(textarea, { key: "Enter" });
+    expect(textarea.value).toBe("- hi @mark ");
+
+    type("- a\n- b @ma");
+    await screen.findByRole("option", { name: /Mark Twain/ });
+    fireEvent.keyDown(textarea, { key: "Tab" });
+    expect(textarea.value).toBe("- a\n- b @mark ");
+  });
+
+  it("still submits on Ctrl/Cmd+Enter inside a list item", () => {
+    const onSubmitShortcut = vi.fn();
+    render(<Harness onSubmitShortcut={onSubmitShortcut} />);
+    const textarea = typeAt("- one");
+
+    fireEvent.keyDown(textarea, { key: "Enter", ctrlKey: true });
+    fireEvent.keyDown(textarea, { key: "Enter", metaKey: true });
+
+    expect(onSubmitShortcut).toHaveBeenCalledTimes(2);
+    expect(textarea.value).toBe("- one");
+  });
+
+  it("ignores the formatting keys while an IME composition is active", () => {
+    render(<Harness />);
+    const textarea = typeAt("- one");
+
+    expect(fireEvent.keyDown(textarea, { key: "Enter", keyCode: 229 })).toBe(true);
+    expect(fireEvent.keyDown(textarea, { key: "b", ctrlKey: true, keyCode: 229 })).toBe(true);
+    expect(textarea.value).toBe("- one");
+  });
+
+  it("turns a pasted URL over a selection into a link and pastes anything else as usual", () => {
+    render(<Harness />);
+    const textarea = typeAt("see docs");
+    textarea.setSelectionRange(4, 8);
+
+    const url = { clipboardData: { getData: () => "https://x.test/a" } };
+    expect(fireEvent.paste(textarea, url)).toBe(false);
+    expect(textarea.value).toBe("see [docs](https://x.test/a)");
+
+    textarea.setSelectionRange(0, 3);
+    expect(fireEvent.paste(textarea, { clipboardData: { getData: () => "plain" } })).toBe(true);
+    textarea.setSelectionRange(8, 8);
+    expect(fireEvent.paste(textarea, url)).toBe(true);
+  });
+
+  it("keeps Ctrl+K for the link, while elsewhere it still focuses the issue search", () => {
+    render(
+      <>
+        <IssueSearchInput value="" onChange={() => {}} />
+        <Harness />
+      </>,
+    );
+    const search = screen.getByRole("textbox", { name: "Search issues" });
+    const textarea = typeAt("word");
+    textarea.setSelectionRange(0, 4);
+
+    fireEvent.keyDown(textarea, { key: "k", ctrlKey: true });
+    expect(textarea.value).toBe("[word](url)");
+    expect(search).not.toHaveFocus();
+
+    fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
+    expect(search).toHaveFocus();
   });
 });

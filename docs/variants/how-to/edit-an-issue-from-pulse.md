@@ -210,6 +210,36 @@ namespace instead of a group, GitLab refuses the epic list; Pulse then shows no
 suggestions and does not ask again until you reload the page or connect your
 own token.
 
+### Formatting
+
+The comment, reply, edit and description boxes have a toolbar above the text
+box, next to the Edit and Preview switch. It edits the Markdown text; there is no
+rich-text mode, so what you type is what is sent to GitLab. The buttons are
+Text style (Normal text, Heading 1 to 4), Bold, Italic, Strikethrough, Quote,
+Code (a fenced block for a selection over several lines), Link, Bulleted, Numbered
+and Task list, Table, Quick action (inserts `/` on an empty line, or on a new line
+below the current one, and opens the quick action list), and a `+` menu with Horizontal rule, Collapsible section and
+Mermaid diagram. A button applies to the selection or the line the caret is on,
+and pressing it again on formatted text removes the formatting. The toolbar is
+one Tab stop; use Left and Right to move between the buttons. It is disabled
+while the preview is shown.
+
+| Keys (Cmd on macOS) | Does |
+|---|---|
+| Ctrl+B, Ctrl+I | Bold, italic |
+| Ctrl+K | Link: `[selection](url)` with `url` selected |
+| Ctrl+Shift+X | Strikethrough |
+| Ctrl+Shift+7, 8, 9 | Numbered, bulleted, task list |
+| Enter in a list or quote | Continues it; on an empty item it ends the list |
+| Tab, Shift+Tab in a list | Nests or un-nests the item (elsewhere Tab moves focus) |
+| Paste a URL over selected text | `[selection](url)` |
+
+The edits keep the browser's undo, so Ctrl+Z reverts a toolbar action. Ctrl+K
+inserts a link here instead of focusing the issue search. Under the box,
+**Markdown supported** links to the Markdown help of the GitLab instance, found
+from the web address of the issue's author or assignees (GitLab's public
+documentation when none has one).
+
 ### Older activity
 
 Pulse loads the newest 100 comments and system notes. When there are earlier

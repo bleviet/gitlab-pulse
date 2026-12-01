@@ -4122,9 +4122,102 @@ textarea.issue-drawer-input {
   justify-content: flex-end;
 }
 
-.issue-drawer-comment .pulse-segmented,
-.issue-edit-panel .pulse-segmented {
+.issue-edit-panel > .pulse-segmented {
   align-self: flex-start;
+}
+
+.markdown-field-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.6rem;
+}
+
+.markdown-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+
+.markdown-toolbar-menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.markdown-toolbar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: all 0.15s var(--ease);
+}
+
+.markdown-toolbar-btn:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--heading);
+}
+
+.markdown-toolbar-btn[aria-expanded="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--heading);
+}
+
+.markdown-toolbar-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.markdown-toolbar-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 5;
+  min-width: 10rem;
+  list-style: none;
+  margin: 0;
+  padding: 0.25rem;
+  background: var(--bg-card);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow);
+}
+
+.markdown-toolbar-option {
+  display: block;
+  width: 100%;
+  padding: 0.3rem 0.5rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.82rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.markdown-toolbar-option:hover,
+.markdown-toolbar-option:focus-visible {
+  background: var(--accent-soft);
+  color: var(--heading);
+}
+
+.markdown-field-foot {
+  font-size: 0.7rem;
+}
+
+.markdown-field-foot .issue-drawer-link {
+  color: inherit;
 }
 
 .issue-description-input {

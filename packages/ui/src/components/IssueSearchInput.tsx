@@ -18,6 +18,8 @@ export function IssueSearchInput({ value, onChange }: IssueSearchInputProps) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        // Ctrl/Cmd+K inserts a link in a Markdown field.
+        if (event.target instanceof Element && event.target.closest("[data-markdown-editor]")) return;
         event.preventDefault();
         inputRef.current?.focus();
         inputRef.current?.select();

@@ -110,6 +110,8 @@ import {
   DescriptionEditor,
   DueDateEditor,
   MarkdownField,
+  MarkdownHelpContext,
+  markdownHelpUrl,
   MilestonePicker,
   NoteForm,
   TitleEditor,
@@ -1772,6 +1774,10 @@ function IssueGitLab({
   }, [issue.project_id, issue.iid, token, reloads, onServerWriteChange]);
 
   const detail = state.status === "loaded" ? state.detail : null;
+  const helpUrl = useMemo(
+    () => markdownHelpUrl([detail?.author ?? null, ...(detail?.assignees ?? []), ...(detail?.participants ?? [])]),
+    [detail],
+  );
   const detailRef = useRef(detail);
   detailRef.current = detail;
   const { canWrite } = account;
@@ -2423,6 +2429,7 @@ function IssueGitLab({
   ) : null;
 
   return (
+    <MarkdownHelpContext.Provider value={helpUrl}>
     <DrawerLayout banner={staleBar} sidebar={<>{pulse}{attributes}</>}>
       {detail && (
         <div className="issue-drawer-section">
@@ -2541,6 +2548,7 @@ function IssueGitLab({
         )}
       </section>
     </DrawerLayout>
+    </MarkdownHelpContext.Provider>
   );
 }
 

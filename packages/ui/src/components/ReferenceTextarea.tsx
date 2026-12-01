@@ -5,8 +5,10 @@ import {
   useMemo,
   useRef,
   useState,
+  type ClipboardEvent,
   type CSSProperties,
   type KeyboardEvent,
+  type RefObject,
 } from "react";
 import {
   fetchGroupEpics,
@@ -15,7 +17,9 @@ import {
   fetchProjectMergeRequests,
   fetchProjectMilestones,
 } from "../lib/api";
+import { applyEdit, applyFormat, readEditState } from "../lib/applyEdit";
 import { getGitLabToken } from "../lib/gitlabToken";
+import { continueList, indent, pasteUrl, type FormatAction } from "../lib/markdownEdit";
 import {
   applyReference,
   filterQuickActions,
@@ -44,6 +48,17 @@ const projectsWithoutEpics = new Set<string>();
 function epicsKey(projectId: number): string {
   return `${projectId}:${getGitLabToken() ? "user" : "default"}`;
 }
+
+/** Ctrl/Cmd+key shortcuts of the formatting toolbar, by `key`. */
+const KEY_SHORTCUTS: Readonly<Record<string, FormatAction>> = { b: "bold", i: "italic", k: "link" };
+/** Ctrl/Cmd+Shift+key shortcuts, by `code`, which does not change with the Shift key or the layout. */
+const SHIFT_SHORTCUTS: Readonly<Record<string, FormatAction>> = {
+  KeyX: "strike",
+  Digit7: "numbered",
+  Digit8: "bullet",
+  Digit9: "task",
+};
+
 /** The list's max-height in `global.css` plus its gap to the field. */
 const LIST_HEIGHT = 250;
 
@@ -68,6 +83,8 @@ interface ReferenceTextareaProps {
   issues: IssueItem[];
   /** Called on Ctrl/Cmd+Enter. */
   onSubmitShortcut?: () => void;
+  /** Reaches the textarea from outside, for the formatting toolbar. */
+  textareaRef?: RefObject<HTMLTextAreaElement | null>;
 }
 
 /** GitLab puts "Draft: " in the title of a draft merge request; the marker is shown even when an old GitLab does not. */
@@ -95,9 +112,11 @@ export function ReferenceTextarea({
   projectId,
   issues,
   onSubmitShortcut,
+  textareaRef: sharedRef,
 }: ReferenceTextareaProps) {
   const listId = useId();
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const ownRef = useRef<HTMLTextAreaElement>(null);
+  const textareaRef = sharedRef ?? ownRef;
   const pendingCaret = useRef<number | null>(null);
   const [trigger, setTrigger] = useState<ReferenceTrigger | null>(null);
   const [dismissedStart, setDismissedStart] = useState<number | null>(null);
@@ -302,6 +321,35 @@ export function ReferenceTextarea({
     onChange(result.text);
   };
 
+  /** The formatting shortcuts, list continuation and list indentation; true when the key was one of them. */
+  const formatKey = (e: KeyboardEvent<HTMLTextAreaElement>): boolean => {
+    const el = e.currentTarget;
+    if (e.ctrlKey || e.metaKey) {
+      if (e.altKey) return false;
+      const action = e.shiftKey ? SHIFT_SHORTCUTS[e.code] : KEY_SHORTCUTS[e.key.toLowerCase()];
+      if (!action) return false;
+      e.preventDefault();
+      applyFormat(el, action);
+      return true;
+    }
+    if (e.altKey || (e.key !== "Enter" && e.key !== "Tab")) return false;
+    const before = readEditState(el);
+    const after = e.key === "Tab" ? indent(before, e.shiftKey) : e.shiftKey ? null : continueList(before);
+    if (!after) return false;
+    e.preventDefault();
+    applyEdit(el, before, after);
+    return true;
+  };
+
+  const handlePaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
+    const el = e.currentTarget;
+    const before = readEditState(el);
+    const after = pasteUrl(before, e.clipboardData.getData("text/plain"));
+    if (!after) return;
+    e.preventDefault();
+    applyEdit(el, before, after);
+  };
+
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
@@ -309,6 +357,7 @@ export function ReferenceTextarea({
       onSubmitShortcut?.();
       return;
     }
+    if (!open && formatKey(e)) return;
     if (!open || !trigger) return;
     const selected = shown[activeIndex];
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -344,6 +393,8 @@ export function ReferenceTextarea({
         }}
         onSelect={(e) => track(e.currentTarget)}
         onKeyDown={handleKeyDown}
+        onPaste={handlePaste}
+        data-markdown-editor=""
         onBlur={() => setTrigger(null)}
       />
       {open && (
