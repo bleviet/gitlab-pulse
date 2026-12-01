@@ -51,6 +51,9 @@ import type {
   ValueMode,
 } from "./lib/types";
 
+/** How many issues Back can return through. */
+const MAX_ISSUE_TRAIL = 20;
+
 function getInitialTheme(): ThemeMode {
   try {
     const saved = localStorage.getItem("pulse_theme");
@@ -101,6 +104,7 @@ export function App() {
   const [facets, setFacets] = useState<IssueFacets>(initialUrl.facets);
   const [activeChart, setActiveChart] = useState<ActiveChartId>(null);
   const [openIssueId, setOpenIssueId] = useState<number | null>(initialUrl.issueId);
+  const [issueTrail, setIssueTrail] = useState<number[]>([]);
 
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -253,6 +257,7 @@ export function App() {
       setSummaryId(parsed.summaryId);
       setFacets(parsed.facets);
       setOpenIssueId(parsed.issueId);
+      setIssueTrail([]);
       setGlobalFilters({
         team: parsedGlobal.team ?? "All",
         context: parsedGlobal.context ?? "All",
@@ -391,6 +396,10 @@ export function App() {
   };
 
   const handleCloseIssue = useCallback(() => setOpenIssueId(null), []);
+  const handleShowIssue = useCallback((issueId: number) => {
+    setIssueTrail([]);
+    setOpenIssueId(issueId);
+  }, []);
   const handleReloadData = useCallback(() => void loadData(true), [loadData]);
 
   const handleAdminLogin = async (password: string) => {
@@ -435,6 +444,31 @@ export function App() {
   useEffect(() => {
     if (payload && openIssueId !== null && !openIssue) setOpenIssueId(null);
   }, [payload, openIssueId, openIssue]);
+
+  useEffect(() => {
+    if (openIssueId === null) setIssueTrail([]);
+  }, [openIssueId]);
+
+  const previousIssue = useMemo(() => {
+    for (let i = issueTrail.length - 1; i >= 0; i--) {
+      const found = payload?.issues.find((issue) => issue.id === issueTrail[i]);
+      if (found) return found;
+    }
+    return null;
+  }, [payload, issueTrail]);
+
+  // Opened from inside the drawer: remember the issue it replaces, so Back can return to it.
+  const handleShowRelatedIssue = (issueId: number) => {
+    if (openIssueId === null || issueId === openIssueId) return;
+    setIssueTrail((trail) => [...trail, openIssueId].slice(-MAX_ISSUE_TRAIL));
+    setOpenIssueId(issueId);
+  };
+
+  const handleBackIssue = () => {
+    if (!previousIssue) return;
+    setIssueTrail((trail) => trail.slice(0, trail.lastIndexOf(previousIssue.id)));
+    setOpenIssueId(previousIssue.id);
+  };
 
   const activeMilestone = globalFilters.milestone !== "All" ? globalFilters.milestone : null;
   const hasCockpit =
@@ -725,7 +759,7 @@ export function App() {
                 onChangeFacets={handleFacetsChange}
                 onRemoveSidebarFilter={handleRemoveSidebarFilter}
                 onClearAll={handleClearAll}
-                onShowIssue={setOpenIssueId}
+                onShowIssue={handleShowIssue}
                 editMode={ruleEditor.editMode}
                 stagesPopoverOpen={ruleEditor.activePopover?.id === "stages"}
                 onEditStages={(anchor) => ruleEditor.openPopover("stages", anchor, "bottom")}
@@ -742,8 +776,10 @@ export function App() {
           labelStyles={payload.label_styles}
           palette={activePalette}
           onClose={handleCloseIssue}
-          onShowIssue={setOpenIssueId}
+          onShowIssue={handleShowRelatedIssue}
           onDataChanged={handleReloadData}
+          previous={previousIssue}
+          onBack={handleBackIssue}
         />
       )}
     </div>

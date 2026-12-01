@@ -124,6 +124,7 @@ function viewButton(field: string, name: "Edit" | "Preview"): HTMLElement {
 function renderDrawer(open: IssueItem = issue, issues: IssueItem[] = [issue]) {
   const onDataChanged = vi.fn();
   const onClose = vi.fn();
+  const onShowIssue = vi.fn();
   render(
     <IssueDrawer
       issue={open}
@@ -131,11 +132,11 @@ function renderDrawer(open: IssueItem = issue, issues: IssueItem[] = [issue]) {
       labelStyles={{}}
       palette={{}}
       onClose={onClose}
-      onShowIssue={vi.fn()}
+      onShowIssue={onShowIssue}
       onDataChanged={onDataChanged}
     />,
   );
-  return { onDataChanged, onClose };
+  return { onDataChanged, onClose, onShowIssue };
 }
 
 beforeEach(() => {
@@ -753,6 +754,138 @@ describe("title editor", () => {
     expect(body(fetchMock, "PUT", "/issues/7/title")).toBeUndefined();
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(body(fetchMock, "PUT", "/issues/7/title")).toEqual({ title: "Renamed" }));
+  });
+});
+
+describe("issue links in the drawer", () => {
+  const GL = "https://gitlab.example.com/g/p/-";
+  const issue20 = { ...issue, id: 1020, iid: 20, title: "Other issue 20", web_url: `${GL}/issues/20` } as IssueItem;
+  const task30 = { ...issue, id: 1030, iid: 30, title: "Task 30", web_url: `${GL}/work_items/30` } as IssueItem;
+  const all = [issue, issue20, task30];
+  const html = (
+    `<p><a href="${GL}/issues/20" data-issue="1020">#20</a> ` +
+    `<a href="${GL}/issues/20?foo=1#note_5">with query</a> ` +
+    `<a href="${GL}/work_items/20">as work item</a> ` +
+    `<a href="${GL}/issues/30">task as issue</a> ` +
+    `<a href="${GL}/work_items/30/">task as work item</a> ` +
+    `<a href="${GL}/issues/999">unknown issue</a> ` +
+    `<a href="${GL}/merge_requests/20">a merge request</a> ` +
+    `<a href="https://example.org/-/issues/20">elsewhere</a> ` +
+    `<a href="${GL}/issues/999" data-issue="1020">stale url, known id</a></p>`
+  );
+  const open = async (description = html, notes: IssueDetail["notes"] = []) => {
+    mockFetch({
+      [USER]: () => json(ME),
+      [DETAIL]: () => json(makeDetail({ description_html: description, notes })),
+      [EDIT_ROUTE]: () => json({ detail: "Not Found" }, 404),
+    });
+    const rendered = renderDrawer(issue, all);
+    await screen.findByText("#20");
+    return rendered;
+  };
+  const click = (name: string, init: MouseEventInit = {}) =>
+    fireEvent.click(screen.getByRole("link", { name }), init);
+
+  it("opens the issue named by data-issue in the drawer instead of GitLab", async () => {
+    const { onShowIssue } = await open();
+
+    expect(click("#20")).toBe(false);
+    expect(onShowIssue).toHaveBeenCalledWith(1020);
+  });
+
+  it("matches /-/issues/ and /-/work_items/ URLs alike and ignores query and hash", async () => {
+    const { onShowIssue } = await open();
+
+    for (const name of ["with query", "as work item"]) {
+      expect(click(name), name).toBe(false);
+      expect(onShowIssue).toHaveBeenLastCalledWith(1020);
+    }
+    for (const name of ["task as issue", "task as work item"]) {
+      expect(click(name), name).toBe(false);
+      expect(onShowIssue).toHaveBeenLastCalledWith(1030);
+    }
+    expect(onShowIssue).toHaveBeenCalledTimes(4);
+  });
+
+  it("prefers data-issue over the URL", async () => {
+    const { onShowIssue } = await open();
+
+    click("stale url, known id");
+
+    expect(onShowIssue).toHaveBeenCalledWith(1020);
+  });
+
+  it("leaves an unknown issue, other links and another host to the browser", async () => {
+    const { onShowIssue } = await open();
+
+    for (const name of ["unknown issue", "a merge request", "elsewhere"]) {
+      expect(click(name), name).toBe(true);
+    }
+    expect(onShowIssue).not.toHaveBeenCalled();
+  });
+
+  it("does not intercept a modified or non-primary click", async () => {
+    const { onShowIssue } = await open();
+
+    for (const init of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }]) {
+      expect(click("#20", init), JSON.stringify(init)).toBe(true);
+    }
+    expect(onShowIssue).not.toHaveBeenCalled();
+  });
+
+  it("works for links in comments", async () => {
+    const note = {
+      id: "n1",
+      note_id: 1,
+      discussion_id: "d1",
+      author: ME,
+      body: "See #30",
+      body_html: `<p>See <a href="${GL}/issues/30">task 30 in a comment</a></p>`,
+      system: false,
+      created_at: "2026-01-03T00:00:00Z",
+      can_edit: false,
+    };
+    const { onShowIssue } = await open(html, [note]);
+
+    click("task 30 in a comment");
+
+    expect(onShowIssue).toHaveBeenCalledWith(1030);
+  });
+
+  it("leaves links to the open issue itself, such as #note_123, to the browser", async () => {
+    const self = `<p><a href="${GL}/issues/7#note_123">a comment</a> <a href="${GL}/work_items/7">self as work item</a> <a href="${GL}/issues/20">#20</a></p>`;
+    const { onShowIssue } = await open(self);
+
+    expect(click("a comment")).toBe(true);
+    expect(click("self as work item")).toBe(true);
+    expect(onShowIssue).not.toHaveBeenCalled();
+  });
+
+  it("leaves links in the comment and description previews alone, so unsaved text is not lost", async () => {
+    mockFetch({
+      [USER]: () => json(ME),
+      [DETAIL]: () => json(makeDetail()),
+      [EDIT_ROUTE]: () => json(EDIT),
+      [`POST ${P}/markdown`]: () => json({ html: `<p><a href="${GL}/issues/20" data-issue="1020">see 20</a></p>` }),
+    });
+    const { onShowIssue } = renderDrawer(issue, all);
+
+    fireEvent.change(await screen.findByRole("textbox", { name: "Comment" }), { target: { value: "#20" } });
+    fireEvent.click(viewButton("Comment", "Preview"));
+    expect(fireEvent.click(await within(await screen.findByLabelText("Comment preview")).findByRole("link"))).toBe(true);
+
+    fireEvent.click(await screen.findByRole("button", { name: /edit description/i }));
+    fireEvent.click(viewButton("Description", "Preview"));
+    expect(fireEvent.click(await within(await screen.findByLabelText("Description preview")).findByRole("link"))).toBe(true);
+
+    expect(onShowIssue).not.toHaveBeenCalled();
+  });
+
+  it("keeps Open in GitLab in the header pointing at GitLab", async () => {
+    const { onShowIssue } = await open();
+
+    expect(fireEvent.click(screen.getByRole("link", { name: /Open in GitLab/ }))).toBe(true);
+    expect(onShowIssue).not.toHaveBeenCalled();
   });
 });
 

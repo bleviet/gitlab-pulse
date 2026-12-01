@@ -10,9 +10,11 @@ import {
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import {
+  ArrowLeft,
   ChevronDown,
   ChevronUp,
   Circle,
@@ -78,6 +80,7 @@ import {
   type ActivityView,
 } from "../lib/activity";
 import { isPlainLeftClick } from "../lib/clicks";
+import { resolveIssueLink } from "../lib/issueLinks";
 import { hexWithAlpha } from "../lib/colors";
 import { clearDraft, loadDraft, saveDraft } from "../lib/drafts";
 import { getHost } from "../lib/host";
@@ -120,11 +123,16 @@ interface IssueDrawerProps {
   onClose: () => void;
   onShowIssue: (issueId: number) => void;
   onDataChanged: () => void;
+  /** The issue the drawer showed before this one, when it was opened from inside the drawer. */
+  previous?: IssueItem | null;
+  onBack?: () => void;
 }
 
 const TEXT_ENTRY_SELECTOR = 'input:not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable]:not([contenteditable="false"])';
 // Other popovers, dialogs and menus close on Escape themselves without calling preventDefault.
 const OVERLAY_SELECTOR = '[role="dialog"], [role="menu"], [role="listbox"]';
+// The description editor, the reply and edit forms and the comment form, with their previews.
+const UNSAVED_TEXT_SELECTOR = ".issue-edit-panel, .issue-drawer-comment";
 const DRAWER_WIDTH_KEY = "pulse_issue_drawer_width";
 const DEFAULT_DRAWER_WIDTH = 560;
 const MIN_DRAWER_WIDTH = 360;
@@ -2391,7 +2399,7 @@ function GitLabSection({
   );
 }
 
-function IssueTitle({ title, save }: LiveTitle) {
+function IssueTitle({ title, save, headingRef }: LiveTitle & { headingRef: RefObject<HTMLHeadingElement | null> }) {
   const [editing, setEditing] = useState(false);
   const editRef = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(false);
@@ -2420,7 +2428,9 @@ function IssueTitle({ title, save }: LiveTitle) {
   }
   return (
     <div className="issue-drawer-title-row">
-      <h2 className="issue-drawer-title">{title}</h2>
+      <h2 ref={headingRef} tabIndex={-1} className="issue-drawer-title">
+        {title}
+      </h2>
       {save && (
         <button
           type="button"
@@ -2444,10 +2454,21 @@ export function IssueDrawer({
   onClose,
   onShowIssue,
   onDataChanged,
+  previous = null,
+  onBack,
 }: IssueDrawerProps) {
   const [detailLoaded, setDetailLoaded] = useState(false);
   const [liveState, setLiveState] = useState<string | null>(null);
   const [liveTitle, setLiveTitle] = useState<LiveTitle | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const shownIssueId = useRef(issue.id);
+
+  // Switching to another issue (a link, a row or Back) would drop keyboard focus with the old content.
+  useEffect(() => {
+    if (shownIssueId.current === issue.id) return;
+    shownIssueId.current = issue.id;
+    headingRef.current?.focus();
+  }, [issue.id]);
   const [width, setWidth] = useState<number>(readStoredDrawerWidth);
   const [maximized, setMaximized] = useState(readStoredMaximized);
   const [viewport, setViewport] = useState(() => (typeof window === "undefined" ? 1440 : window.innerWidth || 1440));
@@ -2565,16 +2586,36 @@ export function IssueDrawer({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const back = e.altKey && e.key === "ArrowLeft" && previous !== null;
+      if ((e.key !== "Escape" && !back) || e.defaultPrevented) return;
       const target = e.target;
       if (target instanceof HTMLElement && target.closest(TEXT_ENTRY_SELECTOR)) return;
       if (document.querySelector(OVERLAY_SELECTOR)) return;
-      onClose();
+      if (back) {
+        e.preventDefault();
+        onBack?.();
+      } else {
+        onClose();
+      }
     };
     // Capture phase: run before other Escape handlers unmount their overlay.
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [onClose]);
+  }, [onClose, onBack, previous]);
+
+  // GitLab issue links, in rendered GitLab HTML or elsewhere, open in the drawer when the
+  // dashboard has the issue; a modified or non-primary click keeps the browser's behaviour.
+  const handleBodyClick = (e: MouseEvent<HTMLDivElement>) => {
+    if (e.defaultPrevented || !isPlainLeftClick(e) || !(e.target instanceof Element)) return;
+    const anchor = e.target.closest("a[href]");
+    // An open editor or preview would be lost, so its links keep opening a new tab.
+    if (!(anchor instanceof HTMLAnchorElement) || anchor.closest(UNSAVED_TEXT_SELECTOR)) return;
+    const target = resolveIssueLink(anchor, issues);
+    // A link to this issue, such as `#note_123` or a table of contents entry, stays a plain link.
+    if (!target || target.id === issue.id) return;
+    e.preventDefault();
+    onShowIssue(target.id);
+  };
 
   const host = getHost();
   const pulse = (
@@ -2638,11 +2679,23 @@ export function IssueDrawer({
           {host && <IssueHostActions host={host} issue={issue} />}
           <IssueTitle
             key={`${issue.project_id}:${issue.iid}`}
+            headingRef={headingRef}
             title={liveTitle?.title ?? issue.title}
             save={liveTitle?.save ?? null}
           />
         </div>
         <div className="issue-drawer-head-actions">
+          {previous && (
+            <button
+              type="button"
+              className="pulse-icon-btn"
+              aria-label={`Back to #${previous.iid}`}
+              title={previous.title}
+              onClick={onBack}
+            >
+              <ArrowLeft size={15} />
+            </button>
+          )}
           <button
             type="button"
             className="pulse-icon-btn issue-drawer-maximize"
@@ -2657,7 +2710,7 @@ export function IssueDrawer({
           </button>
         </div>
       </header>
-      <div className="issue-drawer-body">
+      <div className="issue-drawer-body" onClick={handleBodyClick}>
         {IS_DEMO ? (
           <DrawerLayout sidebar={pulse}>{childItems(null)}</DrawerLayout>
         ) : (

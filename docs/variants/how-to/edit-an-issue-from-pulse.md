@@ -28,6 +28,14 @@ one project, so the table and the board follow within moments.
 
 Only one editor is open at a time. Opening another closes the first.
 
+## Open linked issues without leaving the drawer
+
+A link to another issue or work item that Pulse has in its data, in the
+description, a comment or the activity, opens that issue in the drawer. A
+**Back** button (also Alt+Left) in the drawer header returns to the issue you
+came from. Ctrl, Cmd, Shift or middle click still opens the link in GitLab, and
+so does a link to an issue Pulse does not track.
+
 ## Title
 
 1. Click the pencil next to the title in the drawer header (**Edit title**).

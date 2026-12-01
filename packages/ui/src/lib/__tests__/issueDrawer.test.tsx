@@ -1060,6 +1060,61 @@ describe("IssueDrawer", () => {
     expect(headers["X-GitLab-Token"]).toBeUndefined();
   });
 
+  describe("Back button", () => {
+    const earlier = { ...issue, id: 55, iid: 4, title: "Earlier issue" } as IssueItem;
+
+    it("shows only with a previous issue, names it, and goes back on click", () => {
+      mockFetch({ [DETAIL_ROUTE]: () => new Promise<Response>(() => {}) });
+      const without = renderDrawer();
+      expect(screen.queryByRole("button", { name: /^Back to/ })).toBeNull();
+      without.unmount();
+
+      const props = renderDrawer({ previous: earlier, onBack: vi.fn() });
+      const back = screen.getByRole("button", { name: "Back to #4" });
+      expect(back).toHaveAttribute("title", "Earlier issue");
+      fireEvent.click(back);
+
+      expect(props.onBack).toHaveBeenCalledTimes(1);
+    });
+
+    it("goes back on Alt+Left outside text fields only", async () => {
+      localStorage.setItem("pulse_gitlab_token", "glpat-secret");
+      mockFetch({
+        "GET /api/gitlab/user": () =>
+          jsonResponse({ name: "Ada Lovelace", username: "ada", avatar_url: null, web_url: null }),
+        [DETAIL_ROUTE]: () => jsonResponse(makeDetail()),
+      });
+      const props = renderDrawer({ previous: earlier, onBack: vi.fn() });
+
+      fireEvent.keyDown(await screen.findByLabelText("Comment"), { key: "ArrowLeft", altKey: true });
+      expect(props.onBack).not.toHaveBeenCalled();
+      fireEvent.keyDown(window, { key: "ArrowLeft" });
+      expect(props.onBack).not.toHaveBeenCalled();
+      fireEvent.keyDown(window, { key: "ArrowLeft", altKey: true });
+      expect(props.onBack).toHaveBeenCalledTimes(1);
+    });
+
+    it("moves focus to the heading when another issue is shown, not on the first one", () => {
+      mockFetch({ [DETAIL_ROUTE]: () => new Promise<Response>(() => {}) });
+      const props = { issues: [issue], labelStyles: {}, palette: {}, onClose: vi.fn(), onShowIssue: vi.fn(), onDataChanged: vi.fn() };
+      const { rerender } = render(<IssueDrawer {...props} issue={issue} />);
+      expect(screen.getByRole("heading", { level: 2 })).not.toHaveFocus();
+
+      rerender(<IssueDrawer {...props} issue={earlier} />);
+
+      expect(screen.getByRole("heading", { level: 2, name: "Earlier issue" })).toHaveFocus();
+    });
+
+    it("ignores Alt+Left without a previous issue", () => {
+      mockFetch({ [DETAIL_ROUTE]: () => new Promise<Response>(() => {}) });
+      const props = renderDrawer({ onBack: vi.fn() });
+
+      fireEvent.keyDown(window, { key: "ArrowLeft", altKey: true });
+
+      expect(props.onBack).not.toHaveBeenCalled();
+    });
+  });
+
   it("closes on Escape", () => {
     mockFetch({ [DETAIL_ROUTE]: () => new Promise<Response>(() => {}) });
     const props = renderDrawer();
