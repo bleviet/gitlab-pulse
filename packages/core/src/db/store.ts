@@ -245,12 +245,17 @@ export class PulseStore {
     const match = issueTextMatch(query);
     const snippets = new Map<number, string>();
     if (match === null || ids.length === 0) return snippets;
-    const rows = await this.driver.query<{ id: number; snippet: string }>(
-      `SELECT rowid AS id, snippet(issues_fts, 0, ?, ?, '…', 12) AS snippet
-       FROM issues_fts WHERE issues_fts MATCH ? AND rowid IN (${ids.map(() => "?").join(", ")})`,
-      [SNIPPET_MARK_START, SNIPPET_MARK_END, match, ...ids],
-    );
-    for (const row of rows) snippets.set(row.id, row.snippet);
+    try {
+      const rows = await this.driver.query<{ id: number; snippet: string }>(
+        `SELECT rowid AS id, snippet(issues_fts, 0, ?, ?, '…', 12) AS snippet
+         FROM issues_fts WHERE issues_fts MATCH ? AND rowid IN (${ids.map(() => "?").join(", ")})`,
+        [SNIPPET_MARK_START, SNIPPET_MARK_END, match, ...ids],
+      );
+      for (const row of rows) snippets.set(row.id, row.snippet);
+    } catch (error) {
+      if (error instanceof Error && /no such table/i.test(error.message)) return snippets;
+      throw error;
+    }
     return snippets;
   }
 

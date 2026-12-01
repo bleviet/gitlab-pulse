@@ -200,5 +200,6 @@ describe("without FTS5", () => {
     await store.deleteIssues(1, [1]);
     await store.upsertIssues([makeIssue(2, "timeout")]);
     expect(await store.searchIssueText("timeout")).toEqual([]);
+    expect((await store.issueTextSnippets("timeout", [1, 2])).size).toBe(0);
   });
 });
