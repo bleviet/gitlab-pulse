@@ -361,6 +361,33 @@ describe("IssueDrawer", () => {
     await waitFor(() => expect(props.onDataChanged).toHaveBeenCalledTimes(1));
   });
 
+  it("renders the Pulse and GitLab attribute rows in the sidebar and the description in the main column", async () => {
+    mockFetch({ [DETAIL_ROUTE]: () => jsonResponse(makeDetail()) });
+    renderDrawer();
+
+    const sidebar = await screen.findByRole("complementary", { name: "Issue attributes" });
+    await screen.findByText("Steps to reproduce");
+    expect(within(sidebar).getByText("Created")).toBeInTheDocument();
+    expect(within(sidebar).getByText("Assignees")).toBeInTheDocument();
+    expect(within(sidebar).getByText("Milestone")).toBeInTheDocument();
+    expect(within(sidebar).getByText(/In Review/)).toBeInTheDocument();
+    expect(within(sidebar).queryByText("Steps to reproduce")).not.toBeInTheDocument();
+    expect(within(sidebar).queryByRole("region", { name: "Activity" })).not.toBeInTheDocument();
+    const main = sidebar.nextElementSibling as HTMLElement;
+    expect(main).toHaveClass("issue-drawer-main");
+    expect(within(main).getByText("Steps to reproduce")).toBeInTheDocument();
+    expect(within(main).getByRole("region", { name: "Activity" })).toBeInTheDocument();
+  });
+
+  it("keeps the Pulse fields in the sidebar while the GitLab detail is unavailable", async () => {
+    mockFetch({ [DETAIL_ROUTE]: () => jsonResponse({ detail: "Not found in GitLab." }, 404) });
+    renderDrawer();
+
+    const sidebar = screen.getByRole("complementary", { name: "Issue attributes" });
+    expect(within(sidebar).getByText(/In Review/)).toBeInTheDocument();
+    expect(await within(sidebar).findByRole("alert")).toBeInTheDocument();
+  });
+
   describe("activity timeline", () => {
     const ada = { name: "Ada Lovelace", username: "ada", avatar_url: null, web_url: null };
     const bob = { name: "Bob Builder", username: "bob", avatar_url: null, web_url: null };
@@ -942,6 +969,56 @@ describe("IssueDrawer", () => {
       fireEvent.doubleClick(handle);
       expect(handle).toHaveAttribute("aria-valuenow", "560");
       expect(localStorage.getItem("pulse_issue_drawer_width")).toBe("560");
+    });
+
+    const widthVar = () => document.documentElement.style.getPropertyValue("--issue-drawer-width");
+
+    it("maximizes to the full viewport, persists the flag and restores the stored width", () => {
+      mockFetch({ [DETAIL_ROUTE]: () => new Promise<Response>(() => {}) });
+      localStorage.setItem("pulse_issue_drawer_width", "600");
+      const { unmount } = renderDrawer();
+      const button = screen.getByRole("button", { name: "Maximize drawer" });
+      expect(button).toHaveAttribute("aria-pressed", "false");
+
+      fireEvent.click(button);
+
+      const restore = screen.getByRole("button", { name: "Restore drawer width" });
+      expect(restore).toHaveAttribute("aria-pressed", "true");
+      expect(widthVar()).toBe("1440px");
+      // The page keeps its margin at the dragged width, so the maximized drawer overlays it.
+      expect(document.documentElement.style.getPropertyValue("--issue-drawer-reserved-width")).toBe("600px");
+      expect(localStorage.getItem("pulse_issue_drawer_maximized")).toBe("true");
+      unmount();
+
+      renderDrawer();
+      expect(widthVar()).toBe("1440px");
+      fireEvent.click(screen.getByRole("button", { name: "Restore drawer width" }));
+      expect(widthVar()).toBe("600px");
+      expect(screen.getByRole("button", { name: "Maximize drawer" })).toHaveAttribute("aria-pressed", "false");
+      expect(localStorage.getItem("pulse_issue_drawer_maximized")).toBe("false");
+      expect(localStorage.getItem("pulse_issue_drawer_width")).toBe("600");
+    });
+
+    it("leaves maximized mode when the handle is dragged or double-clicked", () => {
+      mockFetch({ [DETAIL_ROUTE]: () => new Promise<Response>(() => {}) });
+      localStorage.setItem("pulse_issue_drawer_maximized", "true");
+      renderDrawer();
+      const handle = screen.getByRole("separator", { name: "Resize issue panel" });
+      expect(handle).toHaveAttribute("aria-valuenow", "1440");
+
+      fireEvent(handle, new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 100 }));
+      expect(widthVar()).toBe("1440px");
+      fireEvent(window, new MouseEvent("pointermove", { clientX: 140 }));
+      fireEvent(window, new MouseEvent("pointerup"));
+
+      expect(screen.getByRole("button", { name: "Maximize drawer" })).toHaveAttribute("aria-pressed", "false");
+      expect(localStorage.getItem("pulse_issue_drawer_maximized")).toBe("false");
+      expect(widthVar()).toBe("1224px");
+
+      fireEvent.click(screen.getByRole("button", { name: "Maximize drawer" }));
+      fireEvent.doubleClick(handle);
+      expect(widthVar()).toBe("560px");
+      expect(screen.getByRole("button", { name: "Maximize drawer" })).toBeInTheDocument();
     });
 
     it("supports keyboard resizing and clamps within bounds", () => {

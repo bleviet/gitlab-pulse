@@ -19,6 +19,8 @@ import {
   CircleDot,
   CircleMinus,
   ExternalLink,
+  Maximize2,
+  Minimize2,
   Pencil,
   Plus,
   SquareCheckBig,
@@ -107,6 +109,7 @@ const DRAWER_WIDTH_KEY = "pulse_issue_drawer_width";
 const DEFAULT_DRAWER_WIDTH = 560;
 const MIN_DRAWER_WIDTH = 360;
 const MAX_DRAWER_WIDTH_CAP = 1280;
+const DRAWER_MAXIMIZED_KEY = "pulse_issue_drawer_maximized";
 
 function maxDrawerWidth(): number {
   const viewport = typeof window === "undefined" ? 1440 : window.innerWidth || 1440;
@@ -125,6 +128,27 @@ function readStoredDrawerWidth(): number {
     return Number.isFinite(parsed) ? clampDrawerWidth(parsed) : clampDrawerWidth(DEFAULT_DRAWER_WIDTH);
   } catch {
     return clampDrawerWidth(DEFAULT_DRAWER_WIDTH);
+  }
+}
+
+/** The width while maximized: the full viewport, not limited by MAX_DRAWER_WIDTH_CAP. */
+function maximizedDrawerWidth(viewport: number): number {
+  return Math.max(MIN_DRAWER_WIDTH, viewport);
+}
+
+function readStoredMaximized(): boolean {
+  try {
+    return localStorage.getItem(DRAWER_MAXIMIZED_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function saveMaximized(maximized: boolean): void {
+  try {
+    localStorage.setItem(DRAWER_MAXIMIZED_KEY, String(maximized));
+  } catch {
+    // Ignore storage errors (private browsing / quota).
   }
 }
 
@@ -1258,9 +1282,23 @@ function LabelPicker({ current, projectId, onApply, onCancel }: LabelPickerProps
   );
 }
 
+/** Attribute sidebar and main column; the DOM order is the narrow order, a container query puts them side by side. */
+function DrawerLayout({ sidebar, children }: { sidebar: ReactNode; children: ReactNode }) {
+  return (
+    <div className="issue-drawer-layout">
+      <aside className="issue-drawer-sidebar" aria-label="Issue attributes">
+        {sidebar}
+      </aside>
+      <div className="issue-drawer-main">{children}</div>
+    </div>
+  );
+}
+
 interface IssueGitLabProps {
   issue: IssueItem;
   issues: IssueItem[];
+  /** The Pulse section, shown in the sidebar above the GitLab attributes. */
+  pulse: ReactNode;
   childItems: (editing: ChildEditing | null) => ReactNode;
   account: GitLabAccount;
   onShowIssue: (issueId: number) => void;
@@ -1281,6 +1319,7 @@ type DetailState =
 function IssueGitLab({
   issue,
   issues,
+  pulse,
   childItems,
   account,
   onShowIssue,
@@ -1588,206 +1627,213 @@ function IssueGitLab({
     return () => onLoadedChange(false);
   }, [loaded, onLoadedChange]);
 
-  return (
-    <>
-      <section className="issue-drawer-section" aria-label="GitLab">
-        <h3 className="issue-drawer-label">GitLab</h3>
-        {state.status === "loading" && <p className="issue-drawer-dim">Loading from GitLab...</p>}
-        {state.status === "error" && (
-          <div className="issue-drawer-unavailable" role="alert">
-            <span>{state.message}</span>
-            <span className="issue-drawer-dim">
-              Live GitLab details are unavailable for this issue. The Pulse data above is still
-              current.
-            </span>
-          </div>
-        )}
-        {detail && (
-          <>
-            <dl className="issue-drawer-facts">
-              <dt>Author</dt>
-              <dd>{detail.author ? `${detail.author.name} (@${detail.author.username})` : "Unknown"}</dd>
-              <dt>Created</dt>
-              <dd>{formatDate(detail.created_at, true)}</dd>
-              <dt>Assignees</dt>
-              <dd>
-                {detail.assignees.length > 0
-                  ? detail.assignees.map((a) => `@${a.username}`).join(", ")
-                  : "Unassigned"}
-                {edit && editor !== "assignees" && (
-                  <button
-                    type="button"
-                    className="issue-drawer-link issue-drawer-edit"
-                    onClick={() => openEditor("assignees")}
-                  >
-                    <Pencil size={12} aria-hidden="true" /> Edit assignees
-                  </button>
-                )}
-              </dd>
-              <dt>Labels</dt>
-              <dd>
-                <span className="issue-drawer-chips">
-                  {detail.labels.map((label) => (
-                    <LabelPill
-                      key={label.name}
-                      name={label.name}
-                      color={label.color}
-                      textColor={label.text_color}
-                    />
-                  ))}
-                  {detail.labels.length === 0 && <span className="issue-drawer-dim">None</span>}
-                </span>
-                {account.canWrite && editor !== "labels" && (
-                  <button
-                    type="button"
-                    className="issue-drawer-link issue-drawer-edit"
-                    onClick={() => openEditor("labels")}
-                  >
-                    <Tag size={12} aria-hidden="true" /> Edit labels
-                  </button>
-                )}
-              </dd>
-              {(detail.milestone || edit) && (
-                <>
-                  <dt>Milestone</dt>
-                  <dd>
-                    {detail.milestone ?? <span className="issue-drawer-dim">None</span>}
-                    {detail.milestone_due_date && (
-                      <span className="issue-drawer-dim">
-                        {" "}
-                        · due {formatDate(detail.milestone_due_date)}
-                      </span>
-                    )}
-                    {edit && editor !== "milestone" && (
-                      <button
-                        type="button"
-                        className="issue-drawer-link issue-drawer-edit"
-                        onClick={() => openEditor("milestone")}
-                      >
-                        <Pencil size={12} aria-hidden="true" /> Edit milestone
-                      </button>
-                    )}
-                  </dd>
-                </>
+  const attributes = (
+    <section className="issue-drawer-section" aria-label="GitLab">
+      <h3 className="issue-drawer-label">GitLab</h3>
+      {state.status === "loading" && <p className="issue-drawer-dim">Loading from GitLab...</p>}
+      {state.status === "error" && (
+        <div className="issue-drawer-unavailable" role="alert">
+          <span>{state.message}</span>
+          <span className="issue-drawer-dim">
+            Live GitLab details are unavailable for this issue. The Pulse data is still
+            current.
+          </span>
+        </div>
+      )}
+      {detail && (
+        <>
+          <dl className="issue-drawer-facts">
+            <dt>Author</dt>
+            <dd>{detail.author ? `${detail.author.name} (@${detail.author.username})` : "Unknown"}</dd>
+            <dt>Created</dt>
+            <dd>{formatDate(detail.created_at, true)}</dd>
+            <dt>Assignees</dt>
+            <dd>
+              {detail.assignees.length > 0
+                ? detail.assignees.map((a) => `@${a.username}`).join(", ")
+                : "Unassigned"}
+              {edit && editor !== "assignees" && (
+                <button
+                  type="button"
+                  className="issue-drawer-link issue-drawer-edit"
+                  onClick={() => openEditor("assignees")}
+                >
+                  <Pencil size={12} aria-hidden="true" /> Edit assignees
+                </button>
               )}
-              {edit && (
-                <>
-                  <dt>Due date</dt>
-                  <dd>
-                    {edit.due_date ? formatDate(edit.due_date) : <span className="issue-drawer-dim">None</span>}
-                    {editor !== "dueDate" && (
-                      <button
-                        type="button"
-                        className="issue-drawer-link issue-drawer-edit"
-                        onClick={() => openEditor("dueDate")}
-                      >
-                        <Pencil size={12} aria-hidden="true" /> Edit due date
-                      </button>
-                    )}
-                  </dd>
-                </>
+            </dd>
+            <dt>Labels</dt>
+            <dd>
+              <span className="issue-drawer-chips">
+                {detail.labels.map((label) => (
+                  <LabelPill
+                    key={label.name}
+                    name={label.name}
+                    color={label.color}
+                    textColor={label.text_color}
+                  />
+                ))}
+                {detail.labels.length === 0 && <span className="issue-drawer-dim">None</span>}
+              </span>
+              {account.canWrite && editor !== "labels" && (
+                <button
+                  type="button"
+                  className="issue-drawer-link issue-drawer-edit"
+                  onClick={() => openEditor("labels")}
+                >
+                  <Tag size={12} aria-hidden="true" /> Edit labels
+                </button>
               )}
-              {edit?.weight_available && (
-                <>
-                  <dt>Weight</dt>
-                  <dd>
-                    {edit.weight !== null ? edit.weight : <span className="issue-drawer-dim">None</span>}
-                    {editor !== "weight" && (
-                      <button
-                        type="button"
-                        className="issue-drawer-link issue-drawer-edit"
-                        onClick={() => openEditor("weight")}
-                      >
-                        <Pencil size={12} aria-hidden="true" /> Edit weight
-                      </button>
-                    )}
-                  </dd>
-                </>
-              )}
-            </dl>
-            {assigneeNotice && <p className="issue-drawer-dim">{assigneeNotice}</p>}
-            {editError && (
-              <p className="issue-drawer-dim">
-                Editing assignees, milestone and description is unavailable: {editError}
-              </p>
-            )}
-            {editor === "labels" && (
-              <LabelPicker
-                current={detail.labels}
-                projectId={issue.project_id}
-                onApply={handleApplyLabels}
-                onCancel={() => setEditor(null)}
-              />
-            )}
-            {edit && editor === "assignees" && (
-              <AssigneePicker
-                projectId={issue.project_id}
-                current={edit.assignees}
-                onApply={handleApplyAssignees}
-                onCancel={() => setEditor(null)}
-              />
-            )}
-            {edit && editor === "milestone" && (
-              <MilestonePicker
-                projectId={issue.project_id}
-                currentId={edit.milestone_id}
-                currentTitle={detail.milestone}
-                onApply={handleApplyMilestone}
-                onCancel={() => setEditor(null)}
-              />
-            )}
-            {edit && editor === "dueDate" && (
-              <DueDateEditor
-                current={edit.due_date}
-                onApply={handleApplyDueDate}
-                onCancel={() => setEditor(null)}
-              />
-            )}
-            {edit && editor === "weight" && (
-              <WeightEditor
-                current={edit.weight}
-                onApply={handleApplyWeight}
-                onCancel={() => setEditor(null)}
-              />
-            )}
-            {edit && editor === "description" ? (
-              <DescriptionEditor
-                projectId={issue.project_id}
-                iid={issue.iid}
-                issues={issues}
-                state={edit}
-                renderPreview={renderPreview}
-                onApply={handleApplyDescription}
-                onReload={handleReload}
-                onCancel={() => setEditor(null)}
-              />
-            ) : (
+            </dd>
+            {(detail.milestone || edit) && (
               <>
-                {edit && (
-                  <div className="issue-drawer-section-head">
-                    <span className="issue-drawer-dim">Description</span>
+                <dt>Milestone</dt>
+                <dd>
+                  {detail.milestone ?? <span className="issue-drawer-dim">None</span>}
+                  {detail.milestone_due_date && (
+                    <span className="issue-drawer-dim">
+                      {" "}
+                      · due {formatDate(detail.milestone_due_date)}
+                    </span>
+                  )}
+                  {edit && editor !== "milestone" && (
                     <button
                       type="button"
-                      className="issue-drawer-link"
-                      onClick={() => openEditor("description")}
+                      className="issue-drawer-link issue-drawer-edit"
+                      onClick={() => openEditor("milestone")}
                     >
-                      <Pencil size={12} aria-hidden="true" /> Edit description
+                      <Pencil size={12} aria-hidden="true" /> Edit milestone
                     </button>
-                  </div>
-                )}
-                <GitLabHtml
-                  className="gitlab-html"
-                  ariaLabel="Description"
-                  html={detail.description_html}
-                  baseUrl={baseUrl}
-                  projectId={issue.project_id}
-                  token={token}
-                />
+                  )}
+                </dd>
               </>
             )}
-          </>
-        )}
-      </section>
+            {edit && (
+              <>
+                <dt>Due date</dt>
+                <dd>
+                  {edit.due_date ? formatDate(edit.due_date) : <span className="issue-drawer-dim">None</span>}
+                  {editor !== "dueDate" && (
+                    <button
+                      type="button"
+                      className="issue-drawer-link issue-drawer-edit"
+                      onClick={() => openEditor("dueDate")}
+                    >
+                      <Pencil size={12} aria-hidden="true" /> Edit due date
+                    </button>
+                  )}
+                </dd>
+              </>
+            )}
+            {edit?.weight_available && (
+              <>
+                <dt>Weight</dt>
+                <dd>
+                  {edit.weight !== null ? edit.weight : <span className="issue-drawer-dim">None</span>}
+                  {editor !== "weight" && (
+                    <button
+                      type="button"
+                      className="issue-drawer-link issue-drawer-edit"
+                      onClick={() => openEditor("weight")}
+                    >
+                      <Pencil size={12} aria-hidden="true" /> Edit weight
+                    </button>
+                  )}
+                </dd>
+              </>
+            )}
+          </dl>
+          {assigneeNotice && <p className="issue-drawer-dim">{assigneeNotice}</p>}
+          {editError && (
+            <p className="issue-drawer-dim">
+              Editing assignees, milestone and description is unavailable: {editError}
+            </p>
+          )}
+          {editor === "labels" && (
+            <LabelPicker
+              current={detail.labels}
+              projectId={issue.project_id}
+              onApply={handleApplyLabels}
+              onCancel={() => setEditor(null)}
+            />
+          )}
+          {edit && editor === "assignees" && (
+            <AssigneePicker
+              projectId={issue.project_id}
+              current={edit.assignees}
+              onApply={handleApplyAssignees}
+              onCancel={() => setEditor(null)}
+            />
+          )}
+          {edit && editor === "milestone" && (
+            <MilestonePicker
+              projectId={issue.project_id}
+              currentId={edit.milestone_id}
+              currentTitle={detail.milestone}
+              onApply={handleApplyMilestone}
+              onCancel={() => setEditor(null)}
+            />
+          )}
+          {edit && editor === "dueDate" && (
+            <DueDateEditor
+              current={edit.due_date}
+              onApply={handleApplyDueDate}
+              onCancel={() => setEditor(null)}
+            />
+          )}
+          {edit && editor === "weight" && (
+            <WeightEditor
+              current={edit.weight}
+              onApply={handleApplyWeight}
+              onCancel={() => setEditor(null)}
+            />
+          )}
+        </>
+      )}
+    </section>
+  );
+
+  return (
+    <DrawerLayout sidebar={<>{pulse}{attributes}</>}>
+      {detail && (
+        <div className="issue-drawer-section">
+          {edit && editor === "description" ? (
+            <DescriptionEditor
+              projectId={issue.project_id}
+              iid={issue.iid}
+              issues={issues}
+              state={edit}
+              renderPreview={renderPreview}
+              onApply={handleApplyDescription}
+              onReload={handleReload}
+              onCancel={() => setEditor(null)}
+            />
+          ) : (
+            <>
+              {edit && (
+                <div className="issue-drawer-section-head">
+                  <span className="issue-drawer-dim">Description</span>
+                  <button
+                    type="button"
+                    className="issue-drawer-link"
+                    onClick={() => openEditor("description")}
+                  >
+                    <Pencil size={12} aria-hidden="true" /> Edit description
+                  </button>
+                </div>
+              )}
+              <GitLabHtml
+                className="gitlab-html"
+                ariaLabel="Description"
+                html={detail.description_html}
+                baseUrl={baseUrl}
+                projectId={issue.project_id}
+                token={token}
+              />
+            </>
+          )}
+        </div>
+      )}
 
       {childItems(childEditing)}
 
@@ -1860,19 +1906,21 @@ function IssueGitLab({
           <ConnectForm account={account} />
         )}
       </section>
-    </>
+    </DrawerLayout>
   );
 }
 
 function GitLabSection({
   issue,
   issues,
+  pulse,
   childItems,
   onShowIssue,
   onDataChanged,
   onLoadedChange,
   onStateChange,
 }: Pick<IssueDrawerProps, "issue" | "issues" | "onShowIssue" | "onDataChanged"> & {
+  pulse: ReactNode;
   childItems: (editing: ChildEditing | null) => ReactNode;
   onLoadedChange: (loaded: boolean) => void;
   onStateChange: (state: string | null) => void;
@@ -1884,6 +1932,7 @@ function GitLabSection({
       key={`${issue.project_id}:${issue.iid}`}
       issue={issue}
       issues={issues}
+      pulse={pulse}
       childItems={childItems}
       account={account}
       onShowIssue={onShowIssue}
@@ -1907,16 +1956,23 @@ export function IssueDrawer({
   const [detailLoaded, setDetailLoaded] = useState(false);
   const [liveState, setLiveState] = useState<string | null>(null);
   const [width, setWidth] = useState<number>(readStoredDrawerWidth);
+  const [maximized, setMaximized] = useState(readStoredMaximized);
+  const [viewport, setViewport] = useState(() => (typeof window === "undefined" ? 1440 : window.innerWidth || 1440));
   const [resizing, setResizing] = useState(false);
   const dragCleanupRef = useRef<(() => void) | null>(null);
 
+  const shownWidth = maximized ? maximizedDrawerWidth(viewport) : width;
+
   useLayoutEffect(() => {
-    document.documentElement.style.setProperty("--issue-drawer-width", `${width}px`);
-  }, [width]);
+    document.documentElement.style.setProperty("--issue-drawer-width", `${shownWidth}px`);
+    // The page keeps the dragged width as its margin, so a maximized drawer overlays it instead of squeezing it.
+    document.documentElement.style.setProperty("--issue-drawer-reserved-width", `${width}px`);
+  }, [shownWidth, width]);
 
   useEffect(() => {
     const onResize = () => {
       setWidth((current) => clampDrawerWidth(current));
+      setViewport(window.innerWidth || 1440);
     };
     window.addEventListener("resize", onResize);
     return () => {
@@ -1925,11 +1981,25 @@ export function IssueDrawer({
     };
   }, []);
 
-  const updateWidth = useCallback((next: number) => {
-    const clamped = clampDrawerWidth(next);
-    setWidth(clamped);
-    saveDrawerWidth(clamped);
+  const leaveMaximized = useCallback(() => {
+    setMaximized(false);
+    saveMaximized(false);
   }, []);
+
+  const toggleMaximized = () => {
+    setMaximized(!maximized);
+    saveMaximized(!maximized);
+  };
+
+  const updateWidth = useCallback(
+    (next: number) => {
+      const clamped = clampDrawerWidth(next);
+      setWidth(clamped);
+      saveDrawerWidth(clamped);
+      leaveMaximized();
+    },
+    [leaveMaximized],
+  );
 
   const handleResizeStart = useCallback(
     (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -1937,7 +2007,7 @@ export function IssueDrawer({
       e.preventDefault();
       dragCleanupRef.current?.();
       const startX = e.clientX;
-      const startWidth = width;
+      const startWidth = shownWidth;
       const prevUserSelect = document.body.style.userSelect;
       const prevCursor = document.body.style.cursor;
       document.body.style.userSelect = "none";
@@ -1945,8 +2015,15 @@ export function IssueDrawer({
       setResizing(true);
 
       let latest = startWidth;
+      let wasMaximized = maximized;
+      let moved = false;
       const onMove = (moveEvent: PointerEvent) => {
         if (!Number.isFinite(moveEvent.clientX)) return;
+        moved = true;
+        if (wasMaximized) {
+          wasMaximized = false;
+          leaveMaximized();
+        }
         latest = clampDrawerWidth(startWidth + (startX - moveEvent.clientX));
         setWidth(latest);
       };
@@ -1961,7 +2038,7 @@ export function IssueDrawer({
       const finish = () => {
         cleanup();
         setResizing(false);
-        saveDrawerWidth(latest);
+        if (moved) saveDrawerWidth(latest);
       };
 
       dragCleanupRef.current = cleanup;
@@ -1969,7 +2046,7 @@ export function IssueDrawer({
       window.addEventListener("pointerup", finish);
       window.addEventListener("pointercancel", finish);
     },
-    [width],
+    [shownWidth, maximized, leaveMaximized],
   );
 
   const handleResetWidth = useCallback(() => {
@@ -1981,16 +2058,16 @@ export function IssueDrawer({
       const step = e.shiftKey ? 64 : 24;
       if (e.key === "ArrowLeft") {
         e.preventDefault();
-        updateWidth(width + step);
+        updateWidth(shownWidth + step);
       } else if (e.key === "ArrowRight") {
         e.preventDefault();
-        updateWidth(width - step);
+        updateWidth(shownWidth - step);
       } else if (e.key === "Home") {
         e.preventDefault();
         updateWidth(DEFAULT_DRAWER_WIDTH);
       }
     },
-    [width, updateWidth],
+    [shownWidth, updateWidth],
   );
 
   useEffect(() => {
@@ -2007,6 +2084,16 @@ export function IssueDrawer({
   }, [onClose]);
 
   const host = getHost();
+  const pulse = (
+    <PulseSection
+      issue={issue}
+      issues={issues}
+      labelStyles={labelStyles}
+      palette={palette}
+      compact={detailLoaded}
+      onShowIssue={onShowIssue}
+    />
+  );
   // GitLab shows no child items widget on a task: a task cannot have children.
   const childItems = (editing: ChildEditing | null) =>
     isTask(issue) ? null : (
@@ -2030,8 +2117,8 @@ export function IssueDrawer({
         aria-orientation="vertical"
         aria-label="Resize issue panel"
         aria-valuemin={MIN_DRAWER_WIDTH}
-        aria-valuemax={maxDrawerWidth()}
-        aria-valuenow={width}
+        aria-valuemax={maximized ? shownWidth : maxDrawerWidth()}
+        aria-valuenow={shownWidth}
         tabIndex={0}
         className={`issue-drawer-resizer${resizing ? " is-resizing" : ""}`}
         title="Drag to resize · Double-click to reset width"
@@ -2058,25 +2145,29 @@ export function IssueDrawer({
           {host && <IssueHostActions host={host} issue={issue} />}
           <h2 className="issue-drawer-title">{issue.title}</h2>
         </div>
-        <button type="button" className="pulse-icon-btn" aria-label="Close issue details" onClick={onClose}>
-          <X size={15} />
-        </button>
+        <div className="issue-drawer-head-actions">
+          <button
+            type="button"
+            className="pulse-icon-btn issue-drawer-maximize"
+            aria-label={maximized ? "Restore drawer width" : "Maximize drawer"}
+            aria-pressed={maximized}
+            onClick={toggleMaximized}
+          >
+            {maximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+          </button>
+          <button type="button" className="pulse-icon-btn" aria-label="Close issue details" onClick={onClose}>
+            <X size={15} />
+          </button>
+        </div>
       </header>
       <div className="issue-drawer-body">
-        <PulseSection
-          issue={issue}
-          issues={issues}
-          labelStyles={labelStyles}
-          palette={palette}
-          compact={detailLoaded}
-          onShowIssue={onShowIssue}
-        />
         {IS_DEMO ? (
-          childItems(null)
+          <DrawerLayout sidebar={pulse}>{childItems(null)}</DrawerLayout>
         ) : (
           <GitLabSection
             issue={issue}
             issues={issues}
+            pulse={pulse}
             childItems={childItems}
             onShowIssue={onShowIssue}
             onDataChanged={onDataChanged}

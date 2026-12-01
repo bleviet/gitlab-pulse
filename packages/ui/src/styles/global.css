@@ -3347,6 +3347,7 @@ select {
   border-left: 1px solid var(--line-strong);
   box-shadow: var(--shadow);
   animation: issue-drawer-in 0.28s var(--ease);
+  container: issue-drawer / inline-size;
 }
 
 .issue-drawer-resizer {
@@ -3400,7 +3401,7 @@ select {
 @media (min-width: 1280px) {
   .pulse-app.has-issue-drawer .pulse-main {
     width: auto;
-    margin-right: min(var(--issue-drawer-width, 560px), 100vw);
+    margin-right: min(var(--issue-drawer-reserved-width, 560px), 100vw);
   }
 }
 
@@ -3472,6 +3473,66 @@ select {
   min-height: 0;
   overflow-y: auto;
   padding: 0 1.1rem 1.5rem;
+  /* A size container, so the sticky sidebar can be limited to the scroll viewport with cqh. */
+  container-type: size;
+}
+
+.issue-drawer-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+@media (max-width: 640px) {
+  .issue-drawer-maximize {
+    display: none;
+  }
+}
+
+/* Narrow: the attribute sidebar comes first, as the Pulse and GitLab sections always did. */
+.issue-drawer-layout {
+  --issue-drawer-sidebar-width: 20rem;
+  display: flex;
+  flex-direction: column;
+}
+
+.issue-drawer-sidebar,
+.issue-drawer-main {
+  min-width: 0;
+}
+
+.issue-drawer-sidebar .issue-drawer-section {
+  padding: 0.75rem 0;
+  gap: 0.5rem;
+}
+
+.issue-drawer-sidebar .issue-drawer-facts {
+  gap: 0.3rem 0.75rem;
+}
+
+/* Wide (drawer of about 900px or more): main column left, attributes right and sticky. */
+@container issue-drawer (min-width: 899px) {
+  .issue-drawer-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) var(--issue-drawer-sidebar-width);
+    column-gap: 1.5rem;
+    align-items: start;
+  }
+
+  .issue-drawer-main {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .issue-drawer-sidebar {
+    grid-column: 2;
+    grid-row: 1;
+    position: sticky;
+    top: 0;
+    max-height: 100cqh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
 }
 
 .issue-drawer-strip {
@@ -3937,6 +3998,7 @@ textarea.issue-drawer-input {
   top: calc(100% + 4px);
   left: 0;
   right: 0;
+  max-width: 32rem;
   z-index: 5;
   list-style: none;
   margin: 0;
