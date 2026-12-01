@@ -5,6 +5,7 @@ import type {
   GitLabUser,
   IssueDetail,
   IssueEditState,
+  IssueEvent,
   IssueLabel,
   IssueLink,
   IssueMember,
@@ -640,7 +641,9 @@ export class GitLabClient {
   /**
    * Fetches one issue with description HTML, labels and the newest 100 notes
    * (sorted by creation time ascending) via GraphQL, plus its linked items via
-   * the REST issue links API (not paginated). Throws 404 when the issue does
+   * the REST issue links API (not paginated). The label, milestone and state
+   * resource events (up to {@link MAX_PICKER_PAGES} pages of 100 each) are
+   * read in parallel and merged into `events`. Throws 404 when the issue does
    * not exist.
    */
   async fetchIssueDetail(
@@ -657,6 +660,12 @@ export class GitLabClient {
     const linksRequest = this.request("GET", `/api/v4/projects/${projectId}/issues/${iid}/links`, LIVE)
       .then(async (response) => (await jsonList(response)).map((link) => this.parseIssueLink(link)))
       .catch(() => null);
+    // Like links: any failure of the three event requests makes `events` null.
+    const events = (kind: string) =>
+      this.pickerRows(`/api/v4/projects/${projectId}/issues/${iid}/resource_${kind}_events`, { per_page: PER_PAGE });
+    const eventsRequest = Promise.all([events("label"), events("milestone"), events("state")])
+      .then(([labels, milestones, states]) => this.parseIssueEvents(labels, milestones, states))
+      .catch(() => null);
     const payload = await detailRequest;
     if (hasErrors(payload)) {
       throw new GitLabApiError(NETWORK_ERROR_STATUS, "GraphQL request failed.");
@@ -669,7 +678,7 @@ export class GitLabClient {
     if (issue.confidential && options.allowConfidential === false) {
       throw new ConfidentialIssueError();
     }
-    return this.parseIssueDetail(projectId, issue, options.includeInternalNotes, await linksRequest);
+    return this.parseIssueDetail(projectId, issue, options.includeInternalNotes, await linksRequest, await eventsRequest);
   }
 
   /** Lists all labels available to a project, including group labels. */
@@ -1097,6 +1106,56 @@ export class GitLabClient {
     };
   }
 
+  private parseIssueEvents(
+    labels: readonly JsonObject[],
+    milestones: readonly JsonObject[],
+    states: readonly JsonObject[],
+  ): IssueEvent[] {
+    const base = (raw: JsonObject) => ({
+      id: requireInt(raw, "id"),
+      created_at: toUtcIso(raw.created_at, "created_at"),
+      user: this.parseOptionalUser(raw.user),
+    });
+    const action = (raw: JsonObject): "add" | "remove" => {
+      const value = this.str(raw, "action");
+      if (value !== "add" && value !== "remove") throw shapeError();
+      return value;
+    };
+    const events: IssueEvent[] = [];
+    for (const raw of labels) {
+      const label = isObject(raw.label) ? raw.label : null;
+      events.push({
+        kind: "label",
+        ...base(raw),
+        action: action(raw),
+        label: label
+          ? { name: this.str(label, "name"), color: this.str(label, "color"), text_color: this.str(label, "text_color") }
+          : null,
+      });
+    }
+    for (const raw of milestones) {
+      const milestone = isObject(raw.milestone) ? raw.milestone : null;
+      events.push({
+        kind: "milestone",
+        ...base(raw),
+        action: action(raw),
+        milestone: milestone ? { title: this.str(milestone, "title") } : null,
+      });
+    }
+    for (const raw of states) {
+      const state = this.str(raw, "state");
+      if (state !== "closed" && state !== "reopened") continue;
+      const merge = isObject(raw.source_merge_request) ? raw.source_merge_request : null;
+      events.push({
+        kind: "state",
+        ...base(raw),
+        state,
+        source: merge ? (firstString(merge.reference) ?? `!${requireInt(merge, "iid")}`) : null,
+      });
+    }
+    return events.sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at));
+  }
+
   private parseMember(raw: JsonObject): IssueMember {
     return { ...this.parseUser(raw), id: requireInt(raw, "id") };
   }
@@ -1117,6 +1176,7 @@ export class GitLabClient {
     issue: JsonObject,
     includeInternalNotes: boolean,
     linkedItems: IssueLink[] | null,
+    events: IssueEvent[] | null,
   ): IssueDetail {
     const notesConnection = isObject(issue.notes) ? issue.notes : {};
     const notes = this.nodes(notesConnection)
@@ -1148,6 +1208,7 @@ export class GitLabClient {
       updated_at: this.str(issue, "updatedAt"),
       closed_at: firstString(issue.closedAt),
       linked_items: linkedItems,
+      events,
       notes: notes.map((note) => ({
         id: this.str(note, "id"),
         author: this.parseOptionalUser(note.author),

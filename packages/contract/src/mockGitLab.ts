@@ -12,6 +12,7 @@ import type { AddressInfo } from "node:net";
 import { buildDataset } from "./dataset.js";
 import type {
   MockDataset,
+  MockEvent,
   MockIssue,
   MockLabel,
   MockMilestone,
@@ -268,6 +269,13 @@ export class MockGitLab {
       return this.deleteLink(project, issue, Number(linkDelete[2]));
     }
 
+    const eventsMatch = /^issues\/(\d+)\/resource_(label|milestone|state)_events$/.exec(rest);
+    if (eventsMatch?.[1] && method === "GET") {
+      const issue = project.issues.find((i) => i.iid === Number(eventsMatch[1]));
+      if (!issue) return NOT_FOUND("404 Not found");
+      return json(200, issue.events.filter((e) => e.kind === eventsMatch[2]).map((e) => this.restEvent(project, e)));
+    }
+
     const issueMatch = /^issues\/(\d+)(?:\/(notes|links))?$/.exec(rest);
     if (issueMatch?.[1]) {
       const issue = project.issues.find((i) => i.iid === Number(issueMatch[1]));
@@ -383,6 +391,33 @@ export class MockGitLab {
       });
     });
     return links;
+  }
+
+  private restEvent(project: MockProject, event: MockEvent): JsonObject {
+    const user = this.dataset.users.find((u) => u.username === event.username);
+    const base = { id: event.id, created_at: event.createdAt, user: user ? this.restUser(user) : null };
+    if (event.kind === "label") {
+      const label = this.labelFor(project, event.labelName);
+      return {
+        ...base,
+        action: event.action,
+        label: label ? { id: label.id, name: label.name, color: label.color, text_color: label.textColor } : null,
+      };
+    }
+    if (event.kind === "milestone") {
+      const milestone = this.milestoneFor(project, event.milestoneId);
+      return {
+        ...base,
+        action: event.action,
+        milestone: milestone ? { id: milestone.id, iid: milestone.iid, title: milestone.title } : null,
+      };
+    }
+    const iid = event.mergeRequestIid;
+    return {
+      ...base,
+      state: event.state,
+      source_merge_request: iid === undefined ? null : { iid, reference: `!${iid}` },
+    };
   }
 
   private restNote(note: MockNote): JsonObject {
@@ -702,6 +737,7 @@ export class MockGitLab {
       parentIid: null,
       childIids: [],
       notes: [],
+      events: [],
       notesTruncated: false,
       links: [],
     });

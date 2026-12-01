@@ -393,7 +393,7 @@ describe("live issue operations", () => {
       gitlab.requests.length = 0;
       gitlab.rateLimit = { count: 5, retryAfter: "1" };
       await expect(operation()).rejects.toMatchObject({ status: 429 });
-      expect(gitlab.requests).toHaveLength(operation === fetchDetail ? 2 : 1);
+      expect(gitlab.requests).toHaveLength(operation === fetchDetail ? 5 : 1);
     }
     expect(sleep).not.toHaveBeenCalled();
   });
@@ -578,6 +578,77 @@ describe("live issue operations", () => {
       gitlab.override = (r) => (r.path.endsWith("/links") ? failure.clone() : Response.json(detailPayload()));
       const detail = await client.fetchIssueDetail(7, 12, { includeInternalNotes: false });
       expect(detail.linked_items).toBeNull();
+      expect(detail.title).toBeDefined();
+    }
+  });
+
+  const eventUser = { id: 3, name: "Bo", username: "bo", avatar_url: "/bo.png", web_url: "https://x/bo" };
+
+  it("merges label, milestone and state resource events oldest first", async () => {
+    const gitlab = new MockGitLab();
+    gitlab.override = (r) => {
+      const base = "/api/v4/projects/7/issues/12";
+      if (r.path === "/api/graphql") return Response.json(detailPayload());
+      if (r.path === `${base}/links`) return Response.json([]);
+      if (r.path === `${base}/resource_label_events`) {
+        return Response.json([
+          { id: 2, created_at: "2025-01-05T10:00:00", user: eventUser, action: "remove", label: { id: 1, name: "bug", color: "#f00", text_color: "#fff" } },
+          { id: 1, created_at: "2025-01-03T10:00:00.000Z", user: eventUser, action: "add", label: null },
+        ]);
+      }
+      if (r.path === `${base}/resource_milestone_events`) {
+        return Response.json([{ id: 5, created_at: "2025-01-04T10:00:00Z", user: null, action: "add", milestone: { id: 9, iid: 1, title: "v2" } }]);
+      }
+      if (r.path === `${base}/resource_state_events`) {
+        return Response.json([
+          { id: 7, created_at: "2025-01-06T10:00:00Z", user: eventUser, state: "closed", source_merge_request: { iid: 12, reference: "g/p!12" } },
+          { id: 8, created_at: "2025-01-07T10:00:00Z", user: eventUser, state: "reopened", source_merge_request: null },
+          { id: 9, created_at: "2025-01-08T10:00:00Z", user: eventUser, state: "closed", source_merge_request: { iid: 4 } },
+          { id: 10, created_at: "2025-01-09T10:00:00Z", user: eventUser, state: "locked", source_merge_request: null },
+        ]);
+      }
+      return undefined;
+    };
+    const { client } = makeClient(gitlab);
+
+    const detail = await client.fetchIssueDetail(7, 12, { includeInternalNotes: false });
+
+    const user = { name: "Bo", username: "bo", avatar_url: `${BASE_URL}/bo.png`, web_url: "https://x/bo" };
+    expect(detail.events).toEqual([
+      { kind: "label", id: 1, created_at: "2025-01-03T10:00:00.000Z", user, action: "add", label: null },
+      { kind: "milestone", id: 5, created_at: "2025-01-04T10:00:00.000Z", user: null, action: "add", milestone: { title: "v2" } },
+      {
+        kind: "label",
+        id: 2,
+        created_at: "2025-01-05T10:00:00.000Z",
+        user,
+        action: "remove",
+        label: { name: "bug", color: "#f00", text_color: "#fff" },
+      },
+      { kind: "state", id: 7, created_at: "2025-01-06T10:00:00.000Z", user, state: "closed", source: "g/p!12" },
+      { kind: "state", id: 8, created_at: "2025-01-07T10:00:00.000Z", user, state: "reopened", source: null },
+      { kind: "state", id: 9, created_at: "2025-01-08T10:00:00.000Z", user, state: "closed", source: "!4" },
+    ]);
+    expect(gitlab.requests.filter((r) => r.path.includes("/resource_")).every((r) => r.params.get("per_page") === "100")).toBe(true);
+  });
+
+  it("gives events null when any event request fails while the detail succeeds", async () => {
+    const gitlab = new MockGitLab();
+    const { client } = makeClient(gitlab);
+    const failures: [string, () => Response][] = [
+      ["resource_label_events", () => new Response("{}", { status: 403 })],
+      ["resource_milestone_events", () => new Response("not a list", { status: 200 })],
+      ["resource_state_events", () => Response.json([{ id: "x", created_at: "2025-01-01T00:00:00Z", state: "closed" }])],
+    ];
+    for (const [endpoint, failure] of failures) {
+      gitlab.override = (r) => {
+        if (r.path === "/api/graphql") return Response.json(detailPayload());
+        if (r.path.endsWith(endpoint)) return failure();
+        return r.path.includes("/resource_") || r.path.endsWith("/links") ? Response.json([]) : undefined;
+      };
+      const detail = await client.fetchIssueDetail(7, 12, { includeInternalNotes: false });
+      expect(detail.events, endpoint).toBeNull();
+      expect(detail.linked_items).toEqual([]);
       expect(detail.title).toBeDefined();
     }
   });

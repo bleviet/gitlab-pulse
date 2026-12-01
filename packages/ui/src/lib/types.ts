@@ -153,6 +153,18 @@ export interface IssueNote {
   created_at: string;
 }
 
+interface IssueEventBase {
+  id: number;
+  created_at: string;
+  user: GitLabUser | null;
+}
+
+/** A label, milestone or state change GitLab keeps outside the notes. */
+export type IssueEvent =
+  | (IssueEventBase & { kind: "label"; action: "add" | "remove"; label: IssueLabel | null })
+  | (IssueEventBase & { kind: "milestone"; action: "add" | "remove"; milestone: { title: string } | null })
+  | (IssueEventBase & { kind: "state"; state: "closed" | "reopened"; source: string | null });
+
 export type LinkType = "relates_to" | "blocks" | "is_blocked_by";
 
 export interface IssueLink {
@@ -183,6 +195,8 @@ export interface IssueDetail {
   updated_at: string;
   closed_at: string | null;
   linked_items: IssueLink[] | null;
+  /** `null` when GitLab's resource events could not be loaded. */
+  events: IssueEvent[] | null;
   notes: IssueNote[];
   notes_truncated: boolean;
   server_write_enabled?: boolean;

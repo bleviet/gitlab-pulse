@@ -4025,13 +4025,127 @@ textarea.issue-drawer-input {
   gap: 0.3rem;
 }
 
-.issue-notes {
+.issue-activity-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+/* Timeline: a vertical line behind the markers and avatars, on the left. */
+.issue-activity {
+  --activity-marker: 28px;
   list-style: none;
   margin: 0;
   padding: 0;
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
+}
+
+.issue-activity::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--activity-marker) / 2 - 1px);
+  width: 2px;
+  background: var(--line-strong);
+}
+
+.issue-activity-item {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+
+.issue-activity-item .issue-note {
+  flex: 1;
+  min-width: 0;
+}
+
+.issue-activity-avatar,
+.issue-activity-marker {
+  flex: none;
+  width: var(--activity-marker);
+  background: var(--bg-card);
+}
+
+.issue-activity-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--activity-marker);
+  border-radius: 50%;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--heading);
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.issue-activity-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 1.4rem;
+}
+
+.issue-activity-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.issue-activity-icon.opened {
+  color: var(--chart-7);
+}
+
+.issue-activity-icon.closed {
+  color: var(--node-cyan);
+}
+
+.issue-activity-line {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 0.3rem;
+  min-height: 1.4rem;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.issue-activity-line .issue-note-author {
+  color: var(--text);
+}
+
+.issue-activity-line .label-pill {
+  margin: 0 0.1rem;
+}
+
+.issue-activity-ref {
+  font-family: var(--font-mono);
+  color: var(--heading);
+}
+
+.issue-activity-badge {
+  margin-left: 0.4rem;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--heading);
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+.issue-note-system-body p {
+  display: inline;
+  margin: 0;
 }
 
 .issue-note {
@@ -4055,29 +4169,6 @@ textarea.issue-drawer-input {
 .issue-note-author {
   font-weight: 700;
   color: var(--heading);
-}
-
-.issue-note-system {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.25rem 0.5rem;
-  padding: 0 0 0 0.75rem;
-  border: none;
-  border-left: 2px solid var(--line-strong);
-  border-radius: 0;
-  background: none;
-  font-size: 0.78rem;
-  color: var(--muted);
-}
-
-.issue-note-system .issue-note-author {
-  color: var(--muted);
-}
-
-.issue-note-system-body p {
-  display: inline;
-  margin: 0;
 }
 
 /* Rendered GitLab HTML (description and comments) */

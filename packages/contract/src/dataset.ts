@@ -37,6 +37,13 @@ export interface MockNote {
   authorUsername: string;
 }
 
+/** A resource event: GitLab records label, milestone and state changes outside the notes. */
+export type MockEvent = { id: number; createdAt: string; username: string } & (
+  | { kind: "label"; action: "add" | "remove"; labelName: string }
+  | { kind: "milestone"; action: "add" | "remove"; milestoneId: number }
+  | { kind: "state"; state: "closed" | "reopened"; mergeRequestIid?: number }
+);
+
 export interface MockIssue {
   id: number;
   iid: number;
@@ -59,11 +66,15 @@ export interface MockIssue {
   parentIid: number | null;
   childIids: number[];
   notes: MockNote[];
+  /** Served by the three `resource_*_events` APIs, in the order given. */
+  events: MockEvent[];
   /** Forces `notes.pageInfo.hasPreviousPage` in the detail query. */
   notesTruncated: boolean;
   /** Issues linked to this one, served by the issue links API. */
   links: { id: number; projectId: number; iid: number; linkType: "relates_to" | "blocks" | "is_blocked_by" }[];
 }
+
+type DistributiveOmit<T, K extends keyof T> = T extends unknown ? Omit<T, K> : never;
 
 export interface MockMilestone {
   id: number;
@@ -159,6 +170,7 @@ interface IssueSpec {
   workItemType?: string;
   parentIid?: number;
   notes?: Omit<MockNote, "id">[];
+  events?: DistributiveOmit<MockEvent, "id">[];
   notesTruncated?: boolean;
   links?: Omit<MockIssue["links"][number], "id">[];
 }
@@ -184,6 +196,16 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
   ]);
 
   let noteId = 1000;
+  let eventId = 5000;
+  const event = (
+    daysAgo: number,
+    username: string,
+    detail: DistributiveOmit<MockEvent, "id" | "createdAt" | "username">,
+  ): DistributiveOmit<MockEvent, "id"> => ({
+    createdAt: at(daysAgo).replace(/\.\d{3}Z$/, "Z"),
+    username,
+    ...detail,
+  });
   const note = (
     daysAgo: number,
     authorUsername: string,
@@ -223,6 +245,7 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
         parentIid,
         childIids: [],
         notes: (spec.notes ?? []).map((n) => ({ ...n, id: noteId++ })),
+        events: (spec.events ?? []).map((e) => ({ ...e, id: eventId++ }) as MockEvent),
         notesTruncated: spec.notesTruncated ?? false,
         links: (spec.links ?? []).map((link, index) => ({
           ...link,
@@ -279,6 +302,14 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
           note(30, "alice", "Reproduced on staging."),
           note(29, "bob", "Internal: customer escalation, do not share.", { internal: true }),
           note(28, "ci-bot", "added ~type::bug label", { system: true }),
+        ],
+        events: [
+          event(39, "alice", { kind: "label", action: "add", labelName: "type::bug" }),
+          event(39, "alice", { kind: "label", action: "add", labelName: "priority::1" }),
+          event(39, "alice", { kind: "label", action: "remove", labelName: "frontend" }),
+          event(38, "alice", { kind: "milestone", action: "add", milestoneId: 5001 }),
+          event(25, "bob", { kind: "state", state: "closed", mergeRequestIid: 12 }),
+          event(24, "bob", { kind: "state", state: "reopened" }),
         ],
       },
       {

@@ -12,7 +12,19 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, ChevronUp, CircleDot, ExternalLink, Pencil, Plus, SquareCheckBig, Tag, X } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronUp,
+  Circle,
+  CircleDot,
+  CircleMinus,
+  ExternalLink,
+  Pencil,
+  Plus,
+  SquareCheckBig,
+  Tag,
+  X,
+} from "lucide-react";
 import {
   addChildItem,
   addIssueLink,
@@ -36,6 +48,18 @@ import {
   updateIssueState,
   updateIssueWeight,
 } from "../lib/api";
+import {
+  buildActivity,
+  formatRelative,
+  initials,
+  labelNoun,
+  loadActivityView,
+  saveActivityView,
+  type ActivityEntry,
+  type ActivityFilter,
+  type ActivityOrder,
+  type ActivityView,
+} from "../lib/activity";
 import { isPlainLeftClick } from "../lib/clicks";
 import { hexWithAlpha } from "../lib/colors";
 import { clearDraft, loadDraft, saveDraft } from "../lib/drafts";
@@ -50,7 +74,6 @@ import type {
   IssueItem,
   IssueLabel,
   IssueLink,
-  IssueNote,
   LabelStyle,
   LinkType,
 } from "../lib/types";
@@ -901,49 +924,166 @@ function GitLabHtml({
   );
 }
 
-interface NoteItemProps {
-  note: IssueNote;
+interface ActivityItemProps {
+  entry: ActivityEntry;
+  /** Username of the issue author, for the Author badge on their comments. */
+  issueAuthor: string | null;
   baseUrl: string;
   projectId: number;
   token: string | null;
 }
 
-function NoteItem({ note, baseUrl, projectId, token }: NoteItemProps) {
-  const author = note.author?.name ?? "Unknown";
-  if (note.system) {
+function ActivityTime({ iso }: { iso: string }) {
+  return (
+    <time className="issue-drawer-dim" dateTime={iso} title={formatDate(iso, true)}>
+      {formatRelative(iso, Date.now())}
+    </time>
+  );
+}
+
+function LabelList({ labels }: { labels: IssueLabel[] }) {
+  return (
+    <>
+      {labels.map((label, index) => (
+        <LabelPill key={`${label.name}:${index}`} name={label.name} color={label.color} textColor={label.text_color} />
+      ))}{" "}
+      {labelNoun(labels.length)}
+    </>
+  );
+}
+
+function ActivityItem({ entry, issueAuthor, baseUrl, projectId, token }: ActivityItemProps) {
+  if (entry.kind === "comment") {
+    const { note } = entry;
+    const name = note.author?.name ?? "Unknown";
     return (
-      <li className="issue-note issue-note-system">
-        <span className="issue-note-author">{author}</span>
-        <GitLabHtml
-          as="span"
-          className="issue-note-system-body"
-          html={note.body_html}
-          baseUrl={baseUrl}
-          projectId={projectId}
-          token={token}
-        />
-        <time className="issue-drawer-dim" dateTime={note.created_at}>
-          {formatDate(note.created_at)}
-        </time>
+      <li className="issue-activity-item issue-activity-comment">
+        <span className="issue-activity-avatar" aria-hidden="true">
+          {initials(name)}
+        </span>
+        <div className="issue-note">
+          <div className="issue-note-head">
+            <span>
+              <span className="issue-note-author">{name}</span>
+              {note.author && <span className="issue-drawer-dim"> @{note.author.username}</span>}
+              {note.author && note.author.username === issueAuthor && (
+                <span className="issue-activity-badge">Author</span>
+              )}
+            </span>
+            <ActivityTime iso={entry.created_at} />
+          </div>
+          <GitLabHtml
+            className="gitlab-html"
+            html={note.body_html}
+            baseUrl={baseUrl}
+            projectId={projectId}
+            token={token}
+          />
+        </div>
       </li>
     );
   }
-  return (
-    <li className="issue-note">
-      <div className="issue-note-head">
-        <span className="issue-note-author">{author}</span>
-        <time className="issue-drawer-dim" dateTime={note.created_at}>
-          {formatDate(note.created_at, true)}
-        </time>
-      </div>
+  const user = entry.kind === "system" ? entry.note.author : entry.user;
+  let marker: ReactNode = <span className="issue-activity-dot" />;
+  let body: ReactNode;
+  if (entry.kind === "system") {
+    body = (
       <GitLabHtml
-        className="gitlab-html"
-        html={note.body_html}
+        as="span"
+        className="issue-note-system-body"
+        html={entry.note.body_html}
         baseUrl={baseUrl}
         projectId={projectId}
         token={token}
       />
+    );
+  } else if (entry.kind === "labels") {
+    body = (
+      <>
+        {entry.added.length > 0 && (
+          <>
+            added <LabelList labels={entry.added} />
+          </>
+        )}
+        {entry.added.length > 0 && entry.removed.length > 0 && " and "}
+        {entry.removed.length > 0 && (
+          <>
+            removed <LabelList labels={entry.removed} />
+          </>
+        )}
+      </>
+    );
+  } else if (entry.kind === "milestone") {
+    const title = <span className="issue-activity-ref">%{entry.title ?? "deleted milestone"}</span>;
+    body = entry.action === "add" ? <>changed milestone to {title}</> : <>removed milestone {title}</>;
+  } else {
+    const closed = entry.state === "closed";
+    marker = closed ? (
+      <CircleMinus size={14} className="issue-activity-icon closed" aria-hidden="true" />
+    ) : (
+      <Circle size={14} className="issue-activity-icon opened" aria-hidden="true" />
+    );
+    body = (
+      <>
+        {entry.state}
+        {entry.source && (
+          <>
+            {" "}
+            via <span className="issue-activity-ref">{entry.source}</span>
+          </>
+        )}
+      </>
+    );
+  }
+  return (
+    <li className="issue-activity-item issue-activity-event">
+      <span className="issue-activity-marker">{marker}</span>
+      <div className="issue-activity-line">
+        <span className="issue-note-author">{user?.name ?? "Unknown"}</span> {body}{" "}
+        <ActivityTime iso={entry.created_at} />
+      </div>
     </li>
+  );
+}
+
+const ACTIVITY_FILTERS: readonly { value: ActivityFilter; label: string }[] = [
+  { value: "all", label: "All activity" },
+  { value: "comments", label: "Comments only" },
+  { value: "history", label: "History only" },
+];
+const ACTIVITY_ORDERS: readonly { value: ActivityOrder; label: string }[] = [
+  { value: "oldest", label: "Oldest first" },
+  { value: "newest", label: "Newest first" },
+];
+
+function ActivityControls({ view, onChange }: { view: ActivityView; onChange: (view: ActivityView) => void }) {
+  return (
+    <div className="issue-activity-controls">
+      <div className="pulse-segmented compact" role="group" aria-label="Activity filter">
+        {ACTIVITY_FILTERS.map(({ value, label }) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={view.filter === value}
+            onClick={() => onChange({ ...view, filter: value })}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="pulse-segmented compact" role="group" aria-label="Activity order">
+        {ACTIVITY_ORDERS.map(({ value, label }) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={view.order === value}
+            onClick={() => onChange({ ...view, order: value })}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -1127,6 +1267,8 @@ interface IssueGitLabProps {
   onDataChanged: () => void;
   onLoadedChange: (loaded: boolean) => void;
   onServerWriteChange: (enabled: boolean) => void;
+  /** The state of the loaded detail, or null while there is none. */
+  onStateChange: (state: string | null) => void;
 }
 
 type IssueEditor = "labels" | "assignees" | "milestone" | "dueDate" | "weight" | "description";
@@ -1145,6 +1287,7 @@ function IssueGitLab({
   onDataChanged,
   onLoadedChange,
   onServerWriteChange,
+  onStateChange,
 }: IssueGitLabProps) {
   const [state, setState] = useState<DetailState>({ status: "loading" });
   const [comment, setComment] = useState(() => loadDraft("comment", issue.project_id, issue.iid));
@@ -1156,6 +1299,7 @@ function IssueGitLab({
   const [reloads, setReloads] = useState(0);
   const [assigneeNotice, setAssigneeNotice] = useState<string | null>(null);
   const [stateBusy, setStateBusy] = useState(false);
+  const [activityView, setActivityView] = useState(loadActivityView);
   const [stateError, setStateError] = useState<string | null>(null);
   const [overrideOpen, setOverrideOpen] = useState(false);
   const [syncFailed, setSyncFailed] = useState(false);
@@ -1187,6 +1331,11 @@ function IssueGitLab({
 
   const detail = state.status === "loaded" ? state.detail : null;
   const { canWrite } = account;
+  const detailState = detail?.state ?? null;
+
+  useEffect(() => {
+    onStateChange(detailState);
+  }, [detailState, onStateChange]);
 
   // Only the Node server answers this. A 404 or 405 means a server without the editors and
   // hides them silently; any other failure hides them too but says why. Read again
@@ -1236,7 +1385,7 @@ function IssueGitLab({
   };
 
   const handleComment = async () => {
-    if (commenting || !comment.trim()) return;
+    if (commenting || stateBusy || !comment.trim()) return;
     setCommenting(true);
     setCommentError(null);
     try {
@@ -1290,19 +1439,36 @@ function IssueGitLab({
     afterWrite(updated);
   };
 
+  /** Closes or reopens the issue; a typed comment is posted first, as GitLab's "Comment & close issue". */
   const handleToggleState = async (stateEvent: "close" | "reopen") => {
-    if (stateBusy) return;
+    if (stateBusy || commenting) return;
     setStateBusy(true);
     setStateError(null);
+    let posted = false;
     try {
+      if (comment.trim()) {
+        const withComment = await postIssueNote(issue.project_id, issue.iid, comment);
+        posted = true;
+        clearDraft("comment", issue.project_id, issue.iid);
+        if (activeRef.current) {
+          setComment("");
+          setState({ status: "loaded", detail: withComment });
+        }
+      }
       afterWrite(await updateIssueState(issue.project_id, issue.iid, stateEvent));
     } catch (err) {
       if (activeRef.current) {
-        setStateError(errorMessage(err, `Could not ${stateEvent} the issue`));
+        const failure = errorMessage(err, `Could not ${stateEvent} the issue`);
+        setStateError(posted ? `Comment posted, but the issue was not changed: ${failure}` : failure);
       }
     } finally {
       if (activeRef.current) setStateBusy(false);
     }
+  };
+
+  const changeActivityView = (view: ActivityView) => {
+    setActivityView(view);
+    saveActivityView(view);
   };
 
   // The writes return the refreshed detail; a refusal from GitLab throws to the form or button that asked.
@@ -1349,6 +1515,72 @@ function IssueGitLab({
       token={token}
     />
   );
+
+  const closed = detail?.state === "closed";
+  const stateAction = closed ? "reopen issue" : "close issue";
+  const stateButtonLabel = comment.trim()
+    ? `Comment & ${stateAction}`
+    : `${stateAction.charAt(0).toUpperCase()}${stateAction.slice(1)}`;
+  const events = detail?.events ?? null;
+  const activity = detail ? buildActivity(detail.notes, events, activityView) : [];
+  const commentForm =
+    detail && account.canWrite ? (
+      <form
+        className="issue-drawer-comment"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void handleComment();
+        }}
+      >
+        <MarkdownField
+          label="Comment"
+          placeholder="Write a comment"
+          rows={3}
+          className="issue-drawer-input"
+          value={comment}
+          onChange={updateComment}
+          projectId={issue.project_id}
+          issues={issues}
+          renderPreview={renderPreview}
+          onSubmitShortcut={() => void handleComment()}
+        />
+        {commentError && (
+          <span className="issue-drawer-error" role="alert">
+            {commentError}
+          </span>
+        )}
+        {stateError && (
+          <span className="issue-drawer-error" role="alert">
+            {stateError}
+          </span>
+        )}
+        <div className="issue-drawer-row">
+          <button
+            type="submit"
+            className="pulse-btn-primary"
+            disabled={commenting || stateBusy || !comment.trim()}
+          >
+            {commenting ? "Posting..." : "Comment"}
+          </button>
+          {edit && (
+            <button
+              type="button"
+              className="pulse-btn-secondary"
+              disabled={commenting || stateBusy}
+              onClick={() => void handleToggleState(closed ? "reopen" : "close")}
+            >
+              {closed ? (
+                <CircleDot size={14} aria-hidden="true" />
+              ) : (
+                <SquareCheckBig size={14} aria-hidden="true" />
+              )}
+              {stateButtonLabel}
+            </button>
+          )}
+        </div>
+      </form>
+    ) : null;
+  const commentOnTop = activityView.order === "newest";
   const loaded = state.status === "loaded";
 
   useLayoutEffect(() => {
@@ -1415,27 +1647,6 @@ function IssueGitLab({
                   </button>
                 )}
               </dd>
-              {edit && (
-                <>
-                  <dt>State</dt>
-                  <dd>
-                    {detail.state === "closed" ? "Closed" : "Open"}
-                    <button
-                      type="button"
-                      className="issue-drawer-link issue-drawer-edit"
-                      disabled={stateBusy}
-                      onClick={() => void handleToggleState(detail.state === "closed" ? "reopen" : "close")}
-                    >
-                      {detail.state === "closed" ? (
-                        <CircleDot size={12} aria-hidden="true" />
-                      ) : (
-                        <SquareCheckBig size={12} aria-hidden="true" />
-                      )}{" "}
-                      {detail.state === "closed" ? "Reopen issue" : "Close issue"}
-                    </button>
-                  </dd>
-                </>
-              )}
               {(detail.milestone || edit) && (
                 <>
                   <dt>Milestone</dt>
@@ -1494,11 +1705,6 @@ function IssueGitLab({
                 </>
               )}
             </dl>
-            {stateError && (
-              <p className="issue-drawer-error" role="alert">
-                {stateError}
-              </p>
-            )}
             {assigneeNotice && <p className="issue-drawer-dim">{assigneeNotice}</p>}
             {editError && (
               <p className="issue-drawer-dim">
@@ -1598,18 +1804,22 @@ function IssueGitLab({
       {detail && (
         <section className="issue-drawer-section" aria-label="Activity">
           <h3 className="issue-drawer-label">Activity</h3>
-          {detail.notes.length === 0 && <p className="issue-drawer-dim">No activity yet.</p>}
-          <ul className="issue-notes">
-            {detail.notes.map((note) => (
-              <NoteItem
-                key={note.id}
-                note={note}
+          <ActivityControls view={activityView} onChange={changeActivityView} />
+          {commentOnTop && commentForm}
+          {activity.length === 0 && <p className="issue-drawer-dim">No activity yet.</p>}
+          <ol className="issue-activity">
+            {activity.map((entry) => (
+              <ActivityItem
+                key={entry.key}
+                entry={entry}
+                issueAuthor={detail.author?.username ?? null}
                 baseUrl={baseUrl}
                 projectId={issue.project_id}
                 token={token}
               />
             ))}
-          </ul>
+          </ol>
+          {events === null && <p className="issue-drawer-dim">Some history could not be loaded.</p>}
           {detail.notes_truncated && (
             <p className="issue-drawer-dim">Earlier activity continues in GitLab.</p>
           )}
@@ -1641,42 +1851,7 @@ function IssueGitLab({
             {account.usingDefault && overrideOpen && (
               <ConnectForm account={account} onCancel={() => setOverrideOpen(false)} />
             )}
-            {detail && (
-              <form
-                className="issue-drawer-comment"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  void handleComment();
-                }}
-              >
-                <MarkdownField
-                  label="Comment"
-                  placeholder="Write a comment"
-                  rows={3}
-                  className="issue-drawer-input"
-                  value={comment}
-                  onChange={updateComment}
-                  projectId={issue.project_id}
-                  issues={issues}
-                  renderPreview={renderPreview}
-                  onSubmitShortcut={() => void handleComment()}
-                />
-                {commentError && (
-                  <span className="issue-drawer-error" role="alert">
-                    {commentError}
-                  </span>
-                )}
-                <div className="issue-drawer-row">
-                  <button
-                    type="submit"
-                    className="pulse-btn-primary"
-                    disabled={commenting || !comment.trim()}
-                  >
-                    {commenting ? "Posting..." : "Comment"}
-                  </button>
-                </div>
-              </form>
-            )}
+            {!commentOnTop && commentForm}
             {syncFailed && (
               <p className="issue-drawer-dim">The board will update on the next sync.</p>
             )}
@@ -1696,9 +1871,11 @@ function GitLabSection({
   onShowIssue,
   onDataChanged,
   onLoadedChange,
+  onStateChange,
 }: Pick<IssueDrawerProps, "issue" | "issues" | "onShowIssue" | "onDataChanged"> & {
   childItems: (editing: ChildEditing | null) => ReactNode;
   onLoadedChange: (loaded: boolean) => void;
+  onStateChange: (state: string | null) => void;
 }) {
   const [serverWriteEnabled, setServerWriteEnabled] = useState(false);
   const account = useGitLabAccount(serverWriteEnabled);
@@ -1713,6 +1890,7 @@ function GitLabSection({
       onDataChanged={onDataChanged}
       onLoadedChange={onLoadedChange}
       onServerWriteChange={setServerWriteEnabled}
+      onStateChange={onStateChange}
     />
   );
 }
@@ -1727,6 +1905,7 @@ export function IssueDrawer({
   onDataChanged,
 }: IssueDrawerProps) {
   const [detailLoaded, setDetailLoaded] = useState(false);
+  const [liveState, setLiveState] = useState<string | null>(null);
   const [width, setWidth] = useState<number>(readStoredDrawerWidth);
   const [resizing, setResizing] = useState(false);
   const dragCleanupRef = useRef<(() => void) | null>(null);
@@ -1828,15 +2007,17 @@ export function IssueDrawer({
   }, [onClose]);
 
   const host = getHost();
-  const childItems = (editing: ChildEditing | null) => (
-    <ChildItemsSection
-      issue={issue}
-      issues={issues}
-      labelStyles={labelStyles}
-      onShowIssue={onShowIssue}
-      editing={editing}
-    />
-  );
+  // GitLab shows no child items widget on a task: a task cannot have children.
+  const childItems = (editing: ChildEditing | null) =>
+    isTask(issue) ? null : (
+      <ChildItemsSection
+        issue={issue}
+        issues={issues}
+        labelStyles={labelStyles}
+        onShowIssue={onShowIssue}
+        editing={editing}
+      />
+    );
 
   return (
     <aside
@@ -1862,7 +2043,7 @@ export function IssueDrawer({
         <div className="issue-drawer-head-main">
           <div className="issue-drawer-meta">
             <span className="issue-drawer-iid">#{issue.iid}</span>
-            <span className={`issue-drawer-state ${issue.state}`}>{issue.state}</span>
+            <span className={`issue-drawer-state ${liveState ?? issue.state}`}>{liveState ?? issue.state}</span>
             {issue.web_url && (
               <a
                 href={issue.web_url}
@@ -1900,6 +2081,7 @@ export function IssueDrawer({
             onShowIssue={onShowIssue}
             onDataChanged={onDataChanged}
             onLoadedChange={setDetailLoaded}
+            onStateChange={setLiveState}
           />
         )}
       </div>

@@ -272,6 +272,21 @@ export const issueMilestone = obj({
   from_group: bool,
 });
 
+const issueEventBase = { id: int, created_at: str, user: orNull(gitlabUser) };
+const issueEvent: Shape = {
+  kind: "union",
+  options: [
+    obj({
+      ...issueEventBase,
+      kind: lit("label"),
+      action: lit("add", "remove"),
+      label: orNull(obj({ name: str, color: str, text_color: str })),
+    }),
+    obj({ ...issueEventBase, kind: lit("milestone"), action: lit("add", "remove"), milestone: orNull(obj({ title: str })) }),
+    obj({ ...issueEventBase, kind: lit("state"), state: lit("closed", "reopened"), source: orNull(str) }),
+  ],
+};
+
 export const issueDetail = obj({
   project_id: int,
   iid: int,
@@ -290,6 +305,7 @@ export const issueDetail = obj({
   linked_items: orNull(
     arr(obj({ issue_link_id: int, project_id: int, iid: int, title: str, state: str, web_url: orNull(str), reference: str, link_type: str })),
   ),
+  events: orNull(arr(issueEvent)),
   notes: arr(obj({ id: str, author: orNull(gitlabUser), body_html: str, system: bool, created_at: str })),
   notes_truncated: bool,
   server_write_enabled: bool,

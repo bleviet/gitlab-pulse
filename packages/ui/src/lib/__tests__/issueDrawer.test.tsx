@@ -66,6 +66,7 @@ function makeDetail(overrides: Partial<IssueDetail> = {}): IssueDetail {
     updated_at: "2026-01-02T00:00:00Z",
     closed_at: null,
     linked_items: [],
+    events: [],
     notes: [],
     notes_truncated: false,
     ...overrides,
@@ -358,6 +359,107 @@ describe("IssueDrawer", () => {
     expect(JSON.parse(String(init.body))).toEqual({ body: "Looks good to me" });
 
     await waitFor(() => expect(props.onDataChanged).toHaveBeenCalledTimes(1));
+  });
+
+  describe("activity timeline", () => {
+    const ada = { name: "Ada Lovelace", username: "ada", avatar_url: null, web_url: null };
+    const bob = { name: "Bob Builder", username: "bob", avatar_url: null, web_url: null };
+    const note = (id: string, who: typeof ada, body: string, created_at: string, system = false) => ({
+      id,
+      author: who,
+      body_html: `<p>${body}</p>`,
+      system,
+      created_at,
+    });
+    const timeline = makeDetail({
+      notes: [
+        note("1", bob, "From Bob", "2026-01-02T00:00:00Z"),
+        note("2", ada, "From the author", "2026-01-04T00:00:00Z"),
+        note("3", bob, "marked as duplicate", "2026-01-03T00:00:00Z", true),
+      ],
+      events: [
+        { kind: "label", id: 1, created_at: "2026-01-02T12:00:00Z", user: ada, action: "add", label: { name: "ui", color: "#0000ff", text_color: "#fff" } },
+        { kind: "label", id: 2, created_at: "2026-01-02T12:00:00Z", user: ada, action: "add", label: { name: "p1", color: "#ff0000", text_color: "#fff" } },
+        { kind: "label", id: 3, created_at: "2026-01-02T12:00:00Z", user: ada, action: "remove", label: { name: "old", color: "#00ff00", text_color: "#000" } },
+        { kind: "milestone", id: 4, created_at: "2026-01-02T13:00:00Z", user: bob, action: "add", milestone: { title: "v1.2" } },
+        { kind: "state", id: 5, created_at: "2026-01-05T00:00:00Z", user: bob, state: "closed", source: "!12" },
+      ],
+    });
+    const route = (detail: IssueDetail) => mockFetch({ [DETAIL_ROUTE]: () => jsonResponse(detail) });
+    const items = () => Array.from(document.querySelectorAll(".issue-activity > li")).map((li) => li.textContent ?? "");
+
+    it("merges notes and events oldest first, collapsing label events", async () => {
+      route(timeline);
+      renderDrawer();
+
+      await screen.findByText("From Bob");
+      const lines = items();
+      expect(lines).toHaveLength(6);
+      expect(lines[1]).toContain("Ada Lovelace added");
+      expect(lines[1]).toContain("ui");
+      expect(lines[1]).toMatch(/labels and removed .*old.* label/);
+      expect(lines[2]).toContain("Bob Builder changed milestone to %v1.2");
+      expect(lines[3]).toContain("marked as duplicate");
+      expect(lines[5]).toContain("Bob Builder closed via !12");
+    });
+
+    it("shows the Author badge and initials only for the issue author's comments", async () => {
+      route(timeline);
+      renderDrawer();
+
+      await screen.findByText("From Bob");
+      const comments = document.querySelectorAll(".issue-activity-comment");
+      expect(comments).toHaveLength(2);
+      expect(comments[0]).not.toHaveTextContent("Author");
+      expect(comments[0]).toHaveTextContent("BB");
+      expect(comments[1]).toHaveTextContent("Author");
+      expect(comments[1]).toHaveTextContent("@ada");
+      expect(comments[1].querySelector("time")).toHaveAttribute("title");
+    });
+
+    it("filters, reverses and remembers the choice", async () => {
+      route(timeline);
+      const { unmount } = renderDrawer();
+      await screen.findByText("From Bob");
+
+      fireEvent.click(screen.getByRole("button", { name: "Comments only" }));
+      expect(items()).toHaveLength(2);
+      fireEvent.click(screen.getByRole("button", { name: "History only" }));
+      expect(items()).toHaveLength(4);
+      fireEvent.click(screen.getByRole("button", { name: "All activity" }));
+      fireEvent.click(screen.getByRole("button", { name: "Newest first" }));
+      expect(items()[0]).toContain("closed via !12");
+      unmount();
+
+      route(timeline);
+      renderDrawer();
+      await screen.findByText("From Bob");
+      expect(screen.getByRole("button", { name: "Newest first" })).toHaveAttribute("aria-pressed", "true");
+      expect(items()[0]).toContain("closed via !12");
+    });
+
+    it("puts the comment form above the activity when newest first", async () => {
+      localStorage.setItem("pulse_gitlab_token", "glpat-secret");
+      localStorage.setItem("pulse_issue_activity_view", JSON.stringify({ filter: "all", order: "newest" }));
+      mockFetch({
+        "GET /api/gitlab/user": () => jsonResponse(ada),
+        [DETAIL_ROUTE]: () => jsonResponse(timeline),
+      });
+      renderDrawer();
+
+      const textarea = await screen.findByLabelText("Comment");
+      const list = document.querySelector(".issue-activity") as HTMLElement;
+      expect(textarea.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("keeps the notes and says history is missing when the events could not be loaded", async () => {
+      route({ ...timeline, events: null });
+      renderDrawer();
+
+      await screen.findByText("From Bob");
+      expect(items()).toHaveLength(3);
+      expect(screen.getByText("Some history could not be loaded.")).toBeInTheDocument();
+    });
   });
 
   it("clears a stored token that GitLab rejects and shows the connect form", async () => {

@@ -26,6 +26,22 @@ export interface IssueNote {
   created_at: string;
 }
 
+interface IssueEventBase {
+  id: number;
+  /** UTC ISO 8601. */
+  created_at: string;
+  user: GitLabUser | null;
+}
+
+/**
+ * A change GitLab records as a resource event rather than a note: a label or
+ * milestone added or removed, or the issue closed or reopened.
+ */
+export type IssueEvent =
+  | (IssueEventBase & { kind: "label"; action: "add" | "remove"; label: IssueLabel | null })
+  | (IssueEventBase & { kind: "milestone"; action: "add" | "remove"; milestone: { title: string } | null })
+  | (IssueEventBase & { kind: "state"; state: "closed" | "reopened"; source: string | null });
+
 /** An issue linked to another one (GitLab "Linked items"). */
 export interface IssueLink {
   /** GitLab's `issue_link_id`, the id to remove the link with (not the issue's id). */
@@ -60,6 +76,8 @@ export interface IssueDetail {
   closed_at: string | null;
   /** `null` when the links request failed; the rest of the detail is still valid. */
   linked_items: IssueLink[] | null;
+  /** `null` when any resource event request failed; the rest of the detail is still valid. */
+  events: IssueEvent[] | null;
   notes: IssueNote[];
   notes_truncated: boolean;
 }

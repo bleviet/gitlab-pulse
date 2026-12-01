@@ -98,6 +98,15 @@ export function gitlabUserAndDetail(ctx: () => Ctx): void {
           link_type: "relates_to",
         },
       ]);
+      const events = body.events as { kind: string; action?: string; state?: string; source?: string | null; label?: { name: string } | null; milestone?: { title: string } | null; user: { username: string } | null }[];
+      expect(events.map((e) => [e.kind, e.action ?? e.state, e.label?.name ?? e.milestone?.title ?? e.source ?? null, e.user?.username])).toEqual([
+        ["label", "add", "type::bug", "alice"],
+        ["label", "add", "priority::1", "alice"],
+        ["label", "remove", "frontend", "alice"],
+        ["milestone", "add", "v1.0", "alice"],
+        ["state", "closed", "!12", "bob"],
+        ["state", "reopened", null, "bob"],
+      ]);
       expect(notesOf(body).map((note) => note.body_html)).toEqual([
         "<p>Reproduced on staging.</p>",
         "<p>Internal: customer escalation, do not share.</p>",

@@ -62,6 +62,7 @@ function makeDetail(overrides: Partial<IssueDetail> = {}): IssueDetail {
     updated_at: "2026-01-02T00:00:00Z",
     closed_at: null,
     linked_items: [],
+    events: [],
     notes: [],
     notes_truncated: false,
     ...overrides,
@@ -470,6 +471,66 @@ describe("state, due date and weight", () => {
     expect(screen.getByRole("button", { name: "Close issue" })).toBeEnabled();
   });
 
+  it("shows the live state in the header after closing", async () => {
+    mockFetch(routes({ [`PUT ${P}/issues/7/state`]: () => json(makeDetail({ state: "closed" })) }));
+    renderDrawer();
+    const badge = () => document.querySelector(".issue-drawer-state");
+
+    fireEvent.click(await screen.findByRole("button", { name: "Close issue" }));
+
+    await waitFor(() => expect(badge()).toHaveTextContent("closed"));
+    expect(badge()).toHaveClass("closed");
+  });
+
+  it("posts the comment first when closing with text, and labels the button accordingly", async () => {
+    const note = {
+      id: "n1",
+      author: ME,
+      body_html: "<p>Done</p>",
+      system: false,
+      created_at: "2026-01-03T00:00:00Z",
+    };
+    const calls: string[] = [];
+    mockFetch(
+      routes({
+        [`POST ${P}/issues/7/notes`]: () => {
+          calls.push("note");
+          return json(makeDetail({ notes: [note] }));
+        },
+        [`PUT ${P}/issues/7/state`]: () => {
+          calls.push("state");
+          return json(makeDetail({ state: "closed", notes: [note] }));
+        },
+      }),
+    );
+    renderDrawer();
+
+    const textarea = await screen.findByRole("textbox", { name: "Comment" });
+    fireEvent.change(textarea, { target: { value: "Done" } });
+    fireEvent.click(screen.getByRole("button", { name: "Comment & close issue" }));
+
+    expect(await screen.findByRole("button", { name: "Reopen issue" })).toBeInTheDocument();
+    expect(calls).toEqual(["note", "state"]);
+    expect(textarea).toHaveValue("");
+    expect(screen.getByText("Done", { selector: "p" })).toBeInTheDocument();
+  });
+
+  it("keeps the posted comment and says the issue was not closed when the state change fails", async () => {
+    mockFetch(
+      routes({
+        [`POST ${P}/issues/7/notes`]: () => json(makeDetail()),
+        [`PUT ${P}/issues/7/state`]: () => json({ detail: "GitLab denied this action for your account." }, 403),
+      }),
+    );
+    renderDrawer();
+
+    fireEvent.change(await screen.findByRole("textbox", { name: "Comment" }), { target: { value: "Done" } });
+    fireEvent.click(screen.getByRole("button", { name: "Comment & close issue" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Comment posted, but the issue was not changed");
+    expect(screen.getByRole("button", { name: "Close issue" })).toBeEnabled();
+  });
+
   it("shows None for a missing due date and sets one with Apply", async () => {
     const fetchMock = mockFetch(
       routes({ [`PUT ${P}/issues/7/due-date`]: () => json(makeDetail()) }),
@@ -613,6 +674,25 @@ describe("linked items and child items", () => {
     expect(screen.queryByRole("button", { name: "Add linked item" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Add child item" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Remove link to/ })).toBeNull();
+  });
+
+  it("shows no Child items card on a task, but keeps Linked items", async () => {
+    mockFetch(routes({}, makeDetail({ linked_items: [link(9, 20, "relates_to")] })));
+    const task = { ...issue, work_item_type: "Task", issue_type: "Task" } as IssueItem;
+    renderDrawer(task, [task, other(20)]);
+
+    expect(await screen.findByText("Other issue 20")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add linked item" })).toBeInTheDocument();
+    expect(screen.queryByText("Child items")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add child item" })).toBeNull();
+  });
+
+  it("shows the Child items card and Add child item on an issue", async () => {
+    mockFetch(routes());
+    renderDrawer(issue, [issue, other(20)]);
+
+    expect(await screen.findByRole("button", { name: "Add child item" })).toBeInTheDocument();
+    expect(screen.getByText("Child items")).toBeInTheDocument();
   });
 
   it("links an issue chosen with the keyboard, with the chosen type, then syncs", async () => {

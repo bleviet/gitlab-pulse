@@ -95,10 +95,32 @@ Weight is a paid-plan feature, so on GitLab Free the row is not shown.
 
 ## Close or reopen
 
-The **State** row shows whether the issue is open or closed. Click **Close
-issue** or **Reopen issue**. The change is made at once, without a
-confirmation, and the drawer and the board update when Pulse has synced the
-project.
+Next to **Comment** in the comment box there is a **Close issue** button, or
+**Reopen issue** when the issue is closed. Click it. The change is made at
+once, without a confirmation, and the state badge in the drawer header changes
+with it; the board updates when Pulse has synced the project.
+
+If you have typed a comment, the button reads **Comment & close issue** (or
+**Comment & reopen issue**). Pulse posts the comment first and then changes
+the state. If GitLab refuses the state change, the comment stays posted and
+the message says so.
+
+## Activity
+
+The Activity section is a timeline of the comments and of the changes made to
+the issue: labels added or removed, the milestone changed, the issue closed or
+reopened (with the merge request that closed it, if any), and GitLab's system
+notes. Labels changed in one edit appear as one line, for example `added ~ui
+~p1 labels and removed ~old label`. Comments show the author's initials, name,
+`@username`, how long ago they were written (hover for the exact date) and an
+**Author** badge when the author opened the issue.
+
+Choose **All activity**, **Comments only** or **History only**, and **Oldest
+first** or **Newest first**. Pulse remembers both choices in this browser. With
+**Newest first** the comment box moves to the top of the section.
+
+If GitLab could not return the change history, the timeline shows the comments
+and system notes and the line `Some history could not be loaded.`
 
 ## Linked items
 
@@ -121,6 +143,9 @@ versions say `Blocked issues not available for current license`; others answer
 Is blocked by links need GitLab Premium or Ultimate.`
 
 ## Child items
+
+A task has no **Child items** card, because GitLab does not allow children
+under a task; its Linked items stay.
 
 1. In the **Child items** card, click **Add**.
 2. Choose **New task** to create a task under this issue: type a title (up to

@@ -119,8 +119,8 @@ When the sync ends, the dashboard shows your issues.
 Click an issue in the sidebar. The dashboard opens with that issue in the
 drawer on the right.
 
-The drawer shows live details from GitLab: the description, comments, labels
-and milestone. At the top you find **Open in GitLab**, **Copy #iid** and
+The drawer shows live details from GitLab: the description, the activity (comments and
+changes), labels and milestone. At the top you find **Open in GitLab**, **Copy #iid** and
 **Create branch**. The branch button is described in [Create a branch from an
 issue](../how-to/create-branch-from-issue.md).
 

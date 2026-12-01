@@ -176,9 +176,17 @@ describe("writes", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ iid: 1, server_write_enabled: false, labels: [{ name: "bug" }] });
     expect(puts().map((r) => [r.path, r.body])).toEqual([["/api/v4/projects/1/issues/1", { assignee_ids: [5, 6] }]]);
-    expect(h.gitlab.requests.map((r) => r.path).slice(-2)).toEqual([
+    expect(
+      h.gitlab.requests
+        .map((r) => r.path)
+        .slice(-5)
+        .sort(),
+    ).toEqual([
       "/api/graphql",
       "/api/v4/projects/1/issues/1/links",
+      "/api/v4/projects/1/issues/1/resource_label_events",
+      "/api/v4/projects/1/issues/1/resource_milestone_events",
+      "/api/v4/projects/1/issues/1/resource_state_events",
     ]);
   });
 
