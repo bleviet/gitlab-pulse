@@ -127,6 +127,49 @@ describe("search", () => {
       const items = [makeIssue({ id: 1 }), makeIssue({ id: 2 })];
       expect(ids(items, "~")).toEqual([1, 2]);
     });
+
+    describe("label names with spaces", () => {
+      const spaced = [
+        makeIssue({ id: 1, labels: ["workflow::In Progress"], title: "Stabilize auth redirect" }),
+        makeIssue({ id: 2, labels: ["workflow::Done"], title: "Stabilize auth redirect" }),
+      ];
+
+      it("matches a scoped label whose name has a space", () => {
+        expect(ids(spaced, "workflow::In Progress")).toEqual([1]);
+      });
+
+      it("matches with a leading ~ and any case", () => {
+        expect(ids(spaced, "~workflow::in progress")).toEqual([1]);
+      });
+
+      it("treats following words that are not part of a label as text", () => {
+        expect(ids(spaced, "workflow::In Progress auth")).toEqual([1]);
+        expect(ids(spaced, "workflow::Done progress")).toEqual([]);
+        expect(ids(spaced, "workflow::Done auth")).toEqual([2]);
+      });
+
+      it("prefers the longest known label name", () => {
+        const items = [
+          makeIssue({ id: 1, labels: ["workflow::in"] }),
+          makeIssue({ id: 2, labels: ["workflow::in", "workflow::in progress"] }),
+          makeIssue({ id: 3, labels: ["workflow::in progress"] }),
+        ];
+        expect(ids(items, "workflow::in progress")).toEqual([2, 3]);
+      });
+
+      it("finds a context with a space", () => {
+        const items = [makeIssue({ id: 1, contexts: ["team::core platform"] }), makeIssue({ id: 2 })];
+        expect(ids(items, "team::core platform")).toEqual([1]);
+      });
+
+      it("keeps the label filter for appended description hits", () => {
+        const hits = new Map([
+          [2, "a"],
+          [1, "b"],
+        ]);
+        expect(filterIssuesBySearch(spaced, "workflow::In Progress", hits).map((i) => i.id)).toEqual([1]);
+      });
+    });
   });
 });
 

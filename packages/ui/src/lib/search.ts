@@ -78,16 +78,47 @@ function isFuzzyCellMatch(cell: string, normalizedQuery: string, threshold: numb
   return best >= threshold;
 }
 
-function splitLabelTerms(query: string): { labelTerms: string[]; rest: string } {
+function isLabelTerm(term: string): boolean {
+  return term.includes("::") || term.startsWith("~");
+}
+
+function knownLabelNames(issues: readonly IssueItem[]): Set<string> {
+  const names = new Set<string>();
+  for (const issue of issues) {
+    for (const name of [...issue.labels, ...issue.contexts]) names.add(name.toLowerCase());
+  }
+  return names;
+}
+
+/**
+ * Splits the query into label names and the other words. A label term takes
+ * the following words with it when they spell the longest known label name
+ * (GitLab labels may contain spaces).
+ */
+function splitLabelTerms(
+  query: string,
+  knownNames: ReadonlySet<string>,
+): { labelTerms: string[]; rest: string } {
   const labelTerms: string[] = [];
   const rest: string[] = [];
-  for (const term of query.split(/\s+/).filter(Boolean)) {
-    if (term.includes("::") || term.startsWith("~")) {
-      const name = (term.startsWith("~") ? term.slice(1) : term).toLowerCase();
-      if (name) labelTerms.push(name);
-    } else {
+  const terms = query.split(/\s+/).filter(Boolean);
+  for (let i = 0; i < terms.length; i += 1) {
+    const term = terms[i] as string;
+    if (!isLabelTerm(term)) {
       rest.push(term);
+      continue;
     }
+    let name = (term.startsWith("~") ? term.slice(1) : term).toLowerCase();
+    for (let end = terms.length; end > i + 1; end -= 1) {
+      const candidate = terms.slice(i, end).join(" ").toLowerCase();
+      const longer = candidate.startsWith("~") ? candidate.slice(1) : candidate;
+      if (knownNames.has(longer)) {
+        name = longer;
+        i = end - 1;
+        break;
+      }
+    }
+    if (name) labelTerms.push(name);
   }
   return { labelTerms, rest: rest.join(" ") };
 }
@@ -103,7 +134,7 @@ const MIN_TEXT_TERM_LENGTH = 3;
 
 /** Whether the query has a term the description search can use: not a label term, at least three characters. */
 export function hasDescriptionTerm(query: string): boolean {
-  return splitLabelTerms(query)
+  return splitLabelTerms(query, new Set())
     .rest.split(/\s+/)
     .some((term) => [...term].length >= MIN_TEXT_TERM_LENGTH);
 }
@@ -120,7 +151,7 @@ export function filterIssuesBySearch(
 ): IssueItem[] {
   const matched = filterIssuesByCells(issues, query);
   if (textHits === undefined || textHits.size === 0) return matched;
-  const { labelTerms } = splitLabelTerms(query);
+  const { labelTerms } = splitLabelTerms(query, knownLabelNames(issues));
   const known = new Set(matched.map((issue) => issue.id));
   const byId = new Map(issues.map((issue) => [issue.id, issue]));
   const appended: IssueItem[] = [];
@@ -132,7 +163,7 @@ export function filterIssuesBySearch(
 }
 
 function filterIssuesByCells(issues: IssueItem[], query: string): IssueItem[] {
-  const { labelTerms, rest } = splitLabelTerms(query);
+  const { labelTerms, rest } = splitLabelTerms(query, knownLabelNames(issues));
   const normalizedQuery = normalizeSearchText(rest);
   if (!normalizedQuery) {
     return labelTerms.length === 0 ? issues : issues.filter((issue) => hasLabelNames(issue, labelTerms));
