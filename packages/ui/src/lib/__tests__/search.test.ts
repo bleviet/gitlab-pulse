@@ -67,4 +67,65 @@ describe("search", () => {
     expect(filterIssuesBySearch(items, "critcal").map((i) => i.id)).toEqual([1]);
     expect(filterIssuesBySearch(items, "summary").map((i) => i.id)).toEqual([1]);
   });
+
+  describe("label terms", () => {
+    const ids = (items: IssueItem[], q: string) => filterIssuesBySearch(items, q).map((i) => i.id);
+
+    it("matches a scoped label as a whole name", () => {
+      const items = [
+        makeIssue({ id: 1, labels: ["sprint::XYZ"] }),
+        makeIssue({ id: 2, labels: ["abc-sprint::XYZ"] }),
+        makeIssue({ id: 3, labels: ["sprint::XYZ-2"] }),
+      ];
+      expect(ids(items, "sprint::XYZ")).toEqual([1]);
+    });
+
+    it("is case-insensitive", () => {
+      const items = [makeIssue({ id: 1, labels: ["sprint::XYZ"] })];
+      expect(ids(items, "SPRINT::xyz")).toEqual([1]);
+    });
+
+    it("treats a leading ~ as a label reference", () => {
+      const items = [
+        makeIssue({ id: 1, labels: ["bug"] }),
+        makeIssue({ id: 2, labels: ["bugfix"] }),
+      ];
+      expect(ids(items, "~bug")).toEqual([1]);
+    });
+
+    it("requires the label term and the other terms", () => {
+      const items = [
+        makeIssue({ id: 1, labels: ["sprint::XYZ"], title: "Stabilize auth redirect" }),
+        makeIssue({ id: 2, labels: ["sprint::XYZ"], title: "Routine cleanup" }),
+        makeIssue({ id: 3, labels: [], title: "Stabilize auth redirect" }),
+      ];
+      expect(ids(items, "sprint::XYZ auth")).toEqual([1]);
+    });
+
+    it("returns nothing, without fuzzy fallback, when no label matches", () => {
+      const items = [makeIssue({ id: 1, labels: ["sprint::XYZ"] })];
+      expect(ids(items, "sprint::XY")).toEqual([]);
+    });
+
+    it("keeps label terms exact in the fuzzy fallback of the other terms", () => {
+      const items = [
+        makeIssue({ id: 1, labels: ["sprint::XYZ"], priority: "critical" }),
+        makeIssue({ id: 2, labels: ["sprint::ABC"], priority: "critical" }),
+      ];
+      expect(ids(items, "sprint::XYZ critcal")).toEqual([1]);
+    });
+
+    it("matches a context named like a scoped label exactly", () => {
+      const items = [
+        makeIssue({ id: 1, labels: [], contexts: ["team::core"] }),
+        makeIssue({ id: 2, labels: [], contexts: ["xteam::core"] }),
+      ];
+      expect(ids(items, "team::core")).toEqual([1]);
+    });
+
+    it("ignores a lone ~", () => {
+      const items = [makeIssue({ id: 1 }), makeIssue({ id: 2 })];
+      expect(ids(items, "~")).toEqual([1, 2]);
+    });
+  });
 });

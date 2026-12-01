@@ -132,6 +132,8 @@ Fit measures the available viewport height below the panel head via a `ResizeObs
 
 `IssueSearchInput` (`packages/ui/src/components/IssueSearchInput.tsx`) renders directly in the toolbar DOM, widens on focus or non-empty text, focuses on `Ctrl/Cmd+K`, blurs on `Escape`, and filters client-side via `filterIssuesBySearch` (`packages/ui/src/lib/search.ts`) with exact multi-token matching and typo-tolerant fuzzy fallback.
 
+A term that contains `::` or starts with `~` (one `~` is stripped) is a label term: it matches only when a whole name in `labels` or `contexts` equals it, ignoring case, with no substring or fuzzy matching, also in the fuzzy fallback of the other terms.
+
 ### 4.6 Reactive Execution Model
 
 The endpoint `/api/dashboard` returns the collapsed issue dataset once (cached in `PulseEngine`). All filtering, sorting, paging, summary counts, and SVG chart rendering run synchronously in React `useMemo` hooks without server round-trips.

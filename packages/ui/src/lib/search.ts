@@ -78,20 +78,43 @@ function isFuzzyCellMatch(cell: string, normalizedQuery: string, threshold: numb
   return best >= threshold;
 }
 
+function splitLabelTerms(query: string): { labelTerms: string[]; rest: string } {
+  const labelTerms: string[] = [];
+  const rest: string[] = [];
+  for (const term of query.split(/\s+/).filter(Boolean)) {
+    if (term.includes("::") || term.startsWith("~")) {
+      const name = (term.startsWith("~") ? term.slice(1) : term).toLowerCase();
+      if (name) labelTerms.push(name);
+    } else {
+      rest.push(term);
+    }
+  }
+  return { labelTerms, rest: rest.join(" ") };
+}
+
+function hasLabelNames(issue: IssueItem, labelTerms: string[]): boolean {
+  if (labelTerms.length === 0) return true;
+  const names = new Set([...issue.labels, ...issue.contexts].map((name) => name.toLowerCase()));
+  return labelTerms.every((term) => names.has(term));
+}
+
 export function filterIssuesBySearch(issues: IssueItem[], query: string): IssueItem[] {
-  const normalizedQuery = normalizeSearchText(query);
+  const { labelTerms, rest } = splitLabelTerms(query);
+  const normalizedQuery = normalizeSearchText(rest);
   if (!normalizedQuery) {
-    return issues;
+    return labelTerms.length === 0 ? issues : issues.filter((issue) => hasLabelNames(issue, labelTerms));
   }
   const tokens = normalizedQuery.split(" ").filter(Boolean);
   if (tokens.length === 0) {
     return issues;
   }
 
-  const cellsPerIssue = issues.map((issue) => ({
-    issue,
-    cells: issueCells(issue),
-  }));
+  const cellsPerIssue = issues
+    .filter((issue) => hasLabelNames(issue, labelTerms))
+    .map((issue) => ({
+      issue,
+      cells: issueCells(issue),
+    }));
 
   const exactMatches: IssueItem[] = [];
   for (const entry of cellsPerIssue) {

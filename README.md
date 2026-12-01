@@ -44,6 +44,8 @@ Each board lane shows its stage's priority mix; pick a priority there, or a pill
 ### Search
 Use the TopBar scope bar to fuzzy-search `Context`, `Milestone`, or `Team` (`proj v14`), or press `Ctrl+K` (`⌘K` on macOS) to focus the toolbar issue search field with typo-tolerant matching across title, assignee, context, milestone, priority, and stage.
 
+In the issue search, a term with `::` or a leading `~` (`sprint::XYZ`, `~bug`) matches whole label names exactly, ignoring case.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots/hp_search_dark.png">
   <img alt="Unified scope search and issue search filtering the table" src="docs/images/screenshots/hp_search.png">
