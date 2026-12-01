@@ -39,6 +39,7 @@ export class DashboardPanel implements vscode.Disposable {
     const root = vscode.Uri.joinPath(this.extensionUri, "webview");
     const panel = vscode.window.createWebviewPanel(VIEW_TYPE, "GitLab Pulse", vscode.ViewColumn.Active, {
       enableScripts: true,
+      enableFindWidget: true,
       retainContextWhenHidden: true,
       localResourceRoots: [root],
     });
