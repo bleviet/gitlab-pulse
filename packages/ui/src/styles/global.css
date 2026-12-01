@@ -3883,6 +3883,7 @@ textarea.issue-drawer-input {
   justify-content: flex-end;
 }
 
+.issue-drawer-comment .pulse-segmented,
 .issue-edit-panel .pulse-segmented {
   align-self: flex-start;
 }

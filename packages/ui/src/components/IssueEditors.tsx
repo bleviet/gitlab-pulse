@@ -5,6 +5,7 @@ import {
   fetchProjectMilestones,
   previewIssueMarkdown,
 } from "../lib/api";
+import { clearDraft, loadDescriptionDraft, saveDescriptionDraft } from "../lib/drafts";
 import type { IssueEditState, IssueItem, IssueMember, IssueMilestone } from "../lib/types";
 import { ReferenceTextarea } from "./ReferenceTextarea";
 
@@ -279,8 +280,106 @@ export function MilestonePicker({
   );
 }
 
+type PreviewState =
+  | { status: "idle" }
+  | { status: "loading" }
+  | { status: "ready"; html: string }
+  | { status: "error"; message: string };
+
+interface MarkdownFieldProps {
+  /** Names the field for assistive technology: "Description" gives "Description view" and "Description preview". */
+  label: string;
+  placeholder: string;
+  rows: number;
+  className: string;
+  value: string;
+  onChange: (value: string) => void;
+  projectId: number;
+  issues: IssueItem[];
+  /** Renders GitLab's HTML for the preview tab, so it goes through the same sanitizing as the description. */
+  renderPreview: (html: string) => ReactNode;
+  onSubmitShortcut?: () => void;
+}
+
+/** A Markdown textarea with GitLab reference suggestions and an Edit/Preview switch rendered by GitLab. */
+export function MarkdownField({
+  label,
+  placeholder,
+  rows,
+  className,
+  value,
+  onChange,
+  projectId,
+  issues,
+  renderPreview,
+  onSubmitShortcut,
+}: MarkdownFieldProps) {
+  const [mode, setMode] = useState<"edit" | "preview">("edit");
+  const [preview, setPreview] = useState<PreviewState>({ status: "idle" });
+
+  useEffect(() => {
+    if (mode !== "preview") return;
+    if (value.trim() === "") {
+      setPreview({ status: "idle" });
+      return;
+    }
+    let cancelled = false;
+    setPreview({ status: "loading" });
+    previewIssueMarkdown(projectId, value)
+      .then(({ html }) => {
+        if (!cancelled) setPreview({ status: "ready", html });
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setPreview({ status: "error", message: errorMessage(err, "Could not render the preview") });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, value, projectId]);
+
+  return (
+    <>
+      <div className="pulse-segmented compact" role="group" aria-label={`${label} view`}>
+        <button type="button" aria-pressed={mode === "edit"} onClick={() => setMode("edit")}>
+          Edit
+        </button>
+        <button type="button" aria-pressed={mode === "preview"} onClick={() => setMode("preview")}>
+          Preview
+        </button>
+      </div>
+      {mode === "edit" ? (
+        <ReferenceTextarea
+          className={className}
+          rows={rows}
+          aria-label={label}
+          placeholder={placeholder}
+          value={value}
+          onChange={onChange}
+          projectId={projectId}
+          issues={issues}
+          onSubmitShortcut={onSubmitShortcut}
+        />
+      ) : (
+        <div className="issue-description-preview" aria-label={`${label} preview`}>
+          {preview.status === "idle" && <p className="issue-drawer-dim">Nothing to preview.</p>}
+          {preview.status === "loading" && <p className="issue-drawer-dim">Rendering preview...</p>}
+          {preview.status === "error" && (
+            <span className="issue-drawer-error" role="alert">
+              {preview.message}
+            </span>
+          )}
+          {preview.status === "ready" && renderPreview(preview.html)}
+        </div>
+      )}
+    </>
+  );
+}
+
 interface DescriptionEditorProps {
   projectId: number;
+  iid: number;
   /** The dashboard's issues, offered when typing `#`. */
   issues: IssueItem[];
   /** The latest raw description and `updated_at`; the save is checked against the one loaded when editing began. */
@@ -293,14 +392,9 @@ interface DescriptionEditorProps {
   onCancel: () => void;
 }
 
-type PreviewState =
-  | { status: "idle" }
-  | { status: "loading" }
-  | { status: "ready"; html: string }
-  | { status: "error"; message: string };
-
 export function DescriptionEditor({
   projectId,
+  iid,
   issues,
   state,
   renderPreview,
@@ -308,48 +402,58 @@ export function DescriptionEditor({
   onReload,
   onCancel,
 }: DescriptionEditorProps) {
-  const [base, setBase] = useState({ description: state.description, updatedAt: state.updated_at });
-  const [draft, setDraft] = useState(state.description);
-  const [mode, setMode] = useState<"edit" | "preview">("edit");
-  const [preview, setPreview] = useState<PreviewState>({ status: "idle" });
+  const [restored] = useState(() => loadDescriptionDraft(projectId, iid));
+  // A restored draft is saved against the `updated_at` it was written for, so a change made in GitLab since
+  // then ends in a conflict instead of being overwritten.
+  const [pinned, setPinned] = useState(restored !== null && restored.updatedAt !== state.updated_at);
+  const [base, setBase] = useState({
+    description: state.description,
+    updatedAt: restored?.updatedAt ?? state.updated_at,
+  });
+  const [draft, setDraft] = useState(restored?.text ?? state.description);
+  const [showRestored, setShowRestored] = useState(
+    restored !== null && lineFeeds(restored.text) !== lineFeeds(state.description),
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ message: string; conflict: boolean } | null>(null);
 
   // A save elsewhere in Pulse (a comment, a label) moves `updated_at`; the draft is still based on the
   // same text, so the check follows it. A changed text keeps the loaded `updated_at` and ends in a conflict.
   useEffect(() => {
-    if (lineFeeds(state.description) === lineFeeds(base.description)) {
+    if (!pinned && lineFeeds(state.description) === lineFeeds(base.description)) {
       setBase((prev) => ({ ...prev, updatedAt: state.updated_at }));
     }
-  }, [state, base.description]);
+  }, [state, base.description, pinned]);
 
   useEffect(() => {
-    if (mode !== "preview") return;
-    if (draft.trim() === "") {
-      setPreview({ status: "idle" });
-      return;
-    }
-    let cancelled = false;
-    setPreview({ status: "loading" });
-    previewIssueMarkdown(projectId, draft)
-      .then(({ html }) => {
-        if (!cancelled) setPreview({ status: "ready", html });
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          setPreview({ status: "error", message: errorMessage(err, "Could not render the preview") });
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [mode, draft, projectId]);
+    if (lineFeeds(draft) === lineFeeds(base.description)) clearDraft("description", projectId, iid);
+    else saveDescriptionDraft(projectId, iid, draft, base.updatedAt);
+  }, [draft, base, projectId, iid]);
+
+  const discardDraft = () => {
+    clearDraft("description", projectId, iid);
+    setBase({ description: state.description, updatedAt: state.updated_at });
+    setPinned(false);
+    setDraft(state.description);
+    setShowRestored(false);
+  };
+
+  const handleCancel = () => {
+    clearDraft("description", projectId, iid);
+    onCancel();
+  };
+
+  const handleReload = () => {
+    clearDraft("description", projectId, iid);
+    onReload();
+  };
 
   const handleApply = async () => {
     setBusy(true);
     setError(null);
     try {
       await onApply(draft, base.updatedAt);
+      clearDraft("description", projectId, iid);
     } catch (err) {
       setError({
         message: errorMessage(err, "Could not save the description"),
@@ -361,44 +465,32 @@ export function DescriptionEditor({
 
   return (
     <div className="issue-edit-panel" role="group" aria-label="Edit description">
-      <div className="pulse-segmented compact" role="group" aria-label="Description view">
-        <button type="button" aria-pressed={mode === "edit"} onClick={() => setMode("edit")}>
-          Edit
-        </button>
-        <button type="button" aria-pressed={mode === "preview"} onClick={() => setMode("preview")}>
-          Preview
-        </button>
-      </div>
-      {mode === "edit" ? (
-        <ReferenceTextarea
-          className="issue-drawer-input issue-description-input"
-          rows={10}
-          aria-label="Description"
-          placeholder="Write in Markdown"
-          value={draft}
-          onChange={setDraft}
-          projectId={projectId}
-          issues={issues}
-        />
-      ) : (
-        <div className="issue-description-preview" aria-label="Description preview">
-          {preview.status === "idle" && <p className="issue-drawer-dim">Nothing to preview.</p>}
-          {preview.status === "loading" && <p className="issue-drawer-dim">Rendering preview...</p>}
-          {preview.status === "error" && (
-            <span className="issue-drawer-error" role="alert">
-              {preview.message}
-            </span>
-          )}
-          {preview.status === "ready" && renderPreview(preview.html)}
-        </div>
+      {showRestored && (
+        <span className="issue-drawer-dim">
+          Restored unsaved draft.{" "}
+          <button type="button" className="issue-drawer-link" onClick={discardDraft}>
+            Discard
+          </button>
+        </span>
       )}
+      <MarkdownField
+        label="Description"
+        placeholder="Write in Markdown"
+        rows={10}
+        className="issue-drawer-input issue-description-input"
+        value={draft}
+        onChange={setDraft}
+        projectId={projectId}
+        issues={issues}
+        renderPreview={renderPreview}
+      />
       {error && (
         <span className="issue-drawer-error" role="alert">
           {error.message}
           {error.conflict && (
             <>
               {" "}
-              <button type="button" className="issue-drawer-link" onClick={onReload}>
+              <button type="button" className="issue-drawer-link" onClick={handleReload}>
                 Reload
               </button>
             </>
@@ -408,7 +500,7 @@ export function DescriptionEditor({
       <EditorButtons
         busy={busy}
         unchanged={lineFeeds(draft) === lineFeeds(base.description)}
-        onCancel={onCancel}
+        onCancel={handleCancel}
         onApply={() => void handleApply()}
       />
     </div>

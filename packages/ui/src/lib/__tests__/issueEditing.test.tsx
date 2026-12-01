@@ -109,6 +109,11 @@ function body(fetchMock: ReturnType<typeof mockFetch>, method: string, suffix: s
   return call ? JSON.parse(String((call[1] as RequestInit).body)) : undefined;
 }
 
+/** The Edit or Preview button of one field; the comment box has its own pair. */
+function viewButton(field: string, name: "Edit" | "Preview"): HTMLElement {
+  return within(screen.getByRole("group", { name: `${field} view` })).getByRole("button", { name });
+}
+
 function renderDrawer() {
   const onDataChanged = vi.fn();
   render(
@@ -438,12 +443,12 @@ describe("description editor", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
 
     fireEvent.change(textarea, { target: { value: "New **text**" } });
-    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    fireEvent.click(viewButton("Description", "Preview"));
     expect(await screen.findByText("New", { selector: "strong" })).toBeInTheDocument();
     expect(body(fetchMock, "POST", "/markdown")).toEqual({ text: "New **text**" });
     expect(screen.queryByRole("textbox", { name: "Description" })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.click(viewButton("Description", "Edit"));
     expect(screen.getByRole("textbox", { name: "Description" })).toHaveValue("New **text**");
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
@@ -465,7 +470,7 @@ describe("description editor", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /edit description/i }));
     fireEvent.change(await screen.findByRole("textbox", { name: "Description" }), { target: { value: "x" } });
-    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    fireEvent.click(viewButton("Description", "Preview"));
 
     const preview = await screen.findByLabelText("Description preview");
     await waitFor(() => expect(preview).toHaveTextContent("safe"));
@@ -552,10 +557,207 @@ describe("description editor", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /edit description/i }));
     fireEvent.change(await screen.findByRole("textbox", { name: "Description" }), { target: { value: "draft" } });
-    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    fireEvent.click(viewButton("Description", "Preview"));
 
     expect(await screen.findByText("GitLab request failed.")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.click(viewButton("Description", "Edit"));
     expect(screen.getByRole("textbox", { name: "Description" })).toHaveValue("draft");
+  });
+});
+
+describe("comment box", () => {
+  const NOTES = `POST ${P}/issues/7/notes`;
+  const MARKDOWN = `POST ${P}/markdown`;
+  const COMMENT_DRAFT = "pulse_draft_comment:3:7";
+  const DESCRIPTION_DRAFT = "pulse_draft_description:3:7";
+  const draftValue = (text: string, updatedAt = EDIT.updated_at) => JSON.stringify({ text, updatedAt });
+  const draftText = () => {
+    const raw = localStorage.getItem(DESCRIPTION_DRAFT);
+    return raw === null ? null : (JSON.parse(raw) as { text: string }).text;
+  };
+
+  const routes = (extra: Record<string, Handler> = {}) => ({
+    [USER]: () => json(ME),
+    [DETAIL]: () => json(makeDetail()),
+    [EDIT_ROUTE]: () => json(EDIT),
+    [NOTES]: () => json(makeDetail()),
+    [SYNC]: () => json({ success: true }),
+    ...extra,
+  });
+
+  it("previews the comment through GitLab and keeps the text when switching back", async () => {
+    const fetchMock = mockFetch(
+      routes({ [MARKDOWN]: () => json({ html: "<p>Rendered <strong>note</strong></p>" }) }),
+    );
+    renderDrawer();
+
+    fireEvent.change(await screen.findByRole("textbox", { name: "Comment" }), { target: { value: "a **note**" } });
+    fireEvent.click(viewButton("Comment", "Preview"));
+
+    expect(await screen.findByText("note", { selector: "strong" })).toBeInTheDocument();
+    expect(body(fetchMock, "POST", "/markdown")).toEqual({ text: "a **note**" });
+    expect(screen.queryByRole("textbox", { name: "Comment" })).not.toBeInTheDocument();
+
+    fireEvent.click(viewButton("Comment", "Edit"));
+    expect(screen.getByRole("textbox", { name: "Comment" })).toHaveValue("a **note**");
+  });
+
+  it("restores a saved comment draft, saves changes and removes the draft when emptied", async () => {
+    localStorage.setItem(COMMENT_DRAFT, "half a thought");
+    mockFetch(routes());
+    renderDrawer();
+
+    const textarea = await screen.findByRole("textbox", { name: "Comment" });
+    expect(textarea).toHaveValue("half a thought");
+
+    fireEvent.change(textarea, { target: { value: "a whole thought" } });
+    expect(localStorage.getItem(COMMENT_DRAFT)).toBe("a whole thought");
+
+    fireEvent.change(textarea, { target: { value: "" } });
+    expect(localStorage.getItem(COMMENT_DRAFT)).toBeNull();
+  });
+
+  it("removes the comment draft once the comment is posted", async () => {
+    mockFetch(routes());
+    renderDrawer();
+
+    fireEvent.change(await screen.findByRole("textbox", { name: "Comment" }), { target: { value: "Looks good" } });
+    expect(localStorage.getItem(COMMENT_DRAFT)).toBe("Looks good");
+    fireEvent.click(screen.getByRole("button", { name: "Comment" }));
+
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Comment" })).toHaveValue(""));
+    expect(localStorage.getItem(COMMENT_DRAFT)).toBeNull();
+  });
+
+  it("keeps the comment draft when posting fails", async () => {
+    mockFetch(routes({ [NOTES]: () => json({ detail: "GitLab request failed." }, 502) }));
+    renderDrawer();
+
+    fireEvent.change(await screen.findByRole("textbox", { name: "Comment" }), { target: { value: "Looks good" } });
+    fireEvent.click(screen.getByRole("button", { name: "Comment" }));
+
+    expect(await screen.findByText("GitLab request failed.")).toBeInTheDocument();
+    expect(localStorage.getItem(COMMENT_DRAFT)).toBe("Looks good");
+  });
+
+  it("offers a restored description draft, saves edits to it and discards it on request", async () => {
+    localStorage.setItem(DESCRIPTION_DRAFT, draftValue("Unsaved **text**"));
+    mockFetch(routes());
+    renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: /edit description/i }));
+    const textarea = await screen.findByRole("textbox", { name: "Description" });
+    expect(textarea).toHaveValue("Unsaved **text**");
+    expect(screen.getByText(/Restored unsaved draft\./)).toBeInTheDocument();
+
+    fireEvent.change(textarea, { target: { value: "Unsaved **text** more" } });
+    expect(draftText()).toBe("Unsaved **text** more");
+
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    expect(textarea).toHaveValue("Steps to **reproduce**");
+    expect(localStorage.getItem(DESCRIPTION_DRAFT)).toBeNull();
+    expect(screen.queryByText(/Restored unsaved draft\./)).not.toBeInTheDocument();
+  });
+
+  it("shows no restore note when the draft equals the description, and removes the draft on Cancel", async () => {
+    localStorage.setItem(DESCRIPTION_DRAFT, draftValue("Steps to **reproduce**"));
+    mockFetch(routes());
+    renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: /edit description/i }));
+    await screen.findByRole("textbox", { name: "Description" });
+    expect(screen.queryByText(/Restored unsaved draft\./)).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Description" }), { target: { value: "changed" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(localStorage.getItem(DESCRIPTION_DRAFT)).toBeNull();
+  });
+
+  it("treats a draft in an unreadable format as no draft", async () => {
+    localStorage.setItem(DESCRIPTION_DRAFT, "plain text from an older version");
+    mockFetch(routes());
+    renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: /edit description/i }));
+
+    expect(await screen.findByRole("textbox", { name: "Description" })).toHaveValue("Steps to **reproduce**");
+    expect(screen.queryByText(/Restored unsaved draft\./)).not.toBeInTheDocument();
+  });
+
+  it("saves a restored draft against the updated_at it was written for, so a GitLab change conflicts", async () => {
+    localStorage.setItem(DESCRIPTION_DRAFT, draftValue("Unsaved **text**", "2025-12-31T00:00:00.000Z"));
+    const fetchMock = mockFetch(
+      routes({
+        [`PUT ${P}/issues/7/description`]: () => json({ detail: "The issue changed in GitLab." }, 409),
+      }),
+    );
+    renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: /edit description/i }));
+    await screen.findByRole("textbox", { name: "Description" });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByRole("button", { name: "Reload" })).toBeInTheDocument();
+    expect(body(fetchMock, "PUT", "/issues/7/description")).toEqual({
+      description: "Unsaved **text**",
+      updated_at: "2025-12-31T00:00:00.000Z",
+    });
+  });
+
+  it("follows the loaded updated_at when a restored draft was written against it", async () => {
+    localStorage.setItem(DESCRIPTION_DRAFT, draftValue("Unsaved **text**"));
+    const fetchMock = mockFetch(
+      routes({ [`PUT ${P}/issues/7/description`]: () => json(makeDetail()) }),
+    );
+    renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: /edit description/i }));
+    await screen.findByRole("textbox", { name: "Description" });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(body(fetchMock, "PUT", "/issues/7/description")).toEqual({
+      description: "Unsaved **text**",
+      updated_at: EDIT.updated_at,
+    }));
+  });
+
+  it("removes the description draft after a successful save", async () => {
+    mockFetch(
+      routes({ [`PUT ${P}/issues/7/description`]: () => json(makeDetail()) }),
+    );
+    renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: /edit description/i }));
+    fireEvent.change(await screen.findByRole("textbox", { name: "Description" }), { target: { value: "new" } });
+    expect(draftText()).toBe("new");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(screen.queryByRole("group", { name: "Edit description" })).not.toBeInTheDocument());
+    await waitFor(() => expect(localStorage.getItem(DESCRIPTION_DRAFT)).toBeNull());
+  });
+
+  it("reloads the edit state and syncs after a comment with a quick action", async () => {
+    let editReads = 0;
+    const fetchMock = mockFetch(
+      routes({
+        [EDIT_ROUTE]: () => {
+          editReads += 1;
+          return json(editReads === 1 ? EDIT : { ...EDIT, milestone_id: null });
+        },
+        [NOTES]: () => json(makeDetail({ state: "closed", milestone: null })),
+      }),
+    );
+    const { onDataChanged } = renderDrawer();
+
+    fireEvent.change(await screen.findByRole("textbox", { name: "Comment" }), {
+      target: { value: "Done here\n/close\n/remove_milestone" },
+    });
+    await waitFor(() => expect(editReads).toBe(1));
+    fireEvent.click(screen.getByRole("button", { name: "Comment" }));
+
+    await waitFor(() => expect(editReads).toBe(2));
+    await waitFor(() => expect(onDataChanged).toHaveBeenCalledTimes(1));
+    expect(body(fetchMock, "POST", "/issues/7/notes")).toEqual({ body: "Done here\n/close\n/remove_milestone" });
+    expect(fetchMock.mock.calls.some(([url]) => String(url) === `${P}/sync`)).toBe(true);
   });
 });

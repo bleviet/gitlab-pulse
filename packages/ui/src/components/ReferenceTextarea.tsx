@@ -11,6 +11,7 @@ import {
 import { fetchProjectLabels, fetchProjectMembers, fetchProjectMilestones } from "../lib/api";
 import {
   applyReference,
+  filterQuickActions,
   findReferenceTrigger,
   formatReference,
   type ReferenceTrigger,
@@ -50,8 +51,9 @@ function includesText(haystack: string, needle: string): boolean {
 }
 
 /**
- * A textarea that suggests GitLab references while typing: `@` users, `%` milestones, `~` labels and `#`
- * issues of the same project. Enter or Tab inserts the highlighted suggestion, Escape closes the list.
+ * A textarea that suggests GitLab references while typing: `@` users, `%` milestones, `~` labels, `#`
+ * issues of the same project and `/` quick actions at the start of a line. Enter or Tab inserts the
+ * highlighted suggestion, Escape closes the list.
  */
 export function ReferenceTextarea({
   className,
@@ -159,6 +161,13 @@ export function ReferenceTextarea({
             primary: `#${i.iid}`,
             secondary: i.title,
           }));
+      case "/":
+        return filterQuickActions(query).map((a) => ({
+          key: `a${a.name}`,
+          value: a.name,
+          primary: `/${a.name}`,
+          secondary: a.description,
+        }));
       default:
         return [];
     }

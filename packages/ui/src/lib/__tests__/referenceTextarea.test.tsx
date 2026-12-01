@@ -158,6 +158,25 @@ describe("ReferenceTextarea", () => {
     expect(textarea.value).toBe("#40 ");
   });
 
+  it("suggests quick actions for / at the start of a line and inserts /name with a space", () => {
+    render(<Harness />);
+
+    const textarea = type("Done\n/clo");
+
+    expect(screen.getByRole("option", { name: /\/close/ })).toBeInTheDocument();
+    fireEvent.keyDown(textarea, { key: "Enter" });
+
+    expect(textarea.value).toBe("Done\n/close ");
+  });
+
+  it("does not suggest quick actions for a / inside a line", () => {
+    render(<Harness />);
+
+    type("see /cl");
+
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
   it("limits the list to eight suggestions", async () => {
     const issues = Array.from({ length: 12 }, (_, i) => makeIssue(i + 1, i + 1, 3, `Issue ${i + 1}`));
     render(<Harness issues={issues} />);

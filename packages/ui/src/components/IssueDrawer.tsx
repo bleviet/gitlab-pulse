@@ -30,6 +30,7 @@ import {
 } from "../lib/api";
 import { isPlainLeftClick } from "../lib/clicks";
 import { hexWithAlpha } from "../lib/colors";
+import { clearDraft, loadDraft, saveDraft } from "../lib/drafts";
 import { getHost } from "../lib/host";
 import { clearGitLabToken, getGitLabToken, setGitLabToken } from "../lib/gitlabToken";
 import { sanitizeGitLabHtml, sanitizeSvg } from "../lib/gitlabHtml";
@@ -44,10 +45,9 @@ import type {
   IssueNote,
   LabelStyle,
 } from "../lib/types";
-import { AssigneePicker, DescriptionEditor, MilestonePicker } from "./IssueEditors";
+import { AssigneePicker, DescriptionEditor, MarkdownField, MilestonePicker } from "./IssueEditors";
 import { IssueHostActions } from "./IssueHostActions";
 import { LabelPill } from "./LabelPill";
-import { ReferenceTextarea } from "./ReferenceTextarea";
 
 interface IssueDrawerProps {
   issue: IssueItem;
@@ -988,7 +988,7 @@ function IssueGitLab({
   onServerWriteChange,
 }: IssueGitLabProps) {
   const [state, setState] = useState<DetailState>({ status: "loading" });
-  const [comment, setComment] = useState("");
+  const [comment, setComment] = useState(() => loadDraft("comment", issue.project_id, issue.iid));
   const [commenting, setCommenting] = useState(false);
   const [commentError, setCommentError] = useState<string | null>(null);
   const [editor, setEditor] = useState<IssueEditor | null>(null);
@@ -1069,12 +1069,18 @@ function IssueGitLab({
       });
   };
 
+  const updateComment = (text: string) => {
+    setComment(text);
+    saveDraft("comment", issue.project_id, issue.iid, text);
+  };
+
   const handleComment = async () => {
     if (commenting || !comment.trim()) return;
     setCommenting(true);
     setCommentError(null);
     try {
       const detail = await postIssueNote(issue.project_id, issue.iid, comment);
+      clearDraft("comment", issue.project_id, issue.iid);
       if (activeRef.current) setComment("");
       afterWrite(detail);
     } catch (err) {
@@ -1133,6 +1139,15 @@ function IssueGitLab({
   };
 
   const baseUrl = detail?.web_url ?? issue.web_url ?? "";
+  const renderPreview = (html: string) => (
+    <GitLabHtml
+      className="gitlab-html"
+      html={html}
+      baseUrl={baseUrl}
+      projectId={issue.project_id}
+      token={token}
+    />
+  );
   const loaded = state.status === "loaded";
 
   useLayoutEffect(() => {
@@ -1257,17 +1272,10 @@ function IssueGitLab({
             {edit && editor === "description" ? (
               <DescriptionEditor
                 projectId={issue.project_id}
+                iid={issue.iid}
                 issues={issues}
                 state={edit}
-                renderPreview={(html) => (
-                  <GitLabHtml
-                    className="gitlab-html"
-                    html={html}
-                    baseUrl={baseUrl}
-                    projectId={issue.project_id}
-                    token={token}
-                  />
-                )}
+                renderPreview={renderPreview}
                 onApply={handleApplyDescription}
                 onReload={handleReload}
                 onCancel={() => setEditor(null)}
@@ -1360,15 +1368,16 @@ function IssueGitLab({
                   void handleComment();
                 }}
               >
-                <ReferenceTextarea
-                  className="issue-drawer-input"
-                  rows={3}
-                  aria-label="Comment"
+                <MarkdownField
+                  label="Comment"
                   placeholder="Write a comment"
+                  rows={3}
+                  className="issue-drawer-input"
                   value={comment}
-                  onChange={setComment}
+                  onChange={updateComment}
                   projectId={issue.project_id}
                   issues={issues}
+                  renderPreview={renderPreview}
                   onSubmitShortcut={() => void handleComment()}
                 />
                 {commentError && (

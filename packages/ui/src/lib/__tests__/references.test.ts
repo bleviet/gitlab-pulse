@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { applyReference, findReferenceTrigger, formatReference } from "../references";
+import {
+  applyReference,
+  filterQuickActions,
+  findReferenceTrigger,
+  formatReference,
+  QUICK_ACTIONS,
+} from "../references";
 
 describe("findReferenceTrigger", () => {
   it("finds a trigger at the start of the text", () => {
@@ -30,9 +36,52 @@ describe("findReferenceTrigger", () => {
     expect(findReferenceTrigger("@mark x", 7)).toBeNull();
   });
 
+  it("finds a quick action only at the start of a line", () => {
+    expect(findReferenceTrigger("/cl", 3)).toEqual({ char: "/", start: 0, query: "cl" });
+    expect(findReferenceTrigger("text\n/ass", 9)).toEqual({ char: "/", start: 5, query: "ass" });
+    expect(findReferenceTrigger("see /cl", 7)).toBeNull();
+    expect(findReferenceTrigger("path/to", 7)).toBeNull();
+  });
+
+  it("keeps a slash inside a label query part of that query", () => {
+    expect(findReferenceTrigger("~area/ui", 8)).toEqual({ char: "~", start: 0, query: "area/ui" });
+    expect(findReferenceTrigger("/label ~area/u", 14)).toEqual({ char: "~", start: 7, query: "area/u" });
+  });
+
   it("returns null without a trigger", () => {
     expect(findReferenceTrigger("plain text", 10)).toBeNull();
     expect(findReferenceTrigger("", 0)).toBeNull();
+  });
+});
+
+describe("quick actions", () => {
+  it("lists GitLab's issue quick actions, each with a description", () => {
+    const names = QUICK_ACTIONS.map((a) => a.name);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        "assign", "unassign", "label", "unlabel", "relabel", "milestone", "remove_milestone", "due",
+        "remove_due_date", "weight", "clear_weight", "estimate", "spend", "close", "reopen", "title",
+        "confidential", "lock", "unlock", "relate", "unrelate", "blocks", "blocked_by", "copy_metadata",
+        "duplicate", "move", "todo", "done", "subscribe", "unsubscribe", "award", "shrug", "tableflip", "cc",
+      ]),
+    );
+    expect(new Set(names).size).toBe(names.length);
+    expect(QUICK_ACTIONS.every((a) => a.description !== "")).toBe(true);
+  });
+
+  it("filters by name prefix, ignoring case", () => {
+    expect(filterQuickActions("un").map((a) => a.name)).toEqual([
+      "unassign", "unlabel", "unlock", "unrelate", "unsubscribe",
+    ]);
+    expect(filterQuickActions("CLO").map((a) => a.name)).toEqual(["close"]);
+    expect(filterQuickActions("zzz")).toEqual([]);
+    expect(filterQuickActions("")).toHaveLength(QUICK_ACTIONS.length);
+  });
+
+  it("is inserted as /name followed by a space", () => {
+    const trigger = findReferenceTrigger("/cl", 3);
+    if (!trigger) throw new Error("no trigger");
+    expect(applyReference("/cl", trigger, formatReference("/", "close"))).toEqual({ text: "/close ", caret: 7 });
   });
 });
 
