@@ -13,6 +13,7 @@
 import type { DashboardPayload } from "../dashboard/types.js";
 import type { SchedulerStatus } from "../engine.js";
 import type {
+  EpicSuggestions,
   Expected,
   GitLabUser,
   IssueDetail,
@@ -21,6 +22,8 @@ import type {
   IssueMember,
   IssueMilestone,
   IssueNotesPage,
+  MergeRequestSuggestion,
+  ReactionTarget,
 } from "../gitlab/types.js";
 import type { ImpactSummary } from "../rules/preview.js";
 import type { RuleSetProblem } from "../rules/store.js";
@@ -153,6 +156,14 @@ export interface TransportHandlers {
     noteId: number,
     userToken?: string | null,
   ): Promise<IssueDetailResult>;
+  /** Toggles the current user's `name` emoji on the issue or one of its notes. */
+  toggleReaction(
+    projectId: number,
+    iid: number,
+    target: ReactionTarget,
+    name: string,
+    userToken?: string | null,
+  ): Promise<IssueDetailResult>;
   updateIssueLabels(
     projectId: number,
     iid: number,
@@ -171,6 +182,12 @@ export interface TransportHandlers {
     userToken?: string | null,
   ): Promise<IssueMember[]>;
   fetchProjectMilestones(projectId: number, userToken?: string | null): Promise<IssueMilestone[]>;
+  fetchProjectMergeRequests(
+    projectId: number,
+    query: string,
+    userToken?: string | null,
+  ): Promise<MergeRequestSuggestion[]>;
+  fetchGroupEpics(projectId: number, query: string, userToken?: string | null): Promise<EpicSuggestions>;
   previewIssueMarkdown(
     projectId: number,
     text: string,
@@ -289,10 +306,13 @@ export const TRANSPORT_METHOD_NAMES = [
   "replyToIssueNote",
   "updateIssueNote",
   "deleteIssueNote",
+  "toggleReaction",
   "updateIssueLabels",
   "fetchIssueEditState",
   "fetchProjectMembers",
   "fetchProjectMilestones",
+  "fetchProjectMergeRequests",
+  "fetchGroupEpics",
   "previewIssueMarkdown",
   "updateIssueAssignees",
   "updateIssueMilestone",

@@ -198,6 +198,89 @@ describe("mock GitLab GraphQL", () => {
   });
 });
 
+describe("mock GitLab reactions, merge requests and epics", () => {
+  const TOGGLE = "mutation AwardEmojiToggle($input: AwardEmojiToggleInput!) { awardEmojiToggle(input: $input) { errors } }";
+  const toggle = async (awardableId: string, name: string, token = USER_TOKEN): Promise<Json> =>
+    (await (await call("/api/graphql", { method: "POST", body: JSON.stringify({ query: TOGGLE, variables: { input: { awardableId, name } } }) }, token)).json()) as Json;
+
+  it("adds the token user's award, then takes it away, without touching updated_at", async () => {
+    const issue = mock.issue(99, 10);
+    const stamp = issue.updatedAt;
+    expect(await toggle(`gid://gitlab/Issue/${issue.id}`, "rocket")).toEqual({ data: { awardEmojiToggle: { errors: [] } } });
+    expect(issue.awards).toEqual([{ name: "rocket", username: "alice" }]);
+    await toggle(`gid://gitlab/Issue/${issue.id}`, "rocket", "other-user-token");
+    expect(issue.awards.map((a) => a.username)).toEqual(["alice", "bob"]);
+    await toggle(`gid://gitlab/Issue/${issue.id}`, "rocket");
+    await toggle(`gid://gitlab/Issue/${issue.id}`, "rocket", "other-user-token");
+    expect(issue.awards).toEqual([]);
+    expect(issue.updatedAt).toBe(stamp);
+  });
+
+  it("refuses an unknown emoji in the payload and an unknown or invisible awardable at the top level", async () => {
+    expect(await toggle("gid://gitlab/Issue/99010", "nope")).toEqual({
+      data: { awardEmojiToggle: { errors: ["nope is not a valid emoji name"] } },
+    });
+    for (const gid of ["gid://gitlab/Issue/1", "gid://gitlab/Note/987654", "garbage"]) {
+      expect((await toggle(gid, "rocket")).errors, gid).toHaveLength(1);
+    }
+    // Bob cannot read the private project, so its issue does not exist for him.
+    expect((await toggle("gid://gitlab/Issue/103001", "rocket", "other-user-token")).errors).toHaveLength(1);
+  });
+
+  it("serves the issue's awards through the award emoji widget, and refuses `awardEmoji` on the Issue type", async () => {
+    const ask = async (query: string): Promise<Json> =>
+      (await (await call("/api/graphql", { method: "POST", body: JSON.stringify({ query, variables: { ids: ["gid://gitlab/Project/99"], iid: "3" } }) }, USER_TOKEN)).json()) as Json;
+    const widgets = await ask(
+      "query($ids: [ID!], $iid: String!) { currentUser { username } projects(ids: $ids) { nodes { workItems(iid: $iid) { nodes { widgets { ... on WorkItemWidgetDevelopment { relatedBranches { nodes { name } } } ... on WorkItemWidgetAwardEmoji { awardEmoji { nodes { name } } } } } } } } }",
+    );
+    const data = widgets.data as Json;
+    expect(data.currentUser).toEqual({ username: "alice" });
+    const found = ((((data.projects as Json).nodes as Json[])[0]?.workItems as Json).nodes as Json[])[0]?.widgets as Json[];
+    const awards = found.find((w) => "awardEmoji" in w)?.awardEmoji as Json;
+    expect((awards.nodes as Json[]).map((n) => [n.name, (n.user as Json).username])).toEqual([
+      ["thumbsup", "bob"],
+      ["heart", "carol"],
+      ["thumbsup", "carol"],
+    ]);
+
+    const wrong = await ask("query($ids: [ID!], $iid: String!) { projects(ids: $ids) { nodes { issue(iid: $iid) { iid awardEmoji { nodes { name } } notes(last: 100) { nodes { id } } } } } }");
+    expect(wrong.errors).toEqual([{ message: "Field 'awardEmoji' doesn't exist on type 'Issue'" }]);
+  });
+
+  it("serves a note's awards and the current user in the detail query", async () => {
+    const query = "query($ids: [ID!], $iid: String!) { currentUser { username } projects(ids: $ids) { nodes { issue(iid: $iid) { iid notes(last: 100) { nodes { id awardEmoji { nodes { name } } } } } } } }";
+    const answer = (await (await call("/api/graphql", { method: "POST", body: JSON.stringify({ query, variables: { ids: ["gid://gitlab/Project/99"], iid: "3" } }) }, USER_TOKEN)).json()) as { data: Json };
+    expect(answer.data.currentUser).toEqual({ username: "alice" });
+    const issue = ((answer.data.projects as Json).nodes as Json[])[0]?.issue as Json;
+    const first = ((issue.notes as Json).nodes as Json[])[0] as Json;
+    expect(((first.awardEmoji as Json).nodes as Json[]).map((n) => n.name)).toEqual(["tada", "thumbsup"]);
+  });
+
+  it("lists open merge requests by title or iid, newest first", async () => {
+    const list = async (query: string): Promise<number[]> =>
+      ((await (await call(`/api/v4/projects/99/merge_requests?${query}`)).json()) as Json[]).map((mr) => Number(mr.iid));
+    expect(await list("state=opened")).toEqual([17, 16, 15]);
+    expect(await list("state=opened&search=DARK")).toEqual([16]);
+    expect(await list("state=opened&iids[]=15")).toEqual([15]);
+    expect(await list("state=opened&iids[]=12")).toEqual([]);
+    expect(await list("")).toEqual([17, 16, 15, 12]);
+  });
+
+  it("lists the open epics of a group, refuses them as GitLab Free does and has no such group for others", async () => {
+    const epics = async (): Promise<Response> => call("/api/v4/groups/7/epics?state=opened&per_page=8&search=plat");
+    expect(((await (await epics()).json()) as Json[]).map((e) => e.iid)).toEqual([2]);
+    mock.epicsLicensed = false;
+    try {
+      expect((await epics()).status).toBe(403);
+    } finally {
+      mock.epicsLicensed = true;
+    }
+    expect((await call("/api/v4/groups/8/epics")).status).toBe(404);
+    expect(((await (await call("/api/v4/projects/99")).json()) as Json).namespace).toEqual({ id: 7, kind: "group" });
+    expect(((await (await call("/api/v4/projects/103", {}, USER_TOKEN)).json()) as Json).namespace).toEqual({ id: 8, kind: "user" });
+  });
+});
+
 describe("mock GitLab mutation helpers", () => {
   it("updateIssue stamps a newer updated_at and tracks state", async () => {
     const before = Date.parse(mock.issue(101, 12).updatedAt);

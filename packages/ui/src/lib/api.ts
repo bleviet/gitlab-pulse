@@ -2,6 +2,7 @@ import type {
   AdminJobResponse,
   AdminStatusResponse,
   DashboardPayload,
+  EpicSuggestions,
   GitLabUser,
   IssueDetail,
   IssueEditState,
@@ -10,7 +11,9 @@ import type {
   IssueMilestone,
   IssueNotesPage,
   LinkType,
+  MergeRequestSuggestion,
   ProjectSyncResponse,
+  ReactionTarget,
   RuleDeleteResponse,
   RulePreviewResponse,
   RuleSaveResponse,
@@ -197,6 +200,15 @@ export function deleteIssueNote(projectId: number, iid: number, noteId: number):
   return activeTransport.deleteIssueNote(projectId, iid, noteId);
 }
 
+export function toggleReaction(
+  projectId: number,
+  iid: number,
+  target: ReactionTarget,
+  name: string,
+): Promise<IssueDetail> {
+  return activeTransport.toggleReaction(projectId, iid, target, name);
+}
+
 export function updateIssueLabels(
   projectId: number,
   iid: number,
@@ -216,6 +228,14 @@ export function fetchProjectMembers(projectId: number, query: string): Promise<I
 
 export function fetchProjectMilestones(projectId: number): Promise<IssueMilestone[]> {
   return activeTransport.fetchProjectMilestones(projectId);
+}
+
+export function fetchProjectMergeRequests(projectId: number, query: string): Promise<MergeRequestSuggestion[]> {
+  return activeTransport.fetchProjectMergeRequests(projectId, query);
+}
+
+export function fetchGroupEpics(projectId: number, query: string): Promise<EpicSuggestions> {
+  return activeTransport.fetchGroupEpics(projectId, query);
 }
 
 export function previewIssueMarkdown(projectId: number, text: string): Promise<{ html: string }> {

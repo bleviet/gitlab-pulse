@@ -1,4 +1,4 @@
-export type ReferenceChar = "@" | "%" | "~" | "#" | "/";
+export type ReferenceChar = "@" | "%" | "~" | "#" | "!" | "&" | "/";
 
 export interface ReferenceTrigger {
   char: ReferenceChar;
@@ -8,7 +8,7 @@ export interface ReferenceTrigger {
   query: string;
 }
 
-const TRIGGERS: readonly string[] = ["@", "%", "~", "#", "/"];
+const TRIGGERS: readonly string[] = ["@", "%", "~", "#", "!", "&", "/"];
 
 function isReferenceChar(char: string): char is ReferenceChar {
   return TRIGGERS.includes(char);
@@ -36,7 +36,7 @@ export function findReferenceTrigger(text: string, caret: number): ReferenceTrig
 
 /**
  * The reference text GitLab's own autocomplete inserts, one rule per trigger:
- * - `@`, `#` and `/` take the username, iid or action name as is.
+ * - `@`, `#`, `!`, `&` and `/` take the username, iid or action name as is.
  * - `~` and `%` stay bare only when the name is made of letters, digits and `_`, otherwise they are quoted
  *   (`~"type::bug"`, `%"v1.0"`, `~"needs review"`). A label that is only digits is quoted too, so `~"12"`
  *   is not read as an issue number.

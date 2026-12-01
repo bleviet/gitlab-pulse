@@ -7,6 +7,7 @@ import type {
   AdminJobResponse,
   AdminStatusResponse,
   DashboardPayload,
+  EpicSuggestions,
   GitLabUser,
   IssueConflict,
   IssueDetail,
@@ -16,7 +17,9 @@ import type {
   IssueMilestone,
   IssueNotesPage,
   LinkType,
+  MergeRequestSuggestion,
   ProjectSyncResponse,
+  ReactionTarget,
   RuleDeleteResponse,
   RulePreviewResponse,
   RuleProblem,
@@ -82,10 +85,13 @@ type GitLabCalls =
   | "replyToIssueNote"
   | "updateIssueNote"
   | "deleteIssueNote"
+  | "toggleReaction"
   | "updateIssueLabels"
   | "fetchIssueEditState"
   | "fetchProjectMembers"
   | "fetchProjectMilestones"
+  | "fetchProjectMergeRequests"
+  | "fetchGroupEpics"
   | "previewIssueMarkdown"
   | "updateIssueAssignees"
   | "updateIssueMilestone"
@@ -149,6 +155,13 @@ export type PulseTransportHandlers = Omit<PulseTransport, GitLabCalls | "subscri
     noteId: number,
     userToken?: string | null,
   ): Promise<IssueDetail>;
+  toggleReaction(
+    projectId: number,
+    iid: number,
+    target: ReactionTarget,
+    name: string,
+    userToken?: string | null,
+  ): Promise<IssueDetail>;
   updateIssueLabels(
     projectId: number,
     iid: number,
@@ -167,6 +180,12 @@ export type PulseTransportHandlers = Omit<PulseTransport, GitLabCalls | "subscri
     userToken?: string | null,
   ): Promise<IssueMember[]>;
   fetchProjectMilestones(projectId: number, userToken?: string | null): Promise<IssueMilestone[]>;
+  fetchProjectMergeRequests(
+    projectId: number,
+    query: string,
+    userToken?: string | null,
+  ): Promise<MergeRequestSuggestion[]>;
+  fetchGroupEpics(projectId: number, query: string, userToken?: string | null): Promise<EpicSuggestions>;
   previewIssueMarkdown(
     projectId: number,
     text: string,
@@ -578,6 +597,10 @@ export class VsCodeBridgeTransport implements PulseTransport {
     return this.rpc.call("deleteIssueNote", [projectId, iid, noteId, getGitLabToken()]);
   }
 
+  toggleReaction(projectId: number, iid: number, target: ReactionTarget, name: string): Promise<IssueDetail> {
+    return this.rpc.call("toggleReaction", [projectId, iid, target, name, getGitLabToken()]);
+  }
+
   updateIssueLabels(
     projectId: number,
     iid: number,
@@ -597,6 +620,14 @@ export class VsCodeBridgeTransport implements PulseTransport {
 
   fetchProjectMilestones(projectId: number): Promise<IssueMilestone[]> {
     return this.rpc.call("fetchProjectMilestones", [projectId, getGitLabToken()]);
+  }
+
+  fetchProjectMergeRequests(projectId: number, query: string): Promise<MergeRequestSuggestion[]> {
+    return this.rpc.call("fetchProjectMergeRequests", [projectId, query, getGitLabToken()]);
+  }
+
+  fetchGroupEpics(projectId: number, query: string): Promise<EpicSuggestions> {
+    return this.rpc.call("fetchGroupEpics", [projectId, query, getGitLabToken()]);
   }
 
   previewIssueMarkdown(projectId: number, text: string): Promise<{ html: string }> {

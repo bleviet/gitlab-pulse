@@ -229,6 +229,26 @@ describe("remote handlers: forwarding", () => {
     expect(requests.every((c) => c.headers["X-GitLab-Token"] === "profile-pat")).toBe(true);
   });
 
+  it("forwards reactions and the merge request and epic searches to the server paths with the token", async () => {
+    const s = server({ api_version: "1" });
+    const handlers = createRemoteHandlers({ baseUrl: SERVER, fetch: s.fetch, token: "profile-pat" });
+
+    await handlers.toggleReaction(1, 2, { kind: "issue" }, "rocket");
+    await handlers.toggleReaction(1, 2, { kind: "note", note_id: 42 }, "+1", "webview-pat");
+    await handlers.fetchProjectMergeRequests(1, "a b&c");
+    await handlers.fetchGroupEpics(1, "plat", "webview-pat");
+
+    const requests = s.calls.filter((c) => !c.url.endsWith("/api/health"));
+    expect(requests.map((c) => `${c.method} ${c.url.slice(SERVER.length)}`)).toEqual([
+      "POST /api/gitlab/projects/1/issues/2/reactions",
+      "POST /api/gitlab/projects/1/issues/2/reactions",
+      "GET /api/gitlab/projects/1/merge-requests?query=a%20b%26c",
+      "GET /api/gitlab/projects/1/epics?query=plat",
+    ]);
+    expect(requests.slice(0, 2).map((c) => c.body)).toEqual([{ name: "rocket" }, { name: "+1", note_id: 42 }]);
+    expect(requests.map((c) => c.headers["X-GitLab-Token"])).toEqual(["profile-pat", "webview-pat", "profile-pat", "webview-pat"]);
+  });
+
   it("shows the server's 409 message for a stale description", async () => {
     const message = "This issue was changed in GitLab since you opened it. Reload to see the latest version.";
     const s = server({ api_version: "1" }, () => json({ detail: message }, 409));
@@ -572,6 +592,17 @@ describe("remote handlers: argument validation", () => {
       handlers.deleteIssueNote(1, 2, "3" as never),
       handlers.fetchIssueNotesBefore(1, 2, "a/../b"),
       handlers.fetchIssueNotesBefore(1, 2, ""),
+      handlers.toggleReaction(1, 2, { kind: "issue" }, "Not Valid"),
+      handlers.toggleReaction(1, 2, { kind: "issue" }, 5 as never),
+      handlers.toggleReaction(1, 2, { kind: "note", note_id: 0 }, "rocket"),
+      handlers.toggleReaction(1, 2, { kind: "thread" } as never, "rocket"),
+      handlers.toggleReaction(1, 0, { kind: "issue" }, "rocket"),
+      handlers.fetchProjectMergeRequests(1, "x".repeat(101)),
+      handlers.fetchProjectMergeRequests(1, 5 as never),
+      handlers.fetchProjectMergeRequests(0, ""),
+      handlers.fetchGroupEpics(1, "x".repeat(101)),
+      handlers.fetchGroupEpics(1, 5 as never),
+      handlers.fetchGroupEpics("x" as never, ""),
     ];
     for (const result of checks) await expect(result).rejects.toMatchObject({ status: 422 });
     expect(s.calls).toEqual([]);

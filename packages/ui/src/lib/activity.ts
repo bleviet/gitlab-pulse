@@ -1,4 +1,12 @@
-import type { GitLabUser, IssueDetail, IssueEvent, IssueLabel, IssueNote, IssueNotesPage } from "./types";
+import type {
+  GitLabUser,
+  IssueDetail,
+  IssueEvent,
+  IssueLabel,
+  IssueNote,
+  IssueNotesPage,
+  IssueReaction,
+} from "./types";
 
 export type ActivityFilter = "all" | "comments" | "history";
 export type ActivityOrder = "oldest" | "newest";
@@ -159,18 +167,28 @@ export function buildActivity(
  * notes `prior` had loaded kept in front of it and the paging fields of `prior`.
  * The note with the `noteKey` `omit` is dropped (deleted in GitLab). The kept note with the `noteKey`
  * `edited.id` takes the new `edited.body`; its `body_html` stays, because only a note on the fresh page comes back rendered.
+ * The kept note with the `noteKey` `reacted.id` takes `reacted.reactions`, for the same reason.
  */
 export function keepOlderNotes(
   prior: IssueDetail | null,
   fresh: IssueDetail,
-  { omit = null, edited = null }: { omit?: string | null; edited?: { id: string; body: string } | null } = {},
+  {
+    omit = null,
+    edited = null,
+    reacted = null,
+  }: {
+    omit?: string | null;
+    edited?: { id: string; body: string } | null;
+    reacted?: { id: string; reactions: IssueReaction[] } | null;
+  } = {},
 ): IssueDetail {
   const first = fresh.notes[0];
   if (!prior || !first) return fresh;
   const known = new Set(fresh.notes.map(noteKey));
   const kept = prior.notes
     .filter((note) => noteKey(note) !== omit && !known.has(noteKey(note)) && note.created_at <= first.created_at)
-    .map((note) => (noteKey(note) === edited?.id ? { ...note, body: edited.body } : note));
+    .map((note) => (noteKey(note) === edited?.id ? { ...note, body: edited.body } : note))
+    .map((note) => (noteKey(note) === reacted?.id ? { ...note, reactions: reacted.reactions } : note));
   if (kept.length === 0) return fresh;
   return {
     ...fresh,

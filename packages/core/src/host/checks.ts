@@ -4,7 +4,7 @@
  * path, or an HTTP URL. A bad value is a 422 `HostError`.
  */
 
-import type { Expected } from "../gitlab/types.js";
+import type { Expected, ReactionTarget } from "../gitlab/types.js";
 import { invalidArgument } from "./errors.js";
 import { asObject, field } from "./parse.js";
 import type { Issue } from "./parse.js";
@@ -146,6 +146,27 @@ export function notesCursor(value: unknown, label: string): string {
     throw invalidArgument(`${label} is not a valid page cursor.`);
   }
   return value;
+}
+
+/** GitLab's emoji names: lowercase letters, digits and `_`, `+`, `-`, as in `thumbsup` or `+1`. */
+const REACTION_NAME_PATTERN = /^[a-z0-9_+-]{1,64}$/;
+
+export function reactionName(value: unknown, label: string): string {
+  if (typeof value !== "string" || !REACTION_NAME_PATTERN.test(value)) {
+    throw invalidArgument(`${label} must be 1 to 64 lowercase letters, digits, "_", "+" or "-".`);
+  }
+  return value;
+}
+
+/** The issue itself, or one of its notes by its positive `note_id`. */
+export function reactionTarget(value: unknown, label: string): ReactionTarget {
+  if (typeof value === "object" && value !== null && "kind" in value) {
+    if (value.kind === "issue") return { kind: "issue" };
+    if (value.kind === "note" && "note_id" in value) {
+      return { kind: "note", note_id: positiveId(value.note_id, "The note id") };
+    }
+  }
+  throw invalidArgument(`${label} must be the issue or a note with its id.`);
 }
 
 /** A comment body: a string with text in it. */

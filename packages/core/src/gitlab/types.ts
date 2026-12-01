@@ -18,6 +18,22 @@ export interface IssueLabel {
   text_color: string;
 }
 
+/** The awards of one emoji on an issue or a note, grouped by emoji name. */
+export interface IssueReaction {
+  /** GitLab's emoji name, without colons: `thumbsup`. */
+  name: string;
+  /** The emoji itself; `:name:` when GitLab sent none. */
+  emoji: string;
+  count: number;
+  /** Usernames, in the order the emoji was awarded. */
+  users: string[];
+  /** Whether the user of the token is one of `users`. */
+  mine: boolean;
+}
+
+/** What a reaction goes on: the issue itself or one of its notes (`IssueNote.note_id`). */
+export type ReactionTarget = { kind: "issue" } | { kind: "note"; note_id: number };
+
 export interface IssueNote {
   /** GraphQL global id, for example `gid://gitlab/Note/42`. */
   id: string;
@@ -33,6 +49,8 @@ export interface IssueNote {
   created_at: string;
   /** Whether the current user may edit and delete the note (`userPermissions.adminNote`); false when `note_id` or `body` is missing. */
   can_edit: boolean;
+  /** In the order each emoji was first awarded. */
+  reactions: IssueReaction[];
 }
 
 interface IssueEventBase {
@@ -110,6 +128,10 @@ export interface IssueDetail {
   created_at: string;
   updated_at: string;
   closed_at: string | null;
+  /** The reactions on the issue itself. */
+  reactions: IssueReaction[];
+  /** Username of the token's user, whom `reactions[].mine` refers to; `null` when GitLab sent none. */
+  current_username: string | null;
   /** `null` when the links request failed; the rest of the detail is still valid. */
   linked_items: IssueLink[] | null;
   /** `null` when any resource event request failed; the rest of the detail is still valid. */
@@ -130,6 +152,25 @@ export interface IssueNotesPage {
   notes: IssueNote[];
   notes_truncated: boolean;
   notes_cursor: string | null;
+}
+
+/** An open merge request of a project, offered after a `!`. */
+export interface MergeRequestSuggestion {
+  iid: number;
+  title: string;
+  draft: boolean;
+}
+
+/** An open epic of the project's group, offered after a `&`. */
+export interface EpicSuggestion {
+  iid: number;
+  title: string;
+}
+
+/** `available` is false when the project has no group or GitLab refuses epics (the Free tier): `epics` is then empty. */
+export interface EpicSuggestions {
+  available: boolean;
+  epics: EpicSuggestion[];
 }
 
 /** A milestone an issue can be moved to; `from_group` marks one inherited from a parent group. */

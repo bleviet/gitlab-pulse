@@ -430,6 +430,16 @@ const CALLS: Record<Exclude<keyof PulseTransport, "subscribeHostEvents">, Call> 
     url: "/api/gitlab/projects/3/issues/7/notes/42",
     init: { method: "DELETE", credentials: "include", headers: TOKEN_HEADERS },
   },
+  toggleReaction: {
+    run: (t) => t.toggleReaction(3, 7, { kind: "issue" }, "rocket"),
+    url: "/api/gitlab/projects/3/issues/7/reactions",
+    init: {
+      method: "POST",
+      body: JSON.stringify({ name: "rocket" }),
+      credentials: "include",
+      headers: TOKEN_HEADERS,
+    },
+  },
   updateIssueLabels: {
     run: (t) => t.updateIssueLabels(3, 7, ["a"], ["b"]),
     url: "/api/gitlab/projects/3/issues/7/labels",
@@ -453,6 +463,16 @@ const CALLS: Record<Exclude<keyof PulseTransport, "subscribeHostEvents">, Call> 
   fetchProjectMilestones: {
     run: (t) => t.fetchProjectMilestones(3),
     url: "/api/gitlab/projects/3/milestones",
+    init: { credentials: "include", headers: TOKEN_HEADERS },
+  },
+  fetchProjectMergeRequests: {
+    run: (t) => t.fetchProjectMergeRequests(3, "a b&c"),
+    url: "/api/gitlab/projects/3/merge-requests?query=a%20b%26c",
+    init: { credentials: "include", headers: TOKEN_HEADERS },
+  },
+  fetchGroupEpics: {
+    run: (t) => t.fetchGroupEpics(3, "plat"),
+    url: "/api/gitlab/projects/3/epics?query=plat",
     init: { credentials: "include", headers: TOKEN_HEADERS },
   },
   previewIssueMarkdown: {

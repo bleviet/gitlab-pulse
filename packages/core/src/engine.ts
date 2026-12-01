@@ -203,6 +203,8 @@ export class PulseEngine {
   private readonly templateRules: RuleFileStore | null;
   private readonly fetcher: HttpFetcher;
   private readonly gitlab: { baseUrl: string; token: string | null };
+  /** Shared by the GitLab clients, so a project's group is looked up once. */
+  private readonly groupIds = new Map<number, number | null>();
   private readonly projectIds: number[];
   private readonly version: string;
   private readonly now: () => Date;
@@ -418,7 +420,7 @@ export class PulseEngine {
   gitlabClient(userToken?: string | null): GitLabClient {
     const token = userToken ? userToken : this.gitlab.token;
     if (!token) throw new Error("No GitLab token is configured.");
-    return new GitLabClient({ baseUrl: this.gitlab.baseUrl, token, fetch: this.fetcher });
+    return new GitLabClient({ baseUrl: this.gitlab.baseUrl, token, fetch: this.fetcher, groupIds: this.groupIds });
   }
 
   /** Whether the project has stored issues (`_is_tracked`). */

@@ -54,6 +54,7 @@ import {
   removeIssueLink,
   replyToIssueNote,
   syncProject,
+  toggleReaction,
   updateIssueAssignees,
   updateIssueDescription,
   updateIssueDueDate,
@@ -81,6 +82,7 @@ import {
 } from "../lib/activity";
 import { isPlainLeftClick } from "../lib/clicks";
 import { resolveIssueLink } from "../lib/issueLinks";
+import { toggledReactions } from "../lib/reactions";
 import { hexWithAlpha } from "../lib/colors";
 import { clearDraft, loadDraft, saveDraft } from "../lib/drafts";
 import { getHost } from "../lib/host";
@@ -97,6 +99,7 @@ import type {
   IssueLink,
   IssueMergeRequest,
   IssueNote,
+  IssueReaction,
   LabelStyle,
   LinkType,
 } from "../lib/types";
@@ -114,6 +117,7 @@ import {
 } from "./IssueEditors";
 import { IssueHostActions } from "./IssueHostActions";
 import { LabelPill } from "./LabelPill";
+import { ReactionBar } from "./ReactionBar";
 
 interface IssueDrawerProps {
   issue: IssueItem;
@@ -1119,6 +1123,7 @@ interface NoteActions {
   reply: (discussionId: string, body: string) => Promise<void>;
   edit: (note: IssueNote, noteId: number, body: string) => Promise<void>;
   remove: (note: IssueNote, noteId: number) => Promise<void>;
+  react: (note: IssueNote, noteId: number, choice: { name: string; emoji: string }) => Promise<void>;
 }
 
 interface ActivityItemProps {
@@ -1164,6 +1169,7 @@ function NoteView({ note, issueAuthor, baseUrl, projectId, token, issues, render
   const name = note.author?.name ?? "Unknown";
   const editable =
     noteActions && note.can_edit && note.note_id !== null ? { actions: noteActions, noteId: note.note_id } : null;
+  const reactable = noteActions && note.note_id !== null && !note.system ? { actions: noteActions, noteId: note.note_id } : null;
   const entryRef = useRef<HTMLDivElement>(null);
   const editRef = useRef<HTMLButtonElement>(null);
   const deleteRef = useRef<HTMLButtonElement>(null);
@@ -1251,6 +1257,12 @@ function NoteView({ note, issueAuthor, baseUrl, projectId, token, issues, render
           baseUrl={baseUrl}
           projectId={projectId}
           token={token}
+        />
+      )}
+      {mode !== "edit" && !note.system && (
+        <ReactionBar
+          reactions={note.reactions ?? []}
+          onToggle={reactable && ((choice) => reactable.actions.react(note, reactable.noteId, choice))}
         />
       )}
       {editable && mode === "delete" && (
@@ -1803,7 +1815,13 @@ function IssueGitLab({
    */
   const afterWrite = (
     detail: IssueDetail,
-    options: { omit?: string | null; edited?: { id: string; body: string } | null } = {},
+    options: {
+      omit?: string | null;
+      edited?: { id: string; body: string } | null;
+      reacted?: { id: string; reactions: IssueReaction[] } | null;
+      /** False for a write the dashboard has no use for, such as a reaction. */
+      sync?: boolean;
+    } = {},
   ) => {
     if (activeRef.current) {
       setState((prev) => ({
@@ -1814,6 +1832,7 @@ function IssueGitLab({
       setStaleNotice(false);
       setSyncFailed(false);
     }
+    if (options.sync === false) return;
     syncProject(issue.project_id)
       .then((res) => {
         if (res.success) onDataChanged();
@@ -2025,7 +2044,23 @@ function IssueGitLab({
           }),
         remove: async (note, noteId) =>
           afterWrite(await deleteIssueNote(issue.project_id, issue.iid, noteId), { omit: noteKey(note) }),
+        react: async (note, noteId, { name, emoji }) =>
+          afterWrite(await toggleReaction(issue.project_id, issue.iid, { kind: "note", note_id: noteId }, name), {
+            reacted: reactedNote(note, name, emoji),
+            sync: false,
+          }),
       }
+    : null;
+
+  /** What a reaction on `note` leaves it with, for a note older than the page the write returns; null when the user is unknown. */
+  const reactedNote = (note: IssueNote, name: string, emoji: string) =>
+    detail?.current_username
+      ? { id: noteKey(note), reactions: toggledReactions(note.reactions ?? [], name, emoji, detail.current_username) }
+      : null;
+
+  const issueReactable = account.canWrite
+    ? async ({ name }: { name: string; emoji: string }) =>
+        afterWrite(await toggleReaction(issue.project_id, issue.iid, { kind: "issue" }, name), { sync: false })
     : null;
 
   const handleLoadOlder = async () => {
@@ -2424,6 +2459,7 @@ function IssueGitLab({
                 projectId={issue.project_id}
                 token={token}
               />
+              <ReactionBar reactions={detail.reactions ?? []} onToggle={issueReactable} />
             </>
           )}
         </div>

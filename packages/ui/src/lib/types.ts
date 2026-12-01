@@ -127,6 +127,25 @@ export interface IssueMilestone {
   from_group: boolean;
 }
 
+/** An open merge request offered after a `!`. */
+export interface MergeRequestSuggestion {
+  iid: number;
+  title: string;
+  draft: boolean;
+}
+
+/** An open group epic offered after a `&`. */
+export interface EpicSuggestion {
+  iid: number;
+  title: string;
+}
+
+/** `available` is false when GitLab has no epics for the project (Free tier, user namespace). */
+export interface EpicSuggestions {
+  available: boolean;
+  epics: EpicSuggestion[];
+}
+
 /** Raw Markdown, ids and the `updated_at` a description save is checked against (Node server only). */
 export interface IssueEditState {
   description: string;
@@ -156,6 +175,21 @@ export interface IssueLabel {
   text_color: string;
 }
 
+/** The awards of one emoji on an issue or a note. */
+export interface IssueReaction {
+  /** GitLab's emoji name without colons, for example `thumbsup`. */
+  name: string;
+  emoji: string;
+  count: number;
+  /** Usernames, in the order the emoji was awarded. */
+  users: string[];
+  /** Whether the connected GitLab user is one of `users`. */
+  mine: boolean;
+}
+
+/** What a reaction goes on: the issue or one of its notes. */
+export type ReactionTarget = { kind: "issue" } | { kind: "note"; note_id: number };
+
 export interface IssueNote {
   id: string;
   /** The id the edit and delete calls take; `null` when GitLab's id is not recognised. */
@@ -170,6 +204,8 @@ export interface IssueNote {
   created_at: string;
   /** Whether the current user may edit and delete the note. */
   can_edit: boolean;
+  /** Absent when an older server answered. */
+  reactions?: IssueReaction[];
 }
 
 /** One page of older notes, oldest first. */
@@ -244,6 +280,10 @@ export interface IssueDetail {
   created_at: string;
   updated_at: string;
   closed_at: string | null;
+  /** Reactions on the issue itself; absent when an older server answered. */
+  reactions?: IssueReaction[];
+  /** The user `reactions[].mine` refers to; absent or `null` when unknown. */
+  current_username?: string | null;
   linked_items: IssueLink[] | null;
   /** `null` when GitLab's resource events could not be loaded. */
   events: IssueEvent[] | null;

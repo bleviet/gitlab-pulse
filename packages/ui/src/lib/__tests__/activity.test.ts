@@ -239,6 +239,17 @@ describe("older notes", () => {
     ]);
   });
 
+  it("keepOlderNotes gives an older note the reactions it was left with", () => {
+    const prior = detail([note("1", "2026-01-01T00:00:00Z"), note("3", "2026-01-03T00:00:00Z")], true, "c1");
+    const fresh = detail([note("3", "2026-01-03T00:00:00Z")], true, "c3");
+    const reactions = [{ name: "tada", emoji: "T", count: 1, users: ["ada"], mine: true }];
+    const merged = keepOlderNotes(prior, fresh, { reacted: { id: noteKey(note("1", "2026-01-01T00:00:00Z")), reactions } });
+    expect(merged.notes.map((n) => [n.id, n.reactions])).toEqual([
+      ["1", reactions],
+      ["3", undefined],
+    ]);
+  });
+
   it("keepOlderNotes and buildActivity treat a comment whose gid changed after a reply as the same note", () => {
     const DISCUSSION = "a".repeat(40);
     const at = "2026-01-02T00:00:00Z";

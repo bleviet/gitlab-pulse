@@ -165,6 +165,51 @@ your own, and others' too when your role allows it.
 If GitLab refuses (`GitLab denied this action for your account.`), the box or
 the question stays and shows the message.
 
+### Reactions
+
+The description and every comment show the emoji people reacted with as small
+pills, for example `👍 2`. A pill with a coloured border is one you gave;
+hover for the names (`alice, bob reacted with :thumbsup:`). Without a GitLab
+account the pills are shown but cannot be clicked.
+
+With an account:
+
+- Click a pill to give that emoji, or to take your own back.
+- Click the smiley button (`Add reaction`) to open a small grid of eight common
+  emoji: `thumbsup`, `thumbsdown`, `smile`, `tada`, `confused`, `heart`,
+  `rocket` and `eyes`. Move with the arrow keys, press Enter to choose, and
+  Escape (or a click outside) to close the grid. Escape closes only the grid,
+  not the drawer.
+
+The buttons are off while the change is sent. If GitLab refuses it, the message
+shows next to the pills. GitLab has more emoji than the grid offers; to give
+one of them, use it in GitLab, and Pulse shows it as a pill like the others.
+Reactions are not part of the dashboard data, so Pulse does not sync the
+project after you react. A system note (for example `added ~bug label`) has no
+reactions.
+
+### Suggestions while typing
+
+The comment, reply, edit and description boxes suggest GitLab references after
+a trigger character. Press Enter or Tab to insert the highlighted one and
+Escape to close the list.
+
+| Type | Suggests | Inserts |
+|---|---|---|
+| `@` | project members | `@username` |
+| `%` | milestones | `%"title"` |
+| `~` | labels | `~label` |
+| `#` | issues of the same project | `#iid` |
+| `!` | open merge requests of the project, most recently updated first, with `Draft:` on drafts | `!iid` |
+| `&` | open epics of the project's group | `&iid` |
+| `/` at the start of a line | quick actions | `/action` |
+
+A number after `!` also finds the merge request with that number. Epics are a
+paid GitLab feature. On GitLab Free, or when the project is in a personal
+namespace instead of a group, GitLab refuses the epic list; Pulse then shows no
+suggestions and does not ask again until you reload the page or connect your
+own token.
+
 ### Older activity
 
 Pulse loads the newest 100 comments and system notes. When there are earlier

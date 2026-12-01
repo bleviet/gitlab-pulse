@@ -277,10 +277,13 @@ describe("GitLab token forwarding", () => {
       "replyToIssueNote",
       "updateIssueNote",
       "deleteIssueNote",
+      "toggleReaction",
       "updateIssueLabels",
       "fetchIssueEditState",
       "fetchProjectMembers",
       "fetchProjectMilestones",
+      "fetchProjectMergeRequests",
+      "fetchGroupEpics",
       "previewIssueMarkdown",
       "updateIssueAssignees",
       "updateIssueMilestone",
@@ -311,10 +314,13 @@ describe("GitLab token forwarding", () => {
     await transport.replyToIssueNote(1, 2, "d1", "re");
     await transport.updateIssueNote(1, 2, 9, "edited");
     await transport.deleteIssueNote(1, 2, 9);
+    await transport.toggleReaction(1, 2, { kind: "note", note_id: 9 }, "+1");
     await transport.updateIssueLabels(1, 2, ["a"], ["b"]);
     await transport.fetchIssueEditState(1, 2);
     await transport.fetchProjectMembers(1, "ad");
     await transport.fetchProjectMilestones(1);
+    await transport.fetchProjectMergeRequests(1, "dark");
+    await transport.fetchGroupEpics(1, "plat");
     await transport.previewIssueMarkdown(1, "# hi");
     await transport.updateIssueAssignees(1, 2, [5]);
     await transport.updateIssueMilestone(1, 2, null);
@@ -340,10 +346,13 @@ describe("GitLab token forwarding", () => {
       replyToIssueNote: [1, 2, "d1", "re", "glpat-me"],
       updateIssueNote: [1, 2, 9, "edited", "glpat-me"],
       deleteIssueNote: [1, 2, 9, "glpat-me"],
+      toggleReaction: [1, 2, { kind: "note", note_id: 9 }, "+1", "glpat-me"],
       updateIssueLabels: [1, 2, ["a"], ["b"], "glpat-me"],
       fetchIssueEditState: [1, 2, "glpat-me"],
       fetchProjectMembers: [1, "ad", "glpat-me"],
       fetchProjectMilestones: [1, "glpat-me"],
+      fetchProjectMergeRequests: [1, "dark", "glpat-me"],
+      fetchGroupEpics: [1, "plat", "glpat-me"],
       previewIssueMarkdown: [1, "# hi", "glpat-me"],
       updateIssueAssignees: [1, 2, [5], null, "glpat-me"],
       updateIssueMilestone: [1, 2, null, null, "glpat-me"],

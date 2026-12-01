@@ -17,6 +17,8 @@ export const TRACKED_PROJECTS = [99, 101] as const;
 export const UNTRACKED_PROJECT = 103;
 export const FORBIDDEN_PROJECT = 104;
 export const BROKEN_PROJECT = 105;
+/** The group of the tracked projects, which owns the mock's epics. */
+export const GROUP_ID = 7;
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -29,6 +31,12 @@ export interface MockUser {
   avatarPath: string | null;
 }
 
+/** An emoji `username` awarded; GraphQL `awardEmoji` serves it. */
+export interface MockAward {
+  name: string;
+  username: string;
+}
+
 export interface MockNote {
   id: number;
   /** The thread: 40 lowercase hex characters, as GitLab's discussion ids. */
@@ -39,6 +47,7 @@ export interface MockNote {
   internal: boolean;
   createdAt: string;
   authorUsername: string;
+  awards: MockAward[];
 }
 
 /** A resource event: GitLab records label, milestone and state changes outside the notes. */
@@ -89,6 +98,7 @@ export interface MockIssue {
   parentIid: number | null;
   childIids: number[];
   notes: MockNote[];
+  awards: MockAward[];
   /** Served by the three `resource_*_events` APIs, in the order given. */
   events: MockEvent[];
   /** Forces `notes.pageInfo.hasPreviousPage` in the detail query. */
@@ -128,10 +138,20 @@ export interface MockUpload {
   contentType: string;
 }
 
+/** A group epic; the group epics API serves the open ones to a licensed GitLab. */
+export interface MockEpic {
+  groupId: number;
+  iid: number;
+  title: string;
+  state: "opened" | "closed";
+}
+
 export interface MockProject {
   id: number;
   path: string;
   name: string;
+  /** What the REST project's `namespace` says: only a group can have epics. */
+  namespace: { id: number; kind: "group" | "user" };
   /** GitLab caps `per_page`; a small cap makes both clients paginate. */
   maxPerPage: number;
   /** Every REST and GraphQL request for the project fails with this status. */
@@ -139,6 +159,8 @@ export interface MockProject {
   /** Token that may read the project; others get 404 like a private project. */
   onlyUsers: string[] | null;
   issues: MockIssue[];
+  /** Served by the merge request list API, for the `!` suggestions. */
+  mergeRequests: MockMergeRequest[];
   milestones: MockMilestone[];
   labels: MockLabel[];
   uploads: MockUpload[];
@@ -148,6 +170,7 @@ export interface MockDataset {
   anchor: number;
   users: MockUser[];
   projects: MockProject[];
+  epics: MockEpic[];
   /** Token to username. */
   tokens: Map<string, string>;
 }
@@ -195,6 +218,7 @@ interface IssueSpec {
   workItemType?: string;
   parentIid?: number;
   notes?: Omit<MockNote, "id">[];
+  awards?: MockAward[];
   events?: DistributiveOmit<MockEvent, "id">[];
   notesTruncated?: boolean;
   development?: Partial<MockDevelopment>;
@@ -237,7 +261,7 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
     daysAgo: number,
     authorUsername: string,
     body: string,
-    flags: { system?: boolean; internal?: boolean } = {},
+    flags: { system?: boolean; internal?: boolean; awards?: MockAward[] } = {},
   ): Omit<MockNote, "id"> => ({
     discussionId: createHash("sha1").update(`mock-discussion-${discussionSeq++}`).digest("hex"),
     body,
@@ -246,6 +270,7 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
     internal: flags.internal ?? false,
     createdAt: at(daysAgo).replace(/\.\d{3}Z$/, "Z"),
     authorUsername,
+    awards: flags.awards ?? [],
   });
 
   const mergeRequest = (
@@ -282,6 +307,7 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
         parentIid,
         childIids: [],
         notes: (spec.notes ?? []).map((n) => ({ ...n, id: noteId++ })),
+        awards: spec.awards ?? [],
         events: (spec.events ?? []).map((e) => ({ ...e, id: eventId++ }) as MockEvent),
         notesTruncated: spec.notesTruncated ?? false,
         development: { closingMergeRequests: [], relatedMergeRequests: [], relatedBranches: [], ...spec.development },
@@ -370,7 +396,20 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
         parentIid: 1,
         workItemType: "Task",
         description: "See ![diagram](/uploads/0123456789abcdef0123456789abcdef/screen.png).",
-        notes: [note(20, "carol", "Mockups are ready."), note(10, "alice", "Looks good to me.")],
+        awards: [
+          { name: "thumbsup", username: "bob" },
+          { name: "heart", username: "carol" },
+          { name: "thumbsup", username: "carol" },
+        ],
+        notes: [
+          note(20, "carol", "Mockups are ready.", {
+            awards: [
+              { name: "tada", username: "bob" },
+              { name: "thumbsup", username: "alice" },
+            ],
+          }),
+          note(10, "alice", "Looks good to me."),
+        ],
       },
       {
         iid: 4,
@@ -471,10 +510,17 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
     id: 99,
     path: "acme/web",
     name: "Web",
+    namespace: { id: GROUP_ID, kind: "group" },
     maxPerPage: 5,
     failStatus: null,
     onlyUsers: null,
     issues: webIssues,
+    mergeRequests: [
+      mergeRequest(12, "Fix the login crash", "merged", "2-fix-crash-login", "SUCCESS"),
+      mergeRequest(15, "Draft: harden the session store", "opened", "session-hardening", null, true),
+      mergeRequest(16, "Add dark mode toggle", "opened", "dark-mode", "SUCCESS"),
+      mergeRequest(17, "Refactor the auth module", "opened", "refactor-auth", "RUNNING"),
+    ],
     milestones: [
       {
         id: 5001,
@@ -673,10 +719,12 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
     id: 101,
     path: "acme/api",
     name: "API",
+    namespace: { id: GROUP_ID, kind: "group" },
     maxPerPage: 100,
     failStatus: null,
     onlyUsers: null,
     issues: apiIssues,
+    mergeRequests: [],
     milestones: [
       {
         id: 6001,
@@ -711,10 +759,12 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
     id: UNTRACKED_PROJECT,
     path: "acme/private",
     name: "Private",
+    namespace: { id: 8, kind: "user" },
     maxPerPage: 100,
     failStatus: null,
     onlyUsers: ["alice", "svc-user"],
     issues: secret,
+    mergeRequests: [],
     milestones: [],
     labels: [labelDef(9301, "type::epic", "#8e44ad")],
     uploads: [],
@@ -724,10 +774,12 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
     id,
     path,
     name: path,
+    namespace: { id: GROUP_ID, kind: "group" },
     maxPerPage: 100,
     failStatus: status,
     onlyUsers: null,
     issues: [],
+    mergeRequests: [],
     milestones: [],
     labels: [],
     uploads: [],
@@ -737,6 +789,11 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
     anchor,
     users,
     tokens,
+    epics: [
+      { groupId: GROUP_ID, iid: 1, title: "Checkout redesign", state: "opened" },
+      { groupId: GROUP_ID, iid: 2, title: "Platform migration", state: "opened" },
+      { groupId: GROUP_ID, iid: 3, title: "Retired initiative", state: "closed" },
+    ],
     projects: [
       web,
       api,

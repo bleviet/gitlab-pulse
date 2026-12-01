@@ -599,6 +599,7 @@ describe("live issue operations", () => {
         system: false,
         created_at: "2025-01-02T00:00:00Z",
         can_edit: false,
+        reactions: [],
       },
     ]);
     expect([detail.notes_truncated, detail.notes_cursor]).toEqual([false, null]);
@@ -642,6 +643,135 @@ describe("live issue operations", () => {
       expect(detail.notes, name).toHaveLength(1);
       expect(detail.notes[0], name).toMatchObject(expected);
     }
+  });
+
+  describe("reactions", () => {
+    const award = (name: string, username: string | null, emoji: unknown = `<${name}>`) => ({
+      name,
+      emoji,
+      user: username === null ? null : { username },
+    });
+    /** The detail query answers `detail`; the work item widgets query answers `awards` as its award emoji widget. */
+    const respond = (
+      gitlab: MockGitLab,
+      { awards, user = null, notes }: { awards?: unknown; user?: string | null; notes?: unknown } = {},
+    ) => {
+      gitlab.override = (r) => {
+        if (r.path !== "/api/graphql") return r.path.endsWith("/links") || r.path.includes("/resource_") ? Response.json([]) : undefined;
+        if (String(r.body?.query).includes("WorkItemWidgetDevelopment")) {
+          const widgets = awards === undefined ? [] : [{ awardEmoji: awards }];
+          return Response.json({
+            data: {
+              ...(user === null ? {} : { currentUser: { username: user } }),
+              projects: { nodes: [{ workItems: { nodes: [{ widgets }] } }] },
+            },
+          });
+        }
+        const payload = detailPayload(notes === undefined ? {} : { notes });
+        return Response.json({ data: { ...payload.data, ...(user === null ? {} : { currentUser: { username: user } }) } });
+      };
+    };
+
+    it("asks for the awards of each note in the detail query, and of the issue in the widgets query, never on the Issue type", async () => {
+      const gitlab = new MockGitLab();
+      respond(gitlab);
+      await makeClient(gitlab).client.fetchIssueDetail(7, 12, { includeInternalNotes: false });
+
+      const queries = gitlab.requests.filter((r) => r.path === "/api/graphql").map((r) => String(r.body?.query));
+      const detail = queries.find((q) => q.includes("notes(last: 100)")) ?? "";
+      const widgets = queries.find((q) => q.includes("WorkItemWidgetDevelopment")) ?? "";
+      const awards = /awardEmoji \{ nodes \{ name emoji user \{ username \} \} \}/g;
+      expect(detail).toContain("currentUser { username }");
+      expect(detail.match(awards)).toHaveLength(1);
+      expect(detail.indexOf("awardEmoji")).toBeGreaterThan(detail.indexOf("notes(last: 100)"));
+      expect(widgets).toContain("... on WorkItemWidgetAwardEmoji { awardEmoji {");
+    });
+
+    it("groups the awards of the issue and of a note by emoji in first-awarded order, and marks the current user's", async () => {
+      const gitlab = new MockGitLab();
+      respond(gitlab, {
+        user: "bob",
+        awards: { nodes: [award("thumbsup", "alice"), award("tada", "carol"), award("thumbsup", "bob")] },
+        notes: {
+          pageInfo: {},
+          nodes: [gqlNote(1, "2025-01-02T00:00:00Z", { awardEmoji: { nodes: [award("heart", "alice")] } })],
+        },
+      });
+
+      const detail = await makeClient(gitlab).client.fetchIssueDetail(7, 12, { includeInternalNotes: false });
+
+      expect(detail.current_username).toBe("bob");
+      expect(detail.reactions).toEqual([
+        { name: "thumbsup", emoji: "<thumbsup>", count: 2, users: ["alice", "bob"], mine: true },
+        { name: "tada", emoji: "<tada>", count: 1, users: ["carol"], mine: false },
+      ]);
+      expect(detail.notes[0]?.reactions).toEqual([{ name: "heart", emoji: "<heart>", count: 1, users: ["alice"], mine: false }]);
+    });
+
+    it("skips an award without a name or a user, shows `:name:` for a missing emoji, and tolerates absent fields", async () => {
+      const gitlab = new MockGitLab();
+      respond(gitlab, {
+        awards: {
+          nodes: [null, "x", award("", "a"), award("eyes", null), { user: { username: "a" } }, award("custom", "a", null), award("custom2", "a", "")],
+        },
+        notes: { pageInfo: {}, nodes: [gqlNote(1, "2025-01-02T00:00:00Z", { awardEmoji: null }), gqlNote(2, "2025-01-03T00:00:00Z")] },
+      });
+
+      const detail = await makeClient(gitlab).client.fetchIssueDetail(7, 12, { includeInternalNotes: false });
+
+      expect(detail.reactions).toEqual([
+        { name: "custom", emoji: ":custom:", count: 1, users: ["a"], mine: false },
+        { name: "custom2", emoji: ":custom2:", count: 1, users: ["a"], mine: false },
+      ]);
+      expect(detail.current_username).toBeNull();
+      expect(detail.notes.map((n) => n.reactions)).toEqual([[], []]);
+    });
+
+    it("has no issue reactions, but keeps the detail and the note reactions, without the award emoji widget or when the widgets query fails", async () => {
+      const gitlab = new MockGitLab();
+      const notes = { pageInfo: {}, nodes: [gqlNote(1, "2025-01-02T00:00:00Z", { awardEmoji: { nodes: [award("heart", "alice")] } })] };
+      respond(gitlab, { notes });
+      const without = await makeClient(gitlab).client.fetchIssueDetail(7, 12, { includeInternalNotes: false });
+      expect(without.reactions).toEqual([]);
+
+      const before = gitlab.override;
+      gitlab.override = (r) =>
+        r.path === "/api/graphql" && String(r.body?.query).includes("WorkItemWidgetDevelopment")
+          ? Response.json({ errors: [{ message: "Field 'workItems' doesn't exist" }] })
+          : before?.(r);
+      const failed = await makeClient(gitlab).client.fetchIssueDetail(7, 12, { includeInternalNotes: false });
+      expect(failed.reactions).toEqual([]);
+      expect([failed.development, failed.participants]).toEqual([null, null]);
+      expect(failed.notes[0]?.reactions).toHaveLength(1);
+    });
+
+    it("marks the current user's awards on a page of older notes too", async () => {
+      const gitlab = new MockGitLab();
+      gitlab.override = () =>
+        Response.json({
+          data: {
+            currentUser: { username: "alice" },
+            projects: {
+              nodes: [
+                {
+                  issue: {
+                    confidential: false,
+                    notes: {
+                      pageInfo: { hasPreviousPage: false, startCursor: null },
+                      nodes: [gqlNote(1, "2025-01-02T00:00:00Z", { awardEmoji: { nodes: [award("heart", "alice")] } })],
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        });
+
+      const page = await makeClient(gitlab).client.fetchIssueNotesBefore(7, 12, "c", { includeInternalNotes: false });
+
+      expect(String(gitlab.requests[0]?.body?.query)).toContain("currentUser { username }");
+      expect(page.notes[0]?.reactions).toEqual([{ name: "heart", emoji: "<heart>", count: 1, users: ["alice"], mine: true }]);
+    });
   });
 
   it("still fails the detail when a note has no id or creation time or the nodes are not a list", async () => {
@@ -1352,6 +1482,207 @@ describe("issue editing operations", () => {
       ["POST", "/api/v4/markdown"],
     ]);
     expect(gitlab.requests[1]?.body).toEqual({ text: "#3", gfm: true, project: "group/proj" });
+  });
+});
+
+describe("reactions and suggestions", () => {
+  const toggle = (handler: NonNullable<MockGitLab["override"]>) => {
+    const gitlab = new MockGitLab();
+    gitlab.override = (r) =>
+      r.path === "/api/v4/projects/7/issues/12" ? Response.json({ id: 7012, iid: 12 }) : handler(r);
+    return { gitlab, ...makeClient(gitlab) };
+  };
+
+  it("toggles an emoji on an issue by its Issue gid, which it reads first", async () => {
+    const { client, gitlab } = toggle(() => Response.json({ data: { awardEmojiToggle: { errors: [] } } }));
+
+    await client.toggleReaction(7, 12, { kind: "issue" }, "rocket");
+
+    expect(gitlab.requests.map((r) => [r.method, r.path])).toEqual([
+      ["GET", "/api/v4/projects/7/issues/12"],
+      ["POST", "/api/graphql"],
+    ]);
+    expect(gitlab.requests[1]?.body?.variables).toEqual({
+      input: { awardableId: "gid://gitlab/Issue/7012", name: "rocket" },
+    });
+    expect(String(gitlab.requests[1]?.body?.query)).toContain("awardEmojiToggle(input: $input)");
+  });
+
+  it("toggles an emoji on a note by its Note gid, after reading the note through the issue", async () => {
+    const { client, gitlab } = toggle((r) =>
+      r.path === "/api/v4/projects/7/issues/12/notes/42"
+        ? Response.json({ id: 42 })
+        : Response.json({ data: { awardEmojiToggle: { errors: [] } } }),
+    );
+
+    await client.toggleReaction(7, 12, { kind: "note", note_id: 42 }, "+1");
+
+    expect(gitlab.requests.map((r) => [r.method, r.path])).toEqual([
+      ["GET", "/api/v4/projects/7/issues/12/notes/42"],
+      ["POST", "/api/graphql"],
+    ]);
+    expect(gitlab.requests[1]?.body?.variables).toEqual({ input: { awardableId: "gid://gitlab/Note/42", name: "+1" } });
+  });
+
+  it("does not toggle a note the issue does not have: GitLab's 404 is passed on", async () => {
+    const { client, gitlab } = toggle(() => Response.json({ message: "404 Not found" }, { status: 404 }));
+
+    await expect(client.toggleReaction(7, 12, { kind: "note", note_id: 42 }, "+1")).rejects.toMatchObject({ status: 404 });
+    expect(gitlab.requests.map((r) => r.path)).toEqual(["/api/v4/projects/7/issues/12/notes/42"]);
+  });
+
+  it("turns the mutation's errors and GraphQL errors into rejections, and a missing payload into 502", async () => {
+    const payload = toggle(() => Response.json({ data: { awardEmojiToggle: { errors: ["Name is not a valid emoji name"] } } }));
+    await expect(payload.client.toggleReaction(7, 12, { kind: "note", note_id: 1 }, "x")).rejects.toMatchObject({
+      constructor: GitLabRejectionError,
+      status: 422,
+      detail: "Name is not a valid emoji name",
+    });
+
+    const top = toggle(() => Response.json({ errors: [{ message: "The resource does not exist" }], data: { awardEmojiToggle: null } }));
+    await expect(top.client.toggleReaction(7, 12, { kind: "note", note_id: 1 }, "x")).rejects.toMatchObject({
+      constructor: GitLabRejectionError,
+      detail: "The resource does not exist",
+    });
+
+    const empty = toggle(() => Response.json({ data: {} }));
+    await expect(empty.client.toggleReaction(7, 12, { kind: "note", note_id: 1 }, "x")).rejects.toMatchObject({ status: 502 });
+  });
+
+  it("passes GitLab's 404 for an unknown issue on", async () => {
+    const gitlab = new MockGitLab();
+    gitlab.override = () => Response.json({ message: "404 Not found" }, { status: 404 });
+    await expect(makeClient(gitlab).client.toggleReaction(7, 99, { kind: "issue" }, "rocket")).rejects.toMatchObject({ status: 404 });
+  });
+
+  describe("merge requests", () => {
+    const mr = (iid: number, extra: Record<string, unknown> = {}) => ({ id: iid * 10, iid, title: `MR ${iid}`, draft: false, ...extra });
+    const search = (rows: Record<string, unknown>[] | ((r: { params: URLSearchParams }) => Record<string, unknown>[])) => {
+      const gitlab = new MockGitLab();
+      gitlab.override = (r) =>
+        r.path === "/api/v4/projects/7/merge_requests" ? Response.json(typeof rows === "function" ? rows(r) : rows) : undefined;
+      return { gitlab, ...makeClient(gitlab) };
+    };
+
+    it("asks for the 8 most recently updated open merge requests, with the text as search", async () => {
+      const { client, gitlab } = search([mr(3, { draft: true }), mr(2)]);
+
+      expect(await client.searchMergeRequests(7, "  login ")).toEqual([
+        { iid: 3, title: "MR 3", draft: true },
+        { iid: 2, title: "MR 2", draft: false },
+      ]);
+      expect(Object.fromEntries(gitlab.requests[0]?.params ?? [])).toEqual({
+        state: "opened",
+        per_page: "8",
+        order_by: "updated_at",
+        search: "login",
+      });
+    });
+
+    it("sends no search for empty text", async () => {
+      const { client, gitlab } = search([]);
+      await client.searchMergeRequests(7, " ");
+      expect(gitlab.requests[0]?.params.has("search")).toBe(false);
+    });
+
+    it("lists the merge request with that iid first when the text is digits, once", async () => {
+      const { client, gitlab } = search((r) => (r.params.has("iids[]") ? [mr(12)] : [mr(5), mr(12)]));
+
+      expect((await client.searchMergeRequests(7, "12")).map((m) => m.iid)).toEqual([12, 5]);
+      expect(gitlab.requests.map((r) => [r.params.getAll("iids[]"), r.params.get("search")])).toEqual([
+        [["12"], null],
+        [[], "12"],
+      ]);
+    });
+
+    it("keeps at most 8 and answers 502 for a row without an iid or title", async () => {
+      const many = search(Array.from({ length: 12 }, (_, i) => mr(i + 1)));
+      expect(await many.client.searchMergeRequests(7, "")).toHaveLength(8);
+      const bad = search([{ iid: "x", title: "t" }]);
+      await expect(bad.client.searchMergeRequests(7, "")).rejects.toMatchObject({ status: 502 });
+    });
+  });
+
+  describe("group epics", () => {
+    const project = (namespace: unknown) => ({ id: 7, namespace });
+    const epics = (
+      namespace: unknown,
+      group: () => Response = () => Response.json([{ iid: 4, title: "Big idea" }, { iid: 2, title: "Other" }]),
+    ) => {
+      const gitlab = new MockGitLab();
+      gitlab.override = (r) => {
+        if (r.path === "/api/v4/projects/7") return Response.json(project(namespace));
+        return r.path === "/api/v4/groups/70/epics" ? group() : undefined;
+      };
+      return { gitlab, ...makeClient(gitlab) };
+    };
+
+    it("finds the project's group and lists its open epics", async () => {
+      const { client, gitlab } = epics({ id: 70, kind: "group" });
+
+      expect(await client.searchGroupEpics(7, "idea")).toEqual({
+        available: true,
+        epics: [
+          { iid: 4, title: "Big idea" },
+          { iid: 2, title: "Other" },
+        ],
+      });
+      expect(gitlab.requests.map((r) => r.path)).toEqual(["/api/v4/projects/7", "/api/v4/groups/70/epics"]);
+      expect(Object.fromEntries(gitlab.requests[1]?.params ?? [])).toMatchObject({ state: "opened", per_page: "8", search: "idea" });
+    });
+
+    it("reads the project once for its group, also across clients that share the cache, and not after a failure", async () => {
+      const { client, gitlab } = epics({ id: 70, kind: "group" });
+      await client.searchGroupEpics(7, "a");
+      await client.searchGroupEpics(7, "ab");
+      expect(gitlab.requests.filter((r) => r.path === "/api/v4/projects/7")).toHaveLength(1);
+
+      const groupIds = new Map<number, number | null>();
+      const shared = (token: string) => new GitLabClient({ baseUrl: BASE_URL, token, fetch: gitlab.fetch, groupIds });
+      await shared("one").searchGroupEpics(7, "");
+      await shared("two").searchGroupEpics(7, "");
+      expect(gitlab.requests.filter((r) => r.path === "/api/v4/projects/7")).toHaveLength(2);
+      expect([...groupIds]).toEqual([[7, 70]]);
+
+      const user = epics({ id: 3, kind: "user" });
+      await user.client.searchGroupEpics(7, "");
+      await user.client.searchGroupEpics(7, "");
+      expect(user.gitlab.requests.filter((r) => r.path === "/api/v4/projects/7")).toHaveLength(1);
+
+      const failing = new MockGitLab();
+      failing.override = () => Response.json({ message: "500" }, { status: 500 });
+      const retry = makeClient(failing).client;
+      await expect(retry.searchGroupEpics(7, "")).rejects.toMatchObject({ status: 500 });
+      await expect(retry.searchGroupEpics(7, "")).rejects.toMatchObject({ status: 500 });
+      expect(failing.requests).toHaveLength(2);
+    });
+
+    it("is unavailable, without asking for epics, for a user namespace or no namespace", async () => {
+      for (const namespace of [{ id: 3, kind: "user" }, null, {}]) {
+        const { client, gitlab } = epics(namespace);
+        expect(await client.searchGroupEpics(7, "")).toEqual({ available: false, epics: [] });
+        expect(gitlab.requests.map((r) => r.path)).toEqual(["/api/v4/projects/7"]);
+      }
+    });
+
+    it("is unavailable, not an error, when GitLab answers 403 or 404 for the epics", async () => {
+      for (const status of [403, 404]) {
+        const { client } = epics({ id: 70, kind: "group" }, () => Response.json({ message: "nope" }, { status }));
+        expect(await client.searchGroupEpics(7, "")).toEqual({ available: false, epics: [] });
+      }
+    });
+
+    it("still fails for other errors, an unknown project, or a malformed list", async () => {
+      const failing = epics({ id: 70, kind: "group" }, () => Response.json({ message: "x" }, { status: 500 }));
+      await expect(failing.client.searchGroupEpics(7, "")).rejects.toMatchObject({ status: 500 });
+      const gitlab = new MockGitLab();
+      gitlab.override = () => Response.json({ message: "404 Project Not Found" }, { status: 404 });
+      await expect(makeClient(gitlab).client.searchGroupEpics(7, "")).rejects.toMatchObject({ status: 404 });
+      const malformed = epics({ id: 70, kind: "group" }, () => Response.json([{ iid: "x", title: 5 }]));
+      await expect(malformed.client.searchGroupEpics(7, "")).rejects.toMatchObject({ status: 502 });
+      const noId = epics({ kind: "group" });
+      await expect(noId.client.searchGroupEpics(7, "")).rejects.toMatchObject({ status: 502 });
+    });
   });
 });
 

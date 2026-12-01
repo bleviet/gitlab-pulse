@@ -26,6 +26,13 @@ describe("findReferenceTrigger", () => {
     expect(findReferenceTrigger("hi ~", 4)).toEqual({ char: "~", start: 3, query: "" });
   });
 
+  it("finds the merge request and epic triggers", () => {
+    expect(findReferenceTrigger("see !12", 7)).toEqual({ char: "!", start: 4, query: "12" });
+    expect(findReferenceTrigger("(&pl", 4)).toEqual({ char: "&", start: 1, query: "pl" });
+    expect(findReferenceTrigger("a&b", 3)).toBeNull();
+    expect(findReferenceTrigger("wow!", 4)).toBeNull();
+  });
+
   it("ignores a trigger inside a word", () => {
     expect(findReferenceTrigger("user@host", 9)).toBeNull();
     expect(findReferenceTrigger("a#1", 3)).toBeNull();
@@ -89,6 +96,8 @@ describe("formatReference", () => {
   it("writes users and issues as is", () => {
     expect(formatReference("@", "mark")).toBe("@mark");
     expect(formatReference("#", "42")).toBe("#42");
+    expect(formatReference("!", "15")).toBe("!15");
+    expect(formatReference("&", "2")).toBe("&2");
   });
 
   it("keeps word-only labels bare and quotes the rest, as GitLab does", () => {

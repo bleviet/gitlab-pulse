@@ -26,6 +26,8 @@ import {
   optionalToken,
   optionalWeight,
   positiveId,
+  reactionName,
+  reactionTarget,
   ruleBodyArg,
   stateEvent,
   stringList,
@@ -346,6 +348,17 @@ export function createRemoteHandlers(options: RemoteHandlerOptions): TransportHa
         { method: "DELETE" },
         user(userToken),
       ),
+    toggleReaction: (projectId, iid, target, name, userToken) => {
+      const awardable = reactionTarget(target, "The reaction target");
+      return server.json(
+        `${issuePath(projectId, iid)}/reactions`,
+        post({
+          name: reactionName(name, "The emoji name"),
+          ...(awardable.kind === "note" ? { note_id: awardable.note_id } : {}),
+        }),
+        user(userToken),
+      );
+    },
     updateIssueLabels: (projectId, iid, add, remove, userToken) =>
       server.json(
         `${issuePath(projectId, iid)}/labels`,
@@ -362,6 +375,18 @@ export function createRemoteHandlers(options: RemoteHandlerOptions): TransportHa
       ),
     fetchProjectMilestones: (projectId, userToken) =>
       server.json(`${gitlab(projectId)}/milestones`, {}, user(userToken)),
+    fetchProjectMergeRequests: (projectId, query, userToken) =>
+      server.json(
+        `${gitlab(projectId)}/merge-requests?query=${encodeURIComponent(boundedText(query, "The search text", MAX_SEARCH_LENGTH))}`,
+        {},
+        user(userToken),
+      ),
+    fetchGroupEpics: (projectId, query, userToken) =>
+      server.json(
+        `${gitlab(projectId)}/epics?query=${encodeURIComponent(boundedText(query, "The search text", MAX_SEARCH_LENGTH))}`,
+        {},
+        user(userToken),
+      ),
     previewIssueMarkdown: (projectId, markdown, userToken) =>
       server.json(
         `${gitlab(projectId)}/markdown`,

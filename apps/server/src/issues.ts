@@ -12,7 +12,7 @@ import {
   mapGitLabError,
   resolveImageMediaType,
 } from "@gitlab-pulse/core";
-import type { Expected, GitLabClient, PulseEngine } from "@gitlab-pulse/core";
+import type { Expected, GitLabClient, PulseEngine, ReactionTarget } from "@gitlab-pulse/core";
 
 import { HttpError, toHttpError } from "./errors.js";
 import type { PipelineJobs } from "./pipeline.js";
@@ -102,6 +102,19 @@ function checkedParam(location: "path" | "query", name: string, raw: string, che
     return fail([{ type: "value_error", loc: [location, name], msg: `Value error, ${msg}`, input: raw, ctx: { error: {} } }]);
   }
 }
+
+/** An emoji name; the check of the host handlers decides, so every host shows the same message. */
+const reactionName: Parser<string> = (value, loc, issues) => {
+  const parsed = str(value, loc, issues);
+  if (parsed === undefined) return undefined;
+  try {
+    return checks.reactionName(parsed, "The emoji name");
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : "Invalid emoji name";
+    issues.push({ type: "value_error", loc, msg: `Value error, ${msg}`, input: value, ctx: { error: {} } });
+    return undefined;
+  }
+};
 
 const timestamp: Parser<string> = (value, loc, issues) => {
   const parsed = str(value, loc, issues);
@@ -214,6 +227,23 @@ function positiveIntParam(name: string, raw: string | undefined): number {
     ]);
   }
   return value;
+}
+
+/** The `query` of a picker search, at most `MAX_SEARCH_LENGTH` characters. */
+function searchQuery(raw: string | undefined): string {
+  const query = raw ?? "";
+  if (query.length > checks.MAX_SEARCH_LENGTH) {
+    fail([
+      {
+        type: "string_too_long",
+        loc: ["query", "query"],
+        msg: `String should have at most ${checks.MAX_SEARCH_LENGTH} characters`,
+        input: query,
+        ctx: { max_length: checks.MAX_SEARCH_LENGTH },
+      },
+    ]);
+  }
+  return query;
 }
 
 function httpError(error: unknown): unknown {
@@ -468,22 +498,44 @@ export function createIssuesRoutes(
     );
   });
 
+  routes.post("/projects/:projectId/issues/:iid/reactions", async (c) => {
+    const projectId = intParam("project_id", c.req.param("projectId"));
+    const iid = intParam("iid", c.req.param("iid"));
+    const payload = await parseBody(c, (o, loc, issues) => {
+      const name = field(o, "name", loc, issues, reactionName);
+      const noteId = field(o, "note_id", loc, issues, positiveInt, () => undefined);
+      if (name === undefined) return undefined;
+      const target: ReactionTarget = noteId === undefined ? { kind: "issue" } : { kind: "note", note_id: noteId };
+      return { name, target };
+    });
+    const client = writeClient(c.req.header(TOKEN_HEADER));
+    return c.json(
+      await mapped(async () => {
+        await client.toggleReaction(projectId, iid, payload.target, payload.name);
+        return refreshed(client, projectId, iid);
+      }),
+    );
+  });
+
   routes.get("/projects/:projectId/members", async (c) => {
     const projectId = intParam("project_id", c.req.param("projectId"));
-    const query = c.req.query("query") ?? "";
-    if (query.length > checks.MAX_SEARCH_LENGTH) {
-      fail([
-        {
-          type: "string_too_long",
-          loc: ["query", "query"],
-          msg: `String should have at most ${checks.MAX_SEARCH_LENGTH} characters`,
-          input: query,
-          ctx: { max_length: checks.MAX_SEARCH_LENGTH },
-        },
-      ]);
-    }
+    const query = searchQuery(c.req.query("query"));
     const client = writeClient(c.req.header(TOKEN_HEADER));
     return c.json(await mapped(() => client.listProjectMembers(projectId, query)));
+  });
+
+  routes.get("/projects/:projectId/merge-requests", async (c) => {
+    const projectId = intParam("project_id", c.req.param("projectId"));
+    const query = searchQuery(c.req.query("query"));
+    const client = writeClient(c.req.header(TOKEN_HEADER));
+    return c.json(await mapped(() => client.searchMergeRequests(projectId, query)));
+  });
+
+  routes.get("/projects/:projectId/epics", async (c) => {
+    const projectId = intParam("project_id", c.req.param("projectId"));
+    const query = searchQuery(c.req.query("query"));
+    const client = writeClient(c.req.header(TOKEN_HEADER));
+    return c.json(await mapped(() => client.searchGroupEpics(projectId, query)));
   });
 
   routes.get("/projects/:projectId/milestones", async (c) => {

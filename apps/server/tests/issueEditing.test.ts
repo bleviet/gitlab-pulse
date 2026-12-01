@@ -59,6 +59,9 @@ describe("token rules", () => {
     ["GET", `${ISSUE}/edit`, undefined],
     ["GET", `${PROJECT}/members?query=a`, undefined],
     ["GET", `${PROJECT}/milestones`, undefined],
+    ["GET", `${PROJECT}/merge-requests?query=a`, undefined],
+    ["GET", `${PROJECT}/epics?query=a`, undefined],
+    ["POST", `${ISSUE}/reactions`, { name: "rocket" }],
     ["POST", `${PROJECT}/markdown`, { text: "x" }],
     ["PUT", `${ISSUE}/assignees`, { assignee_ids: [5] }],
     ["PUT", `${ISSUE}/milestone`, { milestone_id: null }],
@@ -454,6 +457,121 @@ describe("writes", () => {
   });
 });
 
+describe("reactions and suggestions", () => {
+  const headers = { [TOKEN]: "pat" };
+  const toggled = () =>
+    h.gitlab.requests
+      .filter((r) => r.path === "/api/graphql" && String(r.body?.query).includes("awardEmojiToggle"))
+      .map((r) => r.body?.variables);
+
+  async function withToggle(errors: string[] = []) {
+    await harness();
+    const base = h.gitlab.override;
+    h.gitlab.override = (request) => {
+      if (request.path === "/api/graphql" && String(request.body?.query).includes("awardEmojiToggle")) {
+        return Response.json({ data: { awardEmojiToggle: { errors } } });
+      }
+      if (request.path === "/api/v4/projects/1/issues/1/notes/42") return Response.json({ id: 42 });
+      if (request.path === "/api/v4/projects/1/issues/1/notes/9") return Response.json({ message: "404 Not found" }, { status: 404 });
+      return base?.(request);
+    };
+  }
+
+  it("toggles an emoji on the issue with its Issue gid and on a note with its Note gid, and returns the refreshed detail", async () => {
+    await withToggle();
+    const onIssue = await h.request(`${ISSUE}/reactions`, { method: "POST", json: { name: "rocket" }, headers });
+    const onNote = await h.request(`${ISSUE}/reactions`, { method: "POST", json: { name: "+1", note_id: 42 }, headers });
+
+    expect(onIssue.status).toBe(200);
+    expect(await onIssue.json()).toMatchObject({ iid: 1, server_write_enabled: false, reactions: [], current_username: null });
+    expect(onNote.status).toBe(200);
+    expect(toggled()).toEqual([
+      { input: { awardableId: "gid://gitlab/Issue/1001", name: "rocket" } },
+      { input: { awardableId: "gid://gitlab/Note/42", name: "+1" } },
+    ]);
+  });
+
+  it("answers 404 for a note the issue does not have, without toggling anything", async () => {
+    await withToggle();
+    const res = await h.request(`${ISSUE}/reactions`, { method: "POST", json: { name: "rocket", note_id: 9 }, headers });
+    expect(res.status).toBe(404);
+    expect(toggled()).toEqual([]);
+  });
+
+  it("shows GitLab's refusal as 422 with its message", async () => {
+    await withToggle(["nope is not a valid emoji name"]);
+    const res = await h.request(`${ISSUE}/reactions`, { method: "POST", json: { name: "nope" }, headers });
+    expect(res.status).toBe(422);
+    expect(await res.json()).toEqual({ detail: "nope is not a valid emoji name" });
+  });
+
+  it.each([
+    ["no name", {}],
+    ["a name that is not a string", { name: 5 }],
+    ["an upper case name", { name: "Rocket" }],
+    ["a name with a colon", { name: ":rocket:" }],
+    ["a name over 64 characters", { name: "a".repeat(65) }],
+    ["a note_id of zero", { name: "rocket", note_id: 0 }],
+    ["a note_id that is a string", { name: "rocket", note_id: "3" }],
+    ["a null note_id", { name: "rocket", note_id: null }],
+  ])("rejects %s with 422, without calling GitLab", async (_name, json) => {
+    await withToggle();
+    const res = await h.request(`${ISSUE}/reactions`, { method: "POST", json, headers });
+    expect(res.status).toBe(422);
+    expect(h.gitlab.requests).toEqual([]);
+  });
+
+  it("repeats the host check's message for a bad name", async () => {
+    await withToggle();
+    const res = await h.request(`${ISSUE}/reactions`, { method: "POST", json: { name: "Rocket" }, headers });
+    const detail = ((await res.json()) as { detail: { msg: string }[] }).detail;
+    expect(detail[0]?.msg).toBe('Value error, The emoji name must be 1 to 64 lowercase letters, digits, "_", "+" or "-".');
+  });
+
+  it("searches open merge requests and returns their iid, title and draft flag", async () => {
+    await harness();
+    const base = h.gitlab.override;
+    h.gitlab.override = (request) =>
+      request.path === "/api/v4/projects/1/merge_requests"
+        ? Response.json([{ id: 9, iid: 7, title: "Draft: Dark mode", draft: true, state: "opened" }])
+        : base?.(request);
+
+    const res = await h.request(`${PROJECT}/merge-requests?query=dark`, { headers });
+
+    expect(await res.json()).toEqual([{ iid: 7, title: "Draft: Dark mode", draft: true }]);
+    const sent = h.gitlab.requests.find((r) => r.path.endsWith("/merge_requests"));
+    expect(Object.fromEntries(sent?.params ?? [])).toMatchObject({ state: "opened", per_page: "8", order_by: "updated_at", search: "dark" });
+  });
+
+  it("lists group epics, and says unavailable when GitLab refuses them", async () => {
+    await harness();
+    const base = h.gitlab.override;
+    let status = 200;
+    h.gitlab.override = (request) => {
+      if (request.path === "/api/v4/projects/1") return Response.json({ id: 1, namespace: { id: 70, kind: "group" } });
+      if (request.path === "/api/v4/groups/70/epics") {
+        return status === 200 ? Response.json([{ iid: 3, title: "Epic", group_id: 70 }]) : Response.json({ message: "403 Forbidden" }, { status });
+      }
+      return base?.(request);
+    };
+
+    expect(await (await h.request(`${PROJECT}/epics?query=ep`, { headers })).json()).toEqual({
+      available: true,
+      epics: [{ iid: 3, title: "Epic" }],
+    });
+    status = 403;
+    expect(await (await h.request(`${PROJECT}/epics?query=ep`, { headers })).json()).toEqual({ available: false, epics: [] });
+  });
+
+  it("rejects an over-long search text with 422", async () => {
+    await harness();
+    for (const path of ["merge-requests", "epics"]) {
+      expect((await h.request(`${PROJECT}/${path}?query=${"x".repeat(101)}`, { headers })).status).toBe(422);
+    }
+    expect(h.gitlab.requests).toEqual([]);
+  });
+});
+
 describe("validation", () => {
   const headers = { [TOKEN]: "pat" };
   const loc = async (res: Response) => ((await res.json()) as { detail: { loc: unknown[] }[] }).detail[0]?.loc;
@@ -582,6 +700,7 @@ describe("validation", () => {
       ["POST", `${ISSUE}/children`],
       ["POST", `${ISSUE}/children/new`],
       ["PUT", `${ISSUE}/description`],
+      ["POST", `${ISSUE}/reactions`],
       ["POST", `${PROJECT}/markdown`],
     ] as const) {
       const res = await h.request(path, { method, body: text, headers: { ...headers, "Content-Type": contentType } });

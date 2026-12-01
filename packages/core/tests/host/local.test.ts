@@ -758,6 +758,115 @@ describe("local handlers: issue editing", () => {
     expect(gitlab.requests).toEqual([]);
   });
 
+  describe("reactions and suggestions", () => {
+    const mutation = (request: { path: string; body: unknown }) =>
+      request.path === "/api/graphql" && String((request.body as { query?: unknown } | null)?.query).includes("awardEmojiToggle");
+
+    it("toggles an emoji on the issue and on a note with the webview's token and returns the refreshed detail", async () => {
+      const before = gitlab.override;
+      gitlab.override = (request) =>
+        mutation(request)
+          ? json({ data: { awardEmojiToggle: { errors: [] } } })
+          : request.path === "/api/v4/projects/1/issues/2/notes/42"
+            ? json({ id: 42 })
+            : before?.(request);
+
+      const onIssue = await handlers.toggleReaction(1, 2, { kind: "issue" }, "rocket", "webview-pat");
+      const onNote = await handlers.toggleReaction(1, 2, { kind: "note", note_id: 42 }, "+1");
+
+      const sent = gitlab.requests.filter(mutation);
+      expect(sent.map((r) => (r.body as { variables: unknown }).variables)).toEqual([
+        { input: { awardableId: "gid://gitlab/Issue/1002", name: "rocket" } },
+        { input: { awardableId: "gid://gitlab/Note/42", name: "+1" } },
+      ]);
+      expect(sent.map((r) => r.headers.Authorization)).toEqual(["Bearer webview-pat", "Bearer profile-pat"]);
+      for (const detail of [onIssue, onNote]) expect(detail).toMatchObject({ iid: 2, server_write_enabled: true, reactions: [] });
+    });
+
+    it("answers 404 for a note the issue does not have, without toggling anything", async () => {
+      const before = gitlab.override;
+      gitlab.override = (request) =>
+        request.path === "/api/v4/projects/1/issues/2/notes/9" ? json({ message: "404 Not found" }, 404) : before?.(request);
+      await expect(handlers.toggleReaction(1, 2, { kind: "note", note_id: 9 }, "rocket")).rejects.toMatchObject({ status: 404 });
+      expect(gitlab.requests.some(mutation)).toBe(false);
+    });
+
+    it("shows GitLab's refusal of the emoji as 422 with its message", async () => {
+      const before = gitlab.override;
+      gitlab.override = (request) =>
+        mutation(request) ? json({ data: { awardEmojiToggle: { errors: ["nope is not a valid emoji name"] } } }) : before?.(request);
+      await expect(handlers.toggleReaction(1, 2, { kind: "issue" }, "nope")).rejects.toMatchObject({
+        status: 422,
+        message: "nope is not a valid emoji name",
+      });
+    });
+
+    it("requires a token and a valid emoji name, target and ids before any request", async () => {
+      gitlab.requests.length = 0;
+      await expect(createLocalHandlers(engine, { token: null }).toggleReaction(1, 2, { kind: "issue" }, "rocket")).rejects.toMatchObject({
+        status: 401,
+      });
+      const issue = { kind: "issue" } as const;
+      const checks: Promise<unknown>[] = [
+        handlers.toggleReaction(0, 2, issue, "rocket"),
+        handlers.toggleReaction(1, 0, issue, "rocket"),
+        handlers.toggleReaction(1, 2, issue, "Not Valid"),
+        handlers.toggleReaction(1, 2, issue, ""),
+        handlers.toggleReaction(1, 2, issue, "a".repeat(65)),
+        handlers.toggleReaction(1, 2, issue, "../x"),
+        handlers.toggleReaction(1, 2, issue, 5 as never),
+        handlers.toggleReaction(1, 2, { kind: "note", note_id: 0 }, "rocket"),
+        handlers.toggleReaction(1, 2, { kind: "note", note_id: "3" } as never, "rocket"),
+        handlers.toggleReaction(1, 2, { kind: "note" } as never, "rocket"),
+        handlers.toggleReaction(1, 2, { kind: "thread" } as never, "rocket"),
+        handlers.toggleReaction(1, 2, "issue" as never, "rocket"),
+        handlers.toggleReaction(1, 2, null as never, "rocket"),
+      ];
+      for (const result of checks) await expect(result).rejects.toMatchObject({ status: 422 });
+      expect(gitlab.requests).toEqual([]);
+    });
+
+    it("searches merge requests and group epics, validating the text first", async () => {
+      const before = gitlab.override;
+      gitlab.override = (request) => {
+        if (request.path === "/api/v4/projects/1/merge_requests") return json([{ iid: 7, title: "Dark mode", draft: true }]);
+        if (request.path === "/api/v4/projects/1") return json({ id: 1, namespace: { id: 70, kind: "group" } });
+        if (request.path === "/api/v4/groups/70/epics") return json([{ iid: 3, title: "Epic" }]);
+        return before?.(request);
+      };
+
+      expect(await handlers.fetchProjectMergeRequests(1, "dark", "webview-pat")).toEqual([{ iid: 7, title: "Dark mode", draft: true }]);
+      expect(await handlers.fetchGroupEpics(1, "")).toEqual({ available: true, epics: [{ iid: 3, title: "Epic" }] });
+      expect(gitlab.requests.find((r) => r.path.endsWith("/merge_requests"))?.headers.Authorization).toBe("Bearer webview-pat");
+
+      gitlab.requests.length = 0;
+      for (const result of [
+        handlers.fetchProjectMergeRequests(1, "x".repeat(101)),
+        handlers.fetchProjectMergeRequests(1, 5 as never),
+        handlers.fetchProjectMergeRequests(0, ""),
+        handlers.fetchGroupEpics(1, "x".repeat(101)),
+        handlers.fetchGroupEpics(1, 5 as never),
+        handlers.fetchGroupEpics(-1, ""),
+      ]) {
+        await expect(result).rejects.toMatchObject({ status: 422 });
+      }
+      expect(gitlab.requests).toEqual([]);
+    });
+
+    it("reports a group without epics as unavailable and passes GitLab's other failures on", async () => {
+      const before = gitlab.override;
+      gitlab.override = (request) => {
+        if (request.path === "/api/v4/projects/1") return json({ id: 1, namespace: { id: 70, kind: "group" } });
+        if (request.path === "/api/v4/groups/70/epics") return json({ message: "403 Forbidden" }, 403);
+        return before?.(request);
+      };
+      expect(await handlers.fetchGroupEpics(1, "")).toEqual({ available: false, epics: [] });
+
+      gitlab.override = (request) => (request.path.endsWith("/merge_requests") ? json({ message: "x" }, 500) : before?.(request));
+      await expect(handlers.fetchProjectMergeRequests(1, "")).rejects.toMatchObject({ status: 502 });
+    });
+  });
+
   it("sends two labels of one scope as given and keeps the issue's other labels of that scope", async () => {
     await handlers.updateIssueLabels(1, 2, ["type::bug", "type::task"], []);
     expect(writes().map((r) => r.body)).toEqual([{ add_labels: "type::bug,type::task" }]);

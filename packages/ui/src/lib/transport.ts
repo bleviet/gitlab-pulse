@@ -11,6 +11,9 @@ import type {
   IssueMilestone,
   IssueNotesPage,
   LinkType,
+  MergeRequestSuggestion,
+  EpicSuggestions,
+  ReactionTarget,
   ProjectSyncResponse,
   RuleDeleteResponse,
   RuleProblem,
@@ -144,6 +147,8 @@ export interface PulseTransport {
   ): Promise<IssueDetail>;
   updateIssueNote(projectId: number, iid: number, noteId: number, body: string): Promise<IssueDetail>;
   deleteIssueNote(projectId: number, iid: number, noteId: number): Promise<IssueDetail>;
+  /** Toggles the connected user's `name` emoji (a GitLab emoji name) on the issue or one of its notes. */
+  toggleReaction(projectId: number, iid: number, target: ReactionTarget, name: string): Promise<IssueDetail>;
   updateIssueLabels(
     projectId: number,
     iid: number,
@@ -154,6 +159,8 @@ export interface PulseTransport {
   fetchIssueEditState(projectId: number, iid: number): Promise<IssueEditState>;
   fetchProjectMembers(projectId: number, query: string): Promise<IssueMember[]>;
   fetchProjectMilestones(projectId: number): Promise<IssueMilestone[]>;
+  fetchProjectMergeRequests(projectId: number, query: string): Promise<MergeRequestSuggestion[]>;
+  fetchGroupEpics(projectId: number, query: string): Promise<EpicSuggestions>;
   previewIssueMarkdown(projectId: number, text: string): Promise<{ html: string }>;
   /**
    * The writes below that take `expected` check the one field against GitLab
@@ -468,6 +475,14 @@ export class HttpTransport implements PulseTransport {
     });
   }
 
+  toggleReaction(projectId: number, iid: number, target: ReactionTarget, name: string): Promise<IssueDetail> {
+    return this.request<IssueDetail>(`${issuePath(projectId, iid)}/reactions`, {
+      method: "POST",
+      headers: gitLabHeaders(),
+      body: JSON.stringify(target.kind === "note" ? { name, note_id: target.note_id } : { name }),
+    });
+  }
+
   updateIssueLabels(
     projectId: number,
     iid: number,
@@ -498,6 +513,20 @@ export class HttpTransport implements PulseTransport {
     return this.request<IssueMilestone[]>(`/api/gitlab/projects/${projectId}/milestones`, {
       headers: gitLabHeaders(),
     });
+  }
+
+  fetchProjectMergeRequests(projectId: number, query: string): Promise<MergeRequestSuggestion[]> {
+    return this.request<MergeRequestSuggestion[]>(
+      `/api/gitlab/projects/${projectId}/merge-requests?query=${encodeURIComponent(query)}`,
+      { headers: gitLabHeaders() },
+    );
+  }
+
+  fetchGroupEpics(projectId: number, query: string): Promise<EpicSuggestions> {
+    return this.request<EpicSuggestions>(
+      `/api/gitlab/projects/${projectId}/epics?query=${encodeURIComponent(query)}`,
+      { headers: gitLabHeaders() },
+    );
   }
 
   previewIssueMarkdown(projectId: number, text: string): Promise<{ html: string }> {

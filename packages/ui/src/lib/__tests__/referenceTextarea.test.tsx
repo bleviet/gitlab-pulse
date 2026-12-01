@@ -2,10 +2,18 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ReferenceTextarea } from "../../components/ReferenceTextarea";
-import { fetchProjectLabels, fetchProjectMembers, fetchProjectMilestones } from "../api";
+import {
+  fetchGroupEpics,
+  fetchProjectLabels,
+  fetchProjectMembers,
+  fetchProjectMergeRequests,
+  fetchProjectMilestones,
+} from "../api";
 import type { IssueItem, IssueMember } from "../types";
 
 vi.mock("../api", () => ({
+  fetchGroupEpics: vi.fn(),
+  fetchProjectMergeRequests: vi.fn(),
   fetchProjectMembers: vi.fn(),
   fetchProjectMilestones: vi.fn(),
   fetchProjectLabels: vi.fn(),
@@ -18,12 +26,13 @@ function makeIssue(id: number, iid: number, projectId: number, title: string): I
 }
 
 interface HarnessProps {
+  projectId?: number;
   issues?: IssueItem[];
   onSubmitShortcut?: () => void;
   onParentKeyDown?: () => void;
 }
 
-function Harness({ issues = [], onSubmitShortcut, onParentKeyDown }: HarnessProps) {
+function Harness({ projectId = 3, issues = [], onSubmitShortcut, onParentKeyDown }: HarnessProps) {
   const [value, setValue] = useState("");
   return (
     <div onKeyDown={onParentKeyDown}>
@@ -31,7 +40,7 @@ function Harness({ issues = [], onSubmitShortcut, onParentKeyDown }: HarnessProp
         aria-label="Comment"
         value={value}
         onChange={setValue}
-        projectId={3}
+        projectId={projectId}
         issues={issues}
         onSubmitShortcut={onSubmitShortcut}
       />
@@ -47,6 +56,8 @@ function type(text: string): HTMLTextAreaElement {
 
 beforeEach(() => {
   vi.mocked(fetchProjectMembers).mockReset().mockResolvedValue([]);
+  vi.mocked(fetchProjectMergeRequests).mockReset().mockResolvedValue([]);
+  vi.mocked(fetchGroupEpics).mockReset().mockResolvedValue({ available: true, epics: [] });
   vi.mocked(fetchProjectMilestones).mockReset().mockResolvedValue([]);
   vi.mocked(fetchProjectLabels).mockReset().mockResolvedValue([]);
 });
@@ -219,6 +230,129 @@ describe("ReferenceTextarea", () => {
     fireEvent.keyDown(textarea, { key: "Enter" });
 
     expect(textarea.value).toBe('%"Old 1.0" ');
+  });
+
+  it("suggests open merge requests after ! and inserts the iid, marking a draft", async () => {
+    vi.mocked(fetchProjectMergeRequests).mockResolvedValue([
+      { iid: 16, title: "Add dark mode toggle", draft: false },
+      { iid: 15, title: "harden the session store", draft: true },
+      { iid: 14, title: "Draft: already marked", draft: true },
+    ]);
+    render(<Harness />);
+
+    const textarea = type("see !da");
+
+    const options = await screen.findAllByRole("option");
+    expect(fetchProjectMergeRequests).toHaveBeenCalledWith(3, "da");
+    expect(options.map((o) => o.textContent)).toEqual([
+      "!16Add dark mode toggle",
+      "!15Draft: harden the session store",
+      "!14Draft: already marked",
+    ]);
+    fireEvent.keyDown(textarea, { key: "ArrowDown" });
+    fireEvent.keyDown(textarea, { key: "Enter" });
+
+    expect(textarea.value).toBe("see !15 ");
+    expect(textarea.selectionStart).toBe("see !15 ".length);
+  });
+
+  it("asks for the merge requests of a number once the typing pauses, and ignores a stale answer", async () => {
+    vi.mocked(fetchProjectMergeRequests).mockImplementation(async (_, query) =>
+      query === "1" ? [{ iid: 1, title: "old answer", draft: false }] : [{ iid: 12, title: "new answer", draft: false }],
+    );
+    render(<Harness />);
+
+    type("!1");
+    type("!12");
+
+    await screen.findByRole("option", { name: /new answer/ });
+    expect(fetchProjectMergeRequests).toHaveBeenCalledTimes(1);
+    expect(fetchProjectMergeRequests).toHaveBeenCalledWith(3, "12");
+  });
+
+  it("suggests the open epics of the group after & and inserts the iid", async () => {
+    vi.mocked(fetchGroupEpics).mockResolvedValue({
+      available: true,
+      epics: [
+        { iid: 1, title: "Checkout redesign" },
+        { iid: 2, title: "Platform migration" },
+      ],
+    });
+    render(<Harness projectId={31} />);
+
+    const textarea = type("part of &pl");
+
+    const options = await screen.findAllByRole("option");
+    expect(fetchGroupEpics).toHaveBeenCalledWith(31, "pl");
+    expect(options.map((o) => o.textContent)).toEqual(["&1Checkout redesign", "&2Platform migration"]);
+    fireEvent.keyDown(textarea, { key: "ArrowDown" });
+    fireEvent.keyDown(textarea, { key: "Tab" });
+
+    expect(textarea.value).toBe("part of &2 ");
+  });
+
+  it("stops asking for epics of a project that has none, but not for another project", async () => {
+    vi.mocked(fetchGroupEpics).mockResolvedValue({ available: false, epics: [] });
+    const first = render(<Harness projectId={41} />);
+
+    type("&");
+    await waitFor(() => expect(fetchGroupEpics).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    type("&x");
+    type("&xy");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(fetchGroupEpics).toHaveBeenCalledTimes(1);
+
+    first.unmount();
+    render(<Harness projectId={42} />);
+    type("&");
+    await waitFor(() => expect(fetchGroupEpics).toHaveBeenCalledTimes(2));
+    expect(fetchGroupEpics).toHaveBeenLastCalledWith(42, "");
+  });
+
+  it("asks for epics again once a personal token is connected", async () => {
+    vi.mocked(fetchGroupEpics).mockResolvedValue({ available: false, epics: [] });
+    localStorage.removeItem("pulse_gitlab_token");
+    render(<Harness projectId={45} />);
+
+    type("&");
+    await waitFor(() => expect(fetchGroupEpics).toHaveBeenCalledTimes(1));
+    type("&a");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(fetchGroupEpics).toHaveBeenCalledTimes(1);
+
+    localStorage.setItem("pulse_gitlab_token", "glpat-me");
+    vi.mocked(fetchGroupEpics).mockResolvedValue({ available: true, epics: [{ iid: 1, title: "Found" }] });
+    type("&b");
+
+    await screen.findByRole("option", { name: /Found/ });
+    expect(fetchGroupEpics).toHaveBeenCalledTimes(2);
+    localStorage.removeItem("pulse_gitlab_token");
+  });
+
+  it("shows no list and keeps asking when the epic or merge request search fails", async () => {
+    vi.mocked(fetchGroupEpics).mockRejectedValue(new Error("offline"));
+    vi.mocked(fetchProjectMergeRequests).mockRejectedValue(new Error("offline"));
+    render(<Harness projectId={43} />);
+
+    type("&a");
+    await waitFor(() => expect(fetchGroupEpics).toHaveBeenCalledTimes(1));
+    type("!a");
+    await waitFor(() => expect(fetchProjectMergeRequests).toHaveBeenCalledTimes(1));
+    type("&b");
+    await waitFor(() => expect(fetchGroupEpics).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it("does not trigger on an ampersand or a bang inside a word or followed by a space", () => {
+    render(<Harness projectId={44} />);
+
+    type("a&b");
+    type("Tom & ");
+    type("wow!");
+
+    expect(fetchGroupEpics).not.toHaveBeenCalled();
+    expect(fetchProjectMergeRequests).not.toHaveBeenCalled();
   });
 
   it("closes the list on Escape without reaching a parent keydown handler", async () => {

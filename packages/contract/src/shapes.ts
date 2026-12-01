@@ -306,6 +306,8 @@ const issueDevelopment = obj({
   related_branches: arr(obj({ name: str, compare_url: orNull(str) })),
 });
 
+const issueReaction = obj({ name: str, emoji: str, count: int, users: arr(str), mine: bool });
+
 const issueNote = obj({
   id: str,
   note_id: orNull(int),
@@ -316,6 +318,7 @@ const issueNote = obj({
   system: bool,
   created_at: str,
   can_edit: bool,
+  reactions: arr(issueReaction),
 });
 
 export const issueDetail = obj({
@@ -333,6 +336,8 @@ export const issueDetail = obj({
   created_at: str,
   updated_at: str,
   closed_at: orNull(str),
+  reactions: arr(issueReaction),
+  current_username: orNull(str),
   linked_items: orNull(
     arr(obj({ issue_link_id: int, project_id: int, iid: int, title: str, state: str, web_url: orNull(str), reference: str, link_type: str })),
   ),
@@ -344,6 +349,10 @@ export const issueDetail = obj({
   notes_cursor: orNull(str),
   server_write_enabled: bool,
 });
+
+/** `GET .../merge-requests?query=` and `GET .../epics?query=` (TypeScript server only). */
+export const mergeRequestSuggestion = obj({ iid: int, title: str, draft: bool });
+export const epicSuggestions = obj({ available: bool, epics: arr(obj({ iid: int, title: str })) });
 
 /** The page `GET .../issues/{iid}/notes?before=` answers: older notes, oldest first. */
 export const issueNotesPage = obj({ notes: arr(issueNote), notes_truncated: bool, notes_cursor: orNull(str) });

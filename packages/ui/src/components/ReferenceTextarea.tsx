@@ -8,7 +8,14 @@ import {
   type CSSProperties,
   type KeyboardEvent,
 } from "react";
-import { fetchProjectLabels, fetchProjectMembers, fetchProjectMilestones } from "../lib/api";
+import {
+  fetchGroupEpics,
+  fetchProjectLabels,
+  fetchProjectMembers,
+  fetchProjectMergeRequests,
+  fetchProjectMilestones,
+} from "../lib/api";
+import { getGitLabToken } from "../lib/gitlabToken";
 import {
   applyReference,
   filterQuickActions,
@@ -16,10 +23,27 @@ import {
   formatReference,
   type ReferenceTrigger,
 } from "../lib/references";
-import type { IssueItem, IssueLabel, IssueMember, IssueMilestone } from "../lib/types";
+import type {
+  EpicSuggestion,
+  IssueItem,
+  IssueLabel,
+  IssueMember,
+  IssueMilestone,
+  MergeRequestSuggestion,
+} from "../lib/types";
 
 const MAX_SUGGESTIONS = 8;
 const MEMBER_SEARCH_DELAY_MS = 200;
+/**
+ * Projects whose group GitLab has no epics for (Free tier or a user namespace): not asked again until
+ * the page reloads. Keyed by project and by whether a personal token is connected, because the answer
+ * can change with the user; connecting a token asks again.
+ */
+const projectsWithoutEpics = new Set<string>();
+
+function epicsKey(projectId: number): string {
+  return `${projectId}:${getGitLabToken() ? "user" : "default"}`;
+}
 /** The list's max-height in `global.css` plus its gap to the field. */
 const LIST_HEIGHT = 250;
 
@@ -46,13 +70,19 @@ interface ReferenceTextareaProps {
   onSubmitShortcut?: () => void;
 }
 
+/** GitLab puts "Draft: " in the title of a draft merge request; the marker is shown even when an old GitLab does not. */
+function withDraftMarker(mr: MergeRequestSuggestion): string {
+  return mr.draft && !/^\s*[[(]?draft\b/i.test(mr.title) ? `Draft: ${mr.title}` : mr.title;
+}
+
 function includesText(haystack: string, needle: string): boolean {
   return haystack.toLowerCase().includes(needle.toLowerCase());
 }
 
 /**
  * A textarea that suggests GitLab references while typing: `@` users, `%` milestones, `~` labels, `#`
- * issues of the same project and `/` quick actions at the start of a line. Enter or Tab inserts the
+ * issues of the same project, `!` merge requests, `&` epics (where GitLab has them) and `/` quick actions
+ * at the start of a line. Enter or Tab inserts the
  * highlighted suggestion, Escape closes the list.
  */
 export function ReferenceTextarea({
@@ -74,6 +104,8 @@ export function ReferenceTextarea({
   const [active, setActive] = useState(0);
   const [members, setMembers] = useState<{ query: string; list: IssueMember[] } | null>(null);
   const [above, setAbove] = useState(false);
+  const [mergeRequests, setMergeRequests] = useState<{ query: string; list: MergeRequestSuggestion[] } | null>(null);
+  const [epics, setEpics] = useState<{ query: string; list: EpicSuggestion[] } | null>(null);
   const [milestones, setMilestones] = useState<IssueMilestone[] | null>(null);
   const [labels, setLabels] = useState<IssueLabel[] | null>(null);
   const milestonesRequested = useRef(false);
@@ -97,6 +129,50 @@ export function ReferenceTextarea({
         })
         .catch(() => {
           if (current) setMembers(null);
+        });
+    }, MEMBER_SEARCH_DELAY_MS);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [char, query, projectId]);
+
+  useEffect(() => {
+    if (char !== "!") {
+      setMergeRequests(null);
+      return;
+    }
+    let current = true;
+    const timer = setTimeout(() => {
+      fetchProjectMergeRequests(projectId, query)
+        .then((list) => {
+          if (current) setMergeRequests({ query, list });
+        })
+        .catch(() => {
+          if (current) setMergeRequests(null);
+        });
+    }, MEMBER_SEARCH_DELAY_MS);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [char, query, projectId]);
+
+  useEffect(() => {
+    if (char !== "&" || projectsWithoutEpics.has(epicsKey(projectId))) {
+      setEpics(null);
+      return;
+    }
+    const key = epicsKey(projectId);
+    let current = true;
+    const timer = setTimeout(() => {
+      fetchGroupEpics(projectId, query)
+        .then((result) => {
+          if (!result.available) projectsWithoutEpics.add(key);
+          if (current) setEpics(result.available ? { query, list: result.epics } : null);
+        })
+        .catch(() => {
+          if (current) setEpics(null);
         });
     }, MEMBER_SEARCH_DELAY_MS);
     return () => {
@@ -161,6 +237,20 @@ export function ReferenceTextarea({
             primary: `#${i.iid}`,
             secondary: i.title,
           }));
+      case "!":
+        return (mergeRequests?.query === query ? mergeRequests.list : []).map((mr) => ({
+          key: `r${mr.iid}`,
+          value: String(mr.iid),
+          primary: `!${mr.iid}`,
+          secondary: withDraftMarker(mr),
+        }));
+      case "&":
+        return (epics?.query === query ? epics.list : []).map((e) => ({
+          key: `e${e.iid}`,
+          value: String(e.iid),
+          primary: `&${e.iid}`,
+          secondary: e.title,
+        }));
       case "/":
         return filterQuickActions(query).map((a) => ({
           key: `a${a.name}`,
@@ -171,7 +261,7 @@ export function ReferenceTextarea({
       default:
         return [];
     }
-  }, [char, query, members, milestones, labels, issues, projectId]);
+  }, [char, query, members, mergeRequests, epics, milestones, labels, issues, projectId]);
 
   const shown = suggestions.slice(0, MAX_SUGGESTIONS);
   const open = trigger !== null && trigger.start !== dismissedStart && shown.length > 0;

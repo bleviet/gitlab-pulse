@@ -2,6 +2,8 @@ import type { HttpFetcher } from "../adapters.js";
 import type { RawIssue, RawLabel, RawMilestone } from "../types.js";
 import type {
   ConditionalList,
+  EpicSuggestion,
+  EpicSuggestions,
   Expected,
   GitLabUser,
   IssueConflict,
@@ -16,7 +18,10 @@ import type {
   IssueMilestone,
   IssueNote,
   IssueNotesPage,
+  IssueReaction,
   IssueSweepEntry,
+  MergeRequestSuggestion,
+  ReactionTarget,
   WorkItemHierarchy,
 } from "./types.js";
 
@@ -28,6 +33,8 @@ const MAX_RETRIES = 3;
 const MAX_RETRY_AFTER_SECONDS = 60;
 /** Pages of 100 read for a member or milestone picker; more rows are not offered. */
 const MAX_PICKER_PAGES = 3;
+/** Rows of one merge request or epic search: what the `!` and `&` lists show. */
+const SUGGESTION_LIMIT = 8;
 const NETWORK_ERROR_STATUS = 502;
 /** Projects per aliased Tier 0 query, kept well under GitLab's complexity limit. */
 export const PREFLIGHT_CHUNK_SIZE = 20;
@@ -61,6 +68,9 @@ query GetWorkItems($fullPath: ID!, $iids: [String!]) {
 }
 `;
 
+/** The emoji awarded to a note or, in a work item widget, to the issue (the `Issue` type has no `awardEmoji` field). */
+const AWARD_EMOJI_FIELDS = "awardEmoji { nodes { name emoji user { username } } }";
+
 /** The fields of one note, shared by the detail query and the older-notes query. */
 const NOTE_FIELDS = `
             id
@@ -71,10 +81,12 @@ const NOTE_FIELDS = `
             createdAt
             discussion { id }
             userPermissions { adminNote }
-            author { name username avatarUrl webUrl }`;
+            author { name username avatarUrl webUrl }
+            ${AWARD_EMOJI_FIELDS}`;
 
 const ISSUE_DETAIL_QUERY = `
 query($ids: [ID!], $iid: String!) {
+  currentUser { username }
   projects(ids: $ids) {
     nodes {
       issue(iid: $iid) {
@@ -108,6 +120,7 @@ const MERGE_REQUEST_FIELDS = `iid title state draft webUrl reference fullReferen
 /** Not part of the detail query: an old GitLab without these widgets must only lose them, not the detail. */
 const ISSUE_DEVELOPMENT_QUERY = `
 query($ids: [ID!], $iid: String!) {
+  currentUser { username }
   projects(ids: $ids) {
     nodes {
       workItems(iid: $iid) {
@@ -119,6 +132,7 @@ query($ids: [ID!], $iid: String!) {
               relatedBranches { nodes { name comparePath } }
             }
             ... on WorkItemWidgetParticipants { participants { nodes { name username webUrl } } }
+            ... on WorkItemWidgetAwardEmoji { ${AWARD_EMOJI_FIELDS} }
           }
         }
       }
@@ -129,6 +143,7 @@ query($ids: [ID!], $iid: String!) {
 
 const ISSUE_NOTES_BEFORE_QUERY = `
 query($ids: [ID!], $iid: String!, $before: String!) {
+  currentUser { username }
   projects(ids: $ids) {
     nodes {
       issue(iid: $iid) {
@@ -155,6 +170,14 @@ mutation WorkItemUpdate($input: WorkItemUpdateInput!) {
 const WORK_ITEM_CREATE_MUTATION = `
 mutation WorkItemCreate($input: WorkItemCreateInput!) {
   workItemCreate(input: $input) {
+    errors
+  }
+}
+`;
+
+const AWARD_EMOJI_TOGGLE_MUTATION = `
+mutation AwardEmojiToggle($input: AwardEmojiToggleInput!) {
+  awardEmojiToggle(input: $input) {
     errors
   }
 }
@@ -199,6 +222,13 @@ query IssueSweep($fullPath: ID!, $after: String) {
 `;
 
 type JsonObject = Record<string, unknown>;
+
+/** What the work item widgets of an issue add to its detail. */
+interface WorkItemWidgets {
+  development: IssueDevelopment | null;
+  participants: GitLabUser[] | null;
+  reactions: IssueReaction[];
+}
 
 /** A GitLab request failed. `status` is 502 for network and malformed responses. */
 export class GitLabApiError extends Error {
@@ -261,6 +291,11 @@ export interface GitLabClientOptions {
   sleep?: (ms: number) => Promise<void>;
   /** Cancels in-flight requests when aborted (see {@link GitLabClient.withSignal}). */
   signal?: AbortSignal;
+  /**
+   * The group id of each project looked up so far, `null` for a project in a user namespace. Pass the
+   * same map to every client of one GitLab to look a project up once; a client has its own by default.
+   */
+  groupIds?: Map<number, number | null>;
 }
 
 export interface IssueDetailOptions {
@@ -490,8 +525,10 @@ export class GitLabClient {
   private readonly fetcher: HttpFetcher;
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly signal: AbortSignal | undefined;
+  private readonly groupIds: Map<number, number | null>;
 
   constructor(private readonly options: GitLabClientOptions) {
+    this.groupIds = options.groupIds ?? new Map();
     this.signal = options.signal;
     this.baseUrl = options.baseUrl.replace(/\/+$/, "");
     this.token = options.token;
@@ -735,14 +772,15 @@ export class GitLabClient {
     const eventsRequest = Promise.all([events("label"), events("milestone"), events("state")])
       .then(([labels, milestones, states]) => this.parseIssueEvents(labels, milestones, states))
       .catch(() => null);
-    // Like links: a failed request or an absent widget makes `development` and `participants` null.
+    // Like links: a failed request or an absent widget makes `development` and `participants` null and
+    // the issue's `reactions` empty.
     const developmentRequest = this.graphql(
       ISSUE_DEVELOPMENT_QUERY,
       { ids: [`gid://gitlab/Project/${projectId}`], iid: String(iid) },
       false,
     )
       .then((payload) => this.parseDevelopmentWidgets(payload))
-      .catch(() => ({ development: null, participants: null }));
+      .catch(() => ({ development: null, participants: null, reactions: [] }));
     const payload = await detailRequest;
     if (hasErrors(payload)) {
       throw new GitLabApiError(NETWORK_ERROR_STATUS, "GraphQL request failed.");
@@ -758,6 +796,7 @@ export class GitLabClient {
     return this.parseIssueDetail(
       projectId,
       issue,
+      this.currentUsername(payload),
       options.includeInternalNotes,
       await linksRequest,
       await eventsRequest,
@@ -791,7 +830,7 @@ export class GitLabClient {
     if (issue.confidential && options.allowConfidential === false) {
       throw new ConfidentialIssueError();
     }
-    return this.parseNotes(issue.notes, options.includeInternalNotes);
+    return this.parseNotes(issue.notes, options.includeInternalNotes, this.currentUsername(payload));
   }
 
   /** Lists all labels available to a project, including group labels. */
@@ -841,6 +880,24 @@ export class GitLabClient {
 
   async deleteNote(projectId: number, iid: number, noteId: number): Promise<void> {
     await this.request("DELETE", `/api/v4/projects/${projectId}/issues/${iid}/notes/${noteId}`, LIVE);
+  }
+
+  /**
+   * Adds the emoji `name` to the issue or note as the token's user, or takes it away when the user
+   * already awarded it. A note is first read through the issue's own notes endpoint, so a note of
+   * another issue is a 404 (the same as an unknown one). A refusal of the mutation (an unknown
+   * emoji, an awardable the user cannot see) is a {@link GitLabRejectionError}. A note is named by
+   * `gid://gitlab/Note/<id>`, which GitLab also resolves for the note of a thread.
+   */
+  async toggleReaction(projectId: number, iid: number, target: ReactionTarget, name: string): Promise<void> {
+    let awardableId: string;
+    if (target.kind === "note") {
+      await this.request("GET", `/api/v4/projects/${projectId}/issues/${iid}/notes/${target.note_id}`, LIVE);
+      awardableId = `gid://gitlab/Note/${target.note_id}`;
+    } else {
+      awardableId = `gid://gitlab/Issue/${await this.issueId(projectId, iid)}`;
+    }
+    await this.workItemMutation(AWARD_EMOJI_TOGGLE_MUTATION, "awardEmojiToggle", { awardableId, name });
   }
 
   /**
@@ -918,6 +975,59 @@ export class GitLabClient {
         (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999") ||
         a.title.localeCompare(b.title),
     );
+  }
+
+  /**
+   * The open merge requests of the project that match `query`, most recently updated first, at most
+   * {@link SUGGESTION_LIMIT}. A query of digits also lists the merge request with that iid first.
+   */
+  async searchMergeRequests(projectId: number, query: string): Promise<MergeRequestSuggestion[]> {
+    const text = query.trim();
+    const base = { state: "opened", per_page: String(SUGGESTION_LIMIT), order_by: "updated_at" };
+    const searches: Record<string, string | string[]>[] = [text === "" ? base : { ...base, search: text }];
+    if (/^\d+$/.test(text)) searches.unshift({ ...base, "iids[]": [text] });
+    const path = `/api/v4/projects/${projectId}/merge_requests`;
+    const rows: JsonObject[] = [];
+    for (const params of searches) rows.push(...(await jsonList(await this.request("GET", path, { params, retry: false }))));
+    const unique = [...new Map(rows.map((row) => [row.iid, row])).values()].slice(0, SUGGESTION_LIMIT);
+    return parsed(() =>
+      unique.map((row) => ({ iid: requireInt(row, "iid"), title: requireString(row, "title"), draft: row.draft === true })),
+    );
+  }
+
+  /**
+   * The open epics of the group the project is in that match `query`, at most {@link SUGGESTION_LIMIT}.
+   * Epics are a paid feature and a user namespace has none: GitLab answers 403 or 404 there, and
+   * so does a project without a group, which is `available: false` rather than an error.
+   */
+  async searchGroupEpics(projectId: number, query: string): Promise<EpicSuggestions> {
+    const unavailable: EpicSuggestions = { available: false, epics: [] };
+    const groupId = await this.groupIdOf(projectId);
+    if (groupId === null) return unavailable;
+    const params: Record<string, string> = { state: "opened", per_page: String(SUGGESTION_LIMIT) };
+    if (query.trim() !== "") params.search = query.trim();
+    let rows: JsonObject[];
+    try {
+      rows = await jsonList(await this.request("GET", `/api/v4/groups/${groupId}/epics`, { params, retry: false }));
+    } catch (error) {
+      if (error instanceof GitLabApiError && (error.status === 403 || error.status === 404)) return unavailable;
+      throw error;
+    }
+    const epics = parsed(() =>
+      rows.map((row): EpicSuggestion => ({ iid: requireInt(row, "iid"), title: requireString(row, "title") })),
+    );
+    return { available: true, epics };
+  }
+
+  /** The id of the group the project is in; `null` in a user namespace. Looked up once per project. */
+  private async groupIdOf(projectId: number): Promise<number | null> {
+    const known = this.groupIds.get(projectId);
+    if (known !== undefined) return known;
+    const project = await jsonObject(await this.request("GET", `/api/v4/projects/${projectId}`, LIVE));
+    const namespace = isObject(project.namespace) ? project.namespace : {};
+    const groupId = namespace.kind === "group" ? parsed(() => requireInt(namespace, "id")) : null;
+    this.groupIds.set(projectId, groupId);
+    return groupId;
   }
 
   /**
@@ -1085,10 +1195,15 @@ export class GitLabClient {
     });
   }
 
+  /** The database id of an issue, which its GraphQL gids are built from. */
+  private async issueId(projectId: number, iid: number): Promise<number> {
+    const raw = await this.getRawIssue(projectId, iid);
+    return parsed(() => requireInt(raw, "id"));
+  }
+
   /** The work item gid of an issue: a work item has the id of its issue. */
   private async workItemGid(projectId: number, iid: number): Promise<string> {
-    const raw = await this.getRawIssue(projectId, iid);
-    return `gid://gitlab/WorkItem/${parsed(() => requireInt(raw, "id"))}`;
+    return `gid://gitlab/WorkItem/${await this.issueId(projectId, iid)}`;
   }
 
   private async taskTypeId(fullPath: string): Promise<string> {
@@ -1099,7 +1214,7 @@ export class GitLabClient {
     return this.str(first, "id");
   }
 
-  /** Runs a work item mutation; GraphQL errors and the payload's `errors` become {@link GitLabRejectionError}. */
+  /** Runs a mutation that answers `errors`; GraphQL errors and the payload's `errors` become {@link GitLabRejectionError}. */
   private async workItemMutation(query: string, field: string, input: JsonObject): Promise<void> {
     const data = await this.graphqlWrite(query, { input });
     const result = isObject(data[field]) ? data[field] : null;
@@ -1391,10 +1506,11 @@ export class GitLabClient {
   }
 
   /**
-   * The development and participants widgets of the work item, node by node: a
-   * malformed node is skipped. Each is `null` when GitLab sent no such widget.
+   * The development, participants and award emoji widgets of the work item, node by node: a
+   * malformed node is skipped. Development and participants are `null` when GitLab sent no such
+   * widget; the reactions are then empty.
    */
-  private parseDevelopmentWidgets(payload: JsonObject): { development: IssueDevelopment | null; participants: GitLabUser[] | null } {
+  private parseDevelopmentWidgets(payload: JsonObject): WorkItemWidgets {
     if (hasErrors(payload)) throw shapeError();
     const projects = isObject(payload.data) ? payload.data.projects : null;
     const project: unknown = this.lenientNodes(projects)[0];
@@ -1402,6 +1518,7 @@ export class GitLabClient {
     const widgets = (isObject(item) && Array.isArray(item.widgets) ? item.widgets : []).filter(isObject);
     const developmentWidget = widgets.find((w) => "closingMergeRequests" in w || "relatedBranches" in w);
     const participantsWidget = widgets.find((w) => "participants" in w);
+    const awardsWidget = widgets.find((w) => "awardEmoji" in w);
     let development: IssueDevelopment | null = null;
     if (developmentWidget) {
       const closing = this.lenientNodes(developmentWidget.closingMergeRequests)
@@ -1430,7 +1547,8 @@ export class GitLabClient {
           }
         })
       : null;
-    return { development, participants };
+    const reactions = awardsWidget ? this.parseReactions(awardsWidget.awardEmoji, this.currentUsername(payload)) : [];
+    return { development, participants, reactions };
   }
 
   private parseAssignees(raw: JsonObject): IssueMember[] {
@@ -1454,8 +1572,37 @@ export class GitLabClient {
     return nodes;
   }
 
+  /** The username of the token's user from a GraphQL response; `null` when GitLab sent none. */
+  private currentUsername(payload: JsonObject): string | null {
+    const user = isObject(payload.data) ? payload.data.currentUser : null;
+    return isObject(user) ? firstString(user.username) : null;
+  }
+
+  /**
+   * The awards of a GraphQL `awardEmoji` connection grouped by emoji name, in the order each name was
+   * first awarded. A node without a name or a user is skipped.
+   */
+  private parseReactions(connection: unknown, currentUsername: string | null): IssueReaction[] {
+    const groups = new Map<string, IssueReaction>();
+    for (const node of this.lenientNodes(connection)) {
+      if (!isObject(node)) continue;
+      const name = firstString(node.name);
+      const username = isObject(node.user) ? firstString(node.user.username) : null;
+      if (name === null || username === null) continue;
+      let group = groups.get(name);
+      if (group === undefined) {
+        group = { name, emoji: firstString(node.emoji) ?? `:${name}:`, count: 0, users: [], mine: false };
+        groups.set(name, group);
+      }
+      group.count += 1;
+      group.users.push(username);
+      if (username === currentUsername) group.mine = true;
+    }
+    return [...groups.values()];
+  }
+
   /** The notes of a GraphQL `notes` connection, oldest first, with the paging fields. */
-  private parseNotes(connection: unknown, includeInternalNotes: boolean): IssueNotesPage {
+  private parseNotes(connection: unknown, includeInternalNotes: boolean, currentUsername: string | null): IssueNotesPage {
     const notes = this.nodes(connection)
       .filter((note) => includeInternalNotes || !note.internal)
       .sort((a, b) => {
@@ -1463,7 +1610,7 @@ export class GitLabClient {
         const right = this.str(b, "createdAt");
         return left < right ? -1 : left > right ? 1 : 0;
       })
-      .map((note) => this.parseNote(note));
+      .map((note) => this.parseNote(note, currentUsername));
     const pageInfo = isObject(connection) && isObject(connection.pageInfo) ? connection.pageInfo : {};
     return {
       notes,
@@ -1477,7 +1624,7 @@ export class GitLabClient {
    * client does not recognise (`LabelNote`, a future subclass) is still shown, but cannot be
    * replied to (`discussion_id` null) or changed (`note_id` null, `can_edit` false).
    */
-  private parseNote(note: JsonObject): IssueNote {
+  private parseNote(note: JsonObject, currentUsername: string | null): IssueNote {
     const id = this.str(note, "id");
     const noteId = NOTE_GID.exec(id)?.[1];
     const discussion = isObject(note.discussion) ? note.discussion : {};
@@ -1494,18 +1641,20 @@ export class GitLabClient {
       system: Boolean(note.system),
       created_at: this.str(note, "createdAt"),
       can_edit: noteId !== undefined && body !== null && permissions.adminNote === true,
+      reactions: this.parseReactions(note.awardEmoji, currentUsername),
     };
   }
 
   private parseIssueDetail(
     projectId: number,
     issue: JsonObject,
+    currentUsername: string | null,
     includeInternalNotes: boolean,
     linkedItems: IssueLink[] | null,
     events: IssueEvent[] | null,
-    { development, participants }: { development: IssueDevelopment | null; participants: GitLabUser[] | null },
+    { development, participants, reactions }: WorkItemWidgets,
   ): IssueDetail {
-    const { notes, notes_truncated, notes_cursor } = this.parseNotes(issue.notes, includeInternalNotes);
+    const { notes, notes_truncated, notes_cursor } = this.parseNotes(issue.notes, includeInternalNotes, currentUsername);
     const milestone = isObject(issue.milestone) ? issue.milestone : {};
     return {
       project_id: projectId,
@@ -1526,6 +1675,8 @@ export class GitLabClient {
       created_at: this.str(issue, "createdAt"),
       updated_at: this.str(issue, "updatedAt"),
       closed_at: firstString(issue.closedAt),
+      reactions,
+      current_username: currentUsername,
       linked_items: linkedItems,
       events,
       development,

@@ -236,6 +236,7 @@ export function gitlabUserAndDetail(ctx: () => Ctx): void {
           internal: index === 5,
           createdAt: new Date(Date.UTC(2025, 0, 1, 0, 0, index)).toISOString().replace(/\.\d{3}Z$/, "Z"),
           authorUsername: "alice",
+          awards: [],
         }));
         try {
           await run(issue.notes.map((n) => n.id));

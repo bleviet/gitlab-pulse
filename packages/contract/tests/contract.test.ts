@@ -16,6 +16,7 @@ import { unavailableReason } from "../src/servers.js";
 import { adminAuth, adminPipeline } from "./groups/admin.js";
 import { configuration } from "./groups/config.js";
 import { issueEditing } from "./groups/issueEditing.js";
+import { reactionsAndSuggestions } from "./groups/reactions.js";
 import { gitlabUploads, gitlabUserAndDetail, gitlabWrites } from "./groups/gitlabLive.js";
 import { dashboard, healthAndStatus, rulesRead, spaAndFallback } from "./groups/public.js";
 import { rulesWrite } from "./groups/rulesWrite.js";
@@ -51,6 +52,7 @@ describe("server contract", () => {
   gitlabWrites(get);
   rulesWrite(get);
   issueEditing(get);
+  reactionsAndSuggestions(get);
   configuration();
 
   describe("GET /api/sync/events", () => {

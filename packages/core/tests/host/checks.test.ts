@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { boundedText, commentBody, discussionId, expectedArg, idList, issueTitle, linkType, notesCursor, optionalDate, optionalId, optionalWeight, stateEvent, timestamp } from "../../src/host/checks.js";
+import { boundedText, commentBody, discussionId, expectedArg, idList, issueTitle, linkType, notesCursor, optionalDate, optionalId, optionalWeight, reactionName, reactionTarget, stateEvent, timestamp } from "../../src/host/checks.js";
 import { httpUrl } from "../../src/host/checks.js";
 
 describe("httpUrl", () => {
@@ -108,6 +108,20 @@ describe("issue editor arguments", () => {
   it("accepts an opaque base64-like cursor and rejects anything else", () => {
     for (const value of ["eyJpZCI6IjEifQ", "abc+/=", "a-b_c", "7"]) expect(notesCursor(value, "c")).toBe(value);
     for (const value of ["", "a b", "a?b=1", "../x", "a\nb", "x".repeat(501), null, 5]) rejects(() => notesCursor(value, "c"));
+  });
+
+  it("accepts GitLab's emoji names only", () => {
+    for (const value of ["thumbsup", "+1", "-1", "keycap_ten", "a".repeat(64), "100"]) expect(reactionName(value, "n")).toBe(value);
+    for (const value of ["", "Thumbsup", "a b", ":rocket:", "a/b", "ä", "a".repeat(65), "a\nb", null, 5]) rejects(() => reactionName(value, "n"));
+  });
+
+  it("accepts the issue or a note with a positive id as the reaction target", () => {
+    expect(reactionTarget({ kind: "issue" }, "t")).toEqual({ kind: "issue" });
+    expect(reactionTarget({ kind: "issue", note_id: 5 }, "t")).toEqual({ kind: "issue" });
+    expect(reactionTarget({ kind: "note", note_id: 7, extra: 1 }, "t")).toEqual({ kind: "note", note_id: 7 });
+    for (const value of [null, undefined, "issue", 5, [], {}, { kind: "note" }, { kind: "note", note_id: 0 }, { kind: "note", note_id: "3" }, { kind: "thread" }]) {
+      rejects(() => reactionTarget(value, "t"));
+    }
   });
 
   it("accepts a comment with text and rejects a blank or non-string one", () => {

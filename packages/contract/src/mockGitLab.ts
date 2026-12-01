@@ -12,6 +12,7 @@ import type { AddressInfo } from "node:net";
 import { buildDataset } from "./dataset.js";
 import type {
   MockDataset,
+  MockAward,
   MockEvent,
   MockIssue,
   MockLabel,
@@ -51,6 +52,18 @@ const json = (status: number, body: unknown, headers: Record<string, string> = {
 const NOT_FOUND = (what = "404 Not Found"): Reply => json(404, { message: what });
 const UNAUTHORIZED: Reply = json(401, { message: "401 Unauthorized" });
 
+/** The emoji GitLab's names stand for; a name outside this list is refused as unknown. */
+const EMOJI: Readonly<Record<string, string>> = {
+  thumbsup: "\u{1F44D}",
+  thumbsdown: "\u{1F44E}",
+  smile: "\u{1F604}",
+  tada: "\u{1F389}",
+  confused: "\u{1F615}",
+  heart: "\u2764\uFE0F",
+  rocket: "\u{1F680}",
+  eyes: "\u{1F440}",
+};
+
 function isObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -82,6 +95,10 @@ export class MockGitLab {
   private linkSeq = 900_000_000;
   /** When true, `blocks` and `is_blocked_by` links are refused as on GitLab Free. */
   freeTier = false;
+  /** When false, the group epics API answers 403 as on GitLab Free. */
+  epicsLicensed = true;
+  /** When true, the work item widgets query fails as on a GitLab without work items. */
+  failWorkItemWidgets = false;
 
   private constructor(dataset: MockDataset, server: Server) {
     this.dataset = dataset;
@@ -235,6 +252,8 @@ export class MockGitLab {
       return json(200, this.restUser(user));
     }
     if (request.path === "/api/v4/markdown" && request.method === "POST") return this.markdown(request);
+    const epics = /^\/api\/v4\/groups\/(\d+)\/epics$/.exec(request.path);
+    if (epics?.[1] && request.method === "GET") return this.listEpics(Number(epics[1]), request);
     const match = /^\/api\/v4\/projects\/(\d+)(?:\/(.*))?$/.exec(request.path);
     if (!match?.[1]) return NOT_FOUND();
     const project = this.dataset.projects.find((p) => p.id === Number(match[1]));
@@ -261,6 +280,7 @@ export class MockGitLab {
     if (rest === "issues" && method === "GET") return this.listIssues(project, request, req, url);
     if (rest === "milestones" && method === "GET") return this.listMilestones(project, request, req, url);
     if (rest === "labels" && method === "GET") return this.listLabels(project, request, req, url);
+    if (rest === "merge_requests" && method === "GET") return this.listMergeRequests(project, request, req, url);
     if (rest === "members/all" && method === "GET") return this.listMembers(project, request, req, url);
 
     const linkDelete = /^issues\/(\d+)\/links\/(\d+)$/.exec(rest);
@@ -285,9 +305,13 @@ export class MockGitLab {
     }
 
     const noteMatch = /^issues\/(\d+)\/notes\/(\d+)$/.exec(rest);
-    if (noteMatch?.[1] && noteMatch[2] && (method === "PUT" || method === "DELETE")) {
+    if (noteMatch?.[1] && noteMatch[2] && (method === "GET" || method === "PUT" || method === "DELETE")) {
       const issue = project.issues.find((i) => i.iid === Number(noteMatch[1]));
       if (!issue) return NOT_FOUND("404 Not found");
+      if (method === "GET") {
+        const found = issue.notes.find((n) => n.id === Number(noteMatch[2]));
+        return found ? json(200, this.restNote(found)) : NOT_FOUND("404 Note Not Found");
+      }
       return method === "PUT"
         ? this.putNote(issue, Number(noteMatch[2]), request, user)
         : this.deleteNote(issue, Number(noteMatch[2]), user);
@@ -340,6 +364,7 @@ export class MockGitLab {
       name: project.name,
       path: project.path.split("/").pop(),
       path_with_namespace: project.path,
+      namespace: { id: project.namespace.id, kind: project.namespace.kind },
       web_url: `${this.url}/${project.path}`,
     };
   }
@@ -540,6 +565,48 @@ export class MockGitLab {
     return this.paginate(project, labels, req, url, true);
   }
 
+  /** Open merge requests by default; `search` matches the title, `iids[]` the iid, both like GitLab's filters. */
+  private listMergeRequests(project: MockProject, request: LoggedRequest, req: IncomingMessage, url: URL): Reply {
+    const { params } = request;
+    const state = params.get("state");
+    const search = (params.get("search") ?? "").toLowerCase();
+    const iids = params.getAll("iids[]");
+    const found = project.mergeRequests
+      .filter((mr) => state === null || mr.state === state)
+      .filter((mr) => iids.length === 0 || iids.includes(String(mr.iid)))
+      .filter((mr) => mr.title.toLowerCase().includes(search))
+      .sort((a, b) => b.iid - a.iid)
+      .map((mr) => ({
+        id: project.id * 100 + mr.iid,
+        iid: mr.iid,
+        project_id: project.id,
+        title: mr.title,
+        state: mr.state,
+        draft: mr.draft,
+        web_url: `${this.url}/${project.path}/-/merge_requests/${mr.iid}`,
+        source_branch: mr.sourceBranch,
+        target_branch: mr.targetBranch,
+      }));
+    return this.paginate(project, found, req, url);
+  }
+
+  /** The group's epics as GitLab Premium lists them; Free (`epicsLicensed` false) refuses with 403. */
+  private listEpics(groupId: number, request: LoggedRequest): Reply {
+    if (!this.dataset.projects.some((p) => p.namespace.kind === "group" && p.namespace.id === groupId)) {
+      return NOT_FOUND("404 Group Not Found");
+    }
+    if (!this.epicsLicensed) return json(403, { message: "403 Forbidden" });
+    const state = request.params.get("state");
+    const search = (request.params.get("search") ?? "").toLowerCase();
+    const requested = Number(request.params.get("per_page") ?? "20");
+    const epics = this.dataset.epics
+      .filter((e) => e.groupId === groupId && (state === null || e.state === state))
+      .filter((e) => e.title.toLowerCase().includes(search))
+      .slice(0, Number.isFinite(requested) ? requested : 20)
+      .map((e) => ({ id: groupId * 100 + e.iid, iid: e.iid, group_id: groupId, title: e.title, state: e.state }));
+    return json(200, epics);
+  }
+
   /** Every mock user is an active member; `query` matches name and username like GitLab. */
   private listMembers(project: MockProject, request: LoggedRequest, req: IncomingMessage, url: URL): Reply {
     const query = (request.params.get("query") ?? "").toLowerCase();
@@ -574,6 +641,7 @@ export class MockGitLab {
       internal: false,
       createdAt: this.tick().replace(/\.\d{3}Z$/, "Z"),
       authorUsername: user.username,
+      awards: [],
     };
     issue.notes.push(note);
     issue.updatedAt = this.tick();
@@ -595,6 +663,7 @@ export class MockGitLab {
       internal: thread.internal,
       createdAt: this.tick().replace(/\.\d{3}Z$/, "Z"),
       authorUsername: user.username,
+      awards: [],
     };
     issue.notes.push(note);
     issue.updatedAt = this.tick();
@@ -708,6 +777,7 @@ export class MockGitLab {
     const body = isObject(request.body) ? request.body : {};
     const query = typeof body.query === "string" ? body.query : "";
     const variables = isObject(body.variables) ? body.variables : {};
+    if (query.includes("awardEmojiToggle(")) return this.gqlAwardEmojiToggle(variables, user);
     if (query.includes("workItemUpdate(")) return this.gqlWorkItemUpdate(variables, user);
     if (query.includes("workItemCreate(")) return this.gqlWorkItemCreate(variables, user);
     if (query.includes("workItemTypes(")) return this.gqlWorkItemTypes(variables, user);
@@ -716,7 +786,7 @@ export class MockGitLab {
     if (query.includes("issues(first: 100, after")) return this.gqlSweep(variables, user);
     if (/\bp0: project\(/.test(query)) return this.gqlPreflight(variables, user);
     if (query.includes("notes(last: 100, before")) return this.gqlNotesBefore(variables, user);
-    if (query.includes("projects(ids:")) return this.gqlIssueDetail(variables, user);
+    if (query.includes("projects(ids:")) return this.gqlIssueDetail(query, variables, user);
     return json(200, { errors: [{ message: "mock: unsupported query" }] });
   }
 
@@ -747,6 +817,37 @@ export class MockGitLab {
     if (parent) parent.childIids.push(child.iid);
     child.updatedAt = this.tick();
     if (parent) parent.updatedAt = child.updatedAt;
+  }
+
+  /**
+   * Adds the user's award or, when it is there, takes it away. An unknown awardable (or one the user
+   * cannot see) is a top-level GraphQL error, as `ResourceNotAvailable` is; an unknown emoji name is
+   * a payload error. A reaction does not move `updated_at`.
+   */
+  private gqlAwardEmojiToggle(variables: JsonObject, user: MockUser): Reply {
+    const input = isObject(variables.input) ? variables.input : {};
+    const gid = typeof input.awardableId === "string" ? input.awardableId : "";
+    const [, kind, id] = /^gid:\/\/gitlab\/(Issue|Note)\/(\d+)$/.exec(gid) ?? [];
+    const visible = this.dataset.projects.filter((p) => this.readableProject(p.path, user) !== null);
+    const issues = visible.flatMap((p) => p.issues);
+    const awardable =
+      kind === "Issue"
+        ? issues.find((i) => String(i.id) === id)
+        : issues.flatMap((i) => i.notes).find((n) => String(n.id) === id && !n.system);
+    if (awardable === undefined) {
+      return json(200, {
+        data: { awardEmojiToggle: null },
+        errors: [{ message: "The resource that you are attempting to access does not exist or you don't have permission to perform this action" }],
+      });
+    }
+    const name = input.name;
+    if (typeof name !== "string" || !(name in EMOJI)) {
+      return json(200, { data: { awardEmojiToggle: { errors: [`${String(name)} is not a valid emoji name`] } } });
+    }
+    const index = awardable.awards.findIndex((a) => a.name === name && a.username === user.username);
+    if (index >= 0) awardable.awards.splice(index, 1);
+    else awardable.awards.push({ name, username: user.username });
+    return json(200, { data: { awardEmojiToggle: { errors: [] } } });
   }
 
   private gqlWorkItemUpdate(variables: JsonObject, user: MockUser): Reply {
@@ -810,6 +911,7 @@ export class MockGitLab {
       parentIid: null,
       childIids: [],
       notes: [],
+      awards: [],
       events: [],
       notesTruncated: false,
       development: { closingMergeRequests: [], relatedMergeRequests: [], relatedBranches: [] },
@@ -910,6 +1012,16 @@ export class MockGitLab {
     return { project, issue: project.issues.find((i) => String(i.iid) === String(variables.iid)) ?? null };
   }
 
+  private gqlAwards(awards: readonly MockAward[]): JsonObject {
+    return {
+      nodes: awards.map((award) => ({
+        name: award.name,
+        emoji: EMOJI[award.name] ?? "",
+        user: this.gqlUser(award.username),
+      })),
+    };
+  }
+
   private gqlNotes(notes: readonly MockNote[], user: MockUser, startIndex: number, truncated: boolean): JsonObject {
     return {
       pageInfo: {
@@ -926,6 +1038,7 @@ export class MockGitLab {
         discussion: { id: `gid://gitlab/Discussion/${note.discussionId}` },
         userPermissions: { adminNote: this.mayEdit(note, user) },
         author: this.gqlUser(note.authorUsername),
+        awardEmoji: this.gqlAwards(note.awards),
       })),
     };
   }
@@ -941,6 +1054,7 @@ export class MockGitLab {
     const start = Math.max(0, end - 100);
     return json(200, {
       data: {
+        currentUser: { username: user.username },
         projects: {
           nodes: [{ issue: { confidential: issue.confidential, notes: this.gqlNotes(issue.notes.slice(start, end), user, start, false) } }],
         },
@@ -969,6 +1083,7 @@ export class MockGitLab {
     if (!found) return json(200, { data: { projects: { nodes: [] } } });
     const { project, issue } = found;
     if (!issue) return json(200, { data: { projects: { nodes: [{ workItems: { nodes: [] } }] } } });
+    if (this.failWorkItemWidgets) return json(200, { errors: [{ message: "mock: work item widgets unavailable" }] });
     const { development } = issue;
     const usernames = [
       issue.authorUsername,
@@ -991,11 +1106,19 @@ export class MockGitLab {
         },
       },
       { participants: { nodes: participants } },
+      { awardEmoji: this.gqlAwards(issue.awards) },
     ];
-    return json(200, { data: { projects: { nodes: [{ workItems: { nodes: [{ widgets }] } }] } } });
+    return json(200, {
+      data: { currentUser: { username: user.username }, projects: { nodes: [{ workItems: { nodes: [{ widgets }] } }] } },
+    });
   }
 
-  private gqlIssueDetail(variables: JsonObject, user: MockUser): Reply {
+  private gqlIssueDetail(query: string, variables: JsonObject, user: MockUser): Reply {
+    // The `Issue` type has no `awardEmoji`; that is what a work item widget is for.
+    const issueFields = query.slice(query.indexOf("issue(iid"), query.indexOf("notes("));
+    if (issueFields.includes("awardEmoji")) {
+      return json(200, { errors: [{ message: "Field 'awardEmoji' doesn't exist on type 'Issue'" }] });
+    }
     const found = this.issueOfQuery(variables, user);
     if (!found) return json(200, { data: { projects: { nodes: [] } } });
     const { project, issue } = found;
@@ -1004,6 +1127,7 @@ export class MockGitLab {
     const start = Math.max(0, issue.notes.length - 100);
     return json(200, {
       data: {
+        currentUser: { username: user.username },
         projects: {
           nodes: [
             {

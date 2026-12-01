@@ -42,6 +42,8 @@ import {
   optionalToken,
   optionalWeight,
   positiveId,
+  reactionName,
+  reactionTarget,
   ruleBodyArg,
   stateEvent,
   stringList,
@@ -403,6 +405,17 @@ export function createLocalHandlers(
       });
     },
 
+    toggleReaction: async (projectId, iid, target, name, userToken) => {
+      const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
+      const awardable = reactionTarget(target, "The reaction target");
+      const emoji = reactionName(name, "The emoji name");
+      const gitlab = client(userToken);
+      return withWriteFlag(async () => {
+        await gitlab.toggleReaction(pid, issue, awardable, emoji);
+        return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
+      });
+    },
+
     updateIssueLabels: async (projectId, iid, add, remove, userToken) => {
       const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
       const [added, removed] = [stringList(add, "The labels to add"), stringList(remove, "The labels to remove")];
@@ -433,6 +446,20 @@ export function createLocalHandlers(
       const pid = positiveId(projectId, "The project id");
       const gitlab = client(userToken);
       return mapped(() => gitlab.listIssueMilestones(pid));
+    },
+
+    fetchProjectMergeRequests: async (projectId, query, userToken) => {
+      const pid = positiveId(projectId, "The project id");
+      const search = boundedText(query, "The search text", MAX_SEARCH_LENGTH);
+      const gitlab = client(userToken);
+      return mapped(() => gitlab.searchMergeRequests(pid, search));
+    },
+
+    fetchGroupEpics: async (projectId, query, userToken) => {
+      const pid = positiveId(projectId, "The project id");
+      const search = boundedText(query, "The search text", MAX_SEARCH_LENGTH);
+      const gitlab = client(userToken);
+      return mapped(() => gitlab.searchGroupEpics(pid, search));
     },
 
     previewIssueMarkdown: async (projectId, markdown, userToken) => {
