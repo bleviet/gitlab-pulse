@@ -5,7 +5,8 @@ import {
   fetchProjectMilestones,
   previewIssueMarkdown,
 } from "../lib/api";
-import type { IssueEditState, IssueMember, IssueMilestone } from "../lib/types";
+import type { IssueEditState, IssueItem, IssueMember, IssueMilestone } from "../lib/types";
+import { ReferenceTextarea } from "./ReferenceTextarea";
 
 function errorMessage(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message : fallback;
@@ -280,6 +281,8 @@ export function MilestonePicker({
 
 interface DescriptionEditorProps {
   projectId: number;
+  /** The dashboard's issues, offered when typing `#`. */
+  issues: IssueItem[];
   /** The latest raw description and `updated_at`; the save is checked against the one loaded when editing began. */
   state: IssueEditState;
   /** Renders GitLab's HTML for the preview tab, so it goes through the same sanitizing as the description. */
@@ -298,6 +301,7 @@ type PreviewState =
 
 export function DescriptionEditor({
   projectId,
+  issues,
   state,
   renderPreview,
   onApply,
@@ -366,13 +370,15 @@ export function DescriptionEditor({
         </button>
       </div>
       {mode === "edit" ? (
-        <textarea
+        <ReferenceTextarea
           className="issue-drawer-input issue-description-input"
           rows={10}
           aria-label="Description"
           placeholder="Write in Markdown"
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={setDraft}
+          projectId={projectId}
+          issues={issues}
         />
       ) : (
         <div className="issue-description-preview" aria-label="Description preview">

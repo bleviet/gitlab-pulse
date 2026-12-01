@@ -47,6 +47,7 @@ import type {
 import { AssigneePicker, DescriptionEditor, MilestonePicker } from "./IssueEditors";
 import { IssueHostActions } from "./IssueHostActions";
 import { LabelPill } from "./LabelPill";
+import { ReferenceTextarea } from "./ReferenceTextarea";
 
 interface IssueDrawerProps {
   issue: IssueItem;
@@ -1068,9 +1069,8 @@ function IssueGitLab({
       });
   };
 
-  const handleComment = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!comment.trim()) return;
+  const handleComment = async () => {
+    if (commenting || !comment.trim()) return;
     setCommenting(true);
     setCommentError(null);
     try {
@@ -1257,6 +1257,7 @@ function IssueGitLab({
             {edit && editor === "description" ? (
               <DescriptionEditor
                 projectId={issue.project_id}
+                issues={issues}
                 state={edit}
                 renderPreview={(html) => (
                   <GitLabHtml
@@ -1352,14 +1353,23 @@ function IssueGitLab({
               <ConnectForm account={account} onCancel={() => setOverrideOpen(false)} />
             )}
             {detail && (
-              <form className="issue-drawer-comment" onSubmit={(e) => void handleComment(e)}>
-                <textarea
+              <form
+                className="issue-drawer-comment"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleComment();
+                }}
+              >
+                <ReferenceTextarea
                   className="issue-drawer-input"
                   rows={3}
                   aria-label="Comment"
                   placeholder="Write a comment"
                   value={comment}
-                  onChange={(e) => setComment(e.target.value)}
+                  onChange={setComment}
+                  projectId={issue.project_id}
+                  issues={issues}
+                  onSubmitShortcut={() => void handleComment()}
                 />
                 {commentError && (
                   <span className="issue-drawer-error" role="alert">
