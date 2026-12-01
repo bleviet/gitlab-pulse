@@ -12,9 +12,12 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, ChevronUp, CircleDot, ExternalLink, Pencil, SquareCheckBig, Tag, X } from "lucide-react";
+import { ChevronDown, ChevronUp, CircleDot, ExternalLink, Pencil, Plus, SquareCheckBig, Tag, X } from "lucide-react";
 import {
+  addChildItem,
+  addIssueLink,
   ApiError,
+  createChildTask,
   fetchGitLabUser,
   fetchIssueDetail,
   fetchIssueEditState,
@@ -22,6 +25,8 @@ import {
   fetchProjectLabels,
   IS_DEMO,
   postIssueNote,
+  removeChildItem,
+  removeIssueLink,
   syncProject,
   updateIssueAssignees,
   updateIssueDescription,
@@ -47,8 +52,11 @@ import type {
   IssueLink,
   IssueNote,
   LabelStyle,
+  LinkType,
 } from "../lib/types";
 import {
+  AddChildForm,
+  AddLinkForm,
   AssigneePicker,
   DescriptionEditor,
   DueDateEditor,
@@ -304,10 +312,16 @@ function PulseSection({
 function ItemsCard({
   title,
   count,
+  action,
+  form,
   children,
 }: {
   title: string;
   count: number | null;
+  /** The header's Add button, shown when the items can be edited. */
+  action?: ReactNode;
+  /** The add form, shown under the header whether or not the list is collapsed. */
+  form?: ReactNode;
   children: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(true);
@@ -318,6 +332,7 @@ function ItemsCard({
         <div className="issue-card-head">
           <h3 className="issue-card-title">{title}</h3>
           {count !== null && <span className="issue-card-count">{count}</span>}
+          {action && <span className="issue-card-action">{action}</span>}
           <button
             type="button"
             className="issue-card-toggle"
@@ -328,6 +343,7 @@ function ItemsCard({
             <Chevron size={16} aria-hidden="true" />
           </button>
         </div>
+        {form}
         {expanded && <div className="issue-card-body">{children}</div>}
       </div>
     </section>
@@ -340,12 +356,14 @@ function ItemRow({
   reference,
   labels,
   state,
+  action,
 }: {
   icon: ReactNode;
   title: ReactNode;
   reference: string;
   labels?: ReactNode;
   state: string;
+  action?: ReactNode;
 }) {
   const closed = state === "closed";
   return (
@@ -357,8 +375,65 @@ function ItemRow({
         {labels}
       </div>
       <span className={`issue-card-state${closed ? "" : " is-open"}`}>{closed ? "Closed" : "Open"}</span>
+      {action}
     </li>
   );
+}
+
+/** Writes to the child items of the open issue; null when the issue cannot be edited. */
+interface ChildEditing {
+  add: (childIid: number) => Promise<void>;
+  create: (title: string) => Promise<void>;
+  remove: (childIid: number) => Promise<void>;
+}
+
+/** Writes to the linked items of the open issue; null when the issue cannot be edited. */
+interface LinkEditing {
+  add: (target: IssueItem, linkType: LinkType) => Promise<void>;
+  remove: (issueLinkId: number) => Promise<void>;
+}
+
+function AddItemButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button type="button" className="issue-drawer-link" aria-label={label} onClick={onClick}>
+      <Plus size={12} aria-hidden="true" /> Add
+    </button>
+  );
+}
+
+/** A remove (x) button for one row; a refusal from GitLab is shown below the list. */
+function useRemoval(fallback: string) {
+  const [removing, setRemoving] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const remove = async (key: number, task: () => Promise<void>) => {
+    setRemoving(key);
+    setError(null);
+    try {
+      await task();
+    } catch (err) {
+      setError(errorMessage(err, fallback));
+    } finally {
+      setRemoving(null);
+    }
+  };
+  const button = (key: number, label: string, task: () => Promise<void>) => (
+    <button
+      type="button"
+      className="issue-card-remove"
+      aria-label={label}
+      title={label}
+      disabled={removing !== null}
+      onClick={() => void remove(key, task)}
+    >
+      <X size={14} aria-hidden="true" />
+    </button>
+  );
+  const notice = error && (
+    <p className="issue-card-note issue-drawer-error" role="alert">
+      {error}
+    </p>
+  );
+  return { button, notice };
 }
 
 function isTask(issue: IssueItem): boolean {
@@ -370,13 +445,42 @@ function ChildItemsSection({
   issues,
   labelStyles,
   onShowIssue,
-}: Pick<IssueDrawerProps, "issue" | "issues" | "labelStyles" | "onShowIssue">) {
+  editing,
+}: Pick<IssueDrawerProps, "issue" | "issues" | "labelStyles" | "onShowIssue"> & {
+  editing: ChildEditing | null;
+}) {
+  const [adding, setAdding] = useState(false);
+  const removal = useRemoval("Could not remove the child item");
   const childIds = issue.child_ids;
   const children = issues.filter(
     (i) => i.project_id === issue.project_id && childIds.includes(i.iid),
   );
+  // GitLab only takes tasks as children, and a task that already has a parent would have to be moved.
+  const candidates = useMemo(
+    () =>
+      issues.filter(
+        (i) => i.project_id === issue.project_id && i.iid !== issue.iid && isTask(i) && i.parent_id === null,
+      ),
+    [issue, issues],
+  );
   return (
-    <ItemsCard title="Child items" count={childIds.length}>
+    <ItemsCard
+      title="Child items"
+      count={childIds.length}
+      action={editing && !adding && <AddItemButton label="Add child item" onClick={() => setAdding(true)} />}
+      form={
+        editing &&
+        adding && (
+          <AddChildForm
+            projectId={issue.project_id}
+            candidates={candidates}
+            onAdd={(child) => editing.add(child.iid)}
+            onCreate={editing.create}
+            onClose={() => setAdding(false)}
+          />
+        )
+      }
+    >
       {childIds.length === 0 && <p className="issue-card-note">No child items.</p>}
       {children.length > 0 && (
         <ul className="issue-card-list">
@@ -411,10 +515,17 @@ function ChildItemsSection({
                 )
               }
               state={child.state}
+              action={
+                editing &&
+                removal.button(child.iid, `Remove #${child.iid} from child items`, () =>
+                  editing.remove(child.iid),
+                )
+              }
             />
           ))}
         </ul>
       )}
+      {removal.notice}
       {childIds.length > children.length && (
         <p className="issue-card-note">
           {children.length > 0 ? "+ " : ""}
@@ -432,10 +543,26 @@ const LINK_GROUPS: { type: string; title: string }[] = [
 ];
 
 function LinkedItemsSection({
+  issue,
   links,
   issues,
   onShowIssue,
-}: { links: IssueLink[] | null } & Pick<IssueDrawerProps, "issues" | "onShowIssue">) {
+  editing,
+}: { issue: IssueItem; links: IssueLink[] | null; editing: LinkEditing | null } & Pick<
+  IssueDrawerProps,
+  "issues" | "onShowIssue"
+>) {
+  const [adding, setAdding] = useState(false);
+  const removal = useRemoval("Could not remove the link");
+  const candidates = useMemo(
+    () =>
+      issues.filter(
+        (i) =>
+          i.id !== issue.id &&
+          !(links ?? []).some((link) => link.project_id === i.project_id && link.iid === i.iid),
+      ),
+    [issue.id, issues, links],
+  );
   if (links === null) {
     return (
       <ItemsCard title="Linked items" count={null}>
@@ -470,12 +597,33 @@ function LinkedItemsSection({
         }
         reference={link.reference}
         state={link.state}
+        action={
+          editing &&
+          removal.button(link.issue_link_id, `Remove link to #${link.iid}`, () =>
+            editing.remove(link.issue_link_id),
+          )
+        }
       />
     );
   };
 
   return (
-    <ItemsCard title="Linked items" count={listed}>
+    <ItemsCard
+      title="Linked items"
+      count={listed}
+      action={editing && !adding && <AddItemButton label="Add linked item" onClick={() => setAdding(true)} />}
+      form={
+        editing &&
+        adding && (
+          <AddLinkForm
+            projectId={issue.project_id}
+            candidates={candidates}
+            onAdd={editing.add}
+            onClose={() => setAdding(false)}
+          />
+        )
+      }
+    >
       {listed === 0 && <p className="issue-card-note">No linked items.</p>}
       {groups.map((group) => (
         <div key={group.title}>
@@ -483,6 +631,7 @@ function LinkedItemsSection({
           <ul className="issue-card-list">{group.links.map(renderLink)}</ul>
         </div>
       ))}
+      {removal.notice}
     </ItemsCard>
   );
 }
@@ -972,7 +1121,7 @@ function LabelPicker({ current, projectId, onApply, onCancel }: LabelPickerProps
 interface IssueGitLabProps {
   issue: IssueItem;
   issues: IssueItem[];
-  childItems: ReactNode;
+  childItems: (editing: ChildEditing | null) => ReactNode;
   account: GitLabAccount;
   onShowIssue: (issueId: number) => void;
   onDataChanged: () => void;
@@ -1154,6 +1303,19 @@ function IssueGitLab({
     } finally {
       if (activeRef.current) setStateBusy(false);
     }
+  };
+
+  // The writes return the refreshed detail; a refusal from GitLab throws to the form or button that asked.
+  const childEditing: ChildEditing | null = edit && {
+    add: async (childIid) => afterWrite(await addChildItem(issue.project_id, issue.iid, childIid)),
+    create: async (title) => afterWrite(await createChildTask(issue.project_id, issue.iid, title)),
+    remove: async (childIid) => afterWrite(await removeChildItem(issue.project_id, issue.iid, childIid)),
+  };
+  const linkEditing: LinkEditing | null = edit && {
+    add: async (target, linkType) =>
+      afterWrite(await addIssueLink(issue.project_id, issue.iid, target.project_id, target.iid, linkType)),
+    remove: async (issueLinkId) =>
+      afterWrite(await removeIssueLink(issue.project_id, issue.iid, issueLinkId)),
   };
 
   const handleApplyDescription = async (description: string, updatedAt: string) => {
@@ -1421,10 +1583,16 @@ function IssueGitLab({
         )}
       </section>
 
-      {childItems}
+      {childItems(childEditing)}
 
       {detail && (
-        <LinkedItemsSection links={detail.linked_items} issues={issues} onShowIssue={onShowIssue} />
+        <LinkedItemsSection
+          issue={issue}
+          links={detail.linked_items}
+          issues={issues}
+          onShowIssue={onShowIssue}
+          editing={linkEditing}
+        />
       )}
 
       {detail && (
@@ -1529,7 +1697,7 @@ function GitLabSection({
   onDataChanged,
   onLoadedChange,
 }: Pick<IssueDrawerProps, "issue" | "issues" | "onShowIssue" | "onDataChanged"> & {
-  childItems: ReactNode;
+  childItems: (editing: ChildEditing | null) => ReactNode;
   onLoadedChange: (loaded: boolean) => void;
 }) {
   const [serverWriteEnabled, setServerWriteEnabled] = useState(false);
@@ -1660,12 +1828,13 @@ export function IssueDrawer({
   }, [onClose]);
 
   const host = getHost();
-  const childItems = (
+  const childItems = (editing: ChildEditing | null) => (
     <ChildItemsSection
       issue={issue}
       issues={issues}
       labelStyles={labelStyles}
       onShowIssue={onShowIssue}
+      editing={editing}
     />
   );
 
@@ -1722,7 +1891,7 @@ export function IssueDrawer({
           onShowIssue={onShowIssue}
         />
         {IS_DEMO ? (
-          childItems
+          childItems(null)
         ) : (
           <GitLabSection
             issue={issue}

@@ -117,12 +117,12 @@ function viewButton(field: string, name: "Edit" | "Preview"): HTMLElement {
   return within(screen.getByRole("group", { name: `${field} view` })).getByRole("button", { name });
 }
 
-function renderDrawer() {
+function renderDrawer(open: IssueItem = issue, issues: IssueItem[] = [issue]) {
   const onDataChanged = vi.fn();
   render(
     <IssueDrawer
-      issue={issue}
-      issues={[issue]}
+      issue={open}
+      issues={issues}
       labelStyles={{}}
       palette={{}}
       onClose={vi.fn()}
@@ -579,6 +579,268 @@ describe("state, due date and weight", () => {
 
     const panel = screen.getByRole("group", { name: "Edit weight" });
     expect(await within(panel).findByRole("alert")).toHaveTextContent("GitLab denied this action");
+  });
+});
+
+describe("linked items and child items", () => {
+  const other = (iid: number, extra: Partial<IssueItem> = {}): IssueItem =>
+    ({ ...issue, id: 1000 + iid, iid, title: `Other issue ${iid}`, ...extra }) as IssueItem;
+  const routes = (extra: Record<string, Handler> = {}, detail: IssueDetail = makeDetail(), edit = EDIT) => ({
+    [USER]: () => json(ME),
+    [DETAIL]: () => json(detail),
+    [EDIT_ROUTE]: () => json(edit),
+    [SYNC]: () => json({ success: true }),
+    ...extra,
+  });
+  const options = () => within(screen.getByRole("listbox")).getAllByRole("option");
+  const link = (id: number, iid: number, type: string) => ({
+    issue_link_id: id,
+    project_id: 3,
+    iid,
+    title: `Other issue ${iid}`,
+    state: "opened",
+    web_url: null,
+    reference: `g/p#${iid}`,
+    link_type: type,
+  });
+
+  it("offers Add and remove buttons only when the issue can be edited", async () => {
+    mockFetch(routes({ [EDIT_ROUTE]: () => json({ detail: "Not Found" }, 404) }, makeDetail({ linked_items: [link(9, 20, "relates_to")] })));
+    renderDrawer(issue, [issue, other(20)]);
+
+    expect(await screen.findByText("Other issue 20")).toBeInTheDocument();
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledWith(`${P}/issues/7/edit`, expect.anything()));
+    expect(screen.queryByRole("button", { name: "Add linked item" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add child item" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Remove link to/ })).toBeNull();
+  });
+
+  it("links an issue chosen with the keyboard, with the chosen type, then syncs", async () => {
+    const fetchMock = mockFetch(
+      routes({ [`POST ${P}/issues/7/links`]: () => json(makeDetail({ linked_items: [link(9, 21, "blocks")] })) }),
+    );
+    const { onDataChanged } = renderDrawer(issue, [issue, other(20), other(21)]);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Add linked item" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Link type" }), { target: { value: "blocks" } });
+    const picker = screen.getByRole("combobox", { name: "Issue to link" });
+    fireEvent.focus(picker);
+    expect(options()).toHaveLength(2);
+    fireEvent.keyDown(picker, { key: "ArrowDown" });
+    fireEvent.keyDown(picker, { key: "Enter" });
+    expect(picker).toHaveValue("#21 Other issue 21");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add link" }));
+
+    await waitFor(() => expect(screen.queryByRole("group", { name: "Add linked item" })).toBeNull());
+    expect(body(fetchMock, "POST", "/issues/7/links")).toEqual({
+      target_project_id: 3,
+      target_issue_iid: 21,
+      link_type: "blocks",
+    });
+    expect(await screen.findByRole("button", { name: "Remove link to #21" })).toBeInTheDocument();
+    await waitFor(() => expect(onDataChanged).toHaveBeenCalled());
+  });
+
+  it("matches #iid, iid and title, leaves out the issue itself and linked issues, and shows at most eight", async () => {
+    const many = Array.from({ length: 12 }, (_, i) => other(30 + i));
+    mockFetch(routes({}, makeDetail({ linked_items: [link(9, 30, "relates_to")] })));
+    renderDrawer(issue, [issue, ...many]);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Add linked item" }));
+    const picker = screen.getByRole("combobox", { name: "Issue to link" });
+    fireEvent.focus(picker);
+    expect(options()).toHaveLength(8);
+    expect(options().map((o) => o.textContent)).not.toContain("#30Other issue 30");
+    expect(options().map((o) => o.textContent)).not.toContain("#7Login fails on Safari");
+
+    fireEvent.change(picker, { target: { value: "#41" } });
+    expect(options().map((o) => o.textContent)).toEqual(["#41Other issue 41"]);
+    fireEvent.change(picker, { target: { value: "issue 35" } });
+    expect(options().map((o) => o.textContent)).toEqual(["#35Other issue 35"]);
+    fireEvent.change(picker, { target: { value: "zzz" } });
+    expect(screen.getByText("No matching issues.")).toBeInTheDocument();
+  });
+
+  it("tags an issue of another project with its project id", async () => {
+    mockFetch(routes());
+    renderDrawer(issue, [issue, other(20, { project_id: 4 })]);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Add linked item" }));
+    fireEvent.focus(screen.getByRole("combobox", { name: "Issue to link" }));
+
+    expect(options()).toHaveLength(1);
+    expect(options()[0]).toHaveTextContent("#20Other issue 20 (project 4)");
+  });
+
+  it("shows GitLab's refusal of a link inside the form and keeps it open", async () => {
+    mockFetch(
+      routes({
+        [`POST ${P}/issues/7/links`]: () => json({ detail: "Blocked issues not available for current license" }, 422),
+      }),
+    );
+    renderDrawer(issue, [issue, other(20)]);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Add linked item" }));
+    const picker = screen.getByRole("combobox", { name: "Issue to link" });
+    fireEvent.focus(picker);
+    fireEvent.mouseDown(options()[0] as HTMLElement);
+    fireEvent.click(screen.getByRole("button", { name: "Add link" }));
+
+    const form = screen.getByRole("group", { name: "Add linked item" });
+    expect(await within(form).findByRole("alert")).toHaveTextContent("Blocked issues not available for current license");
+    expect(screen.getByRole("button", { name: "Add link" })).toBeEnabled();
+  });
+
+  it("removes a link by its link id", async () => {
+    const fetchMock = mockFetch(
+      routes(
+        { [`DELETE ${P}/issues/7/links/9`]: () => json(makeDetail({ linked_items: [] })) },
+        makeDetail({ linked_items: [link(9, 20, "relates_to")] }),
+      ),
+    );
+    renderDrawer(issue, [issue, other(20)]);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Remove link to #20" }));
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Remove link to #20" })).toBeNull());
+    expect(fetchMock).toHaveBeenCalledWith(`${P}/issues/7/links/9`, expect.objectContaining({ method: "DELETE" }));
+  });
+
+  it("creates a task under the issue from a title", async () => {
+    const fetchMock = mockFetch(
+      routes({ [`POST ${P}/issues/7/children/new`]: () => json(makeDetail()) }),
+    );
+    renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Add child item" }));
+    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+    fireEvent.change(screen.getByRole("textbox", { name: "Task title" }), { target: { value: "  Write docs " } });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+
+    await waitFor(() => expect(screen.queryByRole("group", { name: "Add child item" })).toBeNull());
+    expect(body(fetchMock, "POST", "/issues/7/children/new")).toEqual({ title: "Write docs" });
+  });
+
+  it("offers only tasks of the same project that have no parent, and adds the chosen one", async () => {
+    const open = { ...issue, child_ids: [21] } as IssueItem;
+    const task = (iid: number, extra: Partial<IssueItem> = {}) => other(iid, { work_item_type: "Task", ...extra });
+    const fetchMock = mockFetch(routes({ [`POST ${P}/issues/7/children`]: () => json(makeDetail()) }));
+    renderDrawer(open, [
+      open,
+      other(20),
+      task(21, { parent_id: 7 }),
+      task(22, { parent_id: 20 }),
+      task(23),
+      task(24, { project_id: 4 }),
+      other(25, { work_item_type: "ISSUE", issue_type: "Task" }),
+    ]);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Add child item" }));
+    fireEvent.click(screen.getByRole("button", { name: "Existing" }));
+    const picker = screen.getByRole("combobox", { name: "Task to add" });
+    fireEvent.focus(picker);
+    expect(options().map((o) => o.textContent)).toEqual(["#23Other issue 23", "#25Other issue 25"]);
+    fireEvent.change(picker, { target: { value: "zzz" } });
+    expect(screen.getByText("No matching issues.").closest("[role=listbox]")).toBeNull();
+    fireEvent.change(picker, { target: { value: "23" } });
+    fireEvent.mouseDown(options()[0] as HTMLElement);
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    await waitFor(() => expect(screen.queryByRole("group", { name: "Add child item" })).toBeNull());
+    expect(body(fetchMock, "POST", "/issues/7/children")).toEqual({ child_iid: 23 });
+  });
+
+  it("uses a compact switch between a new task and an existing one", async () => {
+    mockFetch(routes());
+    renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Add child item" }));
+    const choice = screen.getByRole("group", { name: "Child item source" });
+    expect(choice).toHaveClass("pulse-segmented", "compact");
+    expect(within(choice).getByRole("button", { name: "New task" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(within(choice).getByRole("button", { name: "Existing" }));
+    expect(within(choice).getByRole("button", { name: "Existing" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("explains that blocking links need Premium when GitLab Free answers with its invalid link_type wording", async () => {
+    mockFetch(
+      routes({
+        [`POST ${P}/issues/7/links`]: () => json({ detail: "link_type does not have a valid value" }, 422),
+      }),
+    );
+    renderDrawer(issue, [issue, other(20)]);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Add linked item" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Link type" }), { target: { value: "is_blocked_by" } });
+    fireEvent.focus(screen.getByRole("combobox", { name: "Issue to link" }));
+    fireEvent.mouseDown(options()[0] as HTMLElement);
+    fireEvent.click(screen.getByRole("button", { name: "Add link" }));
+
+    const form = screen.getByRole("group", { name: "Add linked item" });
+    expect(await within(form).findByRole("alert")).toHaveTextContent(
+      "Blocks and Is blocked by links need GitLab Premium or Ultimate.",
+    );
+  });
+
+  it("keeps GitLab's text for that message on a plain relates-to link", async () => {
+    mockFetch(
+      routes({
+        [`POST ${P}/issues/7/links`]: () => json({ detail: "link_type does not have a valid value" }, 422),
+      }),
+    );
+    renderDrawer(issue, [issue, other(20)]);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Add linked item" }));
+    fireEvent.focus(screen.getByRole("combobox", { name: "Issue to link" }));
+    fireEvent.mouseDown(options()[0] as HTMLElement);
+    fireEvent.click(screen.getByRole("button", { name: "Add link" }));
+
+    const form = screen.getByRole("group", { name: "Add linked item" });
+    expect(await within(form).findByRole("alert")).toHaveTextContent("link_type does not have a valid value");
+  });
+
+  it("shows GitLab's message when a child cannot be added", async () => {
+    mockFetch(
+      routes({
+        [`POST ${P}/issues/7/children/new`]: () => json({ detail: "Title can't be blank" }, 422),
+      }),
+    );
+    renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Add child item" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Task title" }), { target: { value: "x" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+
+    const form = screen.getByRole("group", { name: "Add child item" });
+    expect(await within(form).findByRole("alert")).toHaveTextContent("Title can't be blank");
+  });
+
+  it("removes a child item", async () => {
+    const open = { ...issue, child_ids: [21] } as IssueItem;
+    const fetchMock = mockFetch(routes({ [`DELETE ${P}/issues/7/children/21`]: () => json(makeDetail()) }));
+    renderDrawer(open, [open, other(21)]);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Remove #21 from child items" }));
+
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(`${P}/issues/7/children/21`, expect.objectContaining({ method: "DELETE" })),
+    );
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith(`${P}/sync`, expect.anything()));
+  });
+
+  it("shows why a removal failed under the list", async () => {
+    mockFetch(
+      routes(
+        { [`DELETE ${P}/issues/7/links/9`]: () => json({ detail: "GitLab denied this action for your account." }, 403) },
+        makeDetail({ linked_items: [link(9, 20, "relates_to")] }),
+      ),
+    );
+    renderDrawer(issue, [issue, other(20)]);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Remove link to #20" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("GitLab denied this action");
   });
 });
 

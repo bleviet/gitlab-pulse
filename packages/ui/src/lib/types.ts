@@ -153,7 +153,11 @@ export interface IssueNote {
   created_at: string;
 }
 
+export type LinkType = "relates_to" | "blocks" | "is_blocked_by";
+
 export interface IssueLink {
+  /** GitLab's `issue_link_id`: the id a link is removed with. */
+  issue_link_id: number;
   project_id: number;
   iid: number;
   title: string;

@@ -78,6 +78,29 @@ export function optionalWeight(value: unknown, label: string): number | null {
   return value;
 }
 
+/** GitLab's three issue link types. */
+export type LinkType = "relates_to" | "blocks" | "is_blocked_by";
+
+export function linkType(value: unknown, label: string): LinkType {
+  if (value !== "relates_to" && value !== "blocks" && value !== "is_blocked_by") {
+    throw invalidArgument(`${label} must be "relates_to", "blocks" or "is_blocked_by".`);
+  }
+  return value;
+}
+
+/** GitLab rejects an issue title above 255 characters. */
+export const MAX_TITLE_LENGTH = 255;
+
+/** A title with text in it, trimmed, of at most {@link MAX_TITLE_LENGTH} characters. */
+export function issueTitle(value: unknown, label: string): string {
+  const trimmed = text(value, label).trim();
+  if (trimmed === "") throw invalidArgument(`${label} must not be empty.`);
+  if (trimmed.length > MAX_TITLE_LENGTH) {
+    throw invalidArgument(`${label} must be at most ${MAX_TITLE_LENGTH} characters.`);
+  }
+  return trimmed;
+}
+
 /** Text of at most `max` characters. */
 export function boundedText(value: unknown, label: string, max: number): string {
   const checked = text(value, label);

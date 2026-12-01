@@ -8,6 +8,7 @@ import type {
   IssueLabel,
   IssueMember,
   IssueMilestone,
+  LinkType,
   ProjectSyncResponse,
   RuleDeleteResponse,
   RuleProblem,
@@ -99,6 +100,18 @@ export interface PulseTransport {
   updateIssueState(projectId: number, iid: number, stateEvent: "close" | "reopen"): Promise<IssueDetail>;
   updateIssueDueDate(projectId: number, iid: number, dueDate: string | null): Promise<IssueDetail>;
   updateIssueWeight(projectId: number, iid: number, weight: number | null): Promise<IssueDetail>;
+  addIssueLink(
+    projectId: number,
+    iid: number,
+    targetProjectId: number,
+    targetIid: number,
+    linkType: LinkType,
+  ): Promise<IssueDetail>;
+  removeIssueLink(projectId: number, iid: number, issueLinkId: number): Promise<IssueDetail>;
+  /** Child items are same-project issues, named by IID. */
+  addChildItem(projectId: number, iid: number, childIid: number): Promise<IssueDetail>;
+  createChildTask(projectId: number, iid: number, title: string): Promise<IssueDetail>;
+  removeChildItem(projectId: number, iid: number, childIid: number): Promise<IssueDetail>;
   updateIssueDescription(
     projectId: number,
     iid: number,
@@ -414,6 +427,54 @@ export class HttpTransport implements PulseTransport {
       method: "PUT",
       headers: gitLabHeaders(),
       body: JSON.stringify({ weight }),
+    });
+  }
+
+  addIssueLink(
+    projectId: number,
+    iid: number,
+    targetProjectId: number,
+    targetIid: number,
+    linkType: LinkType,
+  ): Promise<IssueDetail> {
+    return this.request<IssueDetail>(`${issuePath(projectId, iid)}/links`, {
+      method: "POST",
+      headers: gitLabHeaders(),
+      body: JSON.stringify({
+        target_project_id: targetProjectId,
+        target_issue_iid: targetIid,
+        link_type: linkType,
+      }),
+    });
+  }
+
+  removeIssueLink(projectId: number, iid: number, issueLinkId: number): Promise<IssueDetail> {
+    return this.request<IssueDetail>(`${issuePath(projectId, iid)}/links/${issueLinkId}`, {
+      method: "DELETE",
+      headers: gitLabHeaders(),
+    });
+  }
+
+  addChildItem(projectId: number, iid: number, childIid: number): Promise<IssueDetail> {
+    return this.request<IssueDetail>(`${issuePath(projectId, iid)}/children`, {
+      method: "POST",
+      headers: gitLabHeaders(),
+      body: JSON.stringify({ child_iid: childIid }),
+    });
+  }
+
+  createChildTask(projectId: number, iid: number, title: string): Promise<IssueDetail> {
+    return this.request<IssueDetail>(`${issuePath(projectId, iid)}/children/new`, {
+      method: "POST",
+      headers: gitLabHeaders(),
+      body: JSON.stringify({ title }),
+    });
+  }
+
+  removeChildItem(projectId: number, iid: number, childIid: number): Promise<IssueDetail> {
+    return this.request<IssueDetail>(`${issuePath(projectId, iid)}/children/${childIid}`, {
+      method: "DELETE",
+      headers: gitLabHeaders(),
     });
   }
 

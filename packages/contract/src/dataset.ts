@@ -62,7 +62,7 @@ export interface MockIssue {
   /** Forces `notes.pageInfo.hasPreviousPage` in the detail query. */
   notesTruncated: boolean;
   /** Issues linked to this one, served by the issue links API. */
-  links: { projectId: number; iid: number; linkType: "relates_to" | "blocks" | "is_blocked_by" }[];
+  links: { id: number; projectId: number; iid: number; linkType: "relates_to" | "blocks" | "is_blocked_by" }[];
 }
 
 export interface MockMilestone {
@@ -160,7 +160,7 @@ interface IssueSpec {
   parentIid?: number;
   notes?: Omit<MockNote, "id">[];
   notesTruncated?: boolean;
-  links?: MockIssue["links"];
+  links?: Omit<MockIssue["links"][number], "id">[];
 }
 
 /** Builds the dataset. `anchor` is rounded to the second. */
@@ -224,7 +224,10 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
         childIids: [],
         notes: (spec.notes ?? []).map((n) => ({ ...n, id: noteId++ })),
         notesTruncated: spec.notesTruncated ?? false,
-        links: spec.links ?? [],
+        links: (spec.links ?? []).map((link, index) => ({
+          ...link,
+          id: (projectId * 1000 + spec.iid) * 100 + index,
+        })),
       };
     });
 
@@ -329,7 +332,7 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
         createdDaysAgo: 120,
         updatedDaysAgo: 100,
       },
-      { iid: 8, title: "Investigate flaky test", labels: [], createdDaysAgo: 10, updatedDaysAgo: 4 },
+      { iid: 8, title: "Investigate flaky test", labels: [], createdDaysAgo: 10, updatedDaysAgo: 4, workItemType: "Task" },
       {
         iid: 9,
         title: "Confidential: security audit",

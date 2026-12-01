@@ -123,6 +123,32 @@ describe("remote handlers: forwarding", () => {
     ]);
   });
 
+  it("forwards link and child item changes to the server paths with the token", async () => {
+    const s = server({ api_version: "1" });
+    const handlers = createRemoteHandlers({ baseUrl: SERVER, fetch: s.fetch, token: "profile-pat" });
+
+    await handlers.addIssueLink(1, 2, 8, 4, "blocks");
+    await handlers.removeIssueLink(1, 2, 55);
+    await handlers.addChildItem(1, 2, 3);
+    await handlers.createChildTask(1, 2, "  New task ");
+    await handlers.removeChildItem(1, 2, 3);
+
+    const requests = s.calls.filter((c) => !c.url.endsWith("/api/health"));
+    expect(requests.map((c) => `${c.method} ${c.url.slice(SERVER.length)}`)).toEqual([
+      "POST /api/gitlab/projects/1/issues/2/links",
+      "DELETE /api/gitlab/projects/1/issues/2/links/55",
+      "POST /api/gitlab/projects/1/issues/2/children",
+      "POST /api/gitlab/projects/1/issues/2/children/new",
+      "DELETE /api/gitlab/projects/1/issues/2/children/3",
+    ]);
+    expect(requests.filter((c) => c.method === "POST").map((c) => c.body)).toEqual([
+      { target_project_id: 8, target_issue_iid: 4, link_type: "blocks" },
+      { child_iid: 3 },
+      { title: "New task" },
+    ]);
+    expect(requests.every((c) => c.headers["X-GitLab-Token"] === "profile-pat")).toBe(true);
+  });
+
   it("shows the server's 409 message for a stale description", async () => {
     const message = "This issue was changed in GitLab since you opened it. Reload to see the latest version.";
     const s = server({ api_version: "1" }, () => json({ detail: message }, 409));
@@ -428,6 +454,13 @@ describe("remote handlers: argument validation", () => {
       handlers.updateIssueWeight(1, 2, -1),
       handlers.updateIssueWeight(1, 2, 1.5),
       handlers.updateIssueWeight(1, 2, "3" as never),
+      handlers.addIssueLink(1, 2, 0, 4, "relates_to"),
+      handlers.addIssueLink(1, 2, 1, 4, "duplicates" as never),
+      handlers.removeIssueLink(1, 2, "5" as never),
+      handlers.addChildItem(1, 2, 0),
+      handlers.removeChildItem(1, 2, 1.5),
+      handlers.createChildTask(1, 2, " "),
+      handlers.createChildTask(1, 2, "x".repeat(256)),
       handlers.updateIssueDescription(1, 2, tooLong, "2025-01-01T00:00:00Z"),
       handlers.updateIssueDescription(1, 2, "x", "yesterday"),
       handlers.previewIssueMarkdown(1, tooLong),

@@ -3,8 +3,8 @@
 For: people who use the issue panel (the drawer) and want to change an issue
 without leaving Pulse.
 
-This solves: changing the labels, assignees, milestone, due date, weight, state or
-description of an issue, and understanding why a change is refused or shortened.
+This solves: changing the labels, assignees, milestone, due date, weight, state,
+description, linked items or child items of an issue, and understanding why a change is refused or shortened.
 
 ## What you need
 
@@ -99,6 +99,46 @@ The **State** row shows whether the issue is open or closed. Click **Close
 issue** or **Reopen issue**. The change is made at once, without a
 confirmation, and the drawer and the board update when Pulse has synced the
 project.
+
+## Linked items
+
+1. In the **Linked items** card, click **Add**.
+2. Choose the link type: **Relates to**, **Blocks** or **Is blocked by**.
+3. Search for the other issue by number (`#12` or `12`) or by words of its
+   title. The list shows at most eight issues from the data Pulse has, across
+   all projects, without the issue itself and issues already linked. Use the
+   arrow keys and Enter, or click one. An issue from another project is marked
+   with its project id.
+4. Click **Add link**.
+
+Each linked item has a **x** button (`Remove link to #12`) that removes the link
+in GitLab. Both issues lose it.
+
+**Blocks** and **Is blocked by** are a paid GitLab feature. Pulse does not hide
+them on GitLab Free: GitLab refuses the link and the form shows why. Some
+versions say `Blocked issues not available for current license`; others answer
+`link_type does not have a valid value`, which Pulse replaces with `Blocks and
+Is blocked by links need GitLab Premium or Ultimate.`
+
+## Child items
+
+1. In the **Child items** card, click **Add**.
+2. Choose **New task** to create a task under this issue: type a title (up to
+   255 characters) and click **Create**. The task is created in the same
+   project.
+3. Or choose **Existing** to attach a task: search as for links and click
+   **Add**. Only tasks of the same project that have no parent yet are listed,
+   because GitLab accepts only tasks as children of an issue and a task has one
+   parent.
+
+Each child has a **x** button (`Remove #12 from child items`) that detaches it
+from this issue. The child issue itself stays.
+
+The child list comes from the synced data, so it updates when Pulse has synced
+the project, a moment after the change. If GitLab refuses a change, the form
+shows GitLab's message. Creating a task
+needs a GitLab version recent enough to create work items in a namespace
+(GitLab 17 or 18); on an older one GitLab's error is shown.
 
 ## Description
 

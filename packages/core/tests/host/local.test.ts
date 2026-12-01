@@ -474,6 +474,94 @@ describe("local handlers: issue editing", () => {
     }
   });
 
+  describe("links and child items", () => {
+    const gql = (variables: unknown) => (variables as { input?: unknown } | undefined)?.input;
+    const base = () => gitlab.override;
+
+    beforeEach(() => {
+      const before = base();
+      gitlab.override = (request) => {
+        if (request.method === "POST" && request.path === "/api/v4/projects/1/issues/2/links") return json({}, 201);
+        if (request.method === "DELETE") return json({});
+        if (request.path === "/api/v4/projects/1/issues/3") return json({ id: 1003, iid: 3 });
+        if (request.path === "/api/graphql") {
+          const query = String((request.body as { query?: unknown }).query);
+          if (query.includes("workItemTypes")) {
+            return json({ data: { namespace: { workItemTypes: { nodes: [{ id: "gid://gitlab/WorkItems::Type/5" }] } } } });
+          }
+          if (query.includes("workItemUpdate") || query.includes("workItemCreate")) {
+            return json({ data: { workItemUpdate: { errors: [] }, workItemCreate: { errors: [] } } });
+          }
+        }
+        return before?.(request);
+      };
+    });
+
+    const sent = (method: string) => gitlab.requests.filter((r) => r.method === method);
+    const mutations = () =>
+      gitlab.requests
+        .filter((r) => r.path === "/api/graphql" && String((r.body as { query?: unknown }).query).includes("mutation"))
+        .map((r) => gql((r.body as { variables?: unknown }).variables));
+
+    it("adds and removes links and returns the refreshed detail", async () => {
+      const added = await handlers.addIssueLink(1, 2, 8, 4, "is_blocked_by");
+      const removed = await handlers.removeIssueLink(1, 2, 55);
+
+      expect(sent("POST").filter((r) => r.path.endsWith("/links")).map((r) => [r.path, r.body])).toEqual([
+        ["/api/v4/projects/1/issues/2/links", { target_project_id: 8, target_issue_iid: 4, link_type: "is_blocked_by" }],
+      ]);
+      expect(sent("DELETE").map((r) => r.path)).toEqual(["/api/v4/projects/1/issues/2/links/55"]);
+      for (const detail of [added, removed]) expect(detail).toMatchObject({ iid: 2, server_write_enabled: true });
+    });
+
+    it("adds, creates and removes child items with the work item gids and a trimmed title", async () => {
+      await handlers.addChildItem(1, 2, 3);
+      await handlers.createChildTask(1, 2, "  New task  ");
+      const removed = await handlers.removeChildItem(1, 2, 3);
+
+      expect(mutations()).toEqual([
+        { id: "gid://gitlab/WorkItem/1002", hierarchyWidget: { childrenIds: ["gid://gitlab/WorkItem/1003"] } },
+        expect.objectContaining({ title: "New task", hierarchyWidget: { parentId: "gid://gitlab/WorkItem/1002" } }),
+        { id: "gid://gitlab/WorkItem/1003", hierarchyWidget: { parentId: null } },
+      ]);
+      expect(removed).toMatchObject({ iid: 2, server_write_enabled: true });
+    });
+
+    it("shows GitLab's own refusal as a 422 with its message", async () => {
+      const before = base();
+      gitlab.override = (request) =>
+        request.method === "POST" && request.path.endsWith("/links")
+          ? json({ message: "Blocked issues not available for current license" }, 403)
+          : before?.(request);
+      await expect(handlers.addIssueLink(1, 2, 1, 4, "blocks")).rejects.toMatchObject({
+        status: 422,
+        message: "Blocked issues not available for current license",
+      });
+
+      gitlab.override = (request) =>
+        request.path === "/api/graphql" ? json({ data: { workItemUpdate: { errors: ["Cycle."] } } }) : before?.(request);
+      await expect(handlers.addChildItem(1, 2, 3)).rejects.toMatchObject({ status: 422, message: "Cycle." });
+    });
+
+    it("validates ids, the link type and the title before any request", async () => {
+      gitlab.requests.length = 0;
+      const checks: Promise<unknown>[] = [
+        handlers.addIssueLink(1, 2, 0, 4, "relates_to"),
+        handlers.addIssueLink(1, 2, 1, "4" as never, "relates_to"),
+        handlers.addIssueLink(1, 2, 1, 4, "duplicates" as never),
+        handlers.removeIssueLink(1, 2, 0),
+        handlers.removeIssueLink(1, 2, "5" as never),
+        handlers.addChildItem(1, 2, 1.5),
+        handlers.removeChildItem(1, 2, -1),
+        handlers.createChildTask(1, 2, "   "),
+        handlers.createChildTask(1, 2, "x".repeat(256)),
+        handlers.createChildTask(1, 2, 5 as never),
+      ];
+      for (const result of checks) await expect(result).rejects.toMatchObject({ status: 422 });
+      expect(gitlab.requests).toEqual([]);
+    });
+  });
+
   it("answers 409 with the shared message and writes nothing when the issue changed", async () => {
     await expect(handlers.updateIssueDescription(1, 2, "New", "2025-03-04T10:20:29.000Z")).rejects.toMatchObject({
       status: 409,

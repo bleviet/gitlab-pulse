@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   GitLabApiError,
   GitLabClient,
+  GitLabRejectionError,
   ConfidentialIssueError,
   ISSUE_CHANGED_MESSAGE,
   IssueChangedError,
@@ -380,6 +381,11 @@ describe("live issue operations", () => {
       () => client.updateState(7, 1, "close"),
       () => client.updateDueDate(7, 1, "2025-01-01"),
       () => client.updateWeight(7, 1, 3),
+      () => client.addIssueLink(7, 1, 7, 2, "relates_to"),
+      () => client.removeIssueLink(7, 1, 4),
+      () => client.addChildItem(7, 1, 2),
+      () => client.removeChildItem(7, 2),
+      () => client.createChildTask(7, 1, "T"),
       () => client.updateDescription(7, 1, "x", "2025-01-01T00:00:00Z"),
       () => client.renderMarkdown(7, "x"),
     ];
@@ -489,7 +495,7 @@ describe("live issue operations", () => {
             issue_link_id: 5,
             link_type: "is_blocked_by",
           },
-          { id: 91, iid: 4, project_id: 7, title: "Related", state: "opened", link_type: "relates_to" },
+          { id: 91, iid: 4, project_id: 7, title: "Related", state: "opened", issue_link_id: 6, link_type: "relates_to" },
         ]);
       }
       return undefined;
@@ -501,6 +507,7 @@ describe("live issue operations", () => {
     expect(gitlab.requests[0]?.body?.variables).toEqual({ ids: ["gid://gitlab/Project/7"], iid: "12" });
     expect(detail.linked_items).toEqual([
       {
+        issue_link_id: 5,
         project_id: 8,
         iid: 3,
         title: "Blocker",
@@ -510,6 +517,7 @@ describe("live issue operations", () => {
         link_type: "is_blocked_by",
       },
       {
+        issue_link_id: 6,
         project_id: 7,
         iid: 4,
         title: "Related",
@@ -835,5 +843,139 @@ describe("issue editing operations", () => {
       ["POST", "/api/v4/markdown"],
     ]);
     expect(gitlab.requests[1]?.body).toEqual({ text: "#3", gfm: true, project: "group/proj" });
+  });
+});
+
+describe("issue links and child items", () => {
+  const issueRoute = (r: { path: string }): Response | undefined => {
+    const iid = /^\/api\/v4\/projects\/7\/issues\/(\d+)$/.exec(r.path)?.[1];
+    if (iid !== undefined) return Response.json({ id: 7000 + Number(iid), iid: Number(iid) });
+    if (r.path === "/api/v4/projects/7") return Response.json({ path_with_namespace: "g/p", name: "P" });
+    return undefined;
+  };
+
+  function client(handler: NonNullable<MockGitLab["override"]>) {
+    const gitlab = new MockGitLab();
+    gitlab.override = (r) => issueRoute(r) ?? handler(r);
+    return { gitlab, ...makeClient(gitlab) };
+  }
+
+  const graphqlBodies = (gitlab: MockGitLab) =>
+    gitlab.requests.filter((r) => r.path === "/api/graphql").map((r) => r.body);
+
+  it("posts a link and deletes it by its link id", async () => {
+    const { client: gl, gitlab } = client(() => Response.json({}));
+
+    await gl.addIssueLink(7, 12, 8, 3, "blocks");
+    await gl.removeIssueLink(7, 12, 55);
+
+    expect(gitlab.requests.map((r) => [r.method, r.path])).toEqual([
+      ["POST", "/api/v4/projects/7/issues/12/links"],
+      ["DELETE", "/api/v4/projects/7/issues/12/links/55"],
+    ]);
+    expect(gitlab.requests[0]?.body).toEqual({ target_project_id: 8, target_issue_iid: 3, link_type: "blocks" });
+  });
+
+  it("passes GitLab's own message on when a link is refused, but keeps bare statuses generic", async () => {
+    const { client: gl } = client((r) =>
+      r.method === "POST"
+        ? Response.json({ message: "Blocked issues not available for current license" }, { status: 403 })
+        : undefined,
+    );
+    const error = await gl.addIssueLink(7, 12, 7, 3, "blocks").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(GitLabRejectionError);
+    expect(error).toMatchObject({ status: 422, detail: "Blocked issues not available for current license" });
+
+    const { client: plain } = client(() => Response.json({ message: "403 Forbidden" }, { status: 403 }));
+    const generic = await plain.addIssueLink(7, 12, 7, 3, "relates_to").catch((e: unknown) => e);
+    expect(generic).not.toBeInstanceOf(GitLabRejectionError);
+    expect(generic).toMatchObject({ status: 403 });
+
+    for (const body of [{}, { message: "" }, { message: "Forbidden" }]) {
+      const { client: bare } = client(() => Response.json(body, { status: 403, statusText: "Forbidden" }));
+      const kept = await bare.addIssueLink(7, 12, 7, 3, "relates_to").catch((e: unknown) => e);
+      expect(kept, JSON.stringify(body)).not.toBeInstanceOf(GitLabRejectionError);
+      expect(kept).toMatchObject({ status: 403 });
+    }
+
+    const { client: missing } = client(() => Response.json({ message: "404 Not found" }, { status: 404 }));
+    await expect(missing.addIssueLink(7, 12, 7, 3, "relates_to")).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("adds a child with the work item gids of both issues", async () => {
+    const { client: gl, gitlab } = client(() => Response.json({ data: { workItemUpdate: { errors: [] } } }));
+
+    await gl.addChildItem(7, 12, 13);
+
+    expect(gitlab.requests.map((r) => r.path)).toEqual([
+      "/api/v4/projects/7/issues/12",
+      "/api/v4/projects/7/issues/13",
+      "/api/graphql",
+    ]);
+    expect(graphqlBodies(gitlab)[0]).toMatchObject({
+      variables: {
+        input: { id: "gid://gitlab/WorkItem/7012", hierarchyWidget: { childrenIds: ["gid://gitlab/WorkItem/7013"] } },
+      },
+    });
+  });
+
+  it("removes a child by clearing its parent", async () => {
+    const { client: gl, gitlab } = client(() => Response.json({ data: { workItemUpdate: { errors: [] } } }));
+
+    await gl.removeChildItem(7, 13);
+
+    expect(graphqlBodies(gitlab)[0]).toMatchObject({
+      variables: { input: { id: "gid://gitlab/WorkItem/7013", hierarchyWidget: { parentId: null } } },
+    });
+  });
+
+  it("creates a task under the issue in the project's namespace, with the Task type of the namespace", async () => {
+    const { client: gl, gitlab } = client((r) => {
+      if (r.path !== "/api/graphql") return undefined;
+      return r.body?.query?.includes("workItemTypes(name: TASK)")
+        ? Response.json({ data: { namespace: { workItemTypes: { nodes: [{ id: "gid://gitlab/WorkItems::Type/5" }] } } } })
+        : Response.json({ data: { workItemCreate: { errors: [] } } });
+    });
+
+    await gl.createChildTask(7, 12, "Write tests");
+
+    const bodies = graphqlBodies(gitlab);
+    expect(bodies[0]).toMatchObject({ variables: { fullPath: "g/p" } });
+    expect(bodies[1]).toMatchObject({
+      variables: {
+        input: {
+          namespacePath: "g/p",
+          title: "Write tests",
+          workItemTypeId: "gid://gitlab/WorkItems::Type/5",
+          hierarchyWidget: { parentId: "gid://gitlab/WorkItem/7012" },
+        },
+      },
+    });
+  });
+
+  it("turns GraphQL errors and mutation errors into rejections with the message", async () => {
+    const { client: topLevel } = client(() => Response.json({ errors: [{ message: "Field 'x' doesn't exist" }] }));
+    await expect(topLevel.addChildItem(7, 12, 13)).rejects.toMatchObject({
+      constructor: GitLabRejectionError,
+      detail: "Field 'x' doesn't exist",
+    });
+
+    const { client: payload } = client(() =>
+      Response.json({ data: { workItemUpdate: { errors: ["Cannot assign a work item that is an ancestor."] } } }),
+    );
+    await expect(payload.addChildItem(7, 12, 13)).rejects.toMatchObject({
+      status: 422,
+      detail: "Cannot assign a work item that is an ancestor.",
+    });
+
+    const { client: noType } = client(() =>
+      Response.json({ data: { namespace: { workItemTypes: { nodes: [] } } } }),
+    );
+    await expect(noType.createChildTask(7, 12, "T")).rejects.toBeInstanceOf(GitLabRejectionError);
+  });
+
+  it("answers 502 when the mutation payload is missing", async () => {
+    const { client: gl } = client(() => Response.json({ data: {} }));
+    await expect(gl.removeChildItem(7, 13)).rejects.toMatchObject({ status: 502 });
   });
 });

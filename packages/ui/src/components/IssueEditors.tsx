@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+  type InputHTMLAttributes,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import {
   ApiError,
   fetchProjectMembers,
@@ -6,7 +14,7 @@ import {
   previewIssueMarkdown,
 } from "../lib/api";
 import { clearDraft, loadDescriptionDraft, saveDescriptionDraft } from "../lib/drafts";
-import type { IssueEditState, IssueItem, IssueMember, IssueMilestone } from "../lib/types";
+import type { IssueEditState, IssueItem, IssueMember, IssueMilestone, LinkType } from "../lib/types";
 import { ReferenceTextarea } from "./ReferenceTextarea";
 
 function errorMessage(err: unknown, fallback: string): string {
@@ -387,6 +395,312 @@ export function WeightEditor({ current, onApply, onCancel }: WeightEditorProps) 
       onCancel={onCancel}
       failure="Could not update the weight"
     />
+  );
+}
+
+const MAX_PICKER_RESULTS = 8;
+
+/** Issues whose `#iid` starts with the typed number (a leading `#` is ignored) or whose title contains the text. */
+export function matchIssues(issues: readonly IssueItem[], query: string): IssueItem[] {
+  const text = query.trim().replace(/^#/, "").toLowerCase();
+  return issues
+    .filter((i) => text === "" || String(i.iid).startsWith(text) || i.title.toLowerCase().includes(text))
+    .slice(0, MAX_PICKER_RESULTS);
+}
+
+interface IssuePickerProps {
+  label: string;
+  candidates: readonly IssueItem[];
+  /** The drawer's project; issues of other projects are tagged with their project id. */
+  projectId: number;
+  selected: IssueItem | null;
+  onSelect: (issue: IssueItem | null) => void;
+  disabled: boolean;
+}
+
+/** A search box over the dashboard's issues with a keyboard-navigable list of at most eight matches. */
+function IssuePicker({ label, candidates, projectId, selected, onSelect, disabled }: IssuePickerProps) {
+  const listId = useId();
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const shown = useMemo(
+    () => (open && selected === null ? matchIssues(candidates, query) : []),
+    [open, selected, candidates, query],
+  );
+  const showList = open && selected === null;
+  const activeIndex = Math.min(active, Math.max(shown.length - 1, 0));
+  const optionId = (index: number) => `${listId}-option-${index}`;
+
+  const choose = (issue: IssueItem) => {
+    onSelect(issue);
+    setOpen(false);
+  };
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!showList) {
+        setOpen(true);
+        return;
+      }
+      if (shown.length > 0) setActive((activeIndex + (e.key === "ArrowDown" ? 1 : shown.length - 1)) % shown.length);
+    } else if (e.key === "Enter" && showList && shown[activeIndex]) {
+      e.preventDefault();
+      choose(shown[activeIndex]);
+    } else if (e.key === "Escape" && showList) {
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen(false);
+    }
+  };
+
+  return (
+    <div className="reference-suggest-wrap">
+      <input
+        type="text"
+        role="combobox"
+        className="issue-drawer-input"
+        placeholder="Search by #number or title"
+        aria-label={label}
+        aria-autocomplete="list"
+        aria-expanded={showList}
+        aria-controls={showList ? listId : undefined}
+        aria-activedescendant={showList && shown.length > 0 ? optionId(activeIndex) : undefined}
+        value={selected ? `#${selected.iid} ${selected.title}` : query}
+        disabled={disabled}
+        onChange={(e) => {
+          onSelect(null);
+          setQuery(e.target.value);
+          setOpen(true);
+          setActive(0);
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onKeyDown={handleKeyDown}
+      />
+      {showList && (
+        <ul
+          className="reference-suggest"
+          id={listId}
+          role="listbox"
+          aria-label={`${label} results`}
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          {shown.map((issue, index) => (
+            <li
+              key={issue.id}
+              id={optionId(index)}
+              role="option"
+              aria-selected={index === activeIndex}
+              className="reference-suggest-option"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                choose(issue);
+              }}
+            >
+              <span className="reference-suggest-primary">#{issue.iid}</span>
+              <span className="reference-suggest-secondary">
+                {issue.title}
+                {issue.project_id !== projectId && ` (project ${issue.project_id})`}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {showList && shown.length === 0 && <p className="issue-drawer-dim">No matching issues.</p>}
+    </div>
+  );
+}
+
+const LINK_TYPE_OPTIONS: { value: LinkType; label: string }[] = [
+  { value: "relates_to", label: "Relates to" },
+  { value: "blocks", label: "Blocks" },
+  { value: "is_blocked_by", label: "Is blocked by" },
+];
+
+/** Runs an add action, keeping the form open with the message when GitLab refuses it. */
+function useFormAction(fallback: string, onDone: () => void) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+      onDone();
+    } catch (err) {
+      setError(errorMessage(err, fallback));
+      setBusy(false);
+    }
+  };
+  return { busy, error, run };
+}
+
+function FormError({ message }: { message: string | null }) {
+  return message === null ? null : (
+    <span className="issue-drawer-error" role="alert">
+      {message}
+    </span>
+  );
+}
+
+const FREE_TIER_LINK_MESSAGE = "link_type does not have a valid value";
+const PREMIUM_LINK_MESSAGE = "Blocks and Is blocked by links need GitLab Premium or Ultimate.";
+
+interface AddLinkFormProps {
+  projectId: number;
+  candidates: readonly IssueItem[];
+  onAdd: (target: IssueItem, linkType: LinkType) => Promise<void>;
+  onClose: () => void;
+}
+
+/** Link type and target issue; GitLab Free refuses blocking links and its message is shown here. */
+export function AddLinkForm({ projectId, candidates, onAdd, onClose }: AddLinkFormProps) {
+  const [linkType, setLinkType] = useState<LinkType>("relates_to");
+  const [target, setTarget] = useState<IssueItem | null>(null);
+  const { busy, error, run } = useFormAction("Could not add the link", onClose);
+
+  const add = async (issue: IssueItem) => {
+    try {
+      await onAdd(issue, linkType);
+    } catch (err) {
+      // GitLab Free answers a blocking link with this wording instead of naming the license.
+      if (linkType !== "relates_to" && errorMessage(err, "") === FREE_TIER_LINK_MESSAGE) {
+        throw new Error(PREMIUM_LINK_MESSAGE);
+      }
+      throw err;
+    }
+  };
+
+  return (
+    <div className="issue-edit-panel" role="group" aria-label="Add linked item">
+      <select
+        className="issue-drawer-input"
+        aria-label="Link type"
+        value={linkType}
+        disabled={busy}
+        onChange={(e) => setLinkType(e.target.value as LinkType)}
+      >
+        {LINK_TYPE_OPTIONS.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      <IssuePicker
+        label="Issue to link"
+        candidates={candidates}
+        projectId={projectId}
+        selected={target}
+        onSelect={setTarget}
+        disabled={busy}
+      />
+      <FormError message={error} />
+      <div className="issue-drawer-row">
+        <button type="button" className="pulse-btn-secondary" onClick={onClose} disabled={busy}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="pulse-btn-primary"
+          disabled={busy || target === null}
+          onClick={() => target && void run(() => add(target))}
+        >
+          {busy ? "Adding..." : "Add link"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface AddChildFormProps {
+  projectId: number;
+  candidates: readonly IssueItem[];
+  onAdd: (child: IssueItem) => Promise<void>;
+  onCreate: (title: string) => Promise<void>;
+  onClose: () => void;
+}
+
+const MAX_TITLE_LENGTH = 255;
+
+/** Creates a task under the issue or attaches an existing issue of the same project. */
+export function AddChildForm({ projectId, candidates, onAdd, onCreate, onClose }: AddChildFormProps) {
+  const [mode, setMode] = useState<"new" | "existing">("new");
+  const [title, setTitle] = useState("");
+  const [child, setChild] = useState<IssueItem | null>(null);
+  const { busy, error, run } = useFormAction("Could not add the child item", onClose);
+  const trimmed = title.trim();
+
+  return (
+    <div className="issue-edit-panel" role="group" aria-label="Add child item">
+      <div className="pulse-segmented compact" role="group" aria-label="Child item source">
+        {(["new", "existing"] as const).map((choice) => (
+          <button
+            key={choice}
+            type="button"
+            aria-pressed={mode === choice}
+            disabled={busy}
+            onClick={() => setMode(choice)}
+          >
+            {choice === "new" ? "New task" : "Existing"}
+          </button>
+        ))}
+      </div>
+      {mode === "new" ? (
+        <input
+          type="text"
+          className="issue-drawer-input"
+          placeholder="Task title"
+          aria-label="Task title"
+          maxLength={MAX_TITLE_LENGTH}
+          value={title}
+          disabled={busy}
+          onChange={(e) => setTitle(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && trimmed !== "" && !busy && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              void run(() => onCreate(trimmed));
+            }
+          }}
+        />
+      ) : (
+        <IssuePicker
+          label="Task to add"
+          candidates={candidates}
+          projectId={projectId}
+          selected={child}
+          onSelect={setChild}
+          disabled={busy}
+        />
+      )}
+      <FormError message={error} />
+      <div className="issue-drawer-row">
+        <button type="button" className="pulse-btn-secondary" onClick={onClose} disabled={busy}>
+          Cancel
+        </button>
+        {mode === "new" ? (
+          <button
+            type="button"
+            className="pulse-btn-primary"
+            disabled={busy || trimmed === ""}
+            onClick={() => void run(() => onCreate(trimmed))}
+          >
+            {busy ? "Creating..." : "Create"}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="pulse-btn-primary"
+            disabled={busy || child === null}
+            onClick={() => child && void run(() => onAdd(child))}
+          >
+            {busy ? "Adding..." : "Add"}
+          </button>
+        )}
+      </div>
+    </div>
   );
 }
 

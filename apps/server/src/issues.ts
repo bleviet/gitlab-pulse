@@ -111,6 +111,31 @@ const nullableDate: Parser<string | null> = (value, loc, issues) => {
   }
 };
 
+const linkType: Parser<checks.LinkType> = (value, loc, issues) => {
+  if (value === "relates_to" || value === "blocks" || value === "is_blocked_by") return value;
+  issues.push({
+    type: "literal_error",
+    loc,
+    msg: "Input should be 'relates_to', 'blocks' or 'is_blocked_by'",
+    input: value,
+    ctx: { expected: "'relates_to', 'blocks' or 'is_blocked_by'" },
+  });
+  return undefined;
+};
+
+/** A title with text in it, trimmed, of at most 255 characters. */
+const issueTitle: Parser<string> = (value, loc, issues) => {
+  const parsed = str(value, loc, issues);
+  if (parsed === undefined) return undefined;
+  try {
+    return checks.issueTitle(parsed, "The title");
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : "Invalid title";
+    issues.push({ type: "value_error", loc, msg: `Value error, ${msg}`, input: value, ctx: { error: {} } });
+    return undefined;
+  }
+};
+
 const nullableWeight: Parser<number | null> = (value, loc, issues) => {
   if (value === null) return null;
   const parsed = int(value, loc, issues);
@@ -126,6 +151,23 @@ const nullableWeight: Parser<number | null> = (value, loc, issues) => {
   }
   return parsed;
 };
+
+/** A path parameter that must be a positive integer. */
+function positiveIntParam(name: string, raw: string | undefined): number {
+  const value = intParam(name, raw);
+  if (value <= 0) {
+    fail([
+      {
+        type: "greater_than",
+        loc: ["path", name],
+        msg: "Input should be greater than 0",
+        input: raw ?? "",
+        ctx: { gt: 0 },
+      },
+    ]);
+  }
+  return value;
+}
 
 function httpError(error: unknown): unknown {
   return toHttpError(mapGitLabError(error));
@@ -419,6 +461,84 @@ export function createIssuesRoutes(
     return c.json(
       await mapped(async () => {
         await client.updateWeight(projectId, iid, payload.weight);
+        return refreshed(client, projectId, iid);
+      }),
+    );
+  });
+
+  routes.post("/projects/:projectId/issues/:iid/links", async (c) => {
+    const projectId = intParam("project_id", c.req.param("projectId"));
+    const iid = intParam("iid", c.req.param("iid"));
+    const payload = await parseBody(c, (o, loc, issues) => {
+      const targetProjectId = field(o, "target_project_id", loc, issues, positiveInt);
+      const targetIid = field(o, "target_issue_iid", loc, issues, positiveInt);
+      const type = field(o, "link_type", loc, issues, linkType);
+      return targetProjectId === undefined || targetIid === undefined || type === undefined
+        ? undefined
+        : { targetProjectId, targetIid, type };
+    });
+    const client = writeClient(c.req.header(TOKEN_HEADER));
+    return c.json(
+      await mapped(async () => {
+        await client.addIssueLink(projectId, iid, payload.targetProjectId, payload.targetIid, payload.type);
+        return refreshed(client, projectId, iid);
+      }),
+    );
+  });
+
+  routes.delete("/projects/:projectId/issues/:iid/links/:linkId", async (c) => {
+    const projectId = intParam("project_id", c.req.param("projectId"));
+    const iid = intParam("iid", c.req.param("iid"));
+    const linkId = positiveIntParam("link_id", c.req.param("linkId"));
+    const client = writeClient(c.req.header(TOKEN_HEADER));
+    return c.json(
+      await mapped(async () => {
+        await client.removeIssueLink(projectId, iid, linkId);
+        return refreshed(client, projectId, iid);
+      }),
+    );
+  });
+
+  routes.post("/projects/:projectId/issues/:iid/children", async (c) => {
+    const projectId = intParam("project_id", c.req.param("projectId"));
+    const iid = intParam("iid", c.req.param("iid"));
+    const payload = await parseBody(c, (o, loc, issues) => {
+      const childIid = field(o, "child_iid", loc, issues, positiveInt);
+      return childIid === undefined ? undefined : { childIid };
+    });
+    const client = writeClient(c.req.header(TOKEN_HEADER));
+    return c.json(
+      await mapped(async () => {
+        await client.addChildItem(projectId, iid, payload.childIid);
+        return refreshed(client, projectId, iid);
+      }),
+    );
+  });
+
+  routes.post("/projects/:projectId/issues/:iid/children/new", async (c) => {
+    const projectId = intParam("project_id", c.req.param("projectId"));
+    const iid = intParam("iid", c.req.param("iid"));
+    const payload = await parseBody(c, (o, loc, issues) => {
+      const title = field(o, "title", loc, issues, issueTitle);
+      return title === undefined ? undefined : { title };
+    });
+    const client = writeClient(c.req.header(TOKEN_HEADER));
+    return c.json(
+      await mapped(async () => {
+        await client.createChildTask(projectId, iid, payload.title);
+        return refreshed(client, projectId, iid);
+      }),
+    );
+  });
+
+  routes.delete("/projects/:projectId/issues/:iid/children/:childIid", async (c) => {
+    const projectId = intParam("project_id", c.req.param("projectId"));
+    const iid = intParam("iid", c.req.param("iid"));
+    const childIid = positiveIntParam("child_iid", c.req.param("childIid"));
+    const client = writeClient(c.req.header(TOKEN_HEADER));
+    return c.json(
+      await mapped(async () => {
+        await client.removeChildItem(projectId, childIid);
         return refreshed(client, projectId, iid);
       }),
     );

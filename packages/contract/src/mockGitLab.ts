@@ -77,6 +77,9 @@ export class MockGitLab {
   private readonly server: Server;
   private clockMs: number;
   private noteSeq = 5000;
+  private linkSeq = 900_000_000;
+  /** When true, `blocks` and `is_blocked_by` links are refused as on GitLab Free. */
+  freeTier = false;
 
   private constructor(dataset: MockDataset, server: Server) {
     this.dataset = dataset;
@@ -258,6 +261,13 @@ export class MockGitLab {
     if (rest === "labels" && method === "GET") return this.listLabels(project, request, req, url);
     if (rest === "members/all" && method === "GET") return this.listMembers(project, request, req, url);
 
+    const linkDelete = /^issues\/(\d+)\/links\/(\d+)$/.exec(rest);
+    if (linkDelete?.[1] && linkDelete[2] && method === "DELETE") {
+      const issue = project.issues.find((i) => i.iid === Number(linkDelete[1]));
+      if (!issue) return NOT_FOUND("404 Not found");
+      return this.deleteLink(project, issue, Number(linkDelete[2]));
+    }
+
     const issueMatch = /^issues\/(\d+)(?:\/(notes|links))?$/.exec(rest);
     if (issueMatch?.[1]) {
       const issue = project.issues.find((i) => i.iid === Number(issueMatch[1]));
@@ -267,6 +277,7 @@ export class MockGitLab {
         if (method === "PUT") return this.putIssue(project, issue, request);
       } else if (issueMatch[2] === "links") {
         if (method === "GET") return json(200, this.restLinks(issue));
+        if (method === "POST") return this.postLink(project, issue, request);
       } else {
         if (method === "GET") {
           return json(200, issue.notes.map((note) => this.restNote(note)));
@@ -360,14 +371,14 @@ export class MockGitLab {
 
   private restLinks(issue: MockIssue): JsonObject[] {
     const links: JsonObject[] = [];
-    issue.links.forEach((link, index) => {
+    issue.links.forEach((link) => {
       const target = this.dataset.projects.find((p) => p.id === link.projectId);
       const linked = target?.issues.find((i) => i.iid === link.iid);
       if (!target || !linked) return;
       links.push({
         ...this.restIssue(target, linked),
         references: { short: `#${linked.iid}`, relative: `#${linked.iid}`, full: `${target.path}#${linked.iid}` },
-        issue_link_id: issue.id * 100 + index,
+        issue_link_id: link.id,
         link_type: link.linkType,
       });
     });
@@ -547,12 +558,53 @@ export class MockGitLab {
     return json(200, this.restIssue(project, issue));
   }
 
+  /** Links in both directions, like GitLab: the target lists the inverse type under the same link id. */
+  private postLink(project: MockProject, issue: MockIssue, request: LoggedRequest): Reply {
+    const body = isObject(request.body) ? request.body : {};
+    const type = body.link_type ?? "relates_to";
+    if (type !== "relates_to" && type !== "blocks" && type !== "is_blocked_by") {
+      return json(400, { error: "link_type does not have a valid value" });
+    }
+    if (this.freeTier && type !== "relates_to") {
+      return json(403, { message: "Blocked issues not available for current license" });
+    }
+    const targetProject = this.dataset.projects.find((p) => p.id === body.target_project_id);
+    const target = targetProject?.issues.find((i) => i.iid === body.target_issue_iid);
+    if (!target || !targetProject) return NOT_FOUND("404 Not found");
+    if (target === issue || issue.links.some((l) => l.projectId === target.projectId && l.iid === target.iid)) {
+      return json(409, { message: "Issue(s) already assigned" });
+    }
+    const id = this.linkSeq++;
+    const inverse = { relates_to: "relates_to", blocks: "is_blocked_by", is_blocked_by: "blocks" } as const;
+    issue.links.push({ id, projectId: target.projectId, iid: target.iid, linkType: type });
+    target.links.push({ id, projectId: issue.projectId, iid: issue.iid, linkType: inverse[type] });
+    issue.updatedAt = this.tick();
+    return json(201, {
+      source_issue: this.restIssue(project, issue),
+      target_issue: this.restIssue(targetProject, target),
+      link_type: type,
+    });
+  }
+
+  private deleteLink(project: MockProject, issue: MockIssue, linkId: number): Reply {
+    const link = issue.links.find((l) => l.id === linkId);
+    if (!link) return NOT_FOUND("404 Not found");
+    for (const other of this.dataset.projects.flatMap((p) => p.issues)) {
+      other.links = other.links.filter((l) => l.id !== linkId);
+    }
+    issue.updatedAt = this.tick();
+    return json(200, { source_issue: this.restIssue(project, issue), link_type: link.linkType });
+  }
+
   // ---- GraphQL -------------------------------------------------------------------
 
   private graphql(request: LoggedRequest, user: MockUser): Reply {
     const body = isObject(request.body) ? request.body : {};
     const query = typeof body.query === "string" ? body.query : "";
     const variables = isObject(body.variables) ? body.variables : {};
+    if (query.includes("workItemUpdate(")) return this.gqlWorkItemUpdate(variables, user);
+    if (query.includes("workItemCreate(")) return this.gqlWorkItemCreate(variables, user);
+    if (query.includes("workItemTypes(")) return this.gqlWorkItemTypes(variables, user);
     if (query.includes("workItems(")) return this.gqlHierarchy(variables, user);
     if (query.includes("issues(first: 100, after")) return this.gqlSweep(variables, user);
     if (/\bp0: project\(/.test(query)) return this.gqlPreflight(variables, user);
@@ -565,6 +617,103 @@ export class MockGitLab {
     if (!project || project.failStatus !== null) return null;
     if (project.onlyUsers && !project.onlyUsers.includes(user.username)) return null;
     return project;
+  }
+
+  /** The issue a `gid://gitlab/WorkItem/<id>` names; a work item has the id of its issue. */
+  private issueByGid(gid: unknown): MockIssue | null {
+    const id = typeof gid === "string" ? /^gid:\/\/gitlab\/WorkItem\/(\d+)$/.exec(gid)?.[1] : undefined;
+    return this.dataset.projects.flatMap((p) => p.issues).find((i) => String(i.id) === id) ?? null;
+  }
+
+  private gqlMutation(field: string, errors: string[]): Reply {
+    return json(200, { data: { [field]: { workItem: null, errors } } });
+  }
+
+  private setParent(child: MockIssue, parent: MockIssue | null): void {
+    const siblings = this.project(child.projectId).issues;
+    if (child.parentIid !== null) {
+      const old = siblings.find((i) => i.iid === child.parentIid);
+      if (old) old.childIids = old.childIids.filter((iid) => iid !== child.iid);
+    }
+    child.parentIid = parent?.iid ?? null;
+    if (parent) parent.childIids.push(child.iid);
+    child.updatedAt = this.tick();
+    if (parent) parent.updatedAt = child.updatedAt;
+  }
+
+  private gqlWorkItemUpdate(variables: JsonObject, user: MockUser): Reply {
+    const input = isObject(variables.input) ? variables.input : {};
+    const widget = isObject(input.hierarchyWidget) ? input.hierarchyWidget : {};
+    const target = this.issueByGid(input.id);
+    if (!target || !this.readableProject(this.project(target.projectId).path, user)) {
+      return this.gqlMutation("workItemUpdate", ["No object found matching the given ID."]);
+    }
+    if (Array.isArray(widget.childrenIds)) {
+      const children = widget.childrenIds.map((gid) => this.issueByGid(gid));
+      for (const child of children) {
+        if (!child) return this.gqlMutation("workItemUpdate", ["No object found matching the given ID."]);
+        if (child.projectId !== target.projectId) {
+          return this.gqlMutation("workItemUpdate", ["Cannot assign a child from another project in this mock."]);
+        }
+        if (child.workItemType !== "Task") {
+          return this.gqlMutation("workItemUpdate", [
+            `#${child.iid} cannot be added: it's not allowed to add this type of parent item`,
+          ]);
+        }
+      }
+      for (const child of children) if (child) this.setParent(child, target);
+    } else if ("parentId" in widget && widget.parentId === null) {
+      this.setParent(target, null);
+    }
+    return json(200, { data: { workItemUpdate: { errors: [] } } });
+  }
+
+  private gqlWorkItemCreate(variables: JsonObject, user: MockUser): Reply {
+    const input = isObject(variables.input) ? variables.input : {};
+    const widget = isObject(input.hierarchyWidget) ? input.hierarchyWidget : {};
+    const project = this.readableProject(input.namespacePath, user);
+    if (!project) return this.gqlMutation("workItemCreate", ["The resource that you are attempting to access does not exist or you don't have permission to perform this action"]);
+    if (typeof input.title !== "string" || input.title.trim() === "") {
+      return this.gqlMutation("workItemCreate", ["Title can't be blank"]);
+    }
+    const parent = widget.parentId === undefined ? null : this.issueByGid(widget.parentId);
+    if (widget.parentId !== undefined && (!parent || parent.projectId !== project.id)) {
+      return this.gqlMutation("workItemCreate", ["No object found matching the given ID."]);
+    }
+    const iid = Math.max(0, ...project.issues.map((i) => i.iid)) + 1;
+    const now = this.tick();
+    project.issues.push({
+      id: project.id * 1000 + iid,
+      iid,
+      projectId: project.id,
+      title: input.title,
+      description: null,
+      state: "opened",
+      createdAt: now,
+      updatedAt: now,
+      closedAt: null,
+      labels: [],
+      assigneeUsername: null,
+      milestoneId: null,
+      dueDate: null,
+      confidential: false,
+      authorUsername: user.username,
+      workItemType: "Task",
+      parentIid: null,
+      childIids: [],
+      notes: [],
+      notesTruncated: false,
+      links: [],
+    });
+    const created = project.issues[project.issues.length - 1];
+    if (created && parent) this.setParent(created, parent);
+    return json(200, { data: { workItemCreate: { workItem: { id: `gid://gitlab/WorkItem/${project.id * 1000 + iid}` }, errors: [] } } });
+  }
+
+  private gqlWorkItemTypes(variables: JsonObject, user: MockUser): Reply {
+    const project = this.readableProject(variables.fullPath, user);
+    if (!project) return json(200, { data: { namespace: null } });
+    return json(200, { data: { namespace: { workItemTypes: { nodes: [{ id: "gid://gitlab/WorkItems::Type/5" }] } } } });
   }
 
   private gqlHierarchy(variables: JsonObject, user: MockUser): Reply {

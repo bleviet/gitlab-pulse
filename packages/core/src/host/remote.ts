@@ -15,6 +15,8 @@ import {
   boundedText,
   httpUrl,
   idList,
+  issueTitle,
+  linkType,
   optionalDate,
   optionalId,
   optionalToken,
@@ -317,6 +319,40 @@ export function createRemoteHandlers(options: RemoteHandlerOptions): TransportHa
       server.json(
         `${issuePath(projectId, iid)}/weight`,
         put({ weight: optionalWeight(weight, "The weight") }),
+        user(userToken),
+      ),
+    addIssueLink: (projectId, iid, targetProjectId, targetIid, type, userToken) =>
+      server.json(
+        `${issuePath(projectId, iid)}/links`,
+        post({
+          target_project_id: positiveId(targetProjectId, "The target project id"),
+          target_issue_iid: positiveId(targetIid, "The target issue iid"),
+          link_type: linkType(type, "The link type"),
+        }),
+        user(userToken),
+      ),
+    removeIssueLink: (projectId, iid, issueLinkId, userToken) =>
+      server.json(
+        `${issuePath(projectId, iid)}/links/${positiveId(issueLinkId, "The link id")}`,
+        { method: "DELETE" },
+        user(userToken),
+      ),
+    addChildItem: (projectId, iid, childIid, userToken) =>
+      server.json(
+        `${issuePath(projectId, iid)}/children`,
+        post({ child_iid: positiveId(childIid, "The child issue iid") }),
+        user(userToken),
+      ),
+    createChildTask: (projectId, iid, title, userToken) =>
+      server.json(
+        `${issuePath(projectId, iid)}/children/new`,
+        post({ title: issueTitle(title, "The title") }),
+        user(userToken),
+      ),
+    removeChildItem: (projectId, iid, childIid, userToken) =>
+      server.json(
+        `${issuePath(projectId, iid)}/children/${positiveId(childIid, "The child issue iid")}`,
+        { method: "DELETE" },
         user(userToken),
       ),
     updateIssueDescription: (projectId, iid, description, updatedAt, userToken) =>

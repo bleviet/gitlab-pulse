@@ -4,7 +4,7 @@
  * `apps/server` wraps a `HostError` in its `{"detail": ...}` envelope and the bridge hosts send it over RPC unchanged.
  */
 
-import { GitLabApiError, ISSUE_CHANGED_MESSAGE, IssueChangedError } from "../gitlab/client.js";
+import { GitLabApiError, GitLabRejectionError, ISSUE_CHANGED_MESSAGE, IssueChangedError } from "../gitlab/client.js";
 import {
   InvalidRuleSetNameError,
   RevisionConflictError,
@@ -69,6 +69,7 @@ export function mapStoreError(error: unknown): unknown {
 export function mapGitLabError(error: unknown): unknown {
   if (!(error instanceof GitLabApiError)) return error;
   if (error instanceof IssueChangedError) return new HostError(409, ISSUE_CHANGED_MESSAGE);
+  if (error instanceof GitLabRejectionError) return new HostError(422, error.detail);
   const message = PASSTHROUGH_MESSAGES[error.status];
   return message === undefined
     ? new HostError(502, "GitLab request failed.")

@@ -89,6 +89,44 @@ query($ids: [ID!], $iid: String!) {
 }
 `;
 
+const WORK_ITEM_UPDATE_MUTATION = `
+mutation WorkItemUpdate($input: WorkItemUpdateInput!) {
+  workItemUpdate(input: $input) {
+    errors
+  }
+}
+`;
+
+const WORK_ITEM_CREATE_MUTATION = `
+mutation WorkItemCreate($input: WorkItemCreateInput!) {
+  workItemCreate(input: $input) {
+    errors
+  }
+}
+`;
+
+/** The inline `TASK` enum value is accepted by the `name` argument of GitLab 17 and 18 alike. */
+const TASK_TYPE_QUERY = `
+query TaskType($fullPath: ID!) {
+  namespace(fullPath: $fullPath) {
+    workItemTypes(name: TASK) {
+      nodes { id }
+    }
+  }
+}
+`;
+
+/** The status texts GitLab (or Node) answers with when there is no message, for the statuses that carry one. */
+const STATUS_TEXTS: Readonly<Record<number, string>> = {
+  400: "Bad Request",
+  403: "Forbidden",
+  409: "Conflict",
+  422: "Unprocessable Entity",
+};
+
+/** Longest GitLab message passed on to the user. */
+const MAX_REJECTION_LENGTH = 300;
+
 const ISSUE_GID = /^gid:\/\/gitlab\/Issue\/(\d+)$/;
 
 const ISSUE_SWEEP_QUERY = `
@@ -112,6 +150,18 @@ export class GitLabApiError extends Error {
   ) {
     super(`GitLab API error ${status}: ${detail}`);
     this.name = "GitLabApiError";
+  }
+}
+
+/**
+ * GitLab refused a link or child item change and said why (a paid-tier link
+ * type on Free, a cycle in the hierarchy, a GraphQL error). `detail` is meant
+ * for the user.
+ */
+export class GitLabRejectionError extends GitLabApiError {
+  constructor(detail: string) {
+    super(422, detail.slice(0, MAX_REJECTION_LENGTH));
+    this.name = "GitLabRejectionError";
   }
 }
 
@@ -782,6 +832,116 @@ export class GitLabClient {
     return this.str(await jsonObject(response), "html");
   }
 
+  /**
+   * Links the issue to another one. GitLab Free rejects `blocks` and
+   * `is_blocked_by`; its message is passed on as a {@link GitLabRejectionError}.
+   */
+  async addIssueLink(
+    projectId: number,
+    iid: number,
+    targetProjectId: number,
+    targetIid: number,
+    linkType: "relates_to" | "blocks" | "is_blocked_by",
+  ): Promise<void> {
+    await this.rejecting(() =>
+      this.request("POST", `/api/v4/projects/${projectId}/issues/${iid}/links`, {
+        json: { target_project_id: targetProjectId, target_issue_iid: targetIid, link_type: linkType },
+        retry: false,
+      }),
+    );
+  }
+
+  /** Removes a link by its `issue_link_id`. */
+  async removeIssueLink(projectId: number, iid: number, issueLinkId: number): Promise<void> {
+    await this.request("DELETE", `/api/v4/projects/${projectId}/issues/${iid}/links/${issueLinkId}`, LIVE);
+  }
+
+  /** Makes `childIid` (same project) a child of the issue. */
+  async addChildItem(projectId: number, iid: number, childIid: number): Promise<void> {
+    const parent = await this.workItemGid(projectId, iid);
+    const child = await this.workItemGid(projectId, childIid);
+    await this.workItemMutation(WORK_ITEM_UPDATE_MUTATION, "workItemUpdate", {
+      id: parent,
+      hierarchyWidget: { childrenIds: [child] },
+    });
+  }
+
+  /** Detaches `childIid` from its parent. */
+  async removeChildItem(projectId: number, childIid: number): Promise<void> {
+    await this.workItemMutation(WORK_ITEM_UPDATE_MUTATION, "workItemUpdate", {
+      id: await this.workItemGid(projectId, childIid),
+      hierarchyWidget: { parentId: null },
+    });
+  }
+
+  /** Creates a task under the issue, in the issue's project. */
+  async createChildTask(projectId: number, iid: number, title: string): Promise<void> {
+    const parent = await this.workItemGid(projectId, iid);
+    const { path_with_namespace: fullPath } = await this.getProject(projectId);
+    const typeId = await this.taskTypeId(fullPath);
+    await this.workItemMutation(WORK_ITEM_CREATE_MUTATION, "workItemCreate", {
+      namespacePath: fullPath,
+      title,
+      workItemTypeId: typeId,
+      hierarchyWidget: { parentId: parent },
+    });
+  }
+
+  /** The work item gid of an issue: a work item has the id of its issue. */
+  private async workItemGid(projectId: number, iid: number): Promise<string> {
+    const raw = await this.getRawIssue(projectId, iid);
+    return `gid://gitlab/WorkItem/${parsed(() => requireInt(raw, "id"))}`;
+  }
+
+  private async taskTypeId(fullPath: string): Promise<string> {
+    const data = await this.graphqlWrite(TASK_TYPE_QUERY, { fullPath });
+    const namespace = isObject(data.namespace) ? data.namespace : {};
+    const first = this.nodes(namespace.workItemTypes)[0];
+    if (first === undefined) throw new GitLabRejectionError("This GitLab has no Task work item type.");
+    return this.str(first, "id");
+  }
+
+  /** Runs a work item mutation; GraphQL errors and the payload's `errors` become {@link GitLabRejectionError}. */
+  private async workItemMutation(query: string, field: string, input: JsonObject): Promise<void> {
+    const data = await this.graphqlWrite(query, { input });
+    const result = isObject(data[field]) ? data[field] : null;
+    if (result === null) throw shapeError();
+    const errors = result.errors;
+    if (Array.isArray(errors) && errors.length > 0) {
+      throw new GitLabRejectionError(errors.filter((e) => typeof e === "string").join(" "));
+    }
+  }
+
+  /** Runs a GraphQL request once and returns `data`; `errors` raise a {@link GitLabRejectionError}. */
+  private async graphqlWrite(query: string, variables: JsonObject): Promise<JsonObject> {
+    const payload = await this.graphql(query, variables, false);
+    if (hasErrors(payload)) {
+      const errors = Array.isArray(payload.errors) ? payload.errors : [];
+      const messages = errors.flatMap((e) => (isObject(e) && typeof e.message === "string" ? [e.message] : []));
+      throw new GitLabRejectionError(messages.join(" ") || "GitLab refused the change.");
+    }
+    if (!isObject(payload.data)) throw shapeError();
+    return payload.data;
+  }
+
+  /** Passes GitLab's own message on for 400, 403, 409 and 422; a missing message or a bare status text ("403 Forbidden", "Forbidden") stays generic. */
+  private async rejecting(task: () => Promise<unknown>): Promise<void> {
+    try {
+      await task();
+    } catch (error) {
+      if (
+        error instanceof GitLabApiError &&
+        error.status in STATUS_TEXTS &&
+        error.detail.trim() !== "" &&
+        error.detail !== STATUS_TEXTS[error.status] &&
+        !/^\d{3}\s/.test(error.detail)
+      ) {
+        throw new GitLabRejectionError(error.detail);
+      }
+      throw error;
+    }
+  }
+
   private async updateIssue(projectId: number, iid: number, data: JsonObject): Promise<void> {
     await this.request("PUT", `/api/v4/projects/${projectId}/issues/${iid}`, { json: data, retry: false });
   }
@@ -933,6 +1093,7 @@ export class GitLabClient {
       web_url: firstString(raw.web_url),
       reference: firstString(references.full) ?? `#${requireInt(raw, "iid")}`,
       link_type: this.str(raw, "link_type"),
+      issue_link_id: requireInt(raw, "issue_link_id"),
     };
   }
 

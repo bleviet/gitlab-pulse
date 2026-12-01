@@ -28,6 +28,8 @@ export interface IssueNote {
 
 /** An issue linked to another one (GitLab "Linked items"). */
 export interface IssueLink {
+  /** GitLab's `issue_link_id`, the id to remove the link with (not the issue's id). */
+  issue_link_id: number;
   project_id: number;
   iid: number;
   title: string;

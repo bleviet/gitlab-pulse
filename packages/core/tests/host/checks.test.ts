@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { boundedText, idList, optionalDate, optionalId, optionalWeight, stateEvent, timestamp } from "../../src/host/checks.js";
+import { boundedText, idList, issueTitle, linkType, optionalDate, optionalId, optionalWeight, stateEvent, timestamp } from "../../src/host/checks.js";
 import { httpUrl } from "../../src/host/checks.js";
 
 describe("httpUrl", () => {
@@ -68,6 +68,17 @@ describe("issue editor arguments", () => {
     for (const value of ["2025-02-29", "2025-13-01", "2025-3-4", "2025-03-04T00:00:00Z", "", undefined, 20250304]) {
       rejects(() => optionalDate(value, "d"));
     }
+  });
+
+  it("accepts the three link types only", () => {
+    for (const value of ["relates_to", "blocks", "is_blocked_by"]) expect(linkType(value, "t")).toBe(value);
+    for (const value of ["duplicates", "", null, undefined, 1]) rejects(() => linkType(value, "t"));
+  });
+
+  it("trims a title and rejects an empty or over-long one", () => {
+    expect(issueTitle("  Fix it ", "t")).toBe("Fix it");
+    expect(issueTitle("x".repeat(255), "t")).toHaveLength(255);
+    for (const value of ["", "   ", "x".repeat(256), null, 5]) rejects(() => issueTitle(value, "t"));
   });
 
   it("accepts null or a non-negative integer weight", () => {

@@ -78,6 +78,7 @@ export function gitlabUserAndDetail(ctx: () => Ctx): void {
       expect(body.labels).toContainEqual({ name: "type::bug", color: "#d9534f", text_color: "#FFFFFF" });
       expect(body.linked_items).toEqual([
         {
+          issue_link_id: 9900200,
           project_id: 99,
           iid: 4,
           title: "Refactor auth module",
@@ -87,6 +88,7 @@ export function gitlabUserAndDetail(ctx: () => Ctx): void {
           link_type: "is_blocked_by",
         },
         {
+          issue_link_id: 9900201,
           project_id: 99,
           iid: 5,
           title: "Error handling on upload",

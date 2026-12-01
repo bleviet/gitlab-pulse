@@ -31,6 +31,8 @@ import {
   MAX_SEARCH_LENGTH,
   boundedText,
   idList,
+  issueTitle,
+  linkType,
   optionalDate,
   optionalId,
   optionalToken,
@@ -441,6 +443,60 @@ export function createLocalHandlers(
       const gitlab = client(userToken);
       return withWriteFlag(async () => {
         await gitlab.updateWeight(pid, issue, checked);
+        return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
+      });
+    },
+
+    addIssueLink: async (projectId, iid, targetProjectId, targetIid, type, userToken) => {
+      const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
+      const [targetPid, targetIssue] = [
+        positiveId(targetProjectId, "The target project id"),
+        positiveId(targetIid, "The target issue iid"),
+      ];
+      const kind = linkType(type, "The link type");
+      const gitlab = client(userToken);
+      return withWriteFlag(async () => {
+        await gitlab.addIssueLink(pid, issue, targetPid, targetIssue, kind);
+        return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
+      });
+    },
+
+    removeIssueLink: async (projectId, iid, issueLinkId, userToken) => {
+      const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
+      const linkId = positiveId(issueLinkId, "The link id");
+      const gitlab = client(userToken);
+      return withWriteFlag(async () => {
+        await gitlab.removeIssueLink(pid, issue, linkId);
+        return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
+      });
+    },
+
+    addChildItem: async (projectId, iid, childIid, userToken) => {
+      const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
+      const child = positiveId(childIid, "The child issue iid");
+      const gitlab = client(userToken);
+      return withWriteFlag(async () => {
+        await gitlab.addChildItem(pid, issue, child);
+        return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
+      });
+    },
+
+    createChildTask: async (projectId, iid, title, userToken) => {
+      const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
+      const taskTitle = issueTitle(title, "The title");
+      const gitlab = client(userToken);
+      return withWriteFlag(async () => {
+        await gitlab.createChildTask(pid, issue, taskTitle);
+        return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
+      });
+    },
+
+    removeChildItem: async (projectId, iid, childIid, userToken) => {
+      const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
+      const child = positiveId(childIid, "The child issue iid");
+      const gitlab = client(userToken);
+      return withWriteFlag(async () => {
+        await gitlab.removeChildItem(pid, child);
         return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
       });
     },

@@ -199,9 +199,9 @@ describe("IssueDrawer", () => {
   it("groups linked items by type and opens in-dataset ones in the drawer", async () => {
     const blocker: IssueItem = { ...issue, id: 301, iid: 15, title: "Rollout" };
     const links = [
-      { project_id: 3, iid: 20, title: "Related one", state: "opened", web_url: "https://gitlab.example.com/g/p/-/issues/20", reference: "g/p#20", link_type: "relates_to" },
-      { project_id: 3, iid: 15, title: "Rollout", state: "opened", web_url: "https://gitlab.example.com/g/p/-/issues/15", reference: "g/p#15", link_type: "blocks" },
-      { project_id: 4, iid: 2, title: "Upstream", state: "closed", web_url: "https://gitlab.example.com/g/q/-/issues/2", reference: "g/q#2", link_type: "is_blocked_by" },
+      { issue_link_id: 1, project_id: 3, iid: 20, title: "Related one", state: "opened", web_url: "https://gitlab.example.com/g/p/-/issues/20", reference: "g/p#20", link_type: "relates_to" },
+      { issue_link_id: 2, project_id: 3, iid: 15, title: "Rollout", state: "opened", web_url: "https://gitlab.example.com/g/p/-/issues/15", reference: "g/p#15", link_type: "blocks" },
+      { issue_link_id: 3, project_id: 4, iid: 2, title: "Upstream", state: "closed", web_url: "https://gitlab.example.com/g/q/-/issues/2", reference: "g/q#2", link_type: "is_blocked_by" },
     ];
     mockFetch({ [DETAIL_ROUTE]: () => jsonResponse(makeDetail({ linked_items: links })) });
     const props = renderDrawer({ issues: [issue, blocker] });
@@ -227,8 +227,8 @@ describe("IssueDrawer", () => {
 
   it("counts only the listed link types and renders an unlinkable item as plain text", async () => {
     const links = [
-      { project_id: 4, iid: 2, title: "Detached", state: "opened", web_url: null, reference: "g/q#2", link_type: "relates_to" },
-      { project_id: 4, iid: 3, title: "Mystery", state: "opened", web_url: null, reference: "g/q#3", link_type: "duplicates" },
+      { issue_link_id: 4, project_id: 4, iid: 2, title: "Detached", state: "opened", web_url: null, reference: "g/q#2", link_type: "relates_to" },
+      { issue_link_id: 5, project_id: 4, iid: 3, title: "Mystery", state: "opened", web_url: null, reference: "g/q#3", link_type: "duplicates" },
     ];
     mockFetch({ [DETAIL_ROUTE]: () => jsonResponse(makeDetail({ linked_items: links })) });
     renderDrawer();

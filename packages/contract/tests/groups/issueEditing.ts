@@ -28,6 +28,11 @@ export function issueEditing(ctx: () => Ctx): void {
         ["PUT", `${ISSUE}/state`, { state_event: "close" }],
         ["PUT", `${ISSUE}/due-date`, { due_date: null }],
         ["PUT", `${ISSUE}/weight`, { weight: null }],
+        ["POST", `${ISSUE}/links`, { target_project_id: 99, target_issue_iid: 4, link_type: "relates_to" }],
+        ["DELETE", `${ISSUE}/links/5`, undefined],
+        ["POST", `${ISSUE}/children`, { child_iid: 8 }],
+        ["POST", `${ISSUE}/children/new`, { title: "x" }],
+        ["DELETE", `${ISSUE}/children/8`, undefined],
         ["PUT", `${ISSUE}/description`, { description: "x", updated_at: "2025-01-01T00:00:00Z" }],
       ];
       for (const [method, path, json] of requests) {
@@ -96,6 +101,76 @@ export function issueEditing(ctx: () => Ctx): void {
       ]);
     });
 
+    it("adds a link in both directions and removes it by its link id", async () => {
+      const { anon, mock } = ctx();
+      const added = await anon.post(
+        `${ISSUE}/links`,
+        { target_project_id: 99, target_issue_iid: 4, link_type: "blocks" },
+        { headers: user },
+      );
+      expectReply(added, 200, issueDetail);
+      const linked = (asObject(added.json).linked_items as { issue_link_id: number; iid: number; link_type: string }[]) ?? [];
+      expect(linked).toMatchObject([{ iid: 4, link_type: "blocks" }]);
+      expect(mock.issue(99, 4).links).toMatchObject([{ iid: 3, linkType: "is_blocked_by" }]);
+
+      const linkId = linked[0]?.issue_link_id;
+      const removed = await anon.request("DELETE", `${ISSUE}/links/${linkId}`, { headers: user });
+      expectReply(removed, 200, issueDetail);
+      expect(asObject(removed.json).linked_items).toEqual([]);
+      expect(mock.issue(99, 4).links).toEqual([]);
+    });
+
+    it("shows GitLab's refusal of a link as a 422 with its message", async () => {
+      const { anon, mock } = ctx();
+      mock.freeTier = true;
+      try {
+        expectDetail(
+          await anon.post(`${ISSUE}/links`, { target_project_id: 99, target_issue_iid: 4, link_type: "blocks" }, { headers: user }),
+          422,
+          "Blocked issues not available for current license",
+        );
+        expectReply(
+          await anon.post(`${ISSUE}/links`, { target_project_id: 99, target_issue_iid: 4, link_type: "relates_to" }, { headers: user }),
+          200,
+          issueDetail,
+        );
+        expectDetail(
+          await anon.post(`${ISSUE}/links`, { target_project_id: 99, target_issue_iid: 4, link_type: "relates_to" }, { headers: user }),
+          422,
+          "Issue(s) already assigned",
+        );
+      } finally {
+        mock.freeTier = false;
+        for (const issue of [mock.issue(99, 3), mock.issue(99, 4)]) issue.links = [];
+      }
+    });
+
+    it("adds, creates and removes child items", async () => {
+      const { anon, mock } = ctx();
+      expectReply(await anon.post(`${ISSUE}/children`, { child_iid: 8 }, { headers: user }), 200, issueDetail);
+      expect(mock.issue(99, 8).parentIid).toBe(3);
+      expect(mock.issue(99, 3).childIids).toContain(8);
+      expectReply(await anon.request("DELETE", `${ISSUE}/children/8`, { headers: user }), 200, issueDetail);
+      expect(mock.issue(99, 8).parentIid).toBeNull();
+      expect(mock.issue(99, 3).childIids).not.toContain(8);
+
+      const since = mock.project(99).issues.length;
+      expectReply(await anon.post(`${ISSUE}/children/new`, { title: "  Contract task " }, { headers: user }), 200, issueDetail);
+      const created = mock.project(99).issues.slice(since);
+      try {
+        expect(created).toMatchObject([{ title: "Contract task", workItemType: "Task", parentIid: 3 }]);
+      } finally {
+        for (const issue of created) mock.deleteIssue(99, issue.iid);
+      }
+    });
+
+    it("shows GitLab's message when the child is not a task", async () => {
+      const { anon, mock } = ctx();
+      const reply = await anon.post(`${ISSUE}/children`, { child_iid: 1 }, { headers: user });
+      expectDetail(reply, 422, "#1 cannot be added: it's not allowed to add this type of parent item");
+      expect(mock.issue(99, 1).parentIid).toBeNull();
+    });
+
     it("renders Markdown in the project's context", async () => {
       const { anon, mock } = ctx();
       const reply = await anon.post(`${PROJECT}/markdown`, { text: "**hi**" }, { headers: user });
@@ -157,6 +232,12 @@ export function issueEditing(ctx: () => Ctx): void {
         ["PUT", `${ISSUE}/due-date`, { due_date: "" }],
         ["PUT", `${ISSUE}/weight`, { weight: -1 }],
         ["PUT", `${ISSUE}/weight`, { weight: 1.5 }],
+        ["POST", `${ISSUE}/links`, { target_project_id: 99, target_issue_iid: 4, link_type: "duplicates" }],
+        ["POST", `${ISSUE}/links`, { target_project_id: 0, target_issue_iid: 4, link_type: "relates_to" }],
+        ["DELETE", `${ISSUE}/links/0`, undefined],
+        ["POST", `${ISSUE}/children`, { child_iid: 0 }],
+        ["POST", `${ISSUE}/children/new`, { title: " " }],
+        ["DELETE", `${ISSUE}/children/0`, undefined],
         ["PUT", `${ISSUE}/description`, { description: "x" }],
         ["PUT", `${ISSUE}/description`, { description: "x", updated_at: "yesterday" }],
         ["POST", `${PROJECT}/markdown`, {}],

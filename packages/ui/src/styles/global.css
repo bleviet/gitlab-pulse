@@ -3621,6 +3621,40 @@ select {
   text-align: center;
 }
 
+.issue-card-action {
+  margin-left: auto;
+  font-size: 0.8rem;
+}
+
+.issue-card-action + .issue-card-toggle {
+  margin-left: 0;
+}
+
+.issue-card-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.issue-card-remove:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--node-pink);
+}
+
+.issue-card-remove:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .issue-card-toggle {
   display: inline-flex;
   align-items: center;

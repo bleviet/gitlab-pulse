@@ -65,6 +65,11 @@ describe("token rules", () => {
     ["PUT", `${ISSUE}/state`, { state_event: "close" }],
     ["PUT", `${ISSUE}/due-date`, { due_date: null }],
     ["PUT", `${ISSUE}/weight`, { weight: null }],
+    ["POST", `${ISSUE}/links`, { target_project_id: 1, target_issue_iid: 2, link_type: "relates_to" }],
+    ["DELETE", `${ISSUE}/links/5`, undefined],
+    ["POST", `${ISSUE}/children`, { child_iid: 2 }],
+    ["POST", `${ISSUE}/children/new`, { title: "T" }],
+    ["DELETE", `${ISSUE}/children/2`, undefined],
     ["PUT", `${ISSUE}/description`, { description: "x", updated_at: "2025-01-02T10:00:00.123Z" }],
   ];
 
@@ -212,6 +217,121 @@ describe("writes", () => {
       expect(res.status).toBe(200);
     }
     expect(puts().map((r) => r.body)).toEqual([{ weight: 5 }, { weight: 0 }, { weight: null }]);
+  });
+
+  describe("links and child items", () => {
+    const calls = (method: string) => h.gitlab.requests.filter((r) => r.method === method);
+    const graphqlInputs = () =>
+      h.gitlab.requests
+        .filter((r) => r.path === "/api/graphql" && String(r.body?.query).includes("mutation"))
+        .map((r) => (r.body?.variables as { input: unknown }).input);
+
+    /** Answers the link, issue-id and work item calls ahead of the other stand-ins. */
+    async function withWorkItems(mutationErrors: string[] = []) {
+      await harness();
+      const base = h.gitlab.override;
+      h.gitlab.override = (request) => {
+        if (request.path === "/api/v4/projects/1/issues/1/links" && request.method === "POST") {
+          return Response.json({}, { status: 201 });
+        }
+        if (request.method === "DELETE") return Response.json({});
+        if (request.method === "GET" && request.path === "/api/v4/projects/1/issues/2") {
+          return Response.json({ ...REST_ISSUE, id: 1002, iid: 2 });
+        }
+        const query = String(request.body?.query ?? "");
+        if (request.path === "/api/graphql" && query.includes("workItemTypes")) {
+          return Response.json({ data: { namespace: { workItemTypes: { nodes: [{ id: "gid://gitlab/WorkItems::Type/5" }] } } } });
+        }
+        if (request.path === "/api/graphql" && query.includes("mutation")) {
+          return Response.json({ data: { workItemUpdate: { errors: mutationErrors }, workItemCreate: { errors: mutationErrors } } });
+        }
+        return base?.(request);
+      };
+    }
+
+    it("adds a link, removes it by link id and returns the refreshed detail", async () => {
+      await withWorkItems();
+      const added = await h.request(`${ISSUE}/links`, {
+        method: "POST",
+        json: { target_project_id: 1, target_issue_iid: 2, link_type: "blocks" },
+        headers,
+      });
+      const removed = await h.request(`${ISSUE}/links/77`, { method: "DELETE", headers });
+
+      expect(added.status).toBe(200);
+      expect(await added.json()).toMatchObject({ iid: 1, server_write_enabled: false });
+      expect(removed.status).toBe(200);
+      expect(calls("POST").find((r) => r.path.endsWith("/links"))?.body).toEqual({
+        target_project_id: 1,
+        target_issue_iid: 2,
+        link_type: "blocks",
+      });
+      expect(calls("DELETE").map((r) => r.path)).toEqual(["/api/v4/projects/1/issues/1/links/77"]);
+    });
+
+    it("shows GitLab's message when it refuses a link type", async () => {
+      await harness();
+      const base = h.gitlab.override;
+      h.gitlab.override = (r) =>
+        r.method === "POST" && r.path.endsWith("/links")
+          ? Response.json({ message: "Blocked issues not available for current license" }, { status: 403 })
+          : base?.(r);
+      const res = await h.request(`${ISSUE}/links`, {
+        method: "POST",
+        json: { target_project_id: 1, target_issue_iid: 2, link_type: "blocks" },
+        headers,
+      });
+      expect(res.status).toBe(422);
+      expect(await res.json()).toEqual({ detail: "Blocked issues not available for current license" });
+    });
+
+    it("adds, creates and removes child items through work item mutations", async () => {
+      await withWorkItems();
+      const add = await h.request(`${ISSUE}/children`, { method: "POST", json: { child_iid: 2 }, headers });
+      const create = await h.request(`${ISSUE}/children/new`, { method: "POST", json: { title: "  Do it " }, headers });
+      const remove = await h.request(`${ISSUE}/children/2`, { method: "DELETE", headers });
+
+      for (const res of [add, create, remove]) expect(res.status).toBe(200);
+      expect(graphqlInputs()).toEqual([
+        { id: "gid://gitlab/WorkItem/1001", hierarchyWidget: { childrenIds: ["gid://gitlab/WorkItem/1002"] } },
+        {
+          namespacePath: "g/p1",
+          title: "Do it",
+          workItemTypeId: "gid://gitlab/WorkItems::Type/5",
+          hierarchyWidget: { parentId: "gid://gitlab/WorkItem/1001" },
+        },
+        { id: "gid://gitlab/WorkItem/1002", hierarchyWidget: { parentId: null } },
+      ]);
+    });
+
+    it("shows the mutation's error message", async () => {
+      await withWorkItems(["Cannot assign a work item that is an ancestor of this item."]);
+      const res = await h.request(`${ISSUE}/children`, { method: "POST", json: { child_iid: 2 }, headers });
+      expect(res.status).toBe(422);
+      expect(await res.json()).toEqual({ detail: "Cannot assign a work item that is an ancestor of this item." });
+    });
+
+    it("rejects bad link and child bodies and ids with a 422, without calling GitLab", async () => {
+      await harness();
+      for (const [method, path, json] of [
+        ["POST", `${ISSUE}/links`, { target_project_id: 0, target_issue_iid: 2, link_type: "relates_to" }],
+        ["POST", `${ISSUE}/links`, { target_project_id: 1, target_issue_iid: "2", link_type: "relates_to" }],
+        ["POST", `${ISSUE}/links`, { target_project_id: 1, target_issue_iid: 2, link_type: "duplicates" }],
+        ["POST", `${ISSUE}/links`, { target_project_id: 1, target_issue_iid: 2 }],
+        ["DELETE", `${ISSUE}/links/0`, undefined],
+        ["DELETE", `${ISSUE}/links/abc`, undefined],
+        ["POST", `${ISSUE}/children`, { child_iid: 0 }],
+        ["POST", `${ISSUE}/children`, {}],
+        ["POST", `${ISSUE}/children/new`, { title: "   " }],
+        ["POST", `${ISSUE}/children/new`, { title: "x".repeat(256) }],
+        ["POST", `${ISSUE}/children/new`, { title: 5 }],
+        ["DELETE", `${ISSUE}/children/-1`, undefined],
+      ] as const) {
+        const res = await h.request(path, { method, json, headers });
+        expect(res.status, `${method} ${path} ${JSON.stringify(json)}`).toBe(422);
+      }
+      expect(h.gitlab.requests).toEqual([]);
+    });
   });
 
   it("saves the description when updated_at is the one the user loaded", async () => {
@@ -370,6 +490,9 @@ describe("validation", () => {
       ["PUT", `${ISSUE}/state`],
       ["PUT", `${ISSUE}/due-date`],
       ["PUT", `${ISSUE}/weight`],
+      ["POST", `${ISSUE}/links`],
+      ["POST", `${ISSUE}/children`],
+      ["POST", `${ISSUE}/children/new`],
       ["PUT", `${ISSUE}/description`],
       ["POST", `${PROJECT}/markdown`],
     ] as const) {

@@ -409,6 +409,54 @@ const CALLS: Record<Exclude<keyof PulseTransport, "subscribeHostEvents">, Call> 
       headers: TOKEN_HEADERS,
     },
   },
+  addIssueLink: {
+    run: (t) => t.addIssueLink(3, 7, 4, 9, "blocks"),
+    url: "/api/gitlab/projects/3/issues/7/links",
+    init: {
+      method: "POST",
+      body: JSON.stringify({ target_project_id: 4, target_issue_iid: 9, link_type: "blocks" }),
+      credentials: "include",
+      headers: TOKEN_HEADERS,
+    },
+  },
+  removeIssueLink: {
+    run: (t) => t.removeIssueLink(3, 7, 55),
+    url: "/api/gitlab/projects/3/issues/7/links/55",
+    init: {
+      method: "DELETE",
+      credentials: "include",
+      headers: TOKEN_HEADERS,
+    },
+  },
+  addChildItem: {
+    run: (t) => t.addChildItem(3, 7, 8),
+    url: "/api/gitlab/projects/3/issues/7/children",
+    init: {
+      method: "POST",
+      body: JSON.stringify({ child_iid: 8 }),
+      credentials: "include",
+      headers: TOKEN_HEADERS,
+    },
+  },
+  createChildTask: {
+    run: (t) => t.createChildTask(3, 7, "New task"),
+    url: "/api/gitlab/projects/3/issues/7/children/new",
+    init: {
+      method: "POST",
+      body: JSON.stringify({ title: "New task" }),
+      credentials: "include",
+      headers: TOKEN_HEADERS,
+    },
+  },
+  removeChildItem: {
+    run: (t) => t.removeChildItem(3, 7, 8),
+    url: "/api/gitlab/projects/3/issues/7/children/8",
+    init: {
+      method: "DELETE",
+      credentials: "include",
+      headers: TOKEN_HEADERS,
+    },
+  },
   updateIssueDescription: {
     run: (t) => t.updateIssueDescription(3, 7, "text", "2026-01-02T00:00:00.000Z"),
     url: "/api/gitlab/projects/3/issues/7/description",

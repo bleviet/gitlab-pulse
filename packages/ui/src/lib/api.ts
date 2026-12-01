@@ -8,6 +8,7 @@ import type {
   IssueLabel,
   IssueMember,
   IssueMilestone,
+  LinkType,
   ProjectSyncResponse,
   RuleDeleteResponse,
   RulePreviewResponse,
@@ -227,6 +228,40 @@ export function updateIssueWeight(
   weight: number | null,
 ): Promise<IssueDetail> {
   return activeTransport.updateIssueWeight(projectId, iid, weight);
+}
+
+export function addIssueLink(
+  projectId: number,
+  iid: number,
+  targetProjectId: number,
+  targetIid: number,
+  linkType: LinkType,
+): Promise<IssueDetail> {
+  return activeTransport.addIssueLink(projectId, iid, targetProjectId, targetIid, linkType);
+}
+
+export function removeIssueLink(
+  projectId: number,
+  iid: number,
+  issueLinkId: number,
+): Promise<IssueDetail> {
+  return activeTransport.removeIssueLink(projectId, iid, issueLinkId);
+}
+
+export function addChildItem(projectId: number, iid: number, childIid: number): Promise<IssueDetail> {
+  return activeTransport.addChildItem(projectId, iid, childIid);
+}
+
+export function createChildTask(projectId: number, iid: number, title: string): Promise<IssueDetail> {
+  return activeTransport.createChildTask(projectId, iid, title);
+}
+
+export function removeChildItem(
+  projectId: number,
+  iid: number,
+  childIid: number,
+): Promise<IssueDetail> {
+  return activeTransport.removeChildItem(projectId, iid, childIid);
 }
 
 export function updateIssueDescription(

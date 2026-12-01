@@ -288,7 +288,7 @@ export const issueDetail = obj({
   updated_at: str,
   closed_at: orNull(str),
   linked_items: orNull(
-    arr(obj({ project_id: int, iid: int, title: str, state: str, web_url: orNull(str), reference: str, link_type: str })),
+    arr(obj({ issue_link_id: int, project_id: int, iid: int, title: str, state: str, web_url: orNull(str), reference: str, link_type: str })),
   ),
   notes: arr(obj({ id: str, author: orNull(gitlabUser), body_html: str, system: bool, created_at: str })),
   notes_truncated: bool,

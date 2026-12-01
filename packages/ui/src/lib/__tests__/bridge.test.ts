@@ -250,6 +250,11 @@ describe("GitLab token forwarding", () => {
       "updateIssueState",
       "updateIssueDueDate",
       "updateIssueWeight",
+      "addIssueLink",
+      "removeIssueLink",
+      "addChildItem",
+      "createChildTask",
+      "removeChildItem",
       "updateIssueDescription",
       "syncProject",
     ];
@@ -274,6 +279,11 @@ describe("GitLab token forwarding", () => {
     await transport.updateIssueState(1, 2, "reopen");
     await transport.updateIssueDueDate(1, 2, "2030-05-06");
     await transport.updateIssueWeight(1, 2, null);
+    await transport.addIssueLink(1, 2, 3, 4, "relates_to");
+    await transport.removeIssueLink(1, 2, 55);
+    await transport.addChildItem(1, 2, 6);
+    await transport.createChildTask(1, 2, "New task");
+    await transport.removeChildItem(1, 2, 6);
     await transport.updateIssueDescription(1, 2, "text", "2026-01-02T00:00:00.000Z");
     await transport.syncProject(1);
 
@@ -293,6 +303,11 @@ describe("GitLab token forwarding", () => {
       updateIssueState: [1, 2, "reopen", "glpat-me"],
       updateIssueDueDate: [1, 2, "2030-05-06", "glpat-me"],
       updateIssueWeight: [1, 2, null, "glpat-me"],
+      addIssueLink: [1, 2, 3, 4, "relates_to", "glpat-me"],
+      removeIssueLink: [1, 2, 55, "glpat-me"],
+      addChildItem: [1, 2, 6, "glpat-me"],
+      createChildTask: [1, 2, "New task", "glpat-me"],
+      removeChildItem: [1, 2, 6, "glpat-me"],
       updateIssueDescription: [1, 2, "text", "2026-01-02T00:00:00.000Z", "glpat-me"],
       syncProject: [1, "glpat-me"],
     });

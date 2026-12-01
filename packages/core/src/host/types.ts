@@ -178,6 +178,38 @@ export interface TransportHandlers {
     weight: number | null,
     userToken?: string | null,
   ): Promise<IssueDetailResult>;
+  addIssueLink(
+    projectId: number,
+    iid: number,
+    targetProjectId: number,
+    targetIid: number,
+    linkType: "relates_to" | "blocks" | "is_blocked_by",
+    userToken?: string | null,
+  ): Promise<IssueDetailResult>;
+  removeIssueLink(
+    projectId: number,
+    iid: number,
+    issueLinkId: number,
+    userToken?: string | null,
+  ): Promise<IssueDetailResult>;
+  addChildItem(
+    projectId: number,
+    iid: number,
+    childIid: number,
+    userToken?: string | null,
+  ): Promise<IssueDetailResult>;
+  createChildTask(
+    projectId: number,
+    iid: number,
+    title: string,
+    userToken?: string | null,
+  ): Promise<IssueDetailResult>;
+  removeChildItem(
+    projectId: number,
+    iid: number,
+    childIid: number,
+    userToken?: string | null,
+  ): Promise<IssueDetailResult>;
   updateIssueDescription(
     projectId: number,
     iid: number,
@@ -224,6 +256,11 @@ export const TRANSPORT_METHOD_NAMES = [
   "updateIssueState",
   "updateIssueDueDate",
   "updateIssueWeight",
+  "addIssueLink",
+  "removeIssueLink",
+  "addChildItem",
+  "createChildTask",
+  "removeChildItem",
   "updateIssueDescription",
   "syncProject",
 ] as const satisfies readonly (keyof TransportHandlers)[];

@@ -13,6 +13,7 @@ import type {
   IssueLabel,
   IssueMember,
   IssueMilestone,
+  LinkType,
   ProjectSyncResponse,
   RuleDeleteResponse,
   RulePreviewResponse,
@@ -75,6 +76,11 @@ type GitLabCalls =
   | "updateIssueState"
   | "updateIssueDueDate"
   | "updateIssueWeight"
+  | "addIssueLink"
+  | "removeIssueLink"
+  | "addChildItem"
+  | "createChildTask"
+  | "removeChildItem"
   | "updateIssueDescription"
   | "syncProject";
 
@@ -151,6 +157,38 @@ export type PulseTransportHandlers = Omit<PulseTransport, GitLabCalls | "subscri
     projectId: number,
     iid: number,
     weight: number | null,
+    userToken?: string | null,
+  ): Promise<IssueDetail>;
+  addIssueLink(
+    projectId: number,
+    iid: number,
+    targetProjectId: number,
+    targetIid: number,
+    linkType: LinkType,
+    userToken?: string | null,
+  ): Promise<IssueDetail>;
+  removeIssueLink(
+    projectId: number,
+    iid: number,
+    issueLinkId: number,
+    userToken?: string | null,
+  ): Promise<IssueDetail>;
+  addChildItem(
+    projectId: number,
+    iid: number,
+    childIid: number,
+    userToken?: string | null,
+  ): Promise<IssueDetail>;
+  createChildTask(
+    projectId: number,
+    iid: number,
+    title: string,
+    userToken?: string | null,
+  ): Promise<IssueDetail>;
+  removeChildItem(
+    projectId: number,
+    iid: number,
+    childIid: number,
     userToken?: string | null,
   ): Promise<IssueDetail>;
   updateIssueDescription(
@@ -510,6 +548,39 @@ export class VsCodeBridgeTransport implements PulseTransport {
 
   updateIssueWeight(projectId: number, iid: number, weight: number | null): Promise<IssueDetail> {
     return this.rpc.call("updateIssueWeight", [projectId, iid, weight, getGitLabToken()]);
+  }
+
+  addIssueLink(
+    projectId: number,
+    iid: number,
+    targetProjectId: number,
+    targetIid: number,
+    linkType: LinkType,
+  ): Promise<IssueDetail> {
+    return this.rpc.call("addIssueLink", [
+      projectId,
+      iid,
+      targetProjectId,
+      targetIid,
+      linkType,
+      getGitLabToken(),
+    ]);
+  }
+
+  removeIssueLink(projectId: number, iid: number, issueLinkId: number): Promise<IssueDetail> {
+    return this.rpc.call("removeIssueLink", [projectId, iid, issueLinkId, getGitLabToken()]);
+  }
+
+  addChildItem(projectId: number, iid: number, childIid: number): Promise<IssueDetail> {
+    return this.rpc.call("addChildItem", [projectId, iid, childIid, getGitLabToken()]);
+  }
+
+  createChildTask(projectId: number, iid: number, title: string): Promise<IssueDetail> {
+    return this.rpc.call("createChildTask", [projectId, iid, title, getGitLabToken()]);
+  }
+
+  removeChildItem(projectId: number, iid: number, childIid: number): Promise<IssueDetail> {
+    return this.rpc.call("removeChildItem", [projectId, iid, childIid, getGitLabToken()]);
   }
 
   updateIssueDescription(
