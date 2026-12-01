@@ -11,7 +11,7 @@ Both hosts run the shared UI (`packages/ui`) and answer its requests through the
 | :---- | :---- | :---- |
 | Engine runs in | Extension host (Node) | WebView (TypeScript) |
 | SQLite | `NodeSqliteDriver` over `node:sqlite` | `TauriSqlDriver` over Rust `rusqlite` commands |
-| Secrets | VS Code `SecretStorage`, key `gitlabPulse.token.<profile id>` | OS keychain, service `gitlab-pulse`, key `token.<profileId>` |
+| Secrets | VS Code `SecretStorage`, keys `gitlabPulse.token.<profile id>` (read token) and `gitlabPulse.writeToken.<profile id>` (write token) | OS keychain, service `gitlab-pulse`, keys `token.<profileId>` and `writeToken.<profileId>` |
 | Rule files | `NodeRuleFileStore` | `TauriRuleFileStore` over Rust `rules_*` commands |
 | HTTP | Node `fetch` in the extension host | `@tauri-apps/plugin-http` (no CORS, cookie jar) |
 | Extras | Activity Bar tree, status bar, `Create branch` (Git API), `Copy #iid` | Tray, window state, single instance, updater, rule export dialog |
@@ -22,9 +22,9 @@ The UI interface for a host is `PulseHost` (`packages/ui/src/lib/host.ts`): `lis
 
 A `Profile` has `id`, `name`, `kind` (`local` or `remote`), and for Local `gitlabUrl`, `projectIds`, `syncIntervalMinutes`; for Remote `serverUrl`. It never contains a token. The profile list and the active profile id are stored by the host (VS Code `globalState`; desktop `profiles.json`). Profile ids match `^[A-Za-z0-9_-]{1,64}$` because they become directory names.
 
-- **Local.** One instance: its own database, its own rules, synced with the user's own PAT. There is no admin login: the profile counts as authenticated and can edit its rules. Drawer calls use the token the dashboard holds, falling back to the profile's token.
+- **Local.** One instance: its own database, its own rules, synced with the user's own PAT. There is no admin login: the profile counts as authenticated and can edit its rules. Drawer calls use the token the dashboard holds, falling back to the profile's tokens. A Local profile has a read token (sync and live reads) and an optional write token (the calls `apps/server` serves through its write client: issue, note, link, label, assignee, milestone, date, weight, title, description, state, reaction and child-task changes, issue creation, and the pickers used while editing). Without a write token the read token serves both. The engine and the sync never see the write token. The host handler `fetchGitLabUser` returns the account with the token's `scopes` (`GET /api/v4/personal_access_tokens/self`; `null` when GitLab does not report them), and `saveProfile(profile, token?, writeToken?)` stores a string, deletes on `null`, and keeps on absence. `listProfiles` marks a Local profile with a saved write token as `hasWriteToken: true`; the flag is not saved with the profile.
 - **Remote.** A window onto a server instance. Nothing is stored locally. Before the first call the host reads `GET /api/health` and requires `api_version` `"1"`. Rules are read-only unless the user logs in as server admin; the admin cookie is held by the host, not the page.
-- Changing a Local profile's GitLab URL deletes its issues and rules (they belong to the old instance) after confirmation. Deleting a profile deletes its directory and secret.
+- Changing a Local profile's GitLab URL deletes its issues and rules (they belong to the old instance) after confirmation. Deleting a profile deletes its directory and secrets.
 - A new Local profile starts from the shipped `default.yaml` template, or from rules imported with the rule editor.
 
 ## 3. Storage layout
@@ -76,7 +76,7 @@ The WebView or webview page is treated as less trusted than the host process: it
 
 - `sql_open` takes a profile id, not a path, so only `profiles/<id>/pulse.db` can be opened (ids as above). Connections deny `ATTACH` (and so `VACUUM INTO`) through an authorizer and an attached-database limit of 0. Each database has one connection behind a `Mutex`.
 - `rules_*` operate on one profile's `rules/` directory. Names are `file.yaml` or `.history/file.yaml` only; `..`, absolute paths, `\`, `:`, deeper nesting, and control characters are rejected before the filesystem is touched. Writes are temp file plus rename. Symlinked rule files are readable, but a save replaces the link with a regular file instead of writing through it.
-- `secret_*` accept only `token.<profileId>` keys.
+- `secret_*` accept only `token.<profileId>` and `writeToken.<profileId>` keys.
 - `profiles_*` and `profile_remove_data` act on `profiles.json` and `profiles/<id>` only.
 - `save_text_file` opens the save dialog itself; the page supplies a suggested name and text, never a path.
 

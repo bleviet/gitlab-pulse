@@ -14,6 +14,7 @@ import { ApiError } from "./shared";
 import type { Profile } from "./shared";
 
 const SECRET_PREFIX = "token.";
+const WRITE_SECRET_PREFIX = "writeToken.";
 /** Profile ids come from the webview and become directory names. */
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 const FILE_VERSION = 1;
@@ -111,10 +112,11 @@ export class ProfileStore {
 
   /**
    * Adds or replaces a profile. A given token is stored; no token keeps the
-   * saved one. Close the profile's session first: a changed instance deletes
-   * its data directory.
+   * saved one. The write token is stored when a string, deleted when null,
+   * and kept when undefined. Close the profile's session first: a changed
+   * instance deletes its data directory.
    */
-  async save(profile: Profile, token?: string | null): Promise<Profile> {
+  async save(profile: Profile, token?: string | null, writeToken?: string | null): Promise<Profile> {
     const clean = sanitizeProfile(profile);
     if (this.changesInstance(clean)) await this.removeData(clean.id);
     await this.persist((state) => {
@@ -124,10 +126,12 @@ export class ProfileStore {
       return { ...state, profiles };
     });
     if (token) await this.secrets.set(`${SECRET_PREFIX}${clean.id}`, token);
+    if (writeToken === null) await this.secrets.delete(`${WRITE_SECRET_PREFIX}${clean.id}`);
+    else if (writeToken) await this.secrets.set(`${WRITE_SECRET_PREFIX}${clean.id}`, writeToken);
     return clean;
   }
 
-  /** Removes the profile, its secret, and its data directory. Close the session first. */
+  /** Removes the profile, its secrets, and its data directory. Close the session first. */
   async delete(id: string): Promise<void> {
     if (!ID_PATTERN.test(id)) throw invalid("The profile id is invalid.");
     await this.persist((state) => ({
@@ -136,11 +140,16 @@ export class ProfileStore {
       active: state.active === id ? null : state.active,
     }));
     await this.secrets.delete(`${SECRET_PREFIX}${id}`);
+    await this.secrets.delete(`${WRITE_SECRET_PREFIX}${id}`);
     await this.removeData(id);
   }
 
   token(id: string): Promise<string | null> {
     return this.secrets.get(`${SECRET_PREFIX}${id}`);
+  }
+
+  writeToken(id: string): Promise<string | null> {
+    return this.secrets.get(`${WRITE_SECRET_PREFIX}${id}`);
   }
 
   activeId(): string | null {

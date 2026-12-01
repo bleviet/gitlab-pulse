@@ -55,7 +55,8 @@ on that machine.
 | What | Where |
 |---|---|
 | Profile list and active profile | VS Code's `globalState`, keys `gitlabPulse.profiles` and `gitlabPulse.activeProfile`. No tokens. |
-| GitLab token | VS Code secret storage, key `gitlabPulse.token.<profile id>` |
+| GitLab read token | VS Code secret storage, key `gitlabPulse.token.<profile id>` |
+| GitLab write token (optional) | VS Code secret storage, key `gitlabPulse.writeToken.<profile id>` |
 | Logs | The **GitLab Pulse** channel in the **Output** panel |
 
 A Remote profile stores no issues and no rules. Deleting a profile deletes its
@@ -80,7 +81,8 @@ The app data folder is named after the app identifier,
 
 | What | Where |
 |---|---|
-| GitLab token | The system keychain: service `gitlab-pulse`, key `token.<profile id>` (Windows Credential Manager, macOS Keychain, or the Linux Secret Service) |
+| GitLab read token | The system keychain: service `gitlab-pulse`, key `token.<profile id>` (Windows Credential Manager, macOS Keychain, or the Linux Secret Service) |
+| GitLab write token (optional) | The same keychain, key `writeToken.<profile id>` |
 | Remote admin session | A cookie file `.cookies` in the app's cache folder. It can survive a restart while the server's session is valid. |
 | Window size and position | Remembered by the app. We did not check where the file is. |
 | Logs | The console only. There is no log file. |

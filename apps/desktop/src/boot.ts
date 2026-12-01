@@ -134,10 +134,12 @@ export function createDesktop(env: DesktopEnv): Desktop {
     const info = await call<AppInfo>(invoke, "app_info");
     const manager = new SessionManager(store, async (profile): Promise<Session> => {
       const token = await store.token(profile.id);
+      const writeToken = await store.writeToken(profile.id);
       if (profile.kind === "remote") return new RemoteSession(profile, token, env.fetch);
       return LocalSession.create({
         profile,
         token,
+        writeToken,
         driver: await TauriSqlDriver.open(invoke, profile.id),
         ruleFiles: new TauriRuleFileStore(invoke, profile.id, info.dataDir),
         templateRules: new TauriTemplateRuleFileStore(invoke),

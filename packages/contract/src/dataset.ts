@@ -181,6 +181,8 @@ export interface MockDataset {
   epics: MockEpic[];
   /** Token to username. */
   tokens: Map<string, string>;
+  /** Token to the scopes `GET /personal_access_tokens/self` reports; a token without an entry gets 404. */
+  tokenScopes: Map<string, string[]>;
 }
 
 export const SECRETS = {
@@ -251,6 +253,11 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
     [USER_TOKEN, "alice"],
     [OTHER_USER_TOKEN, "bob"],
     [DEFAULT_USER_TOKEN, "svc-user"],
+  ]);
+  const tokenScopes = new Map<string, string[]>([
+    [SERVER_TOKEN, ["read_api"]],
+    [USER_TOKEN, ["api", "read_user"]],
+    [DEFAULT_USER_TOKEN, ["api"]],
   ]);
 
   let noteId = 1000;
@@ -804,6 +811,7 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
     anchor,
     users,
     tokens,
+    tokenScopes,
     epics: [
       { groupId: GROUP_ID, iid: 1, title: "Checkout redesign", state: "opened" },
       { groupId: GROUP_ID, iid: 2, title: "Platform migration", state: "opened" },

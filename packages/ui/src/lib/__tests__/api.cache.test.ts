@@ -25,7 +25,7 @@ beforeEach(() => {
   members.mockReset().mockResolvedValue([]);
   milestones.mockReset().mockResolvedValue([]);
   templates.mockReset().mockResolvedValue([]);
-  user.mockReset().mockResolvedValue({ name: "Me", username: "me", avatar_url: null, web_url: null });
+  user.mockReset().mockResolvedValue({ name: "Me", username: "me", avatar_url: null, web_url: null, scopes: null });
   setTransport(transport);
   localStorage.clear();
 });

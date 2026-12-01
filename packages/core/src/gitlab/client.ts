@@ -729,6 +729,25 @@ export class GitLabClient {
     return this.parseUser(await jsonObject(await this.request("GET", "/api/v4/user", LIVE)));
   }
 
+  /**
+   * The scopes of this token (`GET /api/v4/personal_access_tokens/self`), or
+   * `null` when GitLab does not say: older versions, tokens that are not
+   * personal access tokens, an unexpected answer, or a failed request.
+   */
+  async tokenScopes(): Promise<string[] | null> {
+    let response: Response;
+    try {
+      response = await this.send("GET", "/api/v4/personal_access_tokens/self", LIVE);
+    } catch {
+      return null;
+    }
+    if (!response.ok) return null;
+    const body: unknown = await response.json().catch(() => null);
+    if (!isObject(body) || !Array.isArray(body.scopes)) return null;
+    const scopes = body.scopes;
+    return scopes.every((scope) => typeof scope === "string") ? scopes.map(String) : null;
+  }
+
   /** Throws `GitLabApiError` when the token cannot read the project. */
   async checkProjectAccess(projectId: number): Promise<void> {
     await this.request("GET", `/api/v4/projects/${projectId}`, LIVE);

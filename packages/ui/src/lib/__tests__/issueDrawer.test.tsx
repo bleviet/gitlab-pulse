@@ -431,6 +431,40 @@ describe("IssueDrawer", () => {
     expect(screen.queryByRole("button", { name: "Comment" })).not.toBeInTheDocument();
   });
 
+  it("notes that a token without the api scope can only read, and keeps the edit controls", async () => {
+    localStorage.setItem("pulse_gitlab_token", "glpat-read");
+    mockFetch({
+      "GET /api/gitlab/user": () =>
+        jsonResponse({ name: "Ada Lovelace", username: "ada", avatar_url: null, web_url: null, scopes: ["read_api"] }),
+      [DETAIL_ROUTE]: () => jsonResponse(makeDetail()),
+    });
+    renderDrawer();
+
+    expect(
+      await screen.findByText("This token can only read; editing needs a token with the api scope."),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Comment")).toBeInTheDocument();
+  });
+
+  it("shows no read-only note when the token has the api scope or its scopes are unknown", async () => {
+    localStorage.setItem("pulse_gitlab_token", "glpat-secret");
+    let scopes: string[] | null = ["api", "read_user"];
+    mockFetch({
+      "GET /api/gitlab/user": () =>
+        jsonResponse({ name: "Ada Lovelace", username: "ada", avatar_url: null, web_url: null, scopes }),
+      [DETAIL_ROUTE]: () => jsonResponse(makeDetail()),
+    });
+    const { unmount } = renderDrawer();
+    expect(await screen.findByText("Connected as @ada")).toBeInTheDocument();
+    expect(screen.queryByText(/This token can only read/)).not.toBeInTheDocument();
+    unmount();
+
+    scopes = null;
+    renderDrawer();
+    expect(await screen.findByText("Connected as @ada")).toBeInTheDocument();
+    expect(screen.queryByText(/This token can only read/)).not.toBeInTheDocument();
+  });
+
   it("posts a comment with the stored token and renders the returned note", async () => {
     localStorage.setItem("pulse_gitlab_token", "glpat-secret");
     const withNote = makeDetail({

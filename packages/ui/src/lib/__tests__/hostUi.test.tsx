@@ -10,7 +10,7 @@ import { useRuleSetActions } from "../../components/settings/useRuleSetActions";
 import { getHost, profileBadge, setHost, type Profile, type PulseHost } from "../host";
 import { ApiError } from "../transport";
 import { downloadTextFile, ruleNameFromFile } from "../ruleFile";
-import type { RuleSetItem } from "../types";
+import type { GitLabAccount, RuleSetItem } from "../types";
 
 const importRuleText = vi.fn();
 const previewRuleImport = vi.fn();
@@ -26,7 +26,7 @@ function fakeHost(initial: Profile[] = [], activeId: string | null = null) {
   const host = {
     kind: "vscode",
     listProfiles: vi.fn(async () => [...profiles]),
-    saveProfile: vi.fn(async (profile: Profile) => {
+    saveProfile: vi.fn(async (profile: Profile, ..._tokens: (string | null | undefined)[]) => {
       profiles = [...profiles.filter((p) => p.id !== profile.id), profile];
     }),
     deleteProfile: vi.fn(async (id: string) => {
@@ -37,12 +37,15 @@ function fakeHost(initial: Profile[] = [], activeId: string | null = null) {
     switchProfile: vi.fn(async (id: string) => {
       active = id;
     }),
-    validateGitLab: vi.fn(async () => ({
-      name: "Ada Lovelace",
-      username: "ada",
-      avatar_url: null,
-      web_url: null,
-    })),
+    validateGitLab: vi.fn(
+      async (_baseUrl: string, _token: string): Promise<GitLabAccount> => ({
+        name: "Ada Lovelace",
+        username: "ada",
+        avatar_url: null,
+        web_url: null,
+        scopes: ["read_api"],
+      }),
+    ),
     discoverProjects: vi.fn(async () => [
       { id: 11, path_with_namespace: "grp/alpha", name: "alpha" },
       { id: 12, path_with_namespace: "grp/beta", name: "beta" },
@@ -156,7 +159,7 @@ describe("OnboardingModal", () => {
     fireEvent.change(screen.getByLabelText("GitLab URL"), {
       target: { value: "https://gl.example" },
     });
-    fireEvent.change(screen.getByLabelText("Personal access token"), {
+    fireEvent.change(screen.getByLabelText("Read token"), {
       target: { value: "glpat-secret" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Validate" }));
@@ -196,7 +199,7 @@ describe("OnboardingModal", () => {
       target: { value: "https://other-gitlab.example" },
     });
     expect(screen.getByText(/removes this profile's stored issues and rules/)).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Personal access token"), { target: { value: "glpat-new" } });
+    fireEvent.change(screen.getByLabelText("Read token"), { target: { value: "glpat-new" } });
     fireEvent.click(screen.getByRole("button", { name: "Validate" }));
     await screen.findByText(/Signed in as/);
 
@@ -221,7 +224,7 @@ describe("OnboardingModal", () => {
     host.validateGitLab.mockRejectedValueOnce(new Error("401 Unauthorized"));
     render(<OnboardingModal host={host} required activate onSaved={vi.fn()} />);
 
-    fireEvent.change(screen.getByLabelText("Personal access token"), { target: { value: "bad" } });
+    fireEvent.change(screen.getByLabelText("Read token"), { target: { value: "bad" } });
     fireEvent.click(screen.getByRole("button", { name: "Validate" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("401 Unauthorized");
@@ -233,12 +236,143 @@ describe("OnboardingModal", () => {
     render(<OnboardingModal host={host} initial={work} activate={false} onSaved={vi.fn()} onClose={vi.fn()} />);
 
     expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
-    fireEvent.change(screen.getByLabelText("Personal access token"), { target: { value: "glpat-new" } });
+    fireEvent.change(screen.getByLabelText("Read token"), { target: { value: "glpat-new" } });
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
 
     fireEvent.click(screen.getByRole("button", { name: "Validate" }));
     await screen.findByText(/Signed in as/);
     expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
+  describe("read and write tokens", () => {
+    const account = (scopes: string[] | null) => ({
+      name: "Ada Lovelace",
+      username: "ada",
+      avatar_url: null,
+      web_url: null,
+      scopes,
+    });
+    const readWarning = /This token can change GitLab\. For a read-only setup, use a read_api token here and enter this one as write token\./;
+
+    it("shows the scopes of the read token and warns, without blocking, when it has the api scope", async () => {
+      const host = fakeHost([work], "w");
+      host.validateGitLab.mockResolvedValueOnce(account(["read_api"]));
+      render(<OnboardingModal host={host} initial={work} activate={false} onSaved={vi.fn()} onClose={vi.fn()} />);
+      expect(screen.getByText("read_api scope: sync and reading")).toBeInTheDocument();
+
+      fireEvent.change(screen.getByLabelText("Read token"), { target: { value: "r" } });
+      fireEvent.click(screen.getByRole("button", { name: "Validate" }));
+      expect(await screen.findByText("Scopes: read_api")).toBeInTheDocument();
+      expect(screen.queryByText(readWarning)).not.toBeInTheDocument();
+
+      host.validateGitLab.mockResolvedValueOnce(account(["api", "read_user"]));
+      fireEvent.change(screen.getByLabelText("Read token"), { target: { value: "r2" } });
+      fireEvent.click(screen.getByRole("button", { name: "Validate" }));
+      expect(await screen.findByText(readWarning)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    });
+
+    it("notes when GitLab did not report the scopes", async () => {
+      const host = fakeHost([work], "w");
+      host.validateGitLab.mockResolvedValueOnce(account(null));
+      render(<OnboardingModal host={host} initial={work} activate={false} onSaved={vi.fn()} onClose={vi.fn()} />);
+      fireEvent.change(screen.getByLabelText("Read token"), { target: { value: "r" } });
+      fireEvent.click(screen.getByRole("button", { name: "Validate" }));
+      expect(await screen.findByText("GitLab did not report this token's scopes.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    });
+
+    it("blocks saving a write token without the api scope, and saves one that has it", async () => {
+      const host = fakeHost([work], "w");
+      render(<OnboardingModal host={host} initial={work} activate={false} onSaved={vi.fn()} onClose={vi.fn()} />);
+      expect(screen.getByText(/api scope: creating and editing issues\. Without it, the read token is used for changes too\./)).toBeInTheDocument();
+
+      host.validateGitLab.mockResolvedValueOnce(account(["read_api"]));
+      fireEvent.change(screen.getByLabelText("Write token (optional)"), { target: { value: "w" } });
+      expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+      fireEvent.click(screen.getByRole("button", { name: "Validate write token" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent("The write token needs the api scope.");
+      expect(host.validateGitLab).toHaveBeenLastCalledWith("https://gl.example", "w");
+      expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+
+      host.validateGitLab.mockResolvedValueOnce(account(["api"]));
+      fireEvent.change(screen.getByLabelText("Write token (optional)"), { target: { value: "w2" } });
+      fireEvent.click(screen.getByRole("button", { name: "Validate write token" }));
+      await screen.findByText("Scopes: api");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(host.saveProfile).toHaveBeenCalledTimes(1));
+      expect(host.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ id: "w" }), undefined, "w2");
+    });
+
+    it("ignores a validation that finishes after the token or URL changed", async () => {
+      const host = fakeHost([work], "w");
+      let finish: (value: GitLabAccount) => void = () => {};
+      host.validateGitLab.mockImplementationOnce(
+        () => new Promise<GitLabAccount>((resolve) => (finish = resolve)),
+      );
+      render(<OnboardingModal host={host} initial={work} activate={false} onSaved={vi.fn()} onClose={vi.fn()} />);
+
+      fireEvent.change(screen.getByLabelText("Write token (optional)"), { target: { value: "a" } });
+      fireEvent.click(screen.getByRole("button", { name: "Validate write token" }));
+      fireEvent.change(screen.getByLabelText("Write token (optional)"), { target: { value: "b" } });
+      await act(async () => finish(account(["api"])));
+      expect(screen.queryByText("Scopes: api")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+
+      host.validateGitLab.mockImplementationOnce(
+        () => new Promise<GitLabAccount>((resolve) => (finish = resolve)),
+      );
+      fireEvent.change(screen.getByLabelText("Read token"), { target: { value: "r" } });
+      fireEvent.click(screen.getByRole("button", { name: "Validate" }));
+      fireEvent.change(screen.getByLabelText("GitLab URL"), { target: { value: "https://other.example" } });
+      await act(async () => finish(account(["read_api"])));
+      expect(screen.queryByText(/Signed in as/)).not.toBeInTheDocument();
+    });
+
+    it("accepts a write token whose scopes are unknown", async () => {
+      const host = fakeHost([work], "w");
+      host.validateGitLab.mockResolvedValueOnce(account(null));
+      render(<OnboardingModal host={host} initial={work} activate={false} onSaved={vi.fn()} onClose={vi.fn()} />);
+      fireEvent.change(screen.getByLabelText("Write token (optional)"), { target: { value: "w" } });
+      fireEvent.click(screen.getByRole("button", { name: "Validate write token" }));
+      await screen.findByText("GitLab did not report this token's scopes.");
+      expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    });
+
+    it("shows a saved write token with Replace and Remove, and removes it with null", async () => {
+      const saved = { ...work, hasWriteToken: true };
+      const host = fakeHost([saved], "w");
+      render(<OnboardingModal host={host} initial={saved} activate={false} onSaved={vi.fn()} onClose={vi.fn()} />);
+
+      expect(screen.getByText("A write token is saved.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Replace" })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+      expect(screen.getByText("The saved write token is removed when you save.")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+      await waitFor(() => expect(host.saveProfile).toHaveBeenCalledTimes(1));
+      const [profile, readToken, writeToken] = host.saveProfile.mock.calls[0] as unknown as [Profile, unknown, unknown];
+      expect(profile).not.toHaveProperty("hasWriteToken");
+      expect(readToken).toBeUndefined();
+      expect(writeToken).toBeNull();
+    });
+
+    it("keeps a saved write token untouched, and offers an input after Replace", async () => {
+      const saved = { ...work, hasWriteToken: true };
+      const host = fakeHost([saved], "w");
+      render(<OnboardingModal host={host} initial={saved} activate={false} onSaved={vi.fn()} onClose={vi.fn()} />);
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(host.saveProfile).toHaveBeenCalledTimes(1));
+      expect(host.saveProfile.mock.calls[0]).toHaveLength(2);
+    });
+
+    it("offers the write token field for Local profiles only", () => {
+      render(<OnboardingModal host={fakeHost()} required activate onSaved={vi.fn()} />);
+      expect(screen.getByLabelText("Write token (optional)")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Connect to a Pulse server" }));
+      expect(screen.queryByLabelText("Write token (optional)")).not.toBeInTheDocument();
+    });
   });
 
   it("creates a remote profile from a server URL", async () => {

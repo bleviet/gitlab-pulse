@@ -19,6 +19,7 @@ export type {
   AdminJobResponse,
   AdminStatusResponse,
   DashboardPayload,
+  GitLabAccount,
   GitLabUser,
   IssueItem,
   RuleProblem,

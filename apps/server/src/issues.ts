@@ -297,7 +297,12 @@ export function createIssuesRoutes(
 
   routes.get("/user", async (c) => {
     const client = writeClient(c.req.header(TOKEN_HEADER));
-    return c.json(await mapped(() => client.getCurrentUser()));
+    return c.json(
+      await mapped(async () => {
+        const [user, scopes] = await Promise.all([client.getCurrentUser(), client.tokenScopes()]);
+        return { ...user, scopes };
+      }),
+    );
   });
 
   routes.get("/projects/:projectId/issues/:iid", async (c) => {

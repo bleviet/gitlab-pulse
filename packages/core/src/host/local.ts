@@ -3,10 +3,12 @@
  * `PulseEngine` in this process. Statuses and messages are those of
  * `apps/server`.
  *
- * A Local profile has one user: the person who owns the host and the token. So
- * there is no admin login (the profile counts as authenticated) and the
- * profile's token is the "user token" for issue reads and writes; a token the
- * webview sends with a call takes precedence.
+ * A Local profile has one user: the person who owns the host and the tokens. So
+ * there is no admin login (the profile counts as authenticated). The profile's
+ * read token is the "user token" for issue reads and the write token the one
+ * for the calls `apps/server` serves through its write client; without a write
+ * token the read token serves both. A token the webview sends with a call takes
+ * precedence.
  */
 
 import type { GitLabClient } from "../gitlab/client.js";
@@ -72,8 +74,10 @@ import type { AdminJob, RuleSetItem, TransportHandlers } from "./types.js";
 const STRICT_COLOURS = { exemptColorsOfAnySet: false };
 
 export interface LocalHandlerOptions {
-  /** The profile's token, used for live GitLab calls; null when none is saved. */
+  /** The profile's read token, used for sync and live reads; null when none is saved. */
   token: string | null;
+  /** The profile's write token for issue edits; null falls back to the read token. */
+  writeToken: string | null;
 }
 
 function errorText(error: unknown): string {
@@ -117,7 +121,7 @@ function toItem(stored: StoredRuleSet): RuleSetItem {
 
 export function createLocalHandlers(
   engine: PulseEngine,
-  { token }: LocalHandlerOptions,
+  { token, writeToken }: LocalHandlerOptions,
 ): TransportHandlers {
   const rules = engine.rules;
   const previewLock = new Mutex();
@@ -148,11 +152,18 @@ export function createLocalHandlers(
     return { rule_set: toItem(stored), job };
   };
 
-  const client = (userToken: unknown): GitLabClient => {
-    const effective = (optionalToken(userToken) ?? "").trim() || token;
+  const clientFor = (userToken: unknown, profileToken: string | null): GitLabClient => {
+    const effective = (optionalToken(userToken) ?? "").trim() || profileToken;
     if (effective === null) throw new HostError(401, TOKEN_REQUIRED_MESSAGE);
     return engine.gitlabClient(effective);
   };
+
+  /** Live reads: the token the webview sent, else the profile's read token. */
+  const client = (userToken: unknown): GitLabClient => clientFor(userToken, token);
+
+  /** Edits, and the calls the server also serves with the write token: the webview's token, else the write token, else the read token. */
+  const writeClient = (userToken: unknown): GitLabClient =>
+    clientFor(userToken, writeToken ?? token);
 
   const withWriteFlag = async <T extends object>(task: () => Promise<T>) =>
     mapped(async () => ({ ...(await task()), server_write_enabled: true }));
@@ -327,7 +338,12 @@ export function createLocalHandlers(
       return runPreview(checked, rule);
     },
 
-    fetchGitLabUser: async (userToken) => mapped(() => client(userToken).getCurrentUser()),
+    fetchGitLabUser: async (userToken) =>
+      mapped(async () => {
+        const gitlab = writeClient(userToken);
+        const [user, scopes] = await Promise.all([gitlab.getCurrentUser(), gitlab.tokenScopes()]);
+        return { ...user, scopes };
+      }),
 
     fetchIssueDetail: async (projectId, iid, userToken) => {
       const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
@@ -359,7 +375,7 @@ export function createLocalHandlers(
       const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
       const note = text(body, "The comment");
       if (note.trim() === "") throw invalidArgument("Comment body must not be blank.");
-      const gitlab = client(userToken);
+      const gitlab = writeClient(userToken);
       return withWriteFlag(async () => {
         await gitlab.addNote(pid, issue, note);
         return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
@@ -379,7 +395,7 @@ export function createLocalHandlers(
       const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
       const discussion = discussionId(thread, "The discussion id");
       const reply = commentBody(body, "The comment");
-      const gitlab = client(userToken);
+      const gitlab = writeClient(userToken);
       return withWriteFlag(async () => {
         await gitlab.replyToNote(pid, issue, discussion, reply);
         return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
@@ -390,7 +406,7 @@ export function createLocalHandlers(
       const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
       const note = positiveId(noteId, "The note id");
       const content = commentBody(body, "The comment");
-      const gitlab = client(userToken);
+      const gitlab = writeClient(userToken);
       return withWriteFlag(async () => {
         await gitlab.updateNote(pid, issue, note, content);
         return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
@@ -400,7 +416,7 @@ export function createLocalHandlers(
     deleteIssueNote: async (projectId, iid, noteId, userToken) => {
       const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
       const note = positiveId(noteId, "The note id");
-      const gitlab = client(userToken);
+      const gitlab = writeClient(userToken);
       return withWriteFlag(async () => {
         await gitlab.deleteNote(pid, issue, note);
         return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
@@ -411,7 +427,7 @@ export function createLocalHandlers(
       const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
       const awardable = reactionTarget(target, "The reaction target");
       const emoji = reactionName(name, "The emoji name");
-      const gitlab = client(userToken);
+      const gitlab = writeClient(userToken);
       return withWriteFlag(async () => {
         await gitlab.toggleReaction(pid, issue, awardable, emoji);
         return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
@@ -424,7 +440,7 @@ export function createLocalHandlers(
       if (added.length === 0 && removed.length === 0) {
         throw invalidArgument("Provide at least one label to add or remove.");
       }
-      const gitlab = client(userToken);
+      const gitlab = writeClient(userToken);
       return withWriteFlag(async () => {
         await gitlab.updateLabels(pid, issue, added, removed);
         return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
@@ -433,20 +449,20 @@ export function createLocalHandlers(
 
     fetchIssueEditState: async (projectId, iid, userToken) => {
       const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
-      const gitlab = client(userToken);
+      const gitlab = writeClient(userToken);
       return mapped(() => gitlab.getIssueEditState(pid, issue));
     },
 
     fetchProjectMembers: async (projectId, query, userToken) => {
       const pid = positiveId(projectId, "The project id");
       const search = boundedText(query, "The search text", MAX_SEARCH_LENGTH);
-      const gitlab = client(userToken);
+      const gitlab = writeClient(userToken);
       return mapped(() => gitlab.listProjectMembers(pid, search));
     },
 
     fetchProjectMilestones: async (projectId, userToken) => {
       const pid = positiveId(projectId, "The project id");
-      const gitlab = client(userToken);
+      const gitlab = writeClient(userToken);
       return mapped(() => gitlab.listIssueMilestones(pid));
     },
 
@@ -466,28 +482,28 @@ export function createLocalHandlers(
     createIssue: async (projectId, fields, userToken) => {
       const pid = positiveId(projectId, "The project id");
       const checked = newIssueArg(fields);
-      const gitlab = client(userToken);
+      const gitlab = writeClient(userToken);
       return mapped(() => gitlab.createIssue(pid, checked));
     },
 
     fetchProjectMergeRequests: async (projectId, query, userToken) => {
       const pid = positiveId(projectId, "The project id");
       const search = boundedText(query, "The search text", MAX_SEARCH_LENGTH);
-      const gitlab = client(userToken);
+      const gitlab = writeClient(userToken);
       return mapped(() => gitlab.searchMergeRequests(pid, search));
     },
 
     fetchGroupEpics: async (projectId, query, userToken) => {
       const pid = positiveId(projectId, "The project id");
       const search = boundedText(query, "The search text", MAX_SEARCH_LENGTH);
-      const gitlab = client(userToken);
+      const gitlab = writeClient(userToken);
       return mapped(() => gitlab.searchGroupEpics(pid, search));
     },
 
     previewIssueMarkdown: async (projectId, markdown, userToken) => {
       const pid = positiveId(projectId, "The project id");
       const source = boundedText(markdown, "The text", MAX_DESCRIPTION_LENGTH);
-      const gitlab = client(userToken);
+      const gitlab = writeClient(userToken);
       return { html: await mapped(() => gitlab.renderMarkdown(pid, source)) };
     },
 
@@ -495,7 +511,7 @@ export function createLocalHandlers(
       const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
       const ids = idList(assigneeIds, "The assignees");
       const started = expectedArg(expected, (value) => idList(value, "The expected assignees"));
-      const gitlab = client(userToken);
+      const gitlab = writeClient(userToken);
       return withWriteFlag(async () => {
         await gitlab.updateAssignees(pid, issue, ids, started);
         return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
@@ -506,7 +522,7 @@ export function createLocalHandlers(
       const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
       const milestone = optionalId(milestoneId, "The milestone id");
       const started = expectedArg(expected, (value) => optionalId(value, "The expected milestone id"));
-      const gitlab = client(userToken);
+      const gitlab = writeClient(userToken);
       return withWriteFlag(async () => {
         await gitlab.updateMilestone(pid, issue, milestone, started);
         return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
@@ -516,7 +532,7 @@ export function createLocalHandlers(
     updateIssueState: async (projectId, iid, event, userToken) => {
       const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
       const stateChange = stateEvent(event, "The state event");
-      const gitlab = client(userToken);
+      const gitlab = writeClient(userToken);
       return withWriteFlag(async () => {
         await gitlab.updateState(pid, issue, stateChange);
         return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
@@ -527,7 +543,7 @@ export function createLocalHandlers(
       const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
       const date = optionalDate(dueDate, "The due date");
       const started = expectedArg(expected, (value) => optionalDate(value, "The expected due date"));
-      const gitlab = client(userToken);
+      const gitlab = writeClient(userToken);
       return withWriteFlag(async () => {
         await gitlab.updateDueDate(pid, issue, date, started);
         return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
@@ -538,7 +554,7 @@ export function createLocalHandlers(
       const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
       const checked = issueTitle(title, "The title");
       const started = expectedArg(expected, (value) => issueTitle(value, "The expected title"));
-      const gitlab = client(userToken);
+      const gitlab = writeClient(userToken);
       return withWriteFlag(async () => {
         await gitlab.updateTitle(pid, issue, checked, started);
         return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
@@ -549,7 +565,7 @@ export function createLocalHandlers(
       const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
       const checked = optionalWeight(weight, "The weight");
       const started = expectedArg(expected, (value) => optionalWeight(value, "The expected weight"));
-      const gitlab = client(userToken);
+      const gitlab = writeClient(userToken);
       return withWriteFlag(async () => {
         await gitlab.updateWeight(pid, issue, checked, started);
         return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
@@ -563,7 +579,7 @@ export function createLocalHandlers(
         positiveId(targetIid, "The target issue iid"),
       ];
       const kind = linkType(type, "The link type");
-      const gitlab = client(userToken);
+      const gitlab = writeClient(userToken);
       return withWriteFlag(async () => {
         await gitlab.addIssueLink(pid, issue, targetPid, targetIssue, kind);
         return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
@@ -573,7 +589,7 @@ export function createLocalHandlers(
     removeIssueLink: async (projectId, iid, issueLinkId, userToken) => {
       const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
       const linkId = positiveId(issueLinkId, "The link id");
-      const gitlab = client(userToken);
+      const gitlab = writeClient(userToken);
       return withWriteFlag(async () => {
         await gitlab.removeIssueLink(pid, issue, linkId);
         return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
@@ -583,7 +599,7 @@ export function createLocalHandlers(
     addChildItem: async (projectId, iid, childIid, userToken) => {
       const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
       const child = positiveId(childIid, "The child issue iid");
-      const gitlab = client(userToken);
+      const gitlab = writeClient(userToken);
       return withWriteFlag(async () => {
         await gitlab.addChildItem(pid, issue, child);
         return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
@@ -593,7 +609,7 @@ export function createLocalHandlers(
     createChildTask: async (projectId, iid, title, userToken) => {
       const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
       const taskTitle = issueTitle(title, "The title");
-      const gitlab = client(userToken);
+      const gitlab = writeClient(userToken);
       return withWriteFlag(async () => {
         await gitlab.createChildTask(pid, issue, taskTitle);
         return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
@@ -603,7 +619,7 @@ export function createLocalHandlers(
     removeChildItem: async (projectId, iid, childIid, userToken) => {
       const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
       const child = positiveId(childIid, "The child issue iid");
-      const gitlab = client(userToken);
+      const gitlab = writeClient(userToken);
       return withWriteFlag(async () => {
         await gitlab.removeChildItem(pid, child);
         return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });
@@ -614,7 +630,7 @@ export function createLocalHandlers(
       const [pid, issue] = [positiveId(projectId, "The project id"), positiveId(iid, "The issue iid")];
       const source = boundedText(description, "The description", MAX_DESCRIPTION_LENGTH);
       const loadedAt = timestamp(updatedAt, "The updated_at timestamp");
-      const gitlab = client(userToken);
+      const gitlab = writeClient(userToken);
       return withWriteFlag(async () => {
         await gitlab.updateDescription(pid, issue, source, loadedAt);
         return gitlab.fetchIssueDetail(pid, issue, { includeInternalNotes: true });

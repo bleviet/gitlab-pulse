@@ -422,6 +422,46 @@ describe("live issue operations", () => {
     });
   });
 
+  describe("tokenScopes", () => {
+    const SELF = "/api/v4/personal_access_tokens/self";
+    const scopesFor = async (reply: () => Response): Promise<string[] | null> => {
+      const gitlab = new MockGitLab();
+      gitlab.override = (r) => (r.path === SELF ? reply() : undefined);
+      return makeClient(gitlab).client.tokenScopes();
+    };
+
+    it("returns the scopes GitLab reports", async () => {
+      expect(await scopesFor(() => Response.json({ id: 1, scopes: ["read_api", "read_user"] }))).toEqual([
+        "read_api",
+        "read_user",
+      ]);
+    });
+
+    it("returns null when GitLab does not describe the token", async () => {
+      for (const status of [401, 403, 404]) {
+        expect(await scopesFor(() => Response.json({ message: "x" }, { status }))).toBeNull();
+      }
+    });
+
+    it("returns null when the request itself fails", async () => {
+      const down = new GitLabClient({
+        baseUrl: BASE_URL,
+        token: "t",
+        fetch: async () => {
+          throw new TypeError("fetch failed");
+        },
+      });
+      expect(await down.tokenScopes()).toBeNull();
+    });
+
+    it("returns null for a malformed body", async () => {
+      expect(await scopesFor(() => new Response("<html>", { status: 200 }))).toBeNull();
+      expect(await scopesFor(() => Response.json(["api"]))).toBeNull();
+      expect(await scopesFor(() => Response.json({ scopes: "api" }))).toBeNull();
+      expect(await scopesFor(() => Response.json({ scopes: ["api", 1] }))).toBeNull();
+    });
+  });
+
   it("maps GitLab errors to GitLabApiError with the response status and message", async () => {
     const gitlab = new MockGitLab();
     gitlab.override = (r) => (r.path === "/api/v4/user" ? Response.json({ message: "401 Unauthorized" }, { status: 401 }) : undefined);

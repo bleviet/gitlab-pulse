@@ -37,7 +37,7 @@ The contract suite (`packages/contract`) pins the API. Additions over the earlie
 | `GET /api/admin/rules/{name}/versions`, `.../versions/{id}` | Earlier versions |
 | `GET /api/admin/status`, `POST /api/admin/login`, `POST /api/admin/logout` | `pulse_admin_session` cookie |
 | `POST /api/admin/run/collector`, `POST /api/admin/run/processor`, `POST /api/admin/clear-cache` | Section 5 |
-| `GET /api/gitlab/user` | Validates `X-GitLab-Token` |
+| `GET /api/gitlab/user` | Validates `X-GitLab-Token`; returns the user and the token's `scopes` (`null` on any non-OK answer, an unexpected body, or a failed request) |
 | `GET /api/gitlab/projects/{id}/issues/{iid}`, `.../labels`, `.../templates/issues`, `.../templates/issues/{key}`, `.../uploads/{secret}/{filename}` | Live reads (section 6) |
 | `POST /api/gitlab/projects/{id}/issues`, `POST .../issues/{iid}/notes`, `PUT .../labels` | Writes; need a user token. Labels are sent as given; GitLab decides how several labels of one scope are handled |
 | `GET .../issues/{iid}/notes?before=` | Live read: the page of notes before a cursor (section 6) |

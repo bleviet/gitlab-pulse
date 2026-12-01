@@ -75,7 +75,7 @@ beforeEach(async () => {
     ),
   );
   engine = await createEngine("profile-pat");
-  handlers = createLocalHandlers(engine, { token: "profile-pat" });
+  handlers = createLocalHandlers(engine, { token: "profile-pat", writeToken: null });
 });
 
 afterEach(() => {
@@ -107,7 +107,7 @@ describe("local handlers: dashboard and admin", () => {
   });
 
   it("reports a failed sync as a failed job, not an exception", async () => {
-    const tokenless = createLocalHandlers(await createEngine(null), { token: null });
+    const tokenless = createLocalHandlers(await createEngine(null), { token: null, writeToken: null });
     const job = await tokenless.runCollector();
     expect(job).toMatchObject({ returncode: 1, success: false });
     expect(job.stderr).toContain("No GitLab token");
@@ -280,6 +280,24 @@ describe("local handlers: live GitLab", () => {
     }
   });
 
+  it("adds the scopes of the validated token to the account", async () => {
+    gitlab.override = (request) => {
+      if (request.path === "/api/v4/user") return json({ name: "Ada", username: "ada" });
+      if (request.path === "/api/v4/personal_access_tokens/self") return json({ scopes: ["read_api"] });
+      return undefined;
+    };
+    expect(await handlers.fetchGitLabUser("webview-pat")).toEqual({
+      name: "Ada",
+      username: "ada",
+      avatar_url: null,
+      web_url: null,
+      scopes: ["read_api"],
+    });
+    gitlab.override = (request) =>
+      request.path === "/api/v4/user" ? json({ name: "Ada", username: "ada" }) : json({ message: "x" }, 404);
+    expect(await handlers.fetchGitLabUser("webview-pat")).toMatchObject({ scopes: null });
+  });
+
   it("passes the webview's token to every GitLab call", async () => {
     await handlers.runCollector();
     gitlab.override = (request) => {
@@ -300,7 +318,7 @@ describe("local handlers: live GitLab", () => {
   });
 
   it("requires a token for live calls", async () => {
-    const tokenless = createLocalHandlers(engine, { token: null });
+    const tokenless = createLocalHandlers(engine, { token: null, writeToken: null });
     await expect(tokenless.fetchGitLabUser(null)).rejects.toMatchObject({
       status: 401,
       message: "A personal GitLab access token is required for this action.",
@@ -520,7 +538,7 @@ describe("local handlers: issue editing", () => {
 
     it("requires a token, a valid discussion id, note id, cursor and text before any request", async () => {
       gitlab.requests.length = 0;
-      const tokenless = createLocalHandlers(engine, { token: null });
+      const tokenless = createLocalHandlers(engine, { token: null, writeToken: null });
       await expect(tokenless.deleteIssueNote(1, 2, 3)).rejects.toMatchObject({ status: 401 });
       const checks: Promise<unknown>[] = [
         handlers.replyToIssueNote(1, 2, "short", "x"),
@@ -764,7 +782,7 @@ describe("local handlers: issue editing", () => {
     });
 
     it("requires a token and validates every argument before any request", async () => {
-      const tokenless = createLocalHandlers(engine, { token: null });
+      const tokenless = createLocalHandlers(engine, { token: null, writeToken: null });
       await expect(tokenless.createIssue(1, FIELDS)).rejects.toMatchObject({ status: 401 });
       await expect(tokenless.fetchIssueTemplates(1)).rejects.toMatchObject({ status: 401 });
       await expect(tokenless.fetchIssueTemplate(1, "Default")).rejects.toMatchObject({ status: 401 });
@@ -803,7 +821,7 @@ describe("local handlers: issue editing", () => {
   });
 
   it("requires a token", async () => {
-    const tokenless = createLocalHandlers(engine, { token: null });
+    const tokenless = createLocalHandlers(engine, { token: null, writeToken: null });
     await expect(tokenless.updateIssueAssignees(1, 2, [5])).rejects.toMatchObject({ status: 401 });
     await expect(tokenless.updateIssueState(1, 2, "close")).rejects.toMatchObject({ status: 401 });
     await expect(tokenless.fetchIssueEditState(1, 2)).rejects.toMatchObject({ status: 401 });
@@ -905,7 +923,7 @@ describe("local handlers: issue editing", () => {
 
     it("requires a token and a valid emoji name, target and ids before any request", async () => {
       gitlab.requests.length = 0;
-      await expect(createLocalHandlers(engine, { token: null }).toggleReaction(1, 2, { kind: "issue" }, "rocket")).rejects.toMatchObject({
+      await expect(createLocalHandlers(engine, { token: null, writeToken: null }).toggleReaction(1, 2, { kind: "issue" }, "rocket")).rejects.toMatchObject({
         status: 401,
       });
       const issue = { kind: "issue" } as const;
@@ -972,5 +990,72 @@ describe("local handlers: issue editing", () => {
   it("sends two labels of one scope as given and keeps the issue's other labels of that scope", async () => {
     await handlers.updateIssueLabels(1, 2, ["type::bug", "type::task"], []);
     expect(writes().map((r) => r.body)).toEqual([{ add_labels: "type::bug,type::task" }]);
+  });
+});
+
+describe("local handlers: read and write tokens", () => {
+  const bearers = (pattern: RegExp): (string | undefined)[] =>
+    gitlab.requests.filter((r) => pattern.test(r.path)).map((r) => r.headers.Authorization);
+
+  const withTokens = (token: string | null, writeToken: string | null): TransportHandlers =>
+    createLocalHandlers(engine, { token, writeToken });
+
+  beforeEach(() => {
+    gitlab.override = (request) => {
+      if (request.path === "/api/v4/user") return json({ name: "Ada", username: "ada" });
+      if (request.path === "/api/v4/projects/1/labels") return json([]);
+      if (request.path === "/api/v4/projects/1/members/all") return json([]);
+      if (request.path.endsWith("/uploads/" + SECRET + "/a.png")) return new Response(PNG);
+      return undefined;
+    };
+    gitlab.requests.length = 0;
+  });
+
+  it("serves writes and the server's write-client reads with the write token, other reads with the read token", async () => {
+    const both = withTokens("read-pat", "write-pat");
+    await both.fetchProjectLabels(1);
+    await both.fetchIssueUpload(1, SECRET, "a.png");
+    await both.fetchGitLabUser(null);
+    await both.fetchProjectMembers(1, "");
+    expect(bearers(/\/labels$/)).toEqual(["Bearer read-pat"]);
+    expect(bearers(/\/uploads\//)).toEqual(["Bearer read-pat"]);
+    expect(bearers(/\/api\/v4\/user$/)).toEqual(["Bearer write-pat"]);
+    expect(bearers(/\/members\/all$/)).toEqual(["Bearer write-pat"]);
+  });
+
+  it("sends an issue edit with the write token", async () => {
+    gitlab.override = (request) =>
+      request.method === "POST" && request.path.endsWith("/notes") ? json({ id: 5 }, 201) : undefined;
+    await withTokens("read-pat", "write-pat")
+      .postIssueNote(1, 1, "hi")
+      .catch(() => undefined);
+    const post = gitlab.requests.find((r) => r.method === "POST" && r.path.endsWith("/notes"));
+    expect(post?.headers.Authorization).toBe("Bearer write-pat");
+  });
+
+  it("probes project access with the read token, the one that syncs", async () => {
+    await handlers.runCollector();
+    gitlab.override = (request) => (request.path === "/api/v4/projects/1" ? json({ id: 1 }) : undefined);
+    gitlab.requests.length = 0;
+    await withTokens("read-pat", "write-pat").syncProject(1);
+    expect(bearers(/\/api\/v4\/projects\/1$/)[0]).toBe("Bearer read-pat");
+  });
+
+  it("uses the read token for writes when there is no write token", async () => {
+    await withTokens("read-pat", null).fetchGitLabUser(null);
+    expect(bearers(/\/api\/v4\/user$/)).toEqual(["Bearer read-pat"]);
+  });
+
+  it("lets an explicit user token win over both profile tokens", async () => {
+    const both = withTokens("read-pat", "write-pat");
+    await both.fetchGitLabUser("webview-pat");
+    await both.fetchProjectLabels(1, "webview-pat");
+    expect(new Set(bearers(/\/(api\/v4\/user|labels)$/))).toEqual(new Set(["Bearer webview-pat"]));
+  });
+
+  it("uses the write token alone when the read token is missing", async () => {
+    await withTokens(null, "write-pat").fetchGitLabUser(null);
+    expect(bearers(/\/api\/v4\/user$/)).toEqual(["Bearer write-pat"]);
+    await expect(withTokens(null, "write-pat").fetchProjectLabels(1)).rejects.toMatchObject({ status: 401 });
   });
 });

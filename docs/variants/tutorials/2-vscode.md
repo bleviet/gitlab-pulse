@@ -27,9 +27,13 @@ file.
 4. Create the token and copy it. It starts with `glpat-`. GitLab shows it only
    once.
 
-Later, if you want to comment on issues or change labels from the issue drawer,
-you need a token with the `api` scope instead. You can start with `read_api` and
-replace the token later. See [Manage profiles](../how-to/manage-profiles.md).
+This is the read token. Pulse uses it to sync and to read issues.
+
+If you also want to comment on issues or change them from the issue drawer, create
+a second token with the `api` scope and enter it as the optional write token when
+you add the profile. Keeping the two apart means syncing and reading never run with a token
+that can change GitLab. You can add the write token later. See
+[Manage profiles](../how-to/manage-profiles.md).
 
 ## 2. Get the extension file
 
@@ -77,16 +81,21 @@ The dialog starts on **Connect directly to GitLab**. That is a Local profile.
    Pulse uses the GitLab host name.
 2. **GitLab URL**: keep `https://gitlab.com`, or type the address of your own
    GitLab.
-3. **Personal access token**: paste your `glpat-` token.
+3. **Read token**: paste your `glpat-` token (scope `read_api`).
 4. Click **Validate**. Pulse checks the address and the token together. When it
-   works, you see `Signed in as <your name> (@<username>)`.
-5. **Projects**: type part of a project name and click **Search** (or press
+   works, you see `Signed in as <your name> (@<username>)` and the token's scopes.
+   If the token has the `api` scope, Pulse warns that it can change GitLab. You can
+   still save it.
+5. **Write token (optional)**: paste a token with the `api` scope and click
+   **Validate write token**. Pulse refuses a write token that does not have the
+   `api` scope. Leave it empty to use the read token for changes too.
+6. **Projects**: type part of a project name and click **Search** (or press
    Enter). Pulse lists projects where you are a member. Tick one or two.
-6. **Sync every (minutes)**: keep `5`, or change it. It must be a whole number
+7. **Sync every (minutes)**: keep `5`, or change it. It must be a whole number
    of 1 or more.
-7. Click **Save**.
+8. Click **Save**.
 
-Pulse stores the token in VS Code's secret storage, not in a file. See
+Pulse stores the tokens in VS Code's secret storage, not in a file. See
 [Security in plain words](../explanation/security-in-plain-words.md).
 
 ## 6. Wait for the first sync

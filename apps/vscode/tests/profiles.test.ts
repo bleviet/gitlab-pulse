@@ -81,6 +81,29 @@ describe("profile storage", () => {
     expect(store.list()).toHaveLength(1);
   });
 
+  it("stores the write token under its own key, and keeps, replaces or deletes it", async () => {
+    await store.save(LOCAL, "read", "write");
+    expect([...secrets.values].sort()).toEqual([
+      ["gitlabPulse.token.work-1", "read"],
+      ["gitlabPulse.writeToken.work-1", "write"],
+    ]);
+    expect(JSON.stringify([...state.values])).not.toContain("write");
+    expect(await store.writeToken("work-1")).toBe("write");
+
+    await store.save(LOCAL);
+    expect(await store.writeToken("work-1")).toBe("write");
+    await store.save(LOCAL, undefined, undefined);
+    expect(await store.writeToken("work-1")).toBe("write");
+
+    await store.save(LOCAL, undefined, "write-2");
+    expect(await store.writeToken("work-1")).toBe("write-2");
+    expect(await store.token("work-1")).toBe("read");
+
+    await store.save(LOCAL, undefined, null);
+    expect(await store.writeToken("work-1")).toBeNull();
+    expect(await store.token("work-1")).toBe("read");
+  });
+
   it("puts each local profile's data under profiles/<id>/", () => {
     const paths = store.paths("work-1");
     expect(paths.db).toBe(join(dir.path, "profiles", "work-1", "pulse.db"));
@@ -104,7 +127,7 @@ describe("profile storage", () => {
   });
 
   it("delete removes the profile, its secret, and its directory", async () => {
-    await store.save(LOCAL, "glpat-secret");
+    await store.save(LOCAL, "glpat-secret", "write-secret");
     await store.save({ id: "other", name: "Other", kind: "remote", serverUrl: "https://p.example.com" }, "keep");
     await store.setActive("work-1");
     const { dir: profileDir, rules } = store.paths("work-1");
@@ -118,6 +141,7 @@ describe("profile storage", () => {
     expect(store.list().map((p) => p.id)).toEqual(["other"]);
     expect(store.activeId()).toBeNull();
     expect(await store.token("work-1")).toBeNull();
+    expect(await store.writeToken("work-1")).toBeNull();
     expect(await store.token("other")).toBe("keep");
   });
 

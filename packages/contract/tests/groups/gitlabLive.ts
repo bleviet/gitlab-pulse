@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { SECRETS, SERVER_TOKEN, USER_TOKEN } from "../../src/dataset.js";
+import { OTHER_USER_TOKEN, SECRETS, SERVER_TOKEN, USER_TOKEN } from "../../src/dataset.js";
 import { asObject, expectDetail, expectReply } from "../../src/context.js";
 import type { Ctx } from "../../src/context.js";
 import { rawRequest } from "../../src/http.js";
-import { arr, bool, gitlabUser, issueDetail, issueNotesPage, obj, str, validationError } from "../../src/shapes.js";
+import { arr, bool, gitlabAccount, issueDetail, issueNotesPage, obj, str, validationError } from "../../src/shapes.js";
 
 const TOKEN = "X-GitLab-Token";
 const user = { [TOKEN]: USER_TOKEN };
@@ -40,15 +40,22 @@ export function gitlabUserAndDetail(ctx: () => Ctx): void {
       const { anon, mock } = ctx();
       const since = mock.requests.length;
       const reply = await anon.get("/api/gitlab/user", { headers: user });
-      expectReply(reply, 200, gitlabUser);
+      expectReply(reply, 200, gitlabAccount);
       expect(reply.json).toEqual({
         name: "Alice Example",
         username: "alice",
         avatar_url: `${mock.url}/uploads/-/system/user/avatar/2/alice.png`,
         web_url: `${mock.url}/alice`,
+        scopes: ["api", "read_user"],
       });
       const seen = mock.requests.slice(since).filter((r) => r.path === "/api/v4/user");
       expect(seen.map((r) => [r.token, r.authScheme])).toEqual([[USER_TOKEN, "bearer"]]);
+    });
+
+    it("reports null scopes for a token GitLab does not describe", async () => {
+      const reply = await ctx().anon.get("/api/gitlab/user", { headers: { [TOKEN]: OTHER_USER_TOKEN } });
+      expectReply(reply, 200, gitlabAccount);
+      expect(asObject(reply.json).scopes).toBeNull();
     });
 
     it("maps a GitLab 401 to 'GitLab rejected the access token.'", async () => {

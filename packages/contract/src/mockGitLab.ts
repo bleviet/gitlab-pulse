@@ -251,6 +251,10 @@ export class MockGitLab {
     if (request.path === "/api/v4/user" && request.method === "GET") {
       return json(200, this.restUser(user));
     }
+    if (request.path === "/api/v4/personal_access_tokens/self" && request.method === "GET") {
+      const scopes = request.token ? this.dataset.tokenScopes.get(request.token) : undefined;
+      return scopes ? json(200, { scopes }) : NOT_FOUND();
+    }
     if (request.path === "/api/v4/markdown" && request.method === "POST") return this.markdown(request);
     const epics = /^\/api\/v4\/groups\/(\d+)\/epics$/.exec(request.path);
     if (epics?.[1] && request.method === "GET") return this.listEpics(Number(epics[1]), request);

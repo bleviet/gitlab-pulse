@@ -66,6 +66,7 @@ async function openSession(lock: SchedulerLock, token: string | null = "pat"): P
   const session = await LocalSession.create({
     profile: LOCAL,
     token,
+    writeToken: null,
     paths: store.paths(LOCAL.id),
     templateDir: join(dir.path, "template"),
     version: "1.2.3",
@@ -218,6 +219,7 @@ describe("session manager and host handlers", () => {
       username: "ada",
       avatar_url: "a",
       web_url: "w",
+      scopes: null,
     });
     expect(await host.discoverProjects(BASE_URL, "pat", "p")).toEqual([
       { id: 5, path_with_namespace: "g/p", name: "P" },
@@ -315,6 +317,7 @@ describe("host handlers: validation and instance changes", () => {
     await expect(host.createBranch?.("1" as never, 5, "x")).rejects.toMatchObject({ status: 422 });
     await expect(host.saveProfile(null as never)).rejects.toMatchObject({ status: 422 });
     await expect(host.saveProfile(LOCAL, 5 as never)).rejects.toMatchObject({ status: 422 });
+    await expect(host.saveProfile(LOCAL, "pat", 5 as never)).rejects.toMatchObject({ status: 422 });
     await expect(host.deleteProfile(7 as never)).rejects.toMatchObject({ status: 422 });
     await expect(host.deleteProfile("../..")).rejects.toMatchObject({ status: 422 });
     await expect(host.switchProfile({} as never)).rejects.toMatchObject({ status: 422 });
@@ -334,6 +337,22 @@ describe("host handlers: validation and instance changes", () => {
     const { host, saved } = hostSetup();
     expect(await host.saveTextFile?.("default.yaml", "team: x\n")).toBe(true);
     expect(saved).toEqual([{ name: "default.yaml", text: "team: x\n" }]);
+  });
+
+  it("stores, keeps and removes the write token, and lists a saved one", async () => {
+    const { host, store } = hostSetup();
+    await host.saveProfile(LOCAL, "pat", "write-pat");
+    expect(await store.writeToken("work")).toBe("write-pat");
+    expect(await host.listProfiles()).toEqual([expect.objectContaining({ id: "work", hasWriteToken: true })]);
+    expect(JSON.stringify(store.list())).not.toContain("write-pat");
+
+    await host.saveProfile({ ...LOCAL, name: "Renamed" });
+    expect(await store.writeToken("work")).toBe("write-pat");
+
+    await host.saveProfile(LOCAL, undefined, null);
+    expect(await store.writeToken("work")).toBeNull();
+    expect(await store.token("work")).toBe("pat");
+    expect((await host.listProfiles())[0]).not.toHaveProperty("hasWriteToken");
   });
 
   it("clears a local profile's data when its GitLab URL changes, and only then", async () => {

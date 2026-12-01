@@ -206,6 +206,8 @@ function saveDrawerWidth(width: number): void {
 interface GitLabAccount {
   token: string | null;
   user: GitLabUser | null;
+  /** The scopes GitLab reports for the token in use; null when unknown. */
+  scopes: string[] | null;
   canWrite: boolean;
   usingDefault: boolean;
   connect: (token: string) => Promise<void>;
@@ -232,6 +234,7 @@ function formatDate(iso: string, withTime = false): string {
 function useGitLabAccount(serverWriteEnabled: boolean): GitLabAccount {
   const [token, setToken] = useState<string | null>(getGitLabToken);
   const [user, setUser] = useState<GitLabUser | null>(null);
+  const [scopes, setScopes] = useState<string[] | null>(null);
   const usingDefault = !token && serverWriteEnabled;
 
   useEffect(() => {
@@ -240,7 +243,10 @@ function useGitLabAccount(serverWriteEnabled: boolean): GitLabAccount {
     let cancelled = false;
     fetchGitLabUser(stored)
       .then((profile) => {
-        if (!cancelled && getGitLabToken() === stored) setUser(profile);
+        if (!cancelled && getGitLabToken() === stored) {
+          setUser(profile);
+          setScopes(profile.scopes ?? null);
+        }
       })
       .catch((err: unknown) => {
         if (
@@ -265,6 +271,7 @@ function useGitLabAccount(serverWriteEnabled: boolean): GitLabAccount {
     setGitLabToken(nextToken);
     setToken(nextToken);
     setUser(profile);
+    setScopes(profile.scopes ?? null);
   }, []);
 
   const disconnect = useCallback(() => {
@@ -272,9 +279,10 @@ function useGitLabAccount(serverWriteEnabled: boolean): GitLabAccount {
     clearGitLabToken();
     setToken(null);
     setUser(null);
+    setScopes(null);
   }, []);
 
-  return { token, user, canWrite: Boolean(token || serverWriteEnabled), usingDefault, connect, disconnect };
+  return { token, user, scopes, canWrite: Boolean(token || serverWriteEnabled), usingDefault, connect, disconnect };
 }
 
 function PulseSection({
@@ -2570,6 +2578,11 @@ function IssueGitLab({
                 </button>
               )}
             </div>
+            {account.scopes !== null && !account.scopes.includes("api") && (
+              <p className="issue-drawer-dim">
+                This token can only read; editing needs a token with the api scope.
+              </p>
+            )}
             {account.usingDefault && overrideOpen && (
               <ConnectForm account={account} onCancel={() => setOverrideOpen(false)} />
             )}

@@ -1,7 +1,7 @@
 /** GitLab calls the host makes for onboarding, before any profile exists. */
 
 import { ApiError } from "./shared";
-import type { DiscoveredProject, GitLabUser } from "./shared";
+import type { DiscoveredProject, GitLabAccount } from "./shared";
 
 export type GitLabFetch = (url: string, init?: RequestInit) => Promise<Response>;
 
@@ -27,12 +27,38 @@ async function getJson<T>(
   return (await response.json()) as T;
 }
 
-/** `GET /api/v4/user`: checks the URL and the token together. */
+/**
+ * `GET /api/v4/personal_access_tokens/self`: the token's scopes. `null` when
+ * GitLab does not report them (older versions, tokens that are not personal
+ * access tokens, an unexpected answer): that is not an error.
+ */
+async function tokenScopes(
+  fetcher: GitLabFetch,
+  baseUrl: string,
+  token: string,
+): Promise<string[] | null> {
+  const base = baseUrl.trim().replace(/\/+$/, "");
+  try {
+    const response = await fetcher(`${base}/api/v4/personal_access_tokens/self`, {
+      headers: { "PRIVATE-TOKEN": token, Accept: "application/json" },
+    });
+    if (!response.ok) return null;
+    const body: unknown = await response.json();
+    if (typeof body !== "object" || body === null || !("scopes" in body)) return null;
+    const { scopes } = body;
+    if (!Array.isArray(scopes)) return null;
+    return scopes.every((scope): scope is string => typeof scope === "string") ? scopes : null;
+  } catch {
+    return null;
+  }
+}
+
+/** `GET /api/v4/user`: checks the URL and the token together, then reads the token's scopes. */
 export async function validateGitLab(
   fetcher: GitLabFetch,
   baseUrl: string,
   token: string,
-): Promise<GitLabUser> {
+): Promise<GitLabAccount> {
   const user = await getJson<{
     name: string;
     username: string;
@@ -44,6 +70,7 @@ export async function validateGitLab(
     username: user.username,
     avatar_url: user.avatar_url ?? null,
     web_url: user.web_url ?? null,
+    scopes: await tokenScopes(fetcher, baseUrl, token),
   };
 }
 

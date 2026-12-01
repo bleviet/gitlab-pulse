@@ -1,4 +1,4 @@
-import type { GitLabUser } from "./types";
+import type { GitLabAccount } from "./types";
 
 /**
  * A saved connection. Tokens never appear here: the host keeps them in its
@@ -12,6 +12,8 @@ export interface Profile {
   projectIds?: number[];
   syncIntervalMinutes?: number;
   serverUrl?: string;
+  /** Set by `listProfiles` for a Local profile with a saved write token; never saved with a profile. */
+  hasWriteToken?: boolean;
 }
 
 export interface DiscoveredProject {
@@ -33,12 +35,15 @@ export interface HostCapabilities {
 export interface PulseHost {
   kind: "vscode" | "desktop";
   listProfiles(): Promise<Profile[]>;
-  /** `token` is only sent for Local profiles that need a new or changed PAT; the host stores it. */
-  saveProfile(profile: Profile, token?: string): Promise<void>;
+  /**
+   * `token` (read) and `writeToken` are only sent for Local profiles that need a new or changed
+   * PAT; the host stores them. `writeToken`: a string stores, `null` deletes, absent keeps.
+   */
+  saveProfile(profile: Profile, token?: string, writeToken?: string | null): Promise<void>;
   deleteProfile(id: string): Promise<void>;
   activeProfileId(): Promise<string | null>;
   switchProfile(id: string): Promise<void>;
-  validateGitLab(baseUrl: string, token: string): Promise<GitLabUser>;
+  validateGitLab(baseUrl: string, token: string): Promise<GitLabAccount>;
   discoverProjects(baseUrl: string, token: string, search: string): Promise<DiscoveredProject[]>;
   capabilities: HostCapabilities;
 }

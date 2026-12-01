@@ -18,7 +18,8 @@ You need:
 
 - A GitLab account and a personal access token (PAT) with the `read_api`
   scope. Steps to create one are in step 1 of the
-  [VS Code tutorial](2-vscode.md#1-create-a-gitlab-token).
+  [VS Code tutorial](2-vscode.md#1-create-a-gitlab-token). To edit issues from
+  the app you also need a second token with the `api` scope (optional).
 - Access to the release. A draft release is visible only to people who can
   write to the repository. If you cannot see it, build the installer yourself
   and use that file in step 1. See [Build from source](../how-to/build-from-source.md#desktop-app).
@@ -70,12 +71,15 @@ Pulse** dialog. You cannot close it until you save a profile.
    computer.
 2. **Profile name**: type a name, for example `Work`.
 3. **GitLab URL**: keep `https://gitlab.com` or enter your own GitLab address.
-4. **Personal access token**: paste your `glpat-` token.
-5. Click **Validate**. You should see `Signed in as <name> (@<username>)`.
-6. **Projects**: type part of a project name, click **Search**, and tick one or
+4. **Read token**: paste your `glpat-` token (scope `read_api`).
+5. Click **Validate**. You should see `Signed in as <name> (@<username>)` and the
+   token's scopes.
+6. **Write token (optional)**: paste a token with the `api` scope and click
+   **Validate write token**. Leave it empty to use the read token for changes too.
+7. **Projects**: type part of a project name, click **Search**, and tick one or
    more projects.
-7. **Sync every (minutes)**: the default is `5`. Keep it.
-8. Click **Save**.
+8. **Sync every (minutes)**: the default is `5`. Keep it.
+9. Click **Save**.
 
 The app keeps the token in your operating system's keychain (Windows
 Credential Manager, macOS Keychain, or the Secret Service on Linux). It does

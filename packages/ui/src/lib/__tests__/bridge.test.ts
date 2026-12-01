@@ -258,6 +258,25 @@ describe("createBridgeHost", () => {
   });
 });
 
+describe("saveProfile write token", () => {
+  it("sends the write token only when it is set: a string stores, null removes, absent keeps", async () => {
+    const saveProfile = vi.fn().mockResolvedValue(undefined);
+    const bus = loopback((req) => handleRpcRequest({ "host.saveProfile": saveProfile }, req));
+    const host = createBridgeHost(new BridgeRpc(bus.post, bus.onMessage), { kind: "vscode" });
+    const profile = { id: "a", name: "Work", kind: "local" } as const;
+
+    await host.saveProfile(profile, "read", "write");
+    await host.saveProfile(profile, undefined, null);
+    await host.saveProfile(profile, "read");
+
+    expect(saveProfile.mock.calls).toEqual([
+      [profile, "read", "write"],
+      [profile, null, null],
+      [profile, "read"],
+    ]);
+  });
+});
+
 describe("GitLab token forwarding", () => {
   afterEach(() => clearGitLabToken());
 

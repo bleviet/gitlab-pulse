@@ -9,7 +9,7 @@ import type {
   CreatedIssue,
   DashboardPayload,
   EpicSuggestions,
-  GitLabUser,
+  GitLabAccount,
   IssueConflict,
   IssueDetail,
   IssueEditState,
@@ -120,7 +120,7 @@ type GitLabCalls =
  * returned as BinaryPayload.
  */
 export type PulseTransportHandlers = Omit<PulseTransport, GitLabCalls | "subscribeHostEvents"> & {
-  fetchGitLabUser(userToken?: string | null): Promise<GitLabUser>;
+  fetchGitLabUser(userToken?: string | null): Promise<GitLabAccount>;
   fetchIssueDetail(projectId: number, iid: number, userToken?: string | null): Promise<IssueDetail>;
   fetchIssueUpload(
     projectId: number,
@@ -294,11 +294,11 @@ export type PulseTransportHandlers = Omit<PulseTransport, GitLabCalls | "subscri
 /** Host-side handlers for the `host.*` methods, without the prefix. */
 export interface PulseHostHandlers {
   listProfiles(): Promise<Profile[]>;
-  saveProfile(profile: Profile, token?: string): Promise<void>;
+  saveProfile(profile: Profile, token?: string, writeToken?: string | null): Promise<void>;
   deleteProfile(id: string): Promise<void>;
   activeProfileId(): Promise<string | null>;
   switchProfile(id: string): Promise<void>;
-  validateGitLab(baseUrl: string, token: string): Promise<GitLabUser>;
+  validateGitLab(baseUrl: string, token: string): Promise<GitLabAccount>;
   discoverProjects(baseUrl: string, token: string, search: string): Promise<DiscoveredProject[]>;
   createBranch?(projectId: number, iid: number, title: string): Promise<string>;
   saveTextFile?(fileName: string, text: string): Promise<boolean>;
@@ -558,7 +558,7 @@ export class VsCodeBridgeTransport implements PulseTransport {
     return this.rpc.call("previewRuleImport", [name, text], signal);
   }
 
-  fetchGitLabUser(token?: string | null): Promise<GitLabUser> {
+  fetchGitLabUser(token?: string | null): Promise<GitLabAccount> {
     return this.rpc.call("fetchGitLabUser", [token ?? getGitLabToken()]);
   }
 
@@ -802,7 +802,12 @@ export function createBridgeHost(
   return {
     kind: options.kind,
     listProfiles: () => rpc.call("host.listProfiles"),
-    saveProfile: (profile, token) => rpc.call("host.saveProfile", [profile, token ?? null]),
+    // Sent only when set: a missing third parameter means "keep", which `undefined` in a JSON message would turn into null ("remove").
+    saveProfile: (profile, token, writeToken) =>
+      rpc.call(
+        "host.saveProfile",
+        writeToken === undefined ? [profile, token ?? null] : [profile, token ?? null, writeToken],
+      ),
     deleteProfile: (id) => rpc.call("host.deleteProfile", [id]),
     activeProfileId: () => rpc.call("host.activeProfileId"),
     switchProfile: (id) => rpc.call("host.switchProfile", [id]),

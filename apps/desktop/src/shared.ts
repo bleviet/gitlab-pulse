@@ -17,4 +17,4 @@ export { setHost } from "../../../packages/ui/src/lib/host";
 export { formatAge } from "../../../packages/ui/src/lib/freshness";
 export type { PulseHostEvent, PulseTransport } from "../../../packages/ui/src/lib/transport";
 export type { DiscoveredProject, Profile, PulseHost } from "../../../packages/ui/src/lib/host";
-export type { GitLabUser } from "../../../packages/ui/src/lib/types";
+export type { GitLabAccount, GitLabUser } from "../../../packages/ui/src/lib/types";

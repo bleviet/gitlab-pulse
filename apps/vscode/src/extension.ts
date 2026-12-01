@@ -47,11 +47,13 @@ export function activate(context: vscode.ExtensionContext): PulseTestApi | undef
   const store = new ProfileStore(context.globalState, context.secrets, context.globalStorageUri.fsPath);
   const sessions = new SessionManager(store, async (profile): Promise<Session> => {
     const token = await store.token(profile.id);
+    const writeToken = await store.writeToken(profile.id);
     return profile.kind === "remote"
       ? new RemoteSession(profile, token, fetcher)
       : LocalSession.create({
           profile,
           token,
+          writeToken,
           paths: store.paths(profile.id),
           templateDir,
           version,

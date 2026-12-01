@@ -295,7 +295,7 @@ beforeAll(async () => {
   const [forHttp, forLocal, forRemote] = [await startBackend(), await startBackend(), await startBackend()];
   httpBase = await listen(forHttp.engine);
   const remoteBase = await listen(forRemote.engine);
-  const local = loopback(createLocalHandlers(forLocal.engine, { token: null }));
+  const local = loopback(createLocalHandlers(forLocal.engine, { token: null, writeToken: null }));
   const remote = loopback(createRemoteHandlers({ baseUrl: remoteBase, fetch: realFetch, token: null }));
   targets = [
     { label: "http", dir: forHttp.dir, transport: new HttpTransport(httpBase), mock: forHttp.mock },

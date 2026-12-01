@@ -16,6 +16,7 @@ import type { Profile } from "./shared";
 const PROFILES_KEY = "gitlabPulse.profiles";
 const ACTIVE_KEY = "gitlabPulse.activeProfile";
 const SECRET_PREFIX = "gitlabPulse.token.";
+const WRITE_SECRET_PREFIX = "gitlabPulse.writeToken.";
 /** Profile ids come from the webview and become directory names. */
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -115,10 +116,11 @@ export class ProfileStore {
 
   /**
    * Adds or replaces a profile. A given token is stored; no token keeps the
-   * saved one. Close the profile's session first: a changed instance deletes
-   * its data directory.
+   * saved one. The write token is stored when a string, deleted when null,
+   * and kept when undefined. Close the profile's session first: a changed
+   * instance deletes its data directory.
    */
-  async save(profile: Profile, token?: string | null): Promise<Profile> {
+  async save(profile: Profile, token?: string | null, writeToken?: string | null): Promise<Profile> {
     const clean = sanitizeProfile(profile);
     if (this.changesInstance(clean)) await rm(this.paths(clean.id).dir, { recursive: true, force: true });
     const others = this.list().filter((p) => p.id !== clean.id);
@@ -127,10 +129,12 @@ export class ProfileStore {
     next.splice(index === -1 ? next.length : index, 0, clean);
     await this.state.update(PROFILES_KEY, next);
     if (token) await this.secrets.store(`${SECRET_PREFIX}${clean.id}`, token);
+    if (writeToken === null) await this.secrets.delete(`${WRITE_SECRET_PREFIX}${clean.id}`);
+    else if (writeToken) await this.secrets.store(`${WRITE_SECRET_PREFIX}${clean.id}`, writeToken);
     return clean;
   }
 
-  /** Removes the profile, its secret, and its data directory. Close the session first. */
+  /** Removes the profile, its secrets, and its data directory. Close the session first. */
   async delete(id: string): Promise<void> {
     const { dir } = this.paths(id);
     await this.state.update(
@@ -139,11 +143,16 @@ export class ProfileStore {
     );
     if (this.activeId() === id) await this.setActive(null);
     await this.secrets.delete(`${SECRET_PREFIX}${id}`);
+    await this.secrets.delete(`${WRITE_SECRET_PREFIX}${id}`);
     await rm(dir, { recursive: true, force: true });
   }
 
   async token(id: string): Promise<string | null> {
     return (await this.secrets.get(`${SECRET_PREFIX}${id}`)) ?? null;
+  }
+
+  async writeToken(id: string): Promise<string | null> {
+    return (await this.secrets.get(`${WRITE_SECRET_PREFIX}${id}`)) ?? null;
   }
 
   activeId(): string | null {

@@ -245,6 +245,14 @@ export const gitlabUser = obj({
   web_url: orNull(str),
 });
 
+export const gitlabAccount = obj({
+  name: str,
+  username: str,
+  avatar_url: orNull(str),
+  web_url: orNull(str),
+  scopes: orNull(arr(str)),
+});
+
 export const issueMember = obj({
   id: int,
   name: str,

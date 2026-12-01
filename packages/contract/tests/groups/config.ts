@@ -6,7 +6,7 @@ import { DEFAULT_USER_TOKEN, USER_TOKEN } from "../../src/dataset.js";
 import {
   adminJob,
   dashboardPayload,
-  gitlabUser,
+  gitlabAccount,
   issueDetail,
   syncSchedulerStatus,
 } from "../../src/shapes.js";
@@ -43,8 +43,9 @@ export function configuration(): void {
 
     it("stands in for the user's token on reads, so GET /user needs no header", async () => {
       const reply = await get().anon.get("/api/gitlab/user");
-      expectReply(reply, 200, gitlabUser);
+      expectReply(reply, 200, gitlabAccount);
       expect(asObject(reply.json).username).toBe("svc-user");
+      expect(asObject(reply.json).scopes).toEqual(["api"]);
     });
 
     it("lets an explicit X-GitLab-Token header win", async () => {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { DiscoveredProject, Profile, PulseHost } from "../lib/host";
 import { clearGitLabCache } from "../lib/api";
-import type { GitLabUser } from "../lib/types";
+import type { GitLabAccount } from "../lib/types";
 
 const DEFAULT_SYNC_INTERVAL_MINUTES = 5;
 const DEFAULT_GITLAB_URL = "https://gitlab.com";
@@ -26,6 +26,20 @@ function newProfileId(): string {
   return `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+const READ_TOKEN_WARNING = "This token can change GitLab. For a read-only setup, use a read_api token here and enter this one as write token.";
+const WRITE_SCOPE_ERROR = "The write token needs the api scope.";
+const UNKNOWN_SCOPES_NOTE = "GitLab did not report this token's scopes.";
+
+function ScopeInfo({ account }: { account: GitLabAccount }) {
+  return (
+    <p className="settings-hint">
+      {account.scopes === null
+        ? UNKNOWN_SCOPES_NOTE
+        : `Scopes: ${account.scopes.length > 0 ? account.scopes.join(", ") : "none"}`}
+    </p>
+  );
+}
+
 function hostOf(url: string): string {
   try {
     return new URL(url).host;
@@ -46,8 +60,13 @@ export function OnboardingModal({
   const [name, setName] = useState(initial?.name ?? "");
   const [gitlabUrl, setGitlabUrl] = useState(initial?.gitlabUrl ?? DEFAULT_GITLAB_URL);
   const [token, setToken] = useState("");
-  const [user, setUser] = useState<GitLabUser | null>(null);
+  const [user, setUser] = useState<GitLabAccount | null>(null);
   const [validating, setValidating] = useState(false);
+  const [writeToken, setWriteToken] = useState("");
+  const [writeUser, setWriteUser] = useState<GitLabAccount | null>(null);
+  const [validatingWrite, setValidatingWrite] = useState(false);
+  /** What happens to the saved write token: kept, replaced by the typed one, or removed. */
+  const [savedWrite, setSavedWrite] = useState<"keep" | "replace" | "remove">("keep");
   const [search, setSearch] = useState("");
   const [found, setFound] = useState<DiscoveredProject[]>([]);
   const [searching, setSearching] = useState(false);
@@ -67,16 +86,43 @@ export function OnboardingModal({
     return () => opener?.focus();
   }, []);
 
+  /** The inputs as of the latest render, so a slow validation can tell it was overtaken. */
+  const current = useRef({ gitlabUrl, token, writeToken });
+  current.current = { gitlabUrl, token, writeToken };
+
   const validate = async () => {
+    const [url, secret] = [gitlabUrl.trim(), token];
+    const stale = () => current.current.gitlabUrl.trim() !== url || current.current.token !== secret;
     setValidating(true);
     setError(null);
     try {
-      setUser(await host.validateGitLab(gitlabUrl.trim(), token));
+      const account = await host.validateGitLab(url, secret);
+      if (!stale()) setUser(account);
     } catch (err) {
-      setUser(null);
-      setError(err instanceof Error ? err.message : "Could not validate the token");
+      if (!stale()) {
+        setUser(null);
+        setError(err instanceof Error ? err.message : "Could not validate the token");
+      }
     } finally {
       setValidating(false);
+    }
+  };
+
+  const validateWrite = async () => {
+    const [url, secret] = [gitlabUrl.trim(), writeToken];
+    const stale = () => current.current.gitlabUrl.trim() !== url || current.current.writeToken !== secret;
+    setValidatingWrite(true);
+    setError(null);
+    try {
+      const account = await host.validateGitLab(url, secret);
+      if (!stale()) setWriteUser(account);
+    } catch (err) {
+      if (!stale()) {
+        setWriteUser(null);
+        setError(err instanceof Error ? err.message : "Could not validate the write token");
+      }
+    } finally {
+      setValidatingWrite(false);
     }
   };
 
@@ -97,6 +143,10 @@ export function OnboardingModal({
 
   const intervalValue = Number(interval);
   const intervalValid = Number.isInteger(intervalValue) && intervalValue >= 1;
+  const hasSavedWrite = initial?.hasWriteToken === true;
+  const readHasApi = user?.scopes?.includes("api") === true;
+  const writeLacksApi = writeUser !== null && writeUser.scopes !== null && !writeUser.scopes.includes("api");
+  const writeReady = writeToken === "" || (writeUser !== null && !writeLacksApi);
   const canSave =
     !saving &&
     (kind === "remote"
@@ -104,7 +154,8 @@ export function OnboardingModal({
       : gitlabUrl.trim() !== "" &&
         selected.length > 0 &&
         intervalValid &&
-        (token === "" ? editing : user !== null));
+        (token === "" ? editing : user !== null) &&
+        writeReady);
 
   const sameUrl = (a: string, b: string) => a.trim().replace(/\/+$/, "") === b.trim().replace(/\/+$/, "");
   const urlChanged =
@@ -137,7 +188,17 @@ export function OnboardingModal({
     setSaving(true);
     setError(null);
     try {
-      await host.saveProfile(profile, kind === "local" && token ? token : undefined);
+      const readArg = kind === "local" && token ? token : undefined;
+      const writeArg =
+        kind !== "local"
+          ? undefined
+          : writeToken !== ""
+            ? writeToken
+            : savedWrite === "remove"
+              ? null
+              : undefined;
+      if (writeArg === undefined) await host.saveProfile(profile, readArg);
+      else await host.saveProfile(profile, readArg, writeArg);
       clearGitLabCache();
       if (activate) await host.switchProfile(profile.id);
       onSaved(profile);
@@ -230,12 +291,13 @@ export function OnboardingModal({
                 onChange={(e) => {
                   setGitlabUrl(e.target.value);
                   setUser(null);
+                  setWriteUser(null);
                 }}
               />
               {urlChanged && <p className="settings-hint">{urlChangeNotice}</p>}
             </div>
             <div className="settings-field">
-              <label htmlFor="onboarding-token">Personal access token</label>
+              <label htmlFor="onboarding-token">Read token</label>
               <div className="onboarding-row">
                 <input
                   id="onboarding-token"
@@ -258,10 +320,107 @@ export function OnboardingModal({
                   {validating ? "Checking…" : "Validate"}
                 </button>
               </div>
+              <p className="settings-hint">read_api scope: sync and reading</p>
               {user && (
-                <p className="settings-hint" role="status">
-                  Signed in as {user.name} (@{user.username})
-                </p>
+                <>
+                  <p className="settings-hint" role="status">
+                    Signed in as {user.name} (@{user.username})
+                  </p>
+                  <ScopeInfo account={user} />
+                  {readHasApi && <p className="settings-hint">{READ_TOKEN_WARNING}</p>}
+                </>
+              )}
+            </div>
+
+            <div className="settings-field">
+              <label htmlFor="onboarding-write-token">Write token (optional)</label>
+              {hasSavedWrite && savedWrite !== "replace" ? (
+                <div className="onboarding-row">
+                  {savedWrite === "keep" ? (
+                    <>
+                      <span className="settings-hint">A write token is saved.</span>
+                      <button
+                        type="button"
+                        className="pulse-btn-secondary"
+                        onClick={() => setSavedWrite("replace")}
+                      >
+                        Replace
+                      </button>
+                      <button
+                        type="button"
+                        className="pulse-btn-secondary"
+                        onClick={() => setSavedWrite("remove")}
+                      >
+                        Remove
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <span className="settings-hint">
+                        The saved write token is removed when you save.
+                      </span>
+                      <button
+                        type="button"
+                        className="pulse-btn-secondary"
+                        onClick={() => setSavedWrite("keep")}
+                      >
+                        Keep it
+                      </button>
+                    </>
+                  )}
+                </div>
+              ) : (
+                <div className="onboarding-row">
+                  <input
+                    id="onboarding-write-token"
+                    type="password"
+                    className="settings-input"
+                    autoComplete="off"
+                    value={writeToken}
+                    placeholder="glpat-..."
+                    onChange={(e) => {
+                      setWriteToken(e.target.value);
+                      setWriteUser(null);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="pulse-btn-secondary"
+                    disabled={validatingWrite || writeToken === "" || gitlabUrl.trim() === ""}
+                    onClick={() => void validateWrite()}
+                  >
+                    {validatingWrite ? "Checking…" : "Validate write token"}
+                  </button>
+                  {hasSavedWrite && (
+                    <button
+                      type="button"
+                      className="pulse-btn-secondary"
+                      onClick={() => {
+                        setSavedWrite("keep");
+                        setWriteToken("");
+                        setWriteUser(null);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  )}
+                </div>
+              )}
+              <p className="settings-hint">
+                api scope: creating and editing issues. Without it, the read token is used for changes too.
+              </p>
+              {writeUser && (
+                <>
+                  <p className="settings-hint" role="status">
+                    Signed in as {writeUser.name} (@{writeUser.username})
+                  </p>
+                  <ScopeInfo account={writeUser} />
+                  {writeLacksApi && (
+                    <p className="settings-error-text" role="alert">
+                      {WRITE_SCOPE_ERROR}
+                    </p>
+                  )}
+                </>
               )}
             </div>
 

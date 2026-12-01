@@ -7,6 +7,11 @@ export interface GitLabUser {
   web_url: string | null;
 }
 
+/** The account of a token, with the scopes GitLab reports for it (`null` when it does not). */
+export interface GitLabAccount extends GitLabUser {
+  scopes: string[] | null;
+}
+
 /** A project member who can be assigned to an issue. */
 export interface IssueMember extends GitLabUser {
   id: number;

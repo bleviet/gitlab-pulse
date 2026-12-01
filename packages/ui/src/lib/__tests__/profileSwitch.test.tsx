@@ -95,7 +95,7 @@ function fakeHost(): PulseHost {
     switchProfile: async (id) => {
       active = id;
     },
-    validateGitLab: async () => ({ name: "", username: "", avatar_url: null, web_url: null }),
+    validateGitLab: async () => ({ name: "", username: "", avatar_url: null, web_url: null, scopes: null }),
     discoverProjects: async () => [],
     capabilities: {},
   };

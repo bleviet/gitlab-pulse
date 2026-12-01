@@ -1,17 +1,22 @@
 //! GitLab tokens in the OS keychain (Windows Credential Manager, macOS
 //! Keychain, Linux Secret Service) through the `keyring` crate. The service name
-//! is `gitlab-pulse` and the only accepted key shape is `token.<profileId>`, so
-//! the WebView cannot read other entries.
+//! is `gitlab-pulse` and the only accepted key shapes are `token.<profileId>`
+//! (read token) and `writeToken.<profileId>` (write token), so the WebView
+//! cannot read other entries.
 
 use crate::fsutil::is_valid_id;
 
 const SERVICE: &str = "gitlab-pulse";
-const KEY_PREFIX: &str = "token.";
+const KEY_PREFIXES: [&str; 2] = ["token.", "writeToken."];
 
 pub fn validate_key(key: &str) -> Result<(), String> {
-    match key.strip_prefix(KEY_PREFIX) {
-        Some(id) if is_valid_id(id) => Ok(()),
-        _ => Err(format!("Invalid secret key: {key}")),
+    let valid = KEY_PREFIXES
+        .iter()
+        .any(|prefix| key.strip_prefix(*prefix).is_some_and(is_valid_id));
+    if valid {
+        Ok(())
+    } else {
+        Err(format!("Invalid secret key: {key}"))
     }
 }
 
@@ -49,7 +54,11 @@ mod tests {
     #[test]
     fn accepts_only_token_keys_of_a_profile_id() {
         assert!(validate_key("token.work-1").is_ok());
-        for bad in ["", "token.", "token", "token.a/b", "token..x", "other.work", "token.a b", "Token.a"] {
+        assert!(validate_key("writeToken.work-1").is_ok());
+        for bad in [
+            "", "token.", "token", "token.a/b", "token..x", "other.work", "token.a b", "Token.a",
+            "writeToken.", "writeToken.a/b", "writetoken.a",
+        ] {
             assert!(validate_key(bad).is_err(), "{bad:?}");
         }
     }

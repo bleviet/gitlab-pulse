@@ -10,7 +10,9 @@ loading older activity, and understanding why a change is refused or shortened.
 ## What you need
 
 - A GitLab personal access token with the `api` scope. In the drawer, enter it
-  under **Connect GitLab account**. Without a token, the drawer is read-only.
+  under **Connect GitLab account**. Without a token, the drawer is read-only. In
+  a Local profile in VS Code or the desktop app, you can instead save it as the
+  profile's write token (see [Manage profiles](manage-profiles.md#read-token-and-write-token)).
   See [Security in plain words](../explanation/security-in-plain-words.md).
 - Edit rights in the project. GitLab decides what your token may change. If it
   refuses, Pulse shows `GitLab denied this action for your account.`

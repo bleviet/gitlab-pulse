@@ -4,7 +4,7 @@ import type {
   CreatedIssue,
   DashboardPayload,
   EpicSuggestions,
-  GitLabUser,
+  GitLabAccount,
   IssueDetail,
   IssueEditState,
   IssueLabel,
@@ -172,7 +172,7 @@ export function previewRuleImport(
   return activeTransport.previewRuleImport(name, text, signal);
 }
 
-export function fetchGitLabUser(token?: string | null): Promise<GitLabUser> {
+export function fetchGitLabUser(token?: string | null): Promise<GitLabAccount> {
   return memoized(JSON.stringify(["user", token ?? null]), 0, () => activeTransport.fetchGitLabUser(token));
 }
 

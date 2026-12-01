@@ -145,8 +145,9 @@ Under the app data directory (`%APPDATA%\io.github.bleviet.gitlab-pulse`,
 | `profiles/<id>/pulse.db` | The Local profile's SQLite database (WAL). |
 | `profiles/<id>/rules/` | The profile's rule files; `.history/` holds snapshots. |
 
-Tokens are in the OS keychain: service `gitlab-pulse`, key `token.<profileId>`.
-Deleting a profile removes its directory and keychain entry; changing a Local
+Tokens are in the OS keychain: service `gitlab-pulse`, key `token.<profileId>` (read
+token) and `writeToken.<profileId>` (optional write token).
+Deleting a profile removes its directory and keychain entries; changing a Local
 profile's GitLab URL does the same for its data, because stored issues belong to
 the old instance.
 
@@ -199,7 +200,8 @@ the target; `list` returns `*.yaml` files including symlinks to files;
 `history` returns `.history/<stem>-<stamp>.yaml`, newest first. The template
 rules are read through the same code from the bundled resource directory.
 
-`secret_get`/`secret_set`/`secret_delete` accept only `token.<profileId>` keys.
+`secret_get`/`secret_set`/`secret_delete` accept only `token.<profileId>` and
+`writeToken.<profileId>` keys.
 Symlinks: `list` and `read` follow a symlink to a regular file, so a rule file
 may be linked into a profile's `rules/` directory from elsewhere. A save then
 replaces the link itself with a regular file (the rename does not write through

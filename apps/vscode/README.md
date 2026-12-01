@@ -39,13 +39,18 @@ Open the dashboard (`GitLab Pulse: Open Dashboard`). With no profile yet, the
 onboarding dialog asks for either a GitLab URL and PAT (Local) or a server URL
 (Remote). The PAT is validated with `GET /api/v4/user`, projects are picked from
 `GET /api/v4/projects?membership=true`, and the first sync starts at once.
-The `api` scope is needed to post comments and edit labels; `read_api` is enough
-to read.
+A Local profile takes two tokens. The read token (`read_api` scope) is used for
+sync and reading. The optional write token (`api` scope) is used for creating
+and editing issues; without it the read token is used for changes too, and
+GitLab refuses them when that token only has `read_api`. Pulse reads each token's
+scopes from `GET /api/v4/personal_access_tokens/self` when you validate it, and
+shows them in the dialog.
 
 ## Where data lives
 
 Profiles are listed in the extension's `globalState`; they never contain a token.
-Tokens are in VS Code `SecretStorage` under `gitlabPulse.token.<profile id>`.
+Tokens are in VS Code `SecretStorage` under `gitlabPulse.token.<profile id>` (read
+token) and `gitlabPulse.writeToken.<profile id>` (write token).
 Each Local profile has its own directory under the extension's global storage:
 
 ```text
@@ -67,8 +72,9 @@ its stored issues and rules, because they belong to the previous GitLab instance
   always counts as authenticated and can edit its rules.
 - Drawer calls (user, issue detail, uploads, labels, comments, label edits,
   project sync) carry the token the dashboard holds in its connect dialog, as in
-  the browser build. When that is empty, the profile's PAT is used, so the drawer
-  works without a separate token. The token is passed as an argument, never
+  the browser build. When that is empty, the profile's write token is used for
+  changes (the read token when there is no write token) and the read token for
+  reading, so the drawer works without a separate token. The token is passed as an argument, never
   logged, and never written to the profile.
 - Sync runs on activation when the data is older than 2 minutes, every
   `syncIntervalMinutes` (default 5, 0 turns it off), and when the window gains

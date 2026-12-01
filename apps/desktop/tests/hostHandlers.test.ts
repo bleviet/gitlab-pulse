@@ -49,6 +49,33 @@ describe("profile storage", () => {
     expect(await store.token("work-1")).toBe("glpat-secret");
   });
 
+  it("stores the write token under its own key, and keeps, replaces or deletes it", async () => {
+    const store = await load();
+    await store.save(LOCAL, "read", "write");
+    expect([...rust.secrets].sort()).toEqual([
+      ["token.work-1", "read"],
+      ["writeToken.work-1", "write"],
+    ]);
+    expect(rust.profilesFile).not.toContain("write");
+
+    await store.save(LOCAL);
+    await store.save(LOCAL, undefined, undefined);
+    expect(await store.writeToken("work-1")).toBe("write");
+    await store.save(LOCAL, undefined, "write-2");
+    expect(await store.writeToken("work-1")).toBe("write-2");
+    expect(await store.token("work-1")).toBe("read");
+    await store.save(LOCAL, undefined, null);
+    expect(await store.writeToken("work-1")).toBeNull();
+    expect(await store.token("work-1")).toBe("read");
+  });
+
+  it("deleting a profile deletes both secrets", async () => {
+    const store = await load();
+    await store.save(LOCAL, "read", "write");
+    await store.delete("work-1");
+    expect([...rust.secrets]).toEqual([]);
+  });
+
   it("reads the saved file back on the next start", async () => {
     const first = await load();
     await first.save(LOCAL, "t");
@@ -198,10 +225,28 @@ describe("host handlers", () => {
       username: "ada",
       avatar_url: "https://a/x.png",
       web_url: "https://g/ada",
+      scopes: null,
     });
     expect(fetch).toHaveBeenCalledWith("https://gitlab.example.com/api/v4/user", {
       headers: { "PRIVATE-TOKEN": "pat", Accept: "application/json" },
     });
+    expect(fetch).toHaveBeenCalledWith("https://gitlab.example.com/api/v4/personal_access_tokens/self", {
+      headers: { "PRIVATE-TOKEN": "pat", Accept: "application/json" },
+    });
+  });
+
+  it("lists a Local profile with a saved write token, and the host saves, keeps and removes it", async () => {
+    const { host, store } = await setup();
+    await host.saveProfile(LOCAL, "read", "write");
+    expect(await store.writeToken("work-1")).toBe("write");
+    expect(await host.listProfiles()).toEqual([expect.objectContaining({ id: "work-1", hasWriteToken: true })]);
+    expect(rust.profilesFile).not.toContain("hasWriteToken");
+
+    await host.saveProfile({ ...LOCAL, name: "Renamed" });
+    expect(await store.writeToken("work-1")).toBe("write");
+    await host.saveProfile(LOCAL, undefined, null);
+    expect(await store.writeToken("work-1")).toBeNull();
+    expect((await host.listProfiles())[0]).not.toHaveProperty("hasWriteToken");
   });
 
   it("maps GitLab failures to statuses and messages", async () => {
@@ -247,6 +292,7 @@ describe("host handlers", () => {
       status: 422,
     });
     await expect(host.saveProfile("x" as unknown as Profile)).rejects.toMatchObject({ status: 422 });
+    await expect(host.saveProfile(LOCAL, "t", 5 as unknown as string)).rejects.toMatchObject({ status: 422 });
     expect(fetch).not.toHaveBeenCalled();
   });
 

@@ -38,13 +38,21 @@ export function createHostHandlers({
   saveTextFile,
 }: HostHandlerDeps): PulseHostHandlers {
   return {
-    listProfiles: async () => store.list(),
+    listProfiles: async () =>
+      Promise.all(
+        store.list().map(async (profile) =>
+          profile.kind === "local" && (await store.writeToken(profile.id)) !== null
+            ? { ...profile, hasWriteToken: true }
+            : profile,
+        ),
+      ),
 
-    saveProfile: async (profile, token) => {
+    saveProfile: async (profile, token, writeToken) => {
       const given = profileArg(profile);
       const secret = checks.optionalToken(token);
+      const writeSecret = writeToken === undefined ? undefined : checks.optionalToken(writeToken, "The write token");
       if (store.changesInstance(given)) await manager.release(given.id);
-      const saved = await store.save(given, secret);
+      const saved = await store.save(given, secret, writeSecret);
       if (store.activeId() === saved.id) await manager.reload();
     },
 

@@ -82,7 +82,25 @@ describe("GET /api/gitlab/user and writes", () => {
     h = await makeHarness();
     const res = await h.request("/api/gitlab/user", { headers: { [TOKEN]: "pat" } });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ name: "Root", username: "root", avatar_url: null, web_url: null });
+    expect(await res.json()).toEqual({ name: "Root", username: "root", avatar_url: null, web_url: null, scopes: null });
+  });
+
+  it("adds the scopes GitLab reports for the token, null when it reports none", async () => {
+    h = await makeHarness();
+    const base = h.gitlab.override;
+    h.gitlab.override = (request) =>
+      request.path === "/api/v4/personal_access_tokens/self"
+        ? Response.json({ scopes: ["read_api"] })
+        : base?.(request);
+    const known = await h.request("/api/gitlab/user", { headers: { [TOKEN]: "pat" } });
+    expect(await known.json()).toMatchObject({ username: "root", scopes: ["read_api"] });
+
+    h.gitlab.override = (request) =>
+      request.path === "/api/v4/personal_access_tokens/self"
+        ? Response.json({ message: "404 Not Found" }, { status: 404 })
+        : base?.(request);
+    const unknown = await h.request("/api/gitlab/user", { headers: { [TOKEN]: "pat" } });
+    expect(await unknown.json()).toMatchObject({ scopes: null });
   });
 
   it("requires a user token even when a server token exists", async () => {

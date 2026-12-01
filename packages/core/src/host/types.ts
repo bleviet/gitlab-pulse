@@ -16,7 +16,7 @@ import type {
   CreatedIssue,
   EpicSuggestions,
   Expected,
-  GitLabUser,
+  GitLabAccount,
   IssueDetail,
   IssueEditState,
   IssueLabel,
@@ -114,7 +114,7 @@ export interface TransportHandlers {
   saveRuleText(name: string, revision: string, text: string): Promise<RuleSaveResult>;
   importRuleText(name: string, text: string): Promise<RuleSaveResult>;
   previewRuleImport(name: string, text: string): Promise<RulePreviewResult>;
-  fetchGitLabUser(userToken?: string | null): Promise<GitLabUser>;
+  fetchGitLabUser(userToken?: string | null): Promise<GitLabAccount>;
   fetchIssueDetail(
     projectId: number,
     iid: number,

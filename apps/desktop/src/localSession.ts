@@ -36,8 +36,10 @@ export interface ClosableDriver extends SqlDriver {
 
 export interface LocalSessionOptions {
   profile: Profile;
-  /** The PAT; without one the profile shows stored data but never syncs. */
+  /** The read PAT; without one the profile shows stored data but never syncs. */
   token: string | null;
+  /** The write PAT for issue edits; null uses the read token for edits too. The engine never sees it. */
+  writeToken: string | null;
   driver: ClosableDriver;
   ruleFiles: RuleFileStore;
   /** The shipped template rules. */
@@ -66,9 +68,10 @@ export class LocalSession implements Session {
     private readonly engine: PulseEngine,
     private readonly driver: ClosableDriver,
     private readonly token: string | null,
+    writeToken: string | null,
     private readonly log: (message: string) => void,
   ) {
-    this.handlers = createLocalHandlers(engine, { token });
+    this.handlers = createLocalHandlers(engine, { token, writeToken });
     this.unsubscribeEngine = engine.subscribe((event) => this.forward(event));
   }
 
@@ -86,7 +89,7 @@ export class LocalSession implements Session {
         reconcileIntervalMs: RECONCILE_INTERVAL_MS,
       });
       await engine.init();
-      const session = new LocalSession(profile, engine, driver, options.token, options.log);
+      const session = new LocalSession(profile, engine, driver, options.token, options.writeToken, options.log);
       void session.startBackground();
       return session;
     } catch (error) {

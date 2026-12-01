@@ -16,24 +16,32 @@ you in GitLab. It has a scope, which limits what it can do:
 
 Pulse uses the two for different jobs:
 
-- **Syncing** needs only `read_api`. The server's `GITLAB_TOKEN`, and the token of
-  a Local profile, are only used to read when they sync. Pulse's sync code never
-  writes to GitLab.
+- **Syncing** needs only `read_api`. The server's `GITLAB_TOKEN`, and the read
+  token of a Local profile, are only used to read when they sync. Pulse's sync
+  code never writes to GitLab.
 - **Comments and changes to labels, assignees, milestone and description** from
   the issue drawer need `api`.
   - On the server, and in a Remote profile, each person connects their own token
     in the drawer, so GitLab shows the change as made by that person.
-  - In a Local profile, the drawer uses the token you typed into the drawer. If
-    you did not, it uses the profile's own token. Writes then work only if that
-    token has the `api` scope. With a `read_api` token, GitLab refuses the write.
+  - A Local profile can hold two tokens: a read token and an optional write
+    token. The drawer uses the token you typed into the drawer. If you did not,
+    changes use the profile's write token, and reads use its read token. Without
+    a write token, the read token is used for changes too, and GitLab refuses
+    them when it only has `read_api`.
+  - The recommended setup for a Local profile is a `read_api` read token and a
+    separate `api` write token. Then syncing and reading never run with a token
+    that can change GitLab. Pulse reads each token's scopes when you enter it,
+    warns when the read token has `api`, and refuses a write token without `api`.
+    Some GitLab versions and token types do not report their scopes. Pulse then
+    says so and accepts the token.
 
 ## Where tokens are kept
 
 | Variant | Where the sync token lives |
 |---|---|
 | Server | In the server's environment (`GITLAB_TOKEN`). Whoever can read that environment or the `.env` file can read the token. |
-| VS Code | In VS Code's secret storage. Not in the profile list, not in the database, not in logs. |
-| Desktop | In the operating system keychain: Windows Credential Manager, macOS Keychain, or the Linux Secret Service. If the keychain does not work, the app shows an error. It does not write the token to a file instead. |
+| VS Code | In VS Code's secret storage, the read token and the optional write token under separate keys. Not in the profile list, not in the database, not in logs. |
+| Desktop | In the operating system keychain (one entry per token): Windows Credential Manager, macOS Keychain, or the Linux Secret Service. If the keychain does not work, the app shows an error. It does not write the token to a file instead. |
 
 The drawer token (the one with `api` scope) is kept in the browser or webview,
 in `localStorage` under the key `pulse_gitlab_token`. It stays on that machine.

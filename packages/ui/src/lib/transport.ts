@@ -3,7 +3,7 @@ import type {
   AdminStatusResponse,
   CreatedIssue,
   DashboardPayload,
-  GitLabUser,
+  GitLabAccount,
   IssueConflict,
   IssueDetail,
   IssueEditState,
@@ -124,7 +124,7 @@ export interface PulseTransport {
     text: string,
     signal?: AbortSignal,
   ): Promise<RulePreviewResponse>;
-  fetchGitLabUser(token?: string | null): Promise<GitLabUser>;
+  fetchGitLabUser(token?: string | null): Promise<GitLabAccount>;
   fetchIssueDetail(projectId: number, iid: number, signal?: AbortSignal): Promise<IssueDetail>;
   fetchIssueUpload(
     projectId: number,
@@ -402,8 +402,8 @@ export class HttpTransport implements PulseTransport {
     });
   }
 
-  fetchGitLabUser(token?: string | null): Promise<GitLabUser> {
-    return this.request<GitLabUser>("/api/gitlab/user", {
+  fetchGitLabUser(token?: string | null): Promise<GitLabAccount> {
+    return this.request<GitLabAccount>("/api/gitlab/user", {
       headers: token ? gitLabHeaders(token) : {},
     });
   }

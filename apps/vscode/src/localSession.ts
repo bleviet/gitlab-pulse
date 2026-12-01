@@ -79,8 +79,10 @@ export async function openNodeSqlite(path: string): Promise<ClosableDriver> {
 
 export interface LocalSessionOptions {
   profile: Profile;
-  /** The PAT; without one the profile shows stored data but never syncs. */
+  /** The read PAT; without one the profile shows stored data but never syncs. */
   token: string | null;
+  /** The write PAT for issue edits; null uses the read token for edits too. The engine never sees it. */
+  writeToken: string | null;
   paths: ProfilePaths;
   /** Directory holding the shipped template rules (`default.yaml`). */
   templateDir: string;
@@ -108,9 +110,10 @@ export class LocalSession implements Session {
     private readonly driver: ClosableDriver,
     private readonly lock: SchedulerLock,
     private readonly token: string | null,
+    writeToken: string | null,
     private readonly log: (message: string) => void,
   ) {
-    this.handlers = createLocalHandlers(engine, { token });
+    this.handlers = createLocalHandlers(engine, { token, writeToken });
     this.unsubscribeEngine = engine.subscribe((event) => this.forward(event));
   }
 
@@ -135,6 +138,7 @@ export class LocalSession implements Session {
         driver,
         options.lock ?? new SchedulerLock(paths.lock),
         options.token,
+        options.writeToken,
         options.log,
       );
       void session.startBackground();
