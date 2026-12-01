@@ -1546,3 +1546,27 @@ describe("comment box", () => {
     expect(fetchMock.mock.calls.some(([url]) => String(url) === `${P}/sync`)).toBe(true);
   });
 });
+
+describe("editor focus", () => {
+  const routes = {
+    [USER]: () => json(ME),
+    [DETAIL]: () => json(makeDetail()),
+    [EDIT_ROUTE]: () => json(EDIT),
+    [`GET ${P}/labels`]: () => json([]),
+    [`GET ${P}/members?query=`]: () => json([ADA]),
+    [`GET ${P}/milestones`]: () => json([]),
+  };
+
+  it.each([
+    [/edit labels/i, "Filter labels"],
+    [/edit assignees/i, "Search project members"],
+    [/edit milestone/i, "Milestone"],
+    [/edit due date/i, "Due date"],
+  ])("puts the cursor in the first field after %s", async (button, field) => {
+    mockFetch(routes);
+    renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: button }));
+    await waitFor(() => expect(screen.getByLabelText(field)).toHaveFocus());
+  });
+});

@@ -1604,6 +1604,7 @@ function LabelPicker({ current, projectId, onApply, onCancel }: LabelPickerProps
         className="issue-drawer-input"
         placeholder="Filter labels"
         aria-label="Filter labels"
+        autoFocus
         value={filter}
         onChange={(e) => setFilter(e.target.value)}
       />

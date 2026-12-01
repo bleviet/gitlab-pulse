@@ -85,6 +85,8 @@ interface ReferenceTextareaProps {
   onSubmitShortcut?: () => void;
   /** Reaches the textarea from outside, for the formatting toolbar. */
   textareaRef?: RefObject<HTMLTextAreaElement | null>;
+  /** Puts the cursor in the field when it appears, for an editor the user just opened. */
+  autoFocus?: boolean;
 }
 
 /** GitLab puts "Draft: " in the title of a draft merge request; the marker is shown even when an old GitLab does not. */
@@ -113,6 +115,7 @@ export function ReferenceTextarea({
   issues,
   onSubmitShortcut,
   textareaRef: sharedRef,
+  autoFocus,
 }: ReferenceTextareaProps) {
   const listId = useId();
   const ownRef = useRef<HTMLTextAreaElement>(null);
@@ -378,6 +381,7 @@ export function ReferenceTextarea({
     <div className="reference-suggest-wrap">
       <textarea
         ref={textareaRef}
+        autoFocus={autoFocus}
         className={className}
         rows={rows}
         aria-label={ariaLabel}

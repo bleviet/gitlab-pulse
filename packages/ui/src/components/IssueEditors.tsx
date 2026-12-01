@@ -243,6 +243,7 @@ export function AssigneePicker({ projectId, current, onApply, onUseTheirs, onCan
         className="issue-drawer-input"
         placeholder="Search project members"
         aria-label="Search project members"
+        autoFocus
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />
@@ -318,6 +319,13 @@ export function MilestonePicker({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selected, setSelected] = useState<number | null>(currentId);
   const [started] = useState(currentId);
+  const selectRef = useRef<HTMLSelectElement>(null);
+  const loading = milestones === null && !loadError;
+
+  // The select is disabled while the milestones load, so it takes the focus once they are there.
+  useEffect(() => {
+    if (!loading) selectRef.current?.focus();
+  }, [loading]);
   const { busy, error, conflict, save, applyAnyway } = useConflictSave({
     started,
     apply: onApply,
@@ -356,9 +364,10 @@ export function MilestonePicker({
       )}
       <select
         className="issue-drawer-input"
+        ref={selectRef}
         aria-label="Milestone"
         value={selected === null ? "" : String(selected)}
-        disabled={milestones === null && !loadError}
+        disabled={loading}
         onChange={(e) => setSelected(e.target.value === "" ? null : Number(e.target.value))}
       >
         <option value="">No milestone</option>
@@ -442,6 +451,7 @@ function ValueEditor<E>({
         {...inputProps}
         className="issue-drawer-input"
         aria-label={label}
+        autoFocus
         value={text}
         disabled={busy}
         onChange={(e) => setText(e.target.value)}
@@ -658,6 +668,7 @@ function IssuePicker({ label, candidates, projectId, selected, onSelect, disable
         className="issue-drawer-input"
         placeholder="Search by #number or title"
         aria-label={label}
+        autoFocus
         aria-autocomplete="list"
         aria-expanded={showList}
         aria-controls={showList ? listId : undefined}
@@ -848,6 +859,7 @@ export function AddChildForm({ projectId, candidates, onAdd, onCreate, onClose }
           className="issue-drawer-input"
           placeholder="Task title"
           aria-label="Task title"
+          autoFocus
           maxLength={MAX_TITLE_LENGTH}
           value={title}
           disabled={busy}
@@ -917,6 +929,8 @@ interface MarkdownFieldProps {
   /** Renders GitLab's HTML for the preview tab, so it goes through the same sanitizing as the description. */
   renderPreview: (html: string) => ReactNode;
   onSubmitShortcut?: () => void;
+  /** Puts the cursor in the textarea when the field appears. */
+  autoFocus?: boolean;
 }
 
 /** A Markdown textarea with GitLab reference suggestions and an Edit/Preview switch rendered by GitLab. */
@@ -931,6 +945,7 @@ export function MarkdownField({
   issues,
   renderPreview,
   onSubmitShortcut,
+  autoFocus,
 }: MarkdownFieldProps) {
   const [mode, setMode] = useState<"edit" | "preview">("edit");
   const [preview, setPreview] = useState<PreviewState>({ status: "idle" });
@@ -984,6 +999,7 @@ export function MarkdownField({
           projectId={projectId}
           issues={issues}
           onSubmitShortcut={onSubmitShortcut}
+          autoFocus={autoFocus}
         />
       ) : (
         <div className="issue-description-preview" aria-label={`${label} preview`}>
@@ -1049,6 +1065,7 @@ export function NoteForm({
   return (
     <div className="issue-edit-panel issue-note-form">
       <MarkdownField
+        autoFocus
         label={label}
         placeholder={placeholder}
         rows={3}
@@ -1173,6 +1190,7 @@ export function DescriptionEditor({
         label="Description"
         placeholder="Write in Markdown"
         rows={10}
+        autoFocus
         className="issue-drawer-input issue-description-input"
         value={draft}
         onChange={setDraft}
