@@ -3,7 +3,7 @@ import * as vscode from "vscode";
 import type { MockGitLab } from "../../../../packages/contract/src/mockGitLab";
 import type { PulseTestApi } from "../../src/extension";
 
-export const EXTENSION_ID = "bleviet.gitlab-pulse";
+export const EXTENSION_ID = "bahonavi.gitlab-pulse";
 
 /** What the test groups share: the extension's test API and the editor's isolated directories. */
 export interface Context {

@@ -3,7 +3,7 @@
   "displayName": "GitLab Pulse",
   "description": "GitLab issue analytics in VS Code: local SQLite sync or a GitLab Pulse server, with a status bar freshness indicator and an issue tree.",
   "version": "2026.4.0",
-  "publisher": "bleviet",
+  "publisher": "bahonavi",
   "license": "MIT",
   "private": true,
   "type": "module",

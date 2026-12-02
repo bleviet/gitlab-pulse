@@ -29,7 +29,7 @@ import { build } from "esbuild";
 
 /** The oldest VS Code the extension supports (`engines.vscode` in package.json). */
 const PINNED_VSCODE_VERSION = "1.101.2";
-const EXTENSION_ID = "bleviet.gitlab-pulse";
+const EXTENSION_ID = "bahonavi.gitlab-pulse";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");

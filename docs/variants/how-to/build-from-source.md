@@ -135,6 +135,8 @@ To prepare a release:
 ```bash
 node scripts/version.mjs set 2026.02     # updates every package.json, the lock files,
                                          # tauri.conf.json, Cargo.toml, ...
+$EDITOR docs/releases/v2026.02.md        # release notes: New, Faster, Fixed
+git add docs/releases/v2026.02.md
 git commit -am "chore: release v2026.02"
 git tag v2026.02
 git push origin v2026.02
@@ -145,7 +147,8 @@ agree; CI runs it first and fails on a mismatch.
 
 Pushing the tag starts `.github/workflows/release.yml`. It checks the version,
 runs the type check and the tests, creates one draft GitHub release named after
-the tag, and attaches:
+the tag with `docs/releases/<tag>.md` as its notes (the run fails when that
+file is missing), and attaches:
 
 - Windows: an NSIS `.exe` and an `.msi`.
 - macOS: a `.dmg` for Apple silicon (M1 or later). There is no Intel build.

@@ -38,15 +38,15 @@ folder:
 
 `scheduler.lock` says which VS Code window runs the automatic sync.
 
-The extension id is `bleviet.gitlab-pulse`. The global storage folder is the
+The extension id is `bahonavi.gitlab-pulse`. The global storage folder is the
 usual VS Code location for that id. We did not check these paths on each
 system, so treat them as the expected ones:
 
 | System | Expected `<globalStorage>` |
 |---|---|
-| Linux | `~/.config/Code/User/globalStorage/bleviet.gitlab-pulse` |
-| macOS | `~/Library/Application Support/Code/User/globalStorage/bleviet.gitlab-pulse` |
-| Windows | `%APPDATA%\Code\User\globalStorage\bleviet.gitlab-pulse` |
+| Linux | `~/.config/Code/User/globalStorage/bahonavi.gitlab-pulse` |
+| macOS | `~/Library/Application Support/Code/User/globalStorage/bahonavi.gitlab-pulse` |
+| Windows | `%APPDATA%\Code\User\globalStorage\bahonavi.gitlab-pulse` |
 
 Other editors use their own folder name instead of `Code`. In an SSH, WSL or
 dev container window, the extension runs on the remote machine, so the folder is

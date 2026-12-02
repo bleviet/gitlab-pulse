@@ -4,6 +4,9 @@ name: Release
 # v2026.01) after `node scripts/version.mjs set 2026.01` has updated every
 # version file; the check job fails when the tag and the files disagree.
 #
+# The release notes are docs/releases/<tag>.md; a release (not a dry run) fails
+# in the check job when that file is missing.
+#
 # Result: one draft GitHub release named after the tag, with the desktop
 # installers (Windows .msi and NSIS .exe, macOS Apple silicon .dmg, Linux
 # .AppImage and .deb) and the VS Code extension .vsix. The server is released
@@ -79,6 +82,10 @@ jobs:
             dry_run="false"
           fi
           node scripts/version.mjs check "${tag}"
+          if [ "${dry_run}" != "true" ] && [ ! -s "docs/releases/${tag}.md" ]; then
+            echo "Release notes docs/releases/${tag}.md are missing or empty." >&2
+            exit 1
+          fi
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
           echo "dry_run=${dry_run}" >> "$GITHUB_OUTPUT"
 
@@ -100,6 +107,10 @@ jobs:
       DRY_RUN: ${{ needs.check.outputs.dry_run }}
       GH_TOKEN: ${{ github.token }}
     steps:
+      - uses: actions/checkout@v4
+
+      # An existing release for the tag (a re-run) gets the notes again, so a
+      # corrected notes file replaces the old text.
       - id: release
         run: |
           if [ "${DRY_RUN}" = "true" ]; then
@@ -107,6 +118,7 @@ jobs:
             echo "id=" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          notes="docs/releases/${TAG}.md"
           id="$(gh api "repos/${GITHUB_REPOSITORY}/releases" --paginate \
             --jq ".[] | select(.tag_name == \"${TAG}\") | .id" | head -n 1)"
           if [ -z "${id}" ]; then
@@ -114,8 +126,10 @@ jobs:
               -f tag_name="${TAG}" \
               -f target_commitish="${GITHUB_SHA}" \
               -f name="${TAG}" \
-              -f body="See the assets below: desktop installers for Windows, macOS and Linux, and the VS Code extension (.vsix)." \
+              -F body=@"${notes}" \
               -F draft=true --jq .id)"
+          else
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${id}" -F body=@"${notes}" --silent
           fi
           echo "id=${id}" >> "$GITHUB_OUTPUT"
 
