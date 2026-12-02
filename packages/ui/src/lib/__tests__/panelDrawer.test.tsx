@@ -165,27 +165,11 @@ describe("panels and the drawer", () => {
     expect(document.querySelector("[data-panel-cursor]")).toBeNull();
   });
 
-  it("leaves the panel with Escape while a preview is open, and the second Escape closes the preview", async () => {
-    await renderApp();
-    const ids = rowIds();
-    press("j");
-    press(" ");
-    expect(drawerTitle()).toBe(`Issue ${ids[0]}`);
-    press("2");
-    expect(focusedPanel()).toBe("mix");
-    press("Escape", {}, document.activeElement as Element);
-    expect(focusedPanel()).toBeNull();
-    expect(drawerTitle()).toBe(`Issue ${ids[0]}`);
-    press("Escape");
-    expect(drawerTitle()).toBeNull();
-    expect(cursor()).toBe(ids[0]);
-  });
-
   it.each([
     ["j Space Enter Escape Space", ["j", " ", "Enter", "Escape", " "]],
     ["j Enter Escape Space", ["j", "Enter", "Escape", " "]],
     ["j Space Space Space", ["j", " ", " ", " "]],
-  ])("previews again after the drawer closed: %s", async (_name, keys) => {
+  ])("opens again after the drawer closed: %s", async (_name, keys) => {
     await renderApp();
     const ids = rowIds();
     for (const key of keys) {
@@ -216,7 +200,7 @@ describe("panels and the drawer", () => {
     expect(drawerTitle()).toBe(`Issue ${ids[0]}`);
   });
 
-  it("closes a preview with Escape from the list and keeps the cursor", async () => {
+  it("closes a drawer opened with Space by Escape and keeps the cursor", async () => {
     await renderApp();
     const ids = rowIds();
     type("jj");

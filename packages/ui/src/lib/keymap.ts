@@ -53,7 +53,6 @@ export type CommandId =
   | "column.next"
   | "cursor.clear"
   | "issue.open"
-  | "issue.preview"
   | "issue.new"
   | "standup.markOpened"
   | "standup.toggle"
@@ -84,7 +83,7 @@ export type CommandId =
 /**
  * `drawer` while the keyboard works in the open issue drawer, `zone` while it works inside one
  * section of the drawer (entered with a number key), `panel` while a chart panel has focus,
- * `list` otherwise (also while the drawer only previews the issue under the list cursor).
+ * `list` otherwise.
  */
 export type KeyContext = "list" | "drawer" | "zone" | "panel";
 
@@ -151,8 +150,7 @@ export const BINDINGS: readonly Binding[] = [
   { id: "filter.removeLast", keys: [["x"]], group: "Search & filters", label: "Remove the last filter (not the scope)" },
   { id: "filter.clearAll", keys: [["X"]], group: "Search & filters", label: "Clear all filters (keeps the scope)" },
 
-  { id: "issue.open", keys: [["Enter"], ["o"]], when: "list", group: "Issue", label: "Open the issue" },
-  { id: "issue.preview", keys: [["Space"]], when: "list", group: "Issue", label: "Preview the issue (again to close)" },
+  { id: "issue.open", keys: [["Enter"], ["o"], ["Space"]], when: "list", group: "Issue", label: "Open the issue" },
   { id: "drawer.close", keys: [["Space"]], when: "drawer", group: "Issue", label: "Close the issue" },
   { id: "edit.assignees", keys: [["a"]], when: ["drawer", "zone"], group: "Issue", label: "Edit assignees" },
   { id: "edit.labels", keys: [["l"]], when: ["drawer", "zone"], group: "Issue", label: "Edit labels" },

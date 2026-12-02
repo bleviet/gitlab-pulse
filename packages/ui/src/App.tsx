@@ -126,7 +126,6 @@ export function App() {
   const [facets, setFacets] = useState<IssueFacets>(initialUrl.facets);
   const [activeChart, setActiveChart] = useState<ActiveChartId>(null);
   const [openIssueId, setOpenIssueId] = useState<number | null>(initialUrl.issueId);
-  const [previewing, setPreviewing] = useState(false);
   const [panelActive, setPanelActive] = useState(false);
   const [issueTrail, setIssueTrail] = useState<number[]>([]);
   // The issues Back came from, newest last; opening another issue from the drawer clears it.
@@ -455,14 +454,6 @@ export function App() {
   const handleShowIssue = useCallback((issueId: number) => {
     setIssueTrail([]);
     setForwardTrail([]);
-    setPreviewing(false);
-    setOpenIssueId(issueId);
-  }, []);
-  // The drawer follows the list cursor while the keyboard stays in the list.
-  const handlePreviewIssue = useCallback((issueId: number | null) => {
-    setIssueTrail([]);
-    setForwardTrail([]);
-    setPreviewing(issueId !== null);
     setOpenIssueId(issueId);
   }, []);
   const handleReloadData = useCallback(() => void loadData(true), [loadData]);
@@ -539,7 +530,6 @@ export function App() {
     if (openIssueId === null) {
       setIssueTrail([]);
       setForwardTrail([]);
-      setPreviewing(false);
     }
   }, [openIssueId]);
 
@@ -562,7 +552,6 @@ export function App() {
   // Opened from inside the drawer: remember the issue it replaces, so Back can return to it.
   const handleShowRelatedIssue = (issueId: number) => {
     if (openIssueId === null || issueId === openIssueId) return;
-    setPreviewing(false);
     setIssueTrail((trail) => [...trail, openIssueId].slice(-MAX_ISSUE_TRAIL));
     setForwardTrail([]);
     setOpenIssueId(issueId);
@@ -570,7 +559,6 @@ export function App() {
 
   const handleBackIssue = () => {
     if (!previousIssue || openIssueId === null) return;
-    setPreviewing(false);
     setIssueTrail((trail) => trail.slice(0, trail.lastIndexOf(previousIssue.id)));
     setForwardTrail((trail) => [...trail, openIssueId].slice(-MAX_ISSUE_TRAIL));
     setOpenIssueId(previousIssue.id);
@@ -578,14 +566,13 @@ export function App() {
 
   const handleForwardIssue = () => {
     if (!nextIssue || openIssueId === null) return;
-    setPreviewing(false);
     setForwardTrail((trail) => trail.slice(0, trail.lastIndexOf(nextIssue.id)));
     setIssueTrail((trail) => [...trail, openIssueId].slice(-MAX_ISSUE_TRAIL));
     setOpenIssueId(nextIssue.id);
   };
 
   const keyContext: KeyContext =
-    openIssue && !previewing ? (zoneActive ? "zone" : "drawer") : panelActive ? "panel" : "list";
+    openIssue ? (zoneActive ? "zone" : "drawer") : panelActive ? "panel" : "list";
   const pendingKeys = useVimKeys({ enabled: shortcutsEnabled, context: keyContext });
 
   useCommandHandler((id) => {
@@ -941,8 +928,6 @@ export function App() {
                 onSetMilestone={handleSetMilestone}
                 onClearAll={handleClearAll}
                 onShowIssue={handleShowIssue}
-                onPreviewIssue={handlePreviewIssue}
-                previewing={previewing}
                 openIssue={openIssue}
                 shortcutsEnabled={shortcutsEnabled}
                 onNotify={notify}

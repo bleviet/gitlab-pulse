@@ -3187,8 +3187,6 @@ export function IssueDrawer({
       const forward = e.altKey && e.key === "ArrowRight" && next !== null;
       if ((e.key !== "Escape" && !back && !forward) || e.defaultPrevented || e.isComposing) return;
       const target = e.target;
-      // A chart panel in keyboard panel mode leaves itself with Escape (the keymap); the drawer stays.
-      if (e.key === "Escape" && target instanceof Element && target.closest("[data-panel-focus]")) return;
       let asking = discardingRef.current;
       if (asking && (!asking.isConnected || !asking.hasAttribute("data-dirty"))) {
         setDiscarding(null);

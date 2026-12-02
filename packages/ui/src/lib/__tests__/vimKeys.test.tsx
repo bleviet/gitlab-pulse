@@ -85,7 +85,7 @@ describe("useVimKeys", () => {
     key(getByRole("checkbox"), { key: " " });
     expect(ids()).toEqual(["move.down", "move.up"]);
     key(document.body, { key: " " });
-    expect(ids()).toEqual(["move.down", "move.up", "issue.preview"]);
+    expect(ids()).toEqual(["move.down", "move.up", "issue.open"]);
   });
 
   it("ignores events that were already handled, composing input and IME key codes", () => {

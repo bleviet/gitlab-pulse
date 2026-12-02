@@ -358,38 +358,7 @@ describe("list cursor in the table", () => {
     expect(drawerTitle()).toBe(`Issue ${rowIds()[1]}`);
   });
 
-  it("previews the cursor issue with Space while j and k keep moving the list, and closes it with Space", async () => {
-    await renderApp();
-    fireEvent.click(screen.getByRole("button", { name: "30" }));
-    const ids = rowIds();
-    press("j");
-    press(" ");
-    expect(drawerTitle()).toBe(`Issue ${ids[0]}`);
-
-    // The keyboard stays in the list: j moves the list cursor and the drawer follows it.
-    press("j");
-    expect(cursor()).toBe(ids[1]);
-    expect(drawerTitle()).toBe(`Issue ${ids[1]}`);
-    press("ArrowDown");
-    expect(cursor()).toBe(ids[2]);
-    expect(drawerTitle()).toBe(`Issue ${ids[2]}`);
-    press("k");
-    expect(drawerTitle()).toBe(`Issue ${ids[1]}`);
-
-    press(" ");
-    expect(drawerTitle()).toBeNull();
-    expect(cursor()).toBe(ids[1]);
-
-    // Enter opens it for good: the keyboard context moves into the drawer, where ArrowDown is not a move.
-    press(" ");
-    expect(drawerTitle()).toBe(`Issue ${ids[1]}`);
-    press("Enter");
-    expect(drawerTitle()).toBe(`Issue ${ids[1]}`);
-    press("ArrowDown");
-    expect(cursor()).toBe(ids[1]);
-  });
-
-  it("marks an issue as covered only when Enter opens it, not when the keys move or preview", async () => {
+  it("opens the cursor issue with Space like Enter, and in the drawer context", async () => {
     await renderApp();
     fireEvent.click(screen.getByRole("button", { name: "30" }));
     const ids = rowIds();
@@ -399,13 +368,52 @@ describe("list cursor in the table", () => {
         .getAttribute("aria-label")
         ?.startsWith("Unmark");
     press("j");
-    press(" ");
     press("j");
+    expect(covered(ids[1])).toBe(false);
+    press(" ");
+    expect(drawerTitle()).toBe(`Issue ${ids[1]}`);
+    expect(covered(ids[1])).toBe(true);
+
+    // The drawer context applies: the list-only arrow key does not move the cursor.
+    press("ArrowDown");
+    expect(cursor()).toBe(ids[1]);
+    expect(drawerTitle()).toBe(`Issue ${ids[1]}`);
+    // G jumps to the last issue in the list context; in the drawer context it does not move the cursor.
+    press("G", { shiftKey: true });
+    expect(cursor()).toBe(ids[1]);
+
+    // j and k walk the issues in the drawer without marking them.
     press("j");
     expect(drawerTitle()).toBe(`Issue ${ids[2]}`);
-    expect([covered(ids[0]), covered(ids[1]), covered(ids[2])]).toEqual([false, false, false]);
+    expect(covered(ids[2])).toBe(false);
+    press("k");
+    expect(drawerTitle()).toBe(`Issue ${ids[1]}`);
+  });
 
+  it("does not open with Space without a cursor, and leaves Space to a focused button", async () => {
+    await renderApp();
+    press(" ");
+    expect(drawerTitle()).toBeNull();
+    press("j");
+    expect(press(" ", {}, screen.getByRole("button", { name: "Open" }))).toBe(true);
+    expect(drawerTitle()).toBeNull();
+  });
+
+  it("does not mark issues as covered when j and k move the cursor, only when Enter or Space opens one", async () => {
+    await renderApp();
+    fireEvent.click(screen.getByRole("button", { name: "30" }));
+    const ids = rowIds();
+    const covered = (id: number) =>
+      within(document.querySelector(`[data-issue-id="${id}"]`) as HTMLElement)
+        .getByRole("button", { name: /as covered today/ })
+        .getAttribute("aria-label")
+        ?.startsWith("Unmark");
+    press("j");
+    press("j");
+    press("j");
+    expect([covered(ids[0]), covered(ids[1]), covered(ids[2])]).toEqual([false, false, false]);
     press("Enter");
+    expect(drawerTitle()).toBe(`Issue ${ids[2]}`);
     expect(covered(ids[2])).toBe(true);
     // Stepping through issues in the open drawer is not viewing them either.
     press("j");
@@ -428,7 +436,7 @@ describe("list cursor in the table", () => {
     expect(cursor()).toBe(results[1]);
   });
 
-  it("ends the preview when the drawer navigates to a related issue or back", async () => {
+  it("keeps the drawer context when the drawer navigates to a related issue or back", async () => {
     await renderApp();
     fireEvent.click(screen.getByRole("button", { name: "30" }));
     const ids = rowIds();
@@ -449,7 +457,7 @@ describe("list cursor in the table", () => {
     expect(drawerTitle()).toBe(`Issue ${ids[0]}`);
   });
 
-  it("keeps previewing across the edge of a page", async () => {
+  it("keeps stepping through issues across the edge of a page, without marking them", async () => {
     await renderApp();
     fireEvent.click(screen.getByRole("button", { name: "10" }));
     const first = rowIds();
@@ -462,18 +470,9 @@ describe("list cursor in the table", () => {
     const second = rowIds();
     await waitFor(() => expect(cursor()).toBe(second[0]));
     expect(drawerTitle()).toBe(`Issue ${second[0]}`);
-    press("ArrowDown");
+    press("j");
     expect(cursor()).toBe(second[1]);
     expect(drawerTitle()).toBe(`Issue ${second[1]}`);
-  });
-
-  it("does not preview without a cursor, and leaves Space to a focused button", async () => {
-    await renderApp();
-    press(" ");
-    expect(drawerTitle()).toBeNull();
-    press("j");
-    expect(press(" ", {}, screen.getByRole("button", { name: "Open" }))).toBe(true);
-    expect(drawerTitle()).toBeNull();
   });
 
   it("does not take Enter from a focused button", async () => {

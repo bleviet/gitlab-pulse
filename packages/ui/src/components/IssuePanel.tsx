@@ -68,10 +68,6 @@ interface IssuePanelProps {
   onSetMilestone: (milestone: string) => void;
   onClearAll: () => void;
   onShowIssue: (issueId: number) => void;
-  /** Opens the issue in the drawer while the keyboard stays in the list; null closes the preview. */
-  onPreviewIssue?: (issueId: number | null) => void;
-  /** The open drawer only previews the list cursor: the cursor keys keep moving the list and the drawer follows. */
-  previewing?: boolean;
   editMode?: boolean;
   stagesPopoverOpen?: boolean;
   onEditStages?: (anchor: HTMLElement | null) => void;
@@ -121,8 +117,6 @@ export function IssuePanel({
   onSetMilestone,
   onClearAll,
   onShowIssue,
-  onPreviewIssue,
-  previewing = false,
   editMode = false,
   stagesPopoverOpen = false,
   onEditStages,
@@ -495,7 +489,6 @@ export function IssuePanel({
     row: "first" | "last";
     lane: number | null;
     open: boolean;
-    preview?: boolean;
     id?: number;
   } | null>(null);
   // Set when a key moved the cursor, so a reload of the data does not scroll the list.
@@ -535,11 +528,8 @@ export function IssuePanel({
       if (id !== undefined) {
         scrollToCursor.current = true;
         setCursorId(id);
-        if (arrival.open) {
-          // Stepping through issues is not viewing them: only Enter or a click marks one as opened.
-          if (arrival.preview && onPreviewIssue) onPreviewIssue(id);
-          else onShowIssue(id);
-        }
+        // Stepping through issues is not viewing them: only Enter or a click marks one as opened.
+        if (arrival.open) onShowIssue(id);
       }
     } else {
       // An issue that is only off the page keeps the cursor; the page follows it (below).
@@ -596,16 +586,9 @@ export function IssuePanel({
       row: direction === 1 ? "first" : "last",
       lane: viewMode === "table" ? 0 : at.lane,
       open: true,
-      preview: previewing,
     };
     setPageIndex(safePageIndex + direction);
     return true;
-  };
-
-  /** Shows the issue in the drawer: as a preview while the keyboard stays in the list. */
-  const showFromList = (issueId: number) => {
-    if (previewing && onPreviewIssue) onPreviewIssue(issueId);
-    else onShowIssue(issueId);
   };
 
   useCommandHandler((id, key) => {
@@ -697,7 +680,7 @@ export function IssuePanel({
           } else if (next !== null) {
             moveCursor(next);
             if (next !== openIssue.id) {
-              showFromList(next);
+              onShowIssue(next);
             }
           }
           return true;
@@ -761,15 +744,6 @@ export function IssuePanel({
         if (cursorShown === null) return false;
         handleOpenIssue(cursorShown);
         onShowIssue(cursorShown);
-        return true;
-      case "issue.preview":
-        if (!onPreviewIssue) return false;
-        if (openIssue) {
-          onPreviewIssue(null);
-          return true;
-        }
-        if (cursorShown === null) return false;
-        onPreviewIssue(cursorShown);
         return true;
       // Back from a chart panel: the cursor is shown where it was, on the first issue when it was hidden.
       case "list.focus":

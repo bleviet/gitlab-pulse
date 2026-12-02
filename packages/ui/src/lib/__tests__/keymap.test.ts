@@ -124,7 +124,7 @@ describe("createKeymap", () => {
     expect(run(["a"], "drawer")[0]).toMatchObject({ id: "edit.assignees" });
     expect(run(["G"], "list")[0]).toMatchObject({ id: "move.last" });
     expect(run(["G"], "drawer")[0]).toMatchObject({ id: "drawer.bottom" });
-    // The resize keys also reach a preview drawer, whose keyboard context stays the list.
+    // The resize keys also work in the list context.
     for (const [key, id] of [["<", "drawer.narrower"], [">", "drawer.wider"], ["=", "drawer.defaultWidth"]] as const) {
       expect(run([key], "drawer")[0]).toMatchObject({ id });
       expect(run([key], "list")[0]).toMatchObject({ id });
@@ -157,8 +157,8 @@ describe("createKeymap", () => {
     expect(run(["/"], "panel")[0]).toMatchObject({ id: "search.focus" });
   });
 
-  it("uses Space to preview in the list and to close in the drawer, and pages with PageDown and PageUp", () => {
-    expect(run(["Space"], "list")[0]).toMatchObject({ id: "issue.preview" });
+  it("uses Space to open in the list and to close in the drawer, and pages with PageDown and PageUp", () => {
+    expect(run(["Space"], "list")[0]).toMatchObject({ id: "issue.open" });
     expect(run(["Space"], "drawer")[0]).toMatchObject({ id: "drawer.close" });
     expect(run(["Shift-Space"], "list")).toEqual([{ kind: "none" }]);
     expect(run(["PageDown"], "list")[0]).toMatchObject({ id: "move.halfDown" });
