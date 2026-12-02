@@ -3970,6 +3970,7 @@ a.issue-participant:hover {
 }
 
 .label-pill {
+  position: relative;
   display: inline-flex;
   align-items: center;
   padding: 1px 8px;

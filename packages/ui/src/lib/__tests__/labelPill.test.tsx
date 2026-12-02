@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { LabelPill } from "../../components/LabelPill";
@@ -36,5 +38,13 @@ describe("LabelPill", () => {
     const { container } = render(<LabelPill name="mystery" />);
 
     expect(container.querySelector<HTMLElement>(".label-pill")?.style.getPropertyValue("--label-color")).toBe("");
+  });
+
+  it("is the containing block of its hidden accessible text", () => {
+    // The text is absolutely positioned. Without a positioned pill it escapes
+    // the issue table's scroll area and makes the whole page scrollable.
+    const css = readFileSync(join(__dirname, "../../styles/global.css"), "utf8");
+    const rule = /(?:^|\n)\.label-pill\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(rule).toMatch(/position:\s*relative;/);
   });
 });
