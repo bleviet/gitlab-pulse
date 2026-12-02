@@ -675,10 +675,12 @@ export function IssuePanel({
     switch (id) {
       case "move.down":
       case "move.up":
+      case "drawer.nextIssue":
+      case "drawer.prevIssue":
       case "move.halfDown":
       case "move.halfUp": {
-        const forward = id === "move.down" || id === "move.halfDown";
-        const distance = id === "move.down" || id === "move.up" ? 1 : halfPage(navLanes, cursorShown);
+        const forward = id === "move.down" || id === "drawer.nextIssue" || id === "move.halfDown";
+        const distance = id === "move.halfDown" || id === "move.halfUp" ? halfPage(navLanes, cursorShown) : 1;
         const delta = forward ? distance : -distance;
         if (openIssue && drawerFocused) {
           // In the drawer pane the keys step through the issues the drawer shows.

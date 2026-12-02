@@ -154,21 +154,21 @@ async function coverThree() {
 }
 
 describe("Enter in the drawer", () => {
-  it("marks the issue shown after j as covered and viewing", async () => {
+  it("marks the issue shown after J as covered and viewing", async () => {
     await renderApp();
     fireEvent.click(screen.getByRole("button", { name: "30" }));
     const ids = rowIds();
     press("j");
     press("Enter");
     press("l", { ctrlKey: true });
-    press("j");
+    press("J", { shiftKey: true });
     expect(drawerTitle()).toBe(`Issue ${ids[1]}`);
     expect(isCovered(ids[1])).toBe(false);
     press("Enter");
     expect(isCovered(ids[1])).toBe(true);
     expect(isViewing(ids[1])).toBe(true);
     expect(isViewing(ids[0])).toBe(false);
-    press("j");
+    press("J", { shiftKey: true });
     press("o");
     expect(isCovered(ids[2])).toBe(true);
   });
@@ -207,9 +207,9 @@ describe("v, V, R and u", () => {
     expect(drawerTitle()).toBe(`Issue ${ids[0]}`);
     expect(isCovered(ids[1])).toBe(true);
     expect(isCovered(ids[0])).toBe(true);
-    // In the drawer pane j steps on from the drawer's issue and v acts on the drawer's issue.
+    // In the drawer pane J steps on from the drawer's issue and v acts on the drawer's issue.
     press("l", { ctrlKey: true });
-    press("j");
+    press("J", { shiftKey: true });
     expect(drawerTitle()).toBe(`Issue ${ids[1]}`);
     press("v");
     expect(isCovered(ids[1])).toBe(false);

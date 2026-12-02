@@ -231,11 +231,11 @@ describe("panes: charts, list, drawer", () => {
     expect(sectionFocused()).toBe("children");
     expect(focusedPanel()).toBeNull();
     press("Escape");
-    press("j");
+    press("J", { shiftKey: true });
     await act(async () => {});
     expect(drawerTitle()).toBe(`Issue ${ids[2]}`);
     expect(cursor()).toBe(ids[2]);
-    press("k");
+    press("K", { shiftKey: true });
     expect(drawerTitle()).toBe(`Issue ${ids[1]}`);
 
     expect(ctrl("h")).toBe(false);
@@ -244,6 +244,33 @@ describe("panes: charts, list, drawer", () => {
     expect(cursor()).toBe(ids[2]);
     expect(drawerTitle()).toBe(`Issue ${ids[1]}`);
     expect(appPane()).toBe("list");
+  });
+
+  it("scrolls the open issue with j and k in the drawer pane and steps through the list with J and K", async () => {
+    await renderApp();
+    const ids = rowIds();
+    press("j");
+    press(" ");
+    await opened();
+    ctrl("l");
+    const body = document.querySelector<HTMLElement>(".issue-drawer-body");
+    if (!body) throw new Error("no drawer body");
+    let top = 0;
+    Object.defineProperty(body, "scrollTop", { get: () => top, set: (value: number) => void (top = Math.max(0, value)), configurable: true });
+    press("j");
+    expect(top).toBeGreaterThan(0);
+    expect(drawerTitle()).toBe(`Issue ${ids[0]}`);
+    expect(cursor()).toBe(ids[0]);
+    press("k");
+    expect(top).toBe(0);
+    expect(cursor()).toBe(ids[0]);
+
+    press("J", { shiftKey: true });
+    await act(async () => {});
+    expect(drawerTitle()).toBe(`Issue ${ids[1]}`);
+    expect(cursor()).toBe(ids[1]);
+    press("K", { shiftKey: true });
+    expect(drawerTitle()).toBe(`Issue ${ids[0]}`);
   });
 
   it("does nothing for Ctrl+l without a drawer and for Ctrl+l in the drawer", async () => {
@@ -404,7 +431,7 @@ describe("panes: charts, list, drawer", () => {
     expect(appPane()).toBe("list");
     fireEvent.mouseDown(document.querySelector(".issue-drawer-head") as Element);
     expect(appPane()).toBe("drawer");
-    press("j");
+    press("J", { shiftKey: true });
     await act(async () => {});
     expect(drawerTitle()).toBe(`Issue ${ids[1]}`);
 
@@ -419,7 +446,7 @@ describe("panes: charts, list, drawer", () => {
     expect(focusedPanel()).toBeNull();
   });
 
-  it("marks an issue covered when it is opened, not when j and k move in the list or in the drawer pane", async () => {
+  it("marks an issue covered when it is opened, not when j and k move in the list or J and K in the drawer pane", async () => {
     await renderApp();
     const ids = rowIds();
     const covered = (id: number) =>
@@ -430,7 +457,7 @@ describe("panes: charts, list, drawer", () => {
     press("j");
     expect(covered(ids[1])).toBe(false);
     ctrl("l");
-    press("j");
+    press("J", { shiftKey: true });
     await act(async () => {});
     expect(drawerTitle()).toBe(`Issue ${ids[1]}`);
     expect(covered(ids[1])).toBe(false);

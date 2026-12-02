@@ -149,7 +149,11 @@ describe("createKeymap", () => {
       expect(run([key], "drawer")[0]).toMatchObject({ id });
       expect(run([key], "list")[0]).toMatchObject({ id });
     }
-    expect(run(["j"], "drawer")[0]).toMatchObject({ id: "move.down" });
+    expect(run(["j"], "drawer")[0]).toMatchObject({ id: "drawer.lineDown" });
+    expect(run(["k"], "drawer")[0]).toMatchObject({ id: "drawer.lineUp" });
+    expect(run(["J"], "drawer")[0]).toMatchObject({ id: "drawer.nextIssue" });
+    expect(run(["K"], "drawer")[0]).toMatchObject({ id: "drawer.prevIssue" });
+    expect(run(["J"], "list")).toEqual([{ kind: "none" }]);
     expect(run(["ArrowDown"], "drawer")).toEqual([{ kind: "none" }]);
   });
 

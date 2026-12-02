@@ -20,6 +20,10 @@ export type CommandId =
   | "panel.toggle"
   | "panel.apply"
   | "panel.leave"
+  | "drawer.lineDown"
+  | "drawer.lineUp"
+  | "drawer.nextIssue"
+  | "drawer.prevIssue"
   | "drawer.top"
   | "drawer.bottom"
   | "drawer.halfDown"
@@ -118,14 +122,18 @@ function activeIn(binding: Binding, context: KeyContext): boolean {
 export const SEQUENCE_TIMEOUT_MS = 1000;
 
 export const BINDINGS: readonly Binding[] = [
-  { id: "move.down", keys: [["j"]], when: ["list", "drawer"], group: "Move", label: "Next issue" },
+  { id: "move.down", keys: [["j"]], when: "list", group: "Move", label: "Next issue" },
   { id: "move.down", keys: [["ArrowDown"]], when: "list", group: "Move", label: "Next issue" },
-  { id: "move.up", keys: [["k"]], when: ["list", "drawer"], group: "Move", label: "Previous issue" },
+  { id: "move.up", keys: [["k"]], when: "list", group: "Move", label: "Previous issue" },
   { id: "move.up", keys: [["ArrowUp"]], when: "list", group: "Move", label: "Previous issue" },
   { id: "move.first", keys: [["g", "g"]], when: "list", group: "Move", label: "First issue" },
   { id: "move.last", keys: [["G"]], when: "list", group: "Move", label: "Last issue" },
   { id: "move.halfDown", keys: [["Ctrl-d"], ["PageDown"]], when: "list", group: "Move", label: "Half a page down" },
   { id: "move.halfUp", keys: [["Ctrl-u"], ["PageUp"]], when: "list", group: "Move", label: "Half a page up" },
+  { id: "drawer.lineDown", keys: [["j"]], when: "drawer", group: "Move", label: "Scroll the issue down" },
+  { id: "drawer.lineUp", keys: [["k"]], when: "drawer", group: "Move", label: "Scroll the issue up" },
+  { id: "drawer.nextIssue", keys: [["J"]], when: "drawer", group: "Move", label: "Next issue of the list" },
+  { id: "drawer.prevIssue", keys: [["K"]], when: "drawer", group: "Move", label: "Previous issue of the list" },
   { id: "drawer.top", keys: [["g", "g"]], when: "drawer", group: "Move", label: "Scroll the issue to the top" },
   { id: "drawer.bottom", keys: [["G"]], when: "drawer", group: "Move", label: "Scroll the issue to the bottom" },
   { id: "drawer.halfDown", keys: [["Ctrl-d"], ["PageDown"]], when: ["drawer", "zone"], group: "Move", label: "Scroll the issue half a page down" },

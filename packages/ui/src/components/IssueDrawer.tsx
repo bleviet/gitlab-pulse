@@ -211,6 +211,8 @@ const DRAWER_WIDTH_KEY = "pulse_issue_drawer_width";
 const DEFAULT_DRAWER_WIDTH = 560;
 /** What `<` and `>` add to or take off the drawer width. */
 const DRAWER_WIDTH_STEP = 80;
+/** Pixels a j or k press scrolls the issue in the drawer, about three lines. */
+const DRAWER_LINE_SCROLL = 60;
 const MIN_DRAWER_WIDTH = 360;
 const MAX_DRAWER_WIDTH_CAP = 1280;
 const DRAWER_MAXIMIZED_KEY = "pulse_issue_drawer_maximized";
@@ -3416,6 +3418,11 @@ export function IssueDrawer({
       case "find.prev":
         if (!findRef.current.active) return false;
         stepFind(id === "find.next" ? 1 : -1);
+        return true;
+      case "drawer.lineDown":
+      case "drawer.lineUp":
+        if (!body) return false;
+        body.scrollTop += (id === "drawer.lineDown" ? 1 : -1) * DRAWER_LINE_SCROLL;
         return true;
       case "drawer.top":
       case "drawer.bottom":

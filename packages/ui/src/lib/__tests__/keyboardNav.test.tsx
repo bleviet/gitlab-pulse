@@ -384,14 +384,14 @@ describe("list cursor in the table", () => {
     expect(drawerTitle()).toBe(`Issue ${ids[1]}`);
     expect(covered(ids[2])).toBe(false);
 
-    // Ctrl+l moves the keys to the drawer: arrows stay with the drawer, j and k walk its issues without marking them.
+    // Ctrl+l moves the keys to the drawer: arrows stay with the drawer, J and K walk its issues without marking them.
     press("l", { ctrlKey: true });
     press("ArrowDown");
     expect(cursor()).toBe(ids[ids.length - 1]);
-    press("j");
+    press("J", { shiftKey: true });
     expect(drawerTitle()).toBe(`Issue ${ids[2]}`);
     expect(covered(ids[2])).toBe(false);
-    press("k");
+    press("K", { shiftKey: true });
     expect(drawerTitle()).toBe(`Issue ${ids[1]}`);
   });
 
@@ -426,7 +426,7 @@ describe("list cursor in the table", () => {
     expect(drawerTitle()).toBe(`Issue ${ids[2]}`);
     expect(covered(ids[3])).toBe(false);
     press("l", { ctrlKey: true });
-    press("j");
+    press("J", { shiftKey: true });
     expect(drawerTitle()).toBe(`Issue ${ids[3]}`);
     expect(covered(ids[3])).toBe(false);
     press("Enter");
@@ -479,12 +479,12 @@ describe("list cursor in the table", () => {
     press(" ");
     expect(drawerTitle()).toBe(`Issue ${first[9]}`);
     press("l", { ctrlKey: true });
-    press("j");
+    press("J", { shiftKey: true });
     await waitFor(() => expect(rowIds()).not.toEqual(first));
     const second = rowIds();
     await waitFor(() => expect(cursor()).toBe(second[0]));
     expect(drawerTitle()).toBe(`Issue ${second[0]}`);
-    press("j");
+    press("J", { shiftKey: true });
     expect(cursor()).toBe(second[1]);
     expect(drawerTitle()).toBe(`Issue ${second[1]}`);
   });
@@ -614,7 +614,7 @@ describe("list cursor on the board", () => {
 });
 
 describe("drawer navigation", () => {
-  it("steps through the visible list with j and k, staying put at the ends", async () => {
+  it("steps through the visible list with J and K, staying put at the ends", async () => {
     await renderApp();
     const ids = rowIds();
     press("j");
@@ -622,13 +622,13 @@ describe("drawer navigation", () => {
     intoDrawer();
     expect(drawerTitle()).toBe(`Issue ${ids[0]}`);
 
-    press("j");
+    press("J", { shiftKey: true });
     expect(drawerTitle()).toBe(`Issue ${ids[1]}`);
     expect(cursor()).toBe(ids[1]);
     expect(window.location.search).toBe(`?issue=${ids[1]}`);
-    press("k");
+    press("K", { shiftKey: true });
     expect(drawerTitle()).toBe(`Issue ${ids[0]}`);
-    press("k");
+    press("K", { shiftKey: true });
     expect(drawerTitle()).toBe(`Issue ${ids[0]}`);
     press("G", { shiftKey: true });
     expect(drawerTitle()).toBe(`Issue ${ids[0]}`);
@@ -644,14 +644,14 @@ describe("drawer navigation", () => {
     intoDrawer();
     expect(drawerTitle()).toBe(`Issue ${first[9]}`);
 
-    press("j");
+    press("J", { shiftKey: true });
     await waitFor(() => expect(rowIds()).not.toEqual(first));
     const second = rowIds();
     await waitFor(() => expect(drawerTitle()).toBe(`Issue ${second[0]}`));
     expect(cursor()).toBe(second[0]);
     expect(screen.getByText(/11–20 of 25/)).toBeInTheDocument();
 
-    press("k");
+    press("K", { shiftKey: true });
     await waitFor(() => expect(rowIds()).toEqual(first));
     await waitFor(() => expect(drawerTitle()).toBe(`Issue ${first[9]}`));
     expect(cursor()).toBe(first[9]);
@@ -664,7 +664,7 @@ describe("drawer navigation", () => {
     press("Enter");
     intoDrawer();
     const top = drawerTitle();
-    press("k");
+    press("K", { shiftKey: true });
     expect(drawerTitle()).toBe(top);
     expect(screen.getByText(/1–10 of 25/)).toBeInTheDocument();
 
@@ -677,7 +677,7 @@ describe("drawer navigation", () => {
     press("Enter");
     intoDrawer();
     const bottom = drawerTitle();
-    press("j");
+    press("J", { shiftKey: true });
     expect(drawerTitle()).toBe(bottom);
     expect(screen.getByText(/21–25 of 25/)).toBeInTheDocument();
   });
@@ -696,7 +696,7 @@ describe("drawer navigation", () => {
     press("Enter");
     intoDrawer();
     expect(drawerTitle()).toBe(`Issue ${todoIds[9]}`);
-    press("j");
+    press("J", { shiftKey: true });
     await waitFor(() => expect(cardIds()).not.toEqual(page1));
     const lane = [...document.querySelectorAll(".board-lane")][0] as HTMLElement;
     const next = Number((lane.querySelector(".board-card") as HTMLElement).dataset.issueId);
@@ -704,12 +704,12 @@ describe("drawer navigation", () => {
     expect(cursor()).toBe(next);
 
     // The Todo column has 12 issues: page 2 holds two, so the second one is the end.
-    press("j");
+    press("J", { shiftKey: true });
     const last = drawerTitle();
-    press("j");
+    press("J", { shiftKey: true });
     expect(drawerTitle()).toBe(last);
-    press("k");
-    press("k");
+    press("K", { shiftKey: true });
+    press("K", { shiftKey: true });
     await waitFor(() => expect(cardIds()).toEqual(page1));
     expect(drawerTitle()).toBe(`Issue ${todoIds[9]}`);
   });
@@ -731,7 +731,7 @@ describe("drawer navigation", () => {
     expect(cursor()).toBe(all[19]);
     expect(drawerTitle()).toBe(`Issue ${all[19]}`);
 
-    press("j");
+    press("J", { shiftKey: true });
     await waitFor(() => expect(drawerTitle()).toBe(`Issue ${all[20]}`));
     expect(cursor()).toBe(all[20]);
   });
