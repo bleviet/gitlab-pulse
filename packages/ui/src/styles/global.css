@@ -4715,6 +4715,52 @@ textarea.issue-drawer-input {
   gap: 0.6rem;
 }
 
+.issue-thread-replies[hidden] {
+  display: none;
+}
+
+.issue-thread-toggle {
+  align-self: flex-start;
+  margin-top: 0.25rem;
+  font-size: 0.78rem;
+}
+
+/* Keyboard zone of the drawer: the item cursor, like the one in the chart panels. */
+.issue-drawer [data-zone-cursor] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: 4px;
+  scroll-margin-block: 0.5rem;
+}
+
+.issue-drawer-section-badge {
+  font-size: 0.84rem;
+}
+
+/* Drawer search: the field in the header and the hits in the text. */
+.issue-drawer-search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.issue-drawer-search-status {
+  font-size: 0.78rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.issue-drawer mark[data-drawer-hit] {
+  background: var(--accent-soft);
+  color: inherit;
+  border-radius: 2px;
+}
+
+.issue-drawer mark[data-drawer-hit-current] {
+  outline: 2px solid var(--accent);
+}
+
 .issue-thread-reply-button {
   align-self: flex-start;
   font-size: 0.78rem;

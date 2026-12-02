@@ -1,5 +1,7 @@
 import {
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -15,6 +17,7 @@ import {
 import { createPortal } from "react-dom";
 import {
   ArrowLeft,
+  ArrowRight,
   ChevronDown,
   ChevronUp,
   Circle,
@@ -83,7 +86,19 @@ import {
   type ActivityOrder,
   type ActivityView,
 } from "../lib/activity";
-import { isPlainLeftClick } from "../lib/clicks";
+import { isPlainLeftClick, openExternal } from "../lib/clicks";
+import {
+  clearHighlights,
+  currentHighlights,
+  highlightMatches,
+  markCurrent,
+} from "../lib/drawerSearch";
+import { issueReference } from "../lib/projectInventory";
+import {
+  DRAWER_SECTION_NUMBER,
+  useDrawerZone,
+  type DrawerSection,
+} from "../lib/useDrawerZone";
 import { resolveIssueLink } from "../lib/issueLinks";
 import { toggledReactions } from "../lib/reactions";
 import { hexWithAlpha } from "../lib/colors";
@@ -122,6 +137,7 @@ import {
   TitleEditor,
   WeightEditor,
 } from "./IssueEditors";
+import { PanelBadge } from "./charts/PanelBadge";
 import { IssueHostActions } from "./IssueHostActions";
 import { LabelPill } from "./LabelPill";
 import { ReactionBar } from "./ReactionBar";
@@ -137,12 +153,37 @@ interface IssueDrawerProps {
   /** The issue the drawer showed before this one, when it was opened from inside the drawer. */
   previous?: IssueItem | null;
   onBack?: () => void;
+  /** The issue Back came from, until another issue is opened from the drawer. */
+  next?: IssueItem | null;
+  onForward?: () => void;
+  /** Whether the single-key shortcuts are on: the section number badges are shown only then. */
+  shortcutsEnabled?: boolean;
+  /** Reports whether the keyboard works inside a section of the drawer (see `useDrawerZone`). */
+  onZoneChange?: (active: boolean) => void;
+  /** A short status message (a toast). */
+  onNotify?: (text: string, tone?: "error") => void;
 }
 
 const TEXT_ENTRY_SELECTOR = 'input:not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable]:not([contenteditable="false"])';
 // Other popovers, dialogs and menus close on Escape themselves without calling preventDefault.
 // The issue search keeps its suggestion list in the page, hidden, while it is closed.
 const OVERLAY_SELECTOR = '[role="dialog"], [role="menu"], [role="listbox"]:not([hidden])';
+/** The drawer search: whether its field is open, the text, and the hits it highlighted. */
+interface FindState {
+  open: boolean;
+  query: string;
+  /** Highlights are on screen (the field may be closed). */
+  active: boolean;
+  count: number;
+  /** The current hit, or -1 before the first jump. */
+  index: number;
+}
+/** Typing waits this long for a pause before it highlights. */
+const SEARCH_DEBOUNCE_MS = 120;
+const NO_FIND: FindState = { open: false, query: "", active: false, count: 0, index: -1 };
+/** The Activity controls the zone keys press, by their group label and the label of the button each key picks. */
+const ACTIVITY_FILTER_GROUP = '[role="group"][aria-label="Activity filter"]';
+const ACTIVITY_ORDER_GROUP = '[role="group"][aria-label="Activity order"]';
 /** The editor each keyboard command opens, by the `data-edit` of its Edit button. */
 const EDITOR_COMMANDS: Partial<Record<CommandId, string>> = {
   "edit.assignees": "assignees",
@@ -422,14 +463,22 @@ function PulseSection({
   );
 }
 
-/** The sections the number keys jump to in the drawer. */
-type DrawerSection = "description" | "children" | "linked" | "activity";
-const DRAWER_SECTIONS: Record<string, DrawerSection | undefined> = {
-  "1": "description",
-  "2": "children",
-  "3": "linked",
-  "4": "activity",
-};
+/** Whether the section number badges are shown (the shortcuts are on). */
+const SectionBadgesContext = createContext(false);
+
+function SectionBadge({ section }: { section: DrawerSection }) {
+  return useContext(SectionBadgesContext) ? <PanelBadge number={DRAWER_SECTION_NUMBER[section]} /> : null;
+}
+
+/** The description has no visible heading; where there is no Edit row its number badge stands alone. */
+function DescriptionBadge() {
+  const shown = useContext(SectionBadgesContext);
+  return shown ? (
+    <div className="issue-drawer-section-badge">
+      <SectionBadge section="description" />
+    </div>
+  ) : null;
+}
 
 function ItemsCard({
   title,
@@ -440,7 +489,7 @@ function ItemsCard({
   children,
 }: {
   title: string;
-  /** The key that jumps here (see `DRAWER_SECTIONS`); absent for a card without one. */
+  /** The section the number key of this card enters; absent for a card without one. */
   section?: DrawerSection;
   count: number | null;
   /** The header's Add button, shown when the items can be edited. */
@@ -456,6 +505,7 @@ function ItemsCard({
       <div className="issue-card">
         <div className="issue-card-head">
           <h3 className="issue-card-title" tabIndex={section ? -1 : undefined}>
+            {section && <SectionBadge section={section} />}
             {title}
           </h3>
           {count !== null && <span className="issue-card-count">{count}</span>}
@@ -477,7 +527,21 @@ function ItemsCard({
   );
 }
 
+/** What the keyboard zone reads off a row: how it is announced and what the keys do with it. */
+interface RowZone {
+  /** Keeps the cursor on the row when the list re-renders. */
+  key: string;
+  label: string;
+  /** What `yy` copies: an issue reference or a branch name. */
+  copy?: string;
+  /** What `yu` copies and `gx` opens. */
+  url?: string | null;
+  /** The issue Enter opens in the drawer; absent when the item is not in the dataset. */
+  issueId?: number;
+}
+
 function ItemRow({
+  zone,
   icon,
   title,
   reference,
@@ -487,6 +551,7 @@ function ItemRow({
   assignee,
   action,
 }: {
+  zone?: RowZone;
   icon: ReactNode;
   title: ReactNode;
   reference: string;
@@ -501,7 +566,17 @@ function ItemRow({
 }) {
   const closed = state === "closed";
   return (
-    <li className="issue-card-row">
+    <li
+      className="issue-card-row"
+      {...(zone && {
+        "data-zone-item": "",
+        "data-zone-key": zone.key,
+        "data-zone-label": zone.label,
+        "data-zone-copy": zone.copy,
+        "data-zone-url": zone.url ?? undefined,
+        "data-zone-issue": zone.issueId,
+      })}
+    >
       <span className="issue-card-icon">{icon}</span>
       <div className="issue-card-main">
         <span className="issue-card-item-title">{title}</span>
@@ -630,6 +705,13 @@ function ChildItemsSection({
           {children.map((child) => (
             <ItemRow
               key={child.id}
+              zone={{
+                key: `child:${child.id}`,
+                label: `Child item #${child.iid} ${child.title}, ${child.state === "closed" ? "closed" : "open"}`,
+                copy: issueReference(child),
+                url: child.web_url,
+                issueId: child.id,
+              }}
               icon={
                 isTask(child) ? (
                   <SquareCheckBig size={16} aria-hidden="true" />
@@ -725,6 +807,13 @@ function LinkedItemsSection({
     return (
       <ItemRow
         key={`${link.link_type}:${link.project_id}:${link.iid}`}
+        zone={{
+          key: `link:${link.issue_link_id}`,
+          label: `Linked item #${link.iid} ${link.title}, ${link.state === "closed" ? "closed" : "open"}`,
+          copy: link.reference,
+          url: link.web_url,
+          issueId: local?.id,
+        }}
         icon={<CircleDot size={16} aria-hidden="true" />}
         title={
           local ? (
@@ -800,6 +889,12 @@ function MergeRequestRow({ mr, closes }: { mr: IssueMergeRequest; closes: boolea
         : GitPullRequest;
   return (
     <ItemRow
+      zone={{
+        key: `mr:${mr.full_reference}`,
+        label: `Merge request ${mr.reference} ${mr.title}, ${draft ? "draft" : mr.state === "opened" ? "open" : mr.state}`,
+        copy: mr.source_branch ?? mr.reference,
+        url: mr.web_url,
+      }}
       icon={<Icon size={16} className={`issue-dev-mr is-${kind}`} aria-hidden="true" />}
       title={
         mr.web_url ? (
@@ -841,7 +936,7 @@ function DevelopmentSection({ development }: { development: IssueDevelopment | n
   const count = closing.length + related.length + branches.length;
   if (count === 0) return null;
   return (
-    <ItemsCard title="Development" count={count}>
+    <ItemsCard title="Development" section="development" count={count}>
       <ul className="issue-card-list">
         {closing.map((mr) => (
           <MergeRequestRow key={`closing:${mr.full_reference}`} mr={mr} closes />
@@ -852,6 +947,7 @@ function DevelopmentSection({ development }: { development: IssueDevelopment | n
         {branches.map((branch) => (
           <ItemRow
             key={`branch:${branch.name}`}
+            zone={{ key: `branch:${branch.name}`, label: `Branch ${branch.name}`, copy: branch.name, url: branch.compare_url }}
             icon={<GitBranch size={16} aria-hidden="true" />}
             title={
               branch.compare_url ? (
@@ -1397,19 +1493,45 @@ function ThreadReply({
 
 function ActivityItem({ entry, ...shared }: ActivityItemProps) {
   const { baseUrl, projectId, token, noteActions } = shared;
+  // Hidden, not removed: the drawer search still finds text in the replies and shows them when it jumps there.
+  const [collapsed, setCollapsed] = useState(false);
   if (entry.kind === "comment") {
     const { note, replies } = entry;
+    const author = note.author?.name ?? "Unknown";
     return (
-      <li className="issue-activity-item issue-activity-comment">
+      <li
+        className="issue-activity-item issue-activity-comment"
+        data-zone-item=""
+        data-zone-key={noteKey(note)}
+        data-zone-note={note.note_id ?? undefined}
+        data-zone-label={`Comment by ${author}${replies.length > 0 ? `, ${replies.length} ${replies.length === 1 ? "reply" : "replies"}` : ""}`}
+      >
         <span className="issue-activity-avatar" aria-hidden="true">
           {initials(note.author?.name ?? "Unknown")}
         </span>
         <div className="issue-note">
           <NoteView note={note} {...shared} />
           {replies.length > 0 && (
-            <ol className="issue-thread-replies">
+            <button
+              type="button"
+              className="issue-drawer-link issue-thread-toggle"
+              aria-expanded={!collapsed}
+              onClick={() => setCollapsed((hidden) => !hidden)}
+            >
+              {collapsed ? `Show ${replies.length} ${replies.length === 1 ? "reply" : "replies"}` : "Hide replies"}
+            </button>
+          )}
+          {replies.length > 0 && (
+            <ol className="issue-thread-replies" hidden={collapsed}>
               {replies.map((reply) => (
-                <li key={reply.id} className="issue-thread-reply">
+                <li
+                  key={reply.id}
+                  className="issue-thread-reply"
+                  data-zone-reply=""
+                  data-zone-key={noteKey(reply)}
+                  data-zone-note={reply.note_id ?? undefined}
+                  data-zone-label={`Reply by ${reply.author?.name ?? "Unknown"}`}
+                >
                   <NoteView note={reply} {...shared} />
                 </li>
               ))}
@@ -2530,6 +2652,7 @@ function IssueGitLab({
           <h3 className="settings-visually-hidden" tabIndex={-1}>
             Description
           </h3>
+          {!edit && <DescriptionBadge />}
           {edit && editor === "description" ? (
             <DescriptionEditor
               projectId={issue.project_id}
@@ -2545,7 +2668,10 @@ function IssueGitLab({
             <>
               {edit && (
                 <div className="issue-drawer-section-head">
-                  <span className="issue-drawer-dim">Description</span>
+                  <span className="issue-drawer-dim">
+                    <SectionBadge section="description" />
+                    Description
+                  </span>
                   <button
                     type="button"
                     className="issue-drawer-link"
@@ -2587,6 +2713,7 @@ function IssueGitLab({
       {detail && (
         <section className="issue-drawer-section" aria-label="Activity" data-drawer-section="activity">
           <h3 className="issue-drawer-label" tabIndex={-1}>
+            <SectionBadge section="activity" />
             Activity
           </h3>
           <ActivityControls view={activityView} onChange={changeActivityView} />
@@ -2758,6 +2885,11 @@ export function IssueDrawer({
   onDataChanged,
   previous = null,
   onBack,
+  next = null,
+  onForward,
+  shortcutsEnabled = false,
+  onZoneChange,
+  onNotify,
 }: IssueDrawerProps) {
   const [detailLoaded, setDetailLoaded] = useState(false);
   const [liveState, setLiveState] = useState<string | null>(null);
@@ -2893,6 +3025,123 @@ export function IssueDrawer({
   const discardingRef = useRef(discarding);
   discardingRef.current = discarding;
 
+  const zone = useDrawerZone({ rootRef: drawerRef, issueId: issue.id, enabled: shortcutsEnabled, onNotify });
+  const zoneRef = useRef(zone);
+  zoneRef.current = zone;
+  const zoneActive = zone.zone !== null;
+  const onZoneChangeRef = useRef(onZoneChange);
+  onZoneChangeRef.current = onZoneChange;
+  useEffect(() => {
+    onZoneChangeRef.current?.(zoneActive);
+  }, [zoneActive]);
+  useEffect(() => () => onZoneChangeRef.current?.(false), []);
+
+  const [find, setFindState] = useState<FindState>(NO_FIND);
+  const findRef = useRef(find);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const searchTimer = useRef<number | undefined>(undefined);
+  const searchReturnFocus = useRef<Element | null>(null);
+  const setFind = (patch: Partial<FindState>) => {
+    findRef.current = { ...findRef.current, ...patch };
+    setFindState(findRef.current);
+  };
+  const clearFind = useCallback(() => {
+    window.clearTimeout(searchTimer.current);
+    searchTimer.current = undefined;
+    const root = drawerRef.current;
+    if (root) {
+      markCurrent(root, null);
+      clearHighlights(root);
+    }
+    findRef.current = NO_FIND;
+    setFindState(NO_FIND);
+  }, []);
+  // Highlights belong to the issue they were made on.
+  useEffect(() => clearFind(), [issue.id, clearFind]);
+
+  /** Highlights `query` now; a blank query highlights nothing. */
+  const applyQuery = (query: string) => {
+    window.clearTimeout(searchTimer.current);
+    searchTimer.current = undefined;
+    const root = drawerRef.current;
+    if (!root) return;
+    const blank = query.trim() === "";
+    const marks = highlightMatches(root, blank ? "" : query);
+    markCurrent(root, null);
+    setFind({ query, active: !blank, count: marks.length, index: -1 });
+  };
+
+  // Typing highlights after a short pause; Enter applies at once.
+  const typeQuery = (query: string) => {
+    window.clearTimeout(searchTimer.current);
+    setFind({ query });
+    searchTimer.current = window.setTimeout(() => applyQuery(query), SEARCH_DEBOUNCE_MS);
+  };
+  useEffect(() => () => window.clearTimeout(searchTimer.current), []);
+
+  /** Moves the current hit by `delta` (wrapping, with a message) and brings it into view, opening its thread if it is hidden. */
+  const stepFind = (delta: 1 | -1) => {
+    const root = drawerRef.current;
+    if (!root) return;
+    let marks = currentHighlights(root);
+    let from = findRef.current.index;
+    // The text was re-rendered (an edit, a new comment, another order) and the marks no longer
+    // match what was counted: highlight again and keep the position as near as it can be.
+    if (marks.length !== findRef.current.count && findRef.current.query.trim() !== "") {
+      marks = highlightMatches(root, findRef.current.query);
+      from = Math.min(from, marks.length - 1);
+      setFind({ count: marks.length, index: from });
+    }
+    if (marks.length === 0) return;
+    let index = from + delta;
+    if (from < 0 && delta < 0) index = marks.length - 1;
+    else if (index >= marks.length || index < 0) {
+      index = (index + marks.length) % marks.length;
+      onNotify?.("Search wrapped");
+    }
+    const mark = marks[index];
+    if (!mark) return;
+    const hiddenReplies = mark.closest("ol.issue-thread-replies[hidden]");
+    hiddenReplies?.parentElement?.querySelector<HTMLButtonElement>(".issue-thread-toggle")?.click();
+    markCurrent(root, mark);
+    mark.scrollIntoView?.({ block: "center" });
+    setFind({ count: marks.length, index });
+  };
+
+  const openFind = () => {
+    if (findRef.current.open) {
+      searchRef.current?.focus();
+      searchRef.current?.select();
+      return;
+    }
+    searchReturnFocus.current = document.activeElement;
+    setFind({ open: true });
+  };
+
+  /** Escape in the field: the highlights go and the focus returns to where it was. */
+  const cancelFind = () => {
+    clearFind();
+    const back = searchReturnFocus.current;
+    searchReturnFocus.current = null;
+    if (back instanceof HTMLElement && back.isConnected && back !== document.body) back.focus({ preventScroll: true });
+    else headingRef.current?.focus({ preventScroll: true });
+  };
+
+  /** Enter in the field: the first hit (the next one when the field is used again), and the keys work in the drawer again. */
+  const submitFind = () => {
+    if (findRef.current.query.trim() === "") {
+      cancelFind();
+      return;
+    }
+    // Typing may still be waiting for its highlight.
+    if (searchTimer.current !== undefined) applyQuery(findRef.current.query);
+    stepFind(1);
+    if (findRef.current.count === 0) return;
+    searchReturnFocus.current = null;
+    setFind({ open: false });
+    headingRef.current?.focus({ preventScroll: true });
+  };
+
   /** Presses the Cancel button of an editor, then returns focus to the Edit button that opened it. */
   /** Puts focus back in an editor: its text field, else its active Edit/Preview tab, else the editor itself. */
   const focusEditor = useCallback((editor: HTMLElement) => {
@@ -2917,7 +3166,8 @@ export function IssueDrawer({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const back = e.altKey && e.key === "ArrowLeft" && previous !== null;
-      if ((e.key !== "Escape" && !back) || e.defaultPrevented || e.isComposing) return;
+      const forward = e.altKey && e.key === "ArrowRight" && next !== null;
+      if ((e.key !== "Escape" && !back && !forward) || e.defaultPrevented || e.isComposing) return;
       const target = e.target;
       // A chart panel in keyboard panel mode leaves itself with Escape (the keymap); the drawer stays.
       if (e.key === "Escape" && target instanceof Element && target.closest("[data-panel-focus]")) return;
@@ -2942,8 +3192,9 @@ export function IssueDrawer({
       if (asking) return;
       const inEditor = target instanceof HTMLElement && target.closest("[data-editor]") !== null;
       const typing = target instanceof HTMLElement && target.closest(TEXT_ENTRY_SELECTOR) !== null;
+      const stepping = back || forward;
       const inComment = target instanceof HTMLElement && target.closest(".issue-drawer-comment") !== null;
-      if (typing && !back && !inEditor && inComment && !document.querySelector(OVERLAY_SELECTOR)) {
+      if (typing && !stepping && !inEditor && inComment && !document.querySelector(OVERLAY_SELECTOR)) {
         // Escape leaves the comment box and keeps its draft; the next one closes the drawer.
         e.preventDefault();
         (target as HTMLElement).blur();
@@ -2951,7 +3202,7 @@ export function IssueDrawer({
         heading?.focus({ preventScroll: true });
         return;
       }
-      if (typing && (back || !inEditor)) return;
+      if (typing && (stepping || !inEditor)) return;
       if (document.querySelector(OVERLAY_SELECTOR)) return;
       const editor =
         e.key === "Escape"
@@ -2970,6 +3221,16 @@ export function IssueDrawer({
       if (back) {
         e.preventDefault();
         onBack?.();
+      } else if (forward) {
+        e.preventDefault();
+        onForward?.();
+      } else if (zoneRef.current.isActive()) {
+        // The keymap leaves the zone (or the thread's replies) with this Escape; the drawer stays.
+        return;
+      } else if (findRef.current.active) {
+        // The highlights go before the drawer does.
+        e.preventDefault();
+        clearFind();
       } else {
         // Handled: the keyboard map must not take this Escape for its own, now that the drawer is gone.
         e.preventDefault();
@@ -2979,7 +3240,7 @@ export function IssueDrawer({
     // Capture phase: run before other Escape handlers unmount their overlay.
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [onClose, onBack, previous, cancelEditor, focusEditor]);
+  }, [onClose, onBack, onForward, previous, next, cancelEditor, focusEditor, clearFind]);
 
   useEffect(() => setDiscarding(null), [issue.id]);
 
@@ -2996,8 +3257,120 @@ export function IssueDrawer({
     return () => observer.disconnect();
   }, [discarding]);
 
+  // `navigator.clipboard` is missing outside a secure context, so reading it can throw as well.
+  const copyText = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      onNotify?.(`Copied ${text}`);
+    } catch {
+      onNotify?.("Could not copy: the clipboard is not available here", "error");
+    }
+  };
+  const openLink = (url: string | null | undefined) => {
+    if (!url) {
+      onNotify?.("This item has no link", "error");
+      return;
+    }
+    openExternal(url).catch((error: unknown) =>
+      onNotify?.(error instanceof Error ? error.message : "Could not open the link", "error"),
+    );
+  };
+
+  /** What the keys do with the item under the zone cursor; the movement itself is `useDrawerZone`'s. */
+  const handleZoneCommand = (id: CommandId, root: HTMLElement): boolean => {
+    const section = zone.zone?.section;
+    const item = zone.current();
+    if (!section) return false;
+    const thread = item?.closest<HTMLElement>("[data-zone-item]") ?? null;
+    // A comment's link is the issue's with the note anchor, as GitLab builds it.
+    const noteLink = (): string | null =>
+      issue.web_url && item?.dataset.zoneNote ? `${issue.web_url}#note_${item.dataset.zoneNote}` : null;
+    const urlOfItem = (): string | null | undefined =>
+      section === "description" ? issue.web_url : section === "activity" ? noteLink() : item?.dataset.zoneUrl;
+
+    switch (id) {
+      case "zone.activate": {
+        if (!item) return true;
+        if (section === "activity") {
+          if (thread && zone.zone?.level === "items") {
+            thread.querySelector<HTMLButtonElement>('.issue-thread-toggle[aria-expanded="false"]')?.click();
+            zone.stepIn();
+          }
+        } else if (section === "children" || section === "linked") {
+          if (item.dataset.zoneIssue) onShowIssue(Number(item.dataset.zoneIssue));
+          else openLink(item.dataset.zoneUrl);
+        } else if (section === "development") {
+          openLink(item.dataset.zoneUrl);
+        }
+        return true;
+      }
+      case "zone.toggle":
+        if (section === "activity" && zone.zone?.level === "items") {
+          thread?.querySelector<HTMLButtonElement>(".issue-thread-toggle")?.click();
+        }
+        return true;
+      case "zone.copyRef":
+        if (section === "description") void copyText(issueReference(issue));
+        else if (section === "activity") {
+          const link = noteLink();
+          if (link) void copyText(link);
+          else onNotify?.("This comment has no link", "error");
+        } else if (item?.dataset.zoneCopy) void copyText(item.dataset.zoneCopy);
+        return true;
+      case "zone.copyUrl": {
+        const url = urlOfItem();
+        if (url) void copyText(url);
+        else onNotify?.("This item has no link", "error");
+        return true;
+      }
+      case "zone.open":
+        openLink(urlOfItem());
+        return true;
+      case "zone.reply": {
+        const button = thread?.querySelector<HTMLButtonElement>(".issue-thread-reply-button");
+        if (!button) onNotify?.("You can't reply here");
+        else {
+          zone.suspend();
+          button.click();
+        }
+        return true;
+      }
+      case "zone.edit": {
+        // The note's own entry only: the first one inside the item is the thread's, a reply's replies are not in its item.
+        const button =
+          section === "activity"
+            ? item?.querySelector(".issue-note-entry")?.querySelector<HTMLButtonElement>('.issue-note-action[aria-label="Edit comment"]')
+            : root.querySelector<HTMLButtonElement>('[data-edit="description"]');
+        if (button) {
+          zone.suspend();
+          button.click();
+        } else if (section === "activity" && !item?.querySelector(".issue-note-entry textarea")) {
+          onNotify?.("You can only edit your own comments");
+        }
+        return true;
+      }
+      case "zone.filter":
+      case "zone.order": {
+        if (section !== "activity") return true;
+        const group = id === "zone.filter" ? ACTIVITY_FILTER_GROUP : ACTIVITY_ORDER_GROUP;
+        // The filter switches between the two views of the comments; "History only" goes to "Comments only".
+        const pressed = root.querySelector(`${group} button[aria-pressed="true"]`)?.textContent;
+        const wanted = pressed === "Comments only" ? "All activity" : "Comments only";
+        const target =
+          id === "zone.filter"
+            ? [...root.querySelectorAll<HTMLButtonElement>(`${group} button`)].find((b) => b.textContent === wanted)
+            : root.querySelector<HTMLButtonElement>(`${group} button:not([aria-pressed="true"])`);
+        zone.scrollAfterRender();
+        target?.click();
+        return true;
+      }
+      default:
+        return false;
+    }
+  };
+
   // Keyboard commands press the same Edit buttons as the mouse, so an editor that is not offered is not opened.
-  useCommandHandler((id, key) => {
+  useCommandHandler((id) => {
     const root = drawerRef.current;
     if (!root) return false;
     const body = root.querySelector<HTMLElement>(".issue-drawer-body");
@@ -3005,15 +3378,22 @@ export function IssueDrawer({
       case "drawer.close":
         onClose();
         return true;
-      case "drawer.section": {
-        const section = DRAWER_SECTIONS[key];
-        const target = section ? root.querySelector<HTMLElement>(`[data-drawer-section="${section}"]`) : null;
-        if (!target) return false;
-        // Top of the drawer body, then focus on the heading without a second scroll.
-        target.scrollIntoView?.({ block: "start" });
-        target.querySelector<HTMLElement>("h3")?.focus({ preventScroll: true });
+      case "drawer.back":
+        if (previous) onBack?.();
+        else onNotify?.("No previous issue");
         return true;
-      }
+      case "drawer.forward":
+        if (next) onForward?.();
+        else onNotify?.("No next issue");
+        return true;
+      case "drawer.search":
+        openFind();
+        return true;
+      case "find.next":
+      case "find.prev":
+        if (!findRef.current.active) return false;
+        stepFind(id === "find.next" ? 1 : -1);
+        return true;
       case "drawer.top":
       case "drawer.bottom":
       case "drawer.halfDown":
@@ -3036,11 +3416,12 @@ export function IssueDrawer({
       default:
         break;
     }
-    if (id === "comment.focus") {
+    if (id === "comment.focus" || (id === "zone.reply" && zone.zone?.section !== "activity")) {
       const field = root.querySelector<HTMLTextAreaElement>(".issue-drawer-comment textarea");
       field?.focus();
       return field !== null;
     }
+    if (id.startsWith("zone.")) return handleZoneCommand(id, root);
     const editor = EDITOR_COMMANDS[id];
     const button = editor ? root.querySelector<HTMLButtonElement>(`[data-edit="${editor}"]`) : null;
     button?.click();
@@ -3085,12 +3466,16 @@ export function IssueDrawer({
     );
 
   return (
+    <SectionBadgesContext.Provider value={shortcutsEnabled}>
     <aside
       ref={drawerRef}
       className={`issue-drawer${resizing ? " is-resizing" : ""}`}
       role="complementary"
       aria-label={`Issue #${issue.iid} details`}
     >
+      <div className="settings-visually-hidden" aria-live="polite" aria-atomic="true">
+        {zone.announcement}
+      </div>
       <div
         role="separator"
         aria-orientation="vertical"
@@ -3129,6 +3514,41 @@ export function IssueDrawer({
             save={liveTitle?.save ?? null}
             reload={liveTitle?.reload}
           />
+          {(find.open || find.active) && (
+            <div className="issue-drawer-search" role="search">
+              {find.open && (
+                <input
+                  ref={searchRef}
+                  type="text"
+                  autoFocus
+                  className="issue-drawer-input"
+                  aria-label="Search the description and comments"
+                  placeholder="Search the description and comments"
+                  value={find.query}
+                  onChange={(e) => typeQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing) return;
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      submitFind();
+                    } else if (e.key === "Escape") {
+                      e.preventDefault();
+                      cancelFind();
+                    }
+                  }}
+                />
+              )}
+              <span className="issue-drawer-search-status" role="status">
+                {!find.active
+                  ? ""
+                  : find.count === 0
+                    ? "No matches"
+                    : find.index >= 0
+                      ? `${find.index + 1} of ${find.count}`
+                      : `${find.count} ${find.count === 1 ? "match" : "matches"}`}
+              </span>
+            </div>
+          )}
         </div>
         <div className="issue-drawer-head-actions">
           {previous && (
@@ -3140,6 +3560,17 @@ export function IssueDrawer({
               onClick={onBack}
             >
               <ArrowLeft size={15} />
+            </button>
+          )}
+          {next && (
+            <button
+              type="button"
+              className="pulse-icon-btn"
+              aria-label={`Forward to #${next.iid}`}
+              title={next.title}
+              onClick={onForward}
+            >
+              <ArrowRight size={15} />
             </button>
           )}
           <button
@@ -3201,5 +3632,6 @@ export function IssueDrawer({
         </div>
       )}
     </aside>
+    </SectionBadgesContext.Provider>
   );
 }

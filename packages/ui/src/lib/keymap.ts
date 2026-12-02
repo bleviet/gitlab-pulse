@@ -26,6 +26,27 @@ export type CommandId =
   | "drawer.defaultWidth"
   | "drawer.close"
   | "drawer.section"
+  | "drawer.sectionNext"
+  | "drawer.sectionPrev"
+  | "drawer.back"
+  | "drawer.forward"
+  | "drawer.search"
+  | "find.next"
+  | "find.prev"
+  | "zone.next"
+  | "zone.prev"
+  | "zone.first"
+  | "zone.last"
+  | "zone.leave"
+  | "zone.activate"
+  | "zone.toggle"
+  | "zone.copyRef"
+  | "zone.copyUrl"
+  | "zone.open"
+  | "zone.reply"
+  | "zone.edit"
+  | "zone.filter"
+  | "zone.order"
   | "page.next"
   | "page.prev"
   | "column.prev"
@@ -61,12 +82,13 @@ export type CommandId =
   | "help.toggle";
 
 /**
- * `drawer` while the keyboard works in the open issue drawer, `panel` while a chart panel has
- * focus, `list` otherwise (also while the drawer only previews the issue under the list cursor).
+ * `drawer` while the keyboard works in the open issue drawer, `zone` while it works inside one
+ * section of the drawer (entered with a number key), `panel` while a chart panel has focus,
+ * `list` otherwise (also while the drawer only previews the issue under the list cursor).
  */
-export type KeyContext = "list" | "drawer" | "panel";
+export type KeyContext = "list" | "drawer" | "zone" | "panel";
 
-export type BindingGroup = "Move" | "Panels" | "Search & filters" | "Issue" | "Standup" | "Views";
+export type BindingGroup = "Move" | "Panels" | "Search & filters" | "Issue" | "Drawer" | "Standup" | "Views";
 
 export interface Binding {
   id: CommandId;
@@ -79,7 +101,7 @@ export interface Binding {
   label: string;
 }
 
-export const GROUPS: readonly BindingGroup[] = ["Move", "Panels", "Search & filters", "Issue", "Standup", "Views"];
+export const GROUPS: readonly BindingGroup[] = ["Move", "Panels", "Search & filters", "Issue", "Drawer", "Standup", "Views"];
 
 function activeIn(binding: Binding, context: KeyContext): boolean {
   const { when } = binding;
@@ -101,8 +123,8 @@ export const BINDINGS: readonly Binding[] = [
   { id: "move.halfUp", keys: [["Ctrl-u"], ["PageUp"]], when: "list", group: "Move", label: "Half a page up" },
   { id: "drawer.top", keys: [["g", "g"]], when: "drawer", group: "Move", label: "Scroll the issue to the top" },
   { id: "drawer.bottom", keys: [["G"]], when: "drawer", group: "Move", label: "Scroll the issue to the bottom" },
-  { id: "drawer.halfDown", keys: [["Ctrl-d"], ["PageDown"]], when: "drawer", group: "Move", label: "Scroll the issue half a page down" },
-  { id: "drawer.halfUp", keys: [["Ctrl-u"], ["PageUp"]], when: "drawer", group: "Move", label: "Scroll the issue half a page up" },
+  { id: "drawer.halfDown", keys: [["Ctrl-d"], ["PageDown"]], when: ["drawer", "zone"], group: "Move", label: "Scroll the issue half a page down" },
+  { id: "drawer.halfUp", keys: [["Ctrl-u"], ["PageUp"]], when: ["drawer", "zone"], group: "Move", label: "Scroll the issue half a page up" },
   { id: "page.next", keys: [["]"]], when: "list", group: "Move", label: "Next page" },
   { id: "page.prev", keys: [["["]], when: "list", group: "Move", label: "Previous page" },
   { id: "column.prev", keys: [["h"]], when: "list", group: "Move", label: "Previous column (board)" },
@@ -122,7 +144,7 @@ export const BINDINGS: readonly Binding[] = [
   { id: "panel.apply", keys: [["Enter"]], when: "panel", group: "Panels", label: "Apply the filter and go to the list" },
   { id: "panel.leave", keys: [["Escape"]], when: "panel", group: "Panels", label: "Leave the panel" },
 
-  { id: "search.focus", keys: [["/"]], group: "Search & filters", label: "Search issues" },
+  { id: "search.focus", keys: [["/"]], when: ["list", "panel"], group: "Search & filters", label: "Search issues" },
   { id: "search.assignee", keys: [["@"]], group: "Search & filters", label: "Search by assignee" },
   { id: "search.label", keys: [["~"]], group: "Search & filters", label: "Search by label" },
   { id: "search.milestone", keys: [["%"]], group: "Search & filters", label: "Search by milestone" },
@@ -132,29 +154,52 @@ export const BINDINGS: readonly Binding[] = [
   { id: "issue.open", keys: [["Enter"], ["o"]], when: "list", group: "Issue", label: "Open the issue" },
   { id: "issue.preview", keys: [["Space"]], when: "list", group: "Issue", label: "Preview the issue (again to close)" },
   { id: "drawer.close", keys: [["Space"]], when: "drawer", group: "Issue", label: "Close the issue" },
-  { id: "drawer.section", keys: [["1"]], when: "drawer", group: "Issue", label: "Jump to the description" },
-  { id: "drawer.section", keys: [["2"]], when: "drawer", group: "Issue", label: "Jump to the child items" },
-  { id: "drawer.section", keys: [["3"]], when: "drawer", group: "Issue", label: "Jump to the linked items" },
-  { id: "drawer.section", keys: [["4"]], when: "drawer", group: "Issue", label: "Jump to the activity" },
-  { id: "edit.assignees", keys: [["a"]], when: "drawer", group: "Issue", label: "Edit assignees" },
-  { id: "edit.labels", keys: [["l"]], when: "drawer", group: "Issue", label: "Edit labels" },
-  { id: "edit.milestone", keys: [["m"]], when: "drawer", group: "Issue", label: "Edit milestone" },
-  { id: "edit.dueDate", keys: [["d"]], when: "drawer", group: "Issue", label: "Edit due date" },
+  { id: "edit.assignees", keys: [["a"]], when: ["drawer", "zone"], group: "Issue", label: "Edit assignees" },
+  { id: "edit.labels", keys: [["l"]], when: ["drawer", "zone"], group: "Issue", label: "Edit labels" },
+  { id: "edit.milestone", keys: [["m"]], when: ["drawer", "zone"], group: "Issue", label: "Edit milestone" },
+  { id: "edit.dueDate", keys: [["d"]], when: ["drawer", "zone"], group: "Issue", label: "Edit due date" },
   { id: "edit.description", keys: [["e"]], when: "drawer", group: "Issue", label: "Edit description" },
   { id: "comment.focus", keys: [["r"]], when: "drawer", group: "Issue", label: "Write a comment" },
-  { id: "drawer.narrower", keys: [["<"]], when: ["drawer", "list"], group: "Issue", label: "Narrower drawer" },
-  { id: "drawer.wider", keys: [[">"]], when: ["drawer", "list"], group: "Issue", label: "Wider drawer" },
-  { id: "drawer.defaultWidth", keys: [["="]], when: ["drawer", "list"], group: "Issue", label: "Default drawer width" },
-  { id: "copy.reference", keys: [["y", "y"]], group: "Issue", label: "Copy the issue reference" },
-  { id: "copy.url", keys: [["y", "u"]], group: "Issue", label: "Copy the issue link" },
-  { id: "issue.openGitlab", keys: [["g", "x"]], group: "Issue", label: "Open in GitLab" },
+  { id: "drawer.narrower", keys: [["<"]], when: ["drawer", "zone", "list"], group: "Issue", label: "Narrower drawer" },
+  { id: "drawer.wider", keys: [[">"]], when: ["drawer", "zone", "list"], group: "Issue", label: "Wider drawer" },
+  { id: "drawer.defaultWidth", keys: [["="]], when: ["drawer", "zone", "list"], group: "Issue", label: "Default drawer width" },
+  { id: "copy.reference", keys: [["y", "y"]], when: ["list", "drawer", "panel"], group: "Issue", label: "Copy the issue reference" },
+  { id: "copy.url", keys: [["y", "u"]], when: ["list", "drawer", "panel"], group: "Issue", label: "Copy the issue link" },
+  { id: "issue.openGitlab", keys: [["g", "x"]], when: ["list", "drawer", "panel"], group: "Issue", label: "Open in GitLab" },
   { id: "issue.new", keys: [["c"]], group: "Issue", label: "New issue" },
 
+  { id: "drawer.section", keys: [["1"]], when: ["drawer", "zone"], group: "Drawer", label: "Enter the description" },
+  { id: "drawer.section", keys: [["2"]], when: ["drawer", "zone"], group: "Drawer", label: "Enter the child items" },
+  { id: "drawer.section", keys: [["3"]], when: ["drawer", "zone"], group: "Drawer", label: "Enter the linked items" },
+  { id: "drawer.section", keys: [["4"]], when: ["drawer", "zone"], group: "Drawer", label: "Enter the development section (merge requests, branches)" },
+  { id: "drawer.section", keys: [["5"]], when: ["drawer", "zone"], group: "Drawer", label: "Enter the activity" },
+  { id: "drawer.sectionNext", keys: [["}"]], when: ["drawer", "zone"], group: "Drawer", label: "Jump to the next section (in a section: enter it)" },
+  { id: "drawer.sectionPrev", keys: [["{"]], when: ["drawer", "zone"], group: "Drawer", label: "Jump to the previous section (in a section: enter it)" },
+  { id: "zone.next", keys: [["j"], ["ArrowDown"]], when: "zone", group: "Drawer", label: "In a section: next item" },
+  { id: "zone.prev", keys: [["k"], ["ArrowUp"]], when: "zone", group: "Drawer", label: "In a section: previous item" },
+  { id: "zone.first", keys: [["g", "g"]], when: "zone", group: "Drawer", label: "In a section: first item" },
+  { id: "zone.last", keys: [["G"]], when: "zone", group: "Drawer", label: "In a section: last item" },
+  { id: "zone.leave", keys: [["Escape"]], when: "zone", group: "Drawer", label: "Leave the section (from a thread's replies: back to the thread)" },
+  { id: "zone.activate", keys: [["Enter"]], when: "zone", group: "Drawer", label: "Open the item; on a thread, step into its replies" },
+  { id: "zone.toggle", keys: [["Space"]], when: "zone", group: "Drawer", label: "Hide or show the replies of a thread" },
+  { id: "zone.copyRef", keys: [["y", "y"]], when: "zone", group: "Drawer", label: "Copy the item's reference, branch name or comment link" },
+  { id: "zone.copyUrl", keys: [["y", "u"]], when: "zone", group: "Drawer", label: "Copy the item's link" },
+  { id: "zone.open", keys: [["g", "x"]], when: "zone", group: "Drawer", label: "Open the item in GitLab" },
+  { id: "zone.reply", keys: [["r"]], when: "zone", group: "Drawer", label: "Reply to the thread under the cursor (elsewhere: write a comment)" },
+  { id: "zone.edit", keys: [["e"]], when: "zone", group: "Drawer", label: "Edit the comment under the cursor (elsewhere: edit the description)" },
+  { id: "zone.filter", keys: [["f"]], when: "zone", group: "Drawer", label: "In the activity: switch between comments only and all" },
+  { id: "zone.order", keys: [["o"]], when: "zone", group: "Drawer", label: "In the activity: switch between oldest and newest first" },
+  { id: "drawer.back", keys: [["H"]], when: ["drawer", "zone"], group: "Drawer", label: "Back to the previous issue" },
+  { id: "drawer.forward", keys: [["L"]], when: ["drawer", "zone"], group: "Drawer", label: "Forward to the next issue" },
+  { id: "drawer.search", keys: [["/"]], when: ["drawer", "zone"], group: "Drawer", label: "Search the description and comments" },
+  { id: "find.next", keys: [["n"]], when: ["drawer", "zone"], group: "Drawer", label: "Next search match" },
+  { id: "find.prev", keys: [["N"]], when: ["drawer", "zone"], group: "Drawer", label: "Previous search match" },
+
   { id: "standup.markOpened", keys: [["Enter"], ["o"]], when: "drawer", group: "Standup", label: "Mark the issue in the drawer as covered" },
-  { id: "standup.toggle", keys: [["v"]], when: ["list", "drawer"], group: "Standup", label: "Mark or unmark the issue as covered today" },
+  { id: "standup.toggle", keys: [["v"]], when: ["list", "drawer", "zone"], group: "Standup", label: "Mark or unmark the issue as covered today" },
   { id: "standup.filter", keys: [["V"]], when: "list", group: "Standup", label: "Cycle the covered filter" },
-  { id: "standup.reset", keys: [["R"]], when: ["list", "drawer"], group: "Standup", label: "Reset today's covered issues" },
-  { id: "standup.undo", keys: [["u"]], when: ["list", "drawer"], group: "Standup", label: "Undo the reset (a few seconds)" },
+  { id: "standup.reset", keys: [["R"]], when: ["list", "drawer", "zone"], group: "Standup", label: "Reset today's covered issues" },
+  { id: "standup.undo", keys: [["u"]], when: ["list", "drawer", "zone"], group: "Standup", label: "Undo the reset (a few seconds)" },
 
   { id: "view.table", keys: [["g", "t"]], group: "Views", label: "Table view" },
   { id: "view.board", keys: [["g", "b"]], group: "Views", label: "Board view" },

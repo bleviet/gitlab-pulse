@@ -138,10 +138,11 @@ describe("createKeymap", () => {
       expect(run([digit], "list")[0]).toMatchObject({ id: "panel.focus", key: digit });
       expect(run([digit], "panel")[0]).toMatchObject({ id: "panel.focus", key: digit });
     }
-    for (const digit of ["1", "2", "3", "4"]) {
+    for (const digit of ["1", "2", "3", "4", "5"]) {
       expect(run([digit], "drawer")[0]).toMatchObject({ id: "drawer.section", key: digit });
+      expect(run([digit], "zone")[0]).toMatchObject({ id: "drawer.section", key: digit });
     }
-    expect(run(["5"], "drawer")).toEqual([{ kind: "none" }]);
+    expect(run(["6"], "drawer")).toEqual([{ kind: "none" }]);
     expect(run(["0"], "panel")[0]).toMatchObject({ id: "list.focus" });
     expect(run(["0"], "drawer")).toEqual([{ kind: "none" }]);
   });
@@ -167,9 +168,62 @@ describe("createKeymap", () => {
   });
 });
 
+describe("the drawer zone and the drawer keys", () => {
+  it("moves inside a section with j, k, the arrows, gg, G, Enter, Space and Escape", () => {
+    expect(run(["j"], "zone")[0]).toMatchObject({ id: "zone.next" });
+    expect(run(["ArrowDown"], "zone")[0]).toMatchObject({ id: "zone.next" });
+    expect(run(["k"], "zone")[0]).toMatchObject({ id: "zone.prev" });
+    expect(run(["ArrowUp"], "zone")[0]).toMatchObject({ id: "zone.prev" });
+    expect(run(["g", "g"], "zone")[1]).toMatchObject({ id: "zone.first" });
+    expect(run(["G"], "zone")[0]).toMatchObject({ id: "zone.last" });
+    expect(run(["Enter"], "zone")[0]).toMatchObject({ id: "zone.activate" });
+    expect(run(["Space"], "zone")[0]).toMatchObject({ id: "zone.toggle" });
+    expect(run(["Escape"], "zone")[0]).toMatchObject({ id: "zone.leave" });
+    expect(run(["g", "x"], "zone")[1]).toMatchObject({ id: "zone.open" });
+    expect(run(["y", "y"], "zone")[1]).toMatchObject({ id: "zone.copyRef" });
+    expect(run(["y", "u"], "zone")[1]).toMatchObject({ id: "zone.copyUrl" });
+  });
+
+  it("gives r, e and o a section meaning in the zone and keeps their drawer meaning", () => {
+    expect(run(["r"], "zone")[0]).toMatchObject({ id: "zone.reply" });
+    expect(run(["r"], "drawer")[0]).toMatchObject({ id: "comment.focus" });
+    expect(run(["e"], "zone")[0]).toMatchObject({ id: "zone.edit" });
+    expect(run(["e"], "drawer")[0]).toMatchObject({ id: "edit.description" });
+    expect(run(["o"], "zone")[0]).toMatchObject({ id: "zone.order" });
+    expect(run(["o"], "drawer")[0]).toMatchObject({ id: "standup.markOpened" });
+    expect(run(["f"], "zone")[0]).toMatchObject({ id: "zone.filter" });
+    expect(run(["f"], "drawer")).toEqual([{ kind: "none" }]);
+    expect(run(["Space"], "drawer")[0]).toMatchObject({ id: "drawer.close" });
+    expect(run(["y", "y"], "drawer")[1]).toMatchObject({ id: "copy.reference" });
+    expect(run(["g", "g"], "drawer")[1]).toMatchObject({ id: "drawer.top" });
+  });
+
+  it("jumps between sections, steps the issue trail and searches in the drawer and the zone", () => {
+    for (const context of ["drawer", "zone"] as const) {
+      expect(run(["}"], context)[0]).toMatchObject({ id: "drawer.sectionNext" });
+      expect(run(["{"], context)[0]).toMatchObject({ id: "drawer.sectionPrev" });
+      expect(run(["H"], context)[0]).toMatchObject({ id: "drawer.back" });
+      expect(run(["L"], context)[0]).toMatchObject({ id: "drawer.forward" });
+      expect(run(["/"], context)[0]).toMatchObject({ id: "drawer.search" });
+      expect(run(["n"], context)[0]).toMatchObject({ id: "find.next" });
+      expect(run(["N"], context)[0]).toMatchObject({ id: "find.prev" });
+    }
+    expect(run(["/"], "list")[0]).toMatchObject({ id: "search.focus" });
+    expect(run(["/"], "panel")[0]).toMatchObject({ id: "search.focus" });
+    expect(run(["H"], "list")).toEqual([{ kind: "none" }]);
+    expect(run(["}"], "list")).toEqual([{ kind: "none" }]);
+  });
+
+  it("keeps the issue-stepping keys out of the zone and the editor keys in it", () => {
+    expect(run(["j"], "zone")[0]).not.toMatchObject({ id: "move.down" });
+    expect(run(["a"], "zone")[0]).toMatchObject({ id: "edit.assignees" });
+    expect(run(["v"], "zone")[0]).toMatchObject({ id: "standup.toggle" });
+  });
+});
+
 describe("bindings", () => {
   it("has no key sequence that is both complete and the start of a longer one in a context", () => {
-    for (const context of ["list", "drawer", "panel"] as const) {
+    for (const context of ["list", "drawer", "zone", "panel"] as const) {
       const sequences = BINDINGS.filter((b) => inContext(b.when, context)).flatMap(
         (b) => b.keys,
       );
@@ -182,7 +236,7 @@ describe("bindings", () => {
   });
 
   it("has no two commands on one key sequence in a context", () => {
-    for (const context of ["list", "drawer", "panel"] as const) {
+    for (const context of ["list", "drawer", "zone", "panel"] as const) {
       const seen = new Map<string, string>();
       for (const binding of BINDINGS) {
         if (!inContext(binding.when, context)) continue;
@@ -234,7 +288,7 @@ describe("bindings", () => {
     expect(panels.find((row) => row.label === "Releases panel")?.sequences).toEqual([["1"]]);
     expect(panels.find((row) => row.label === "Back to the issue list")?.sequences).toEqual([["0"]]);
     expect(panels.find((row) => row.label === "Toggle the item's filter")?.sequences).toEqual([["Space"]]);
-    expect(cheatSheetRows("Issue").find((row) => row.label === "Jump to the activity")?.sequences).toEqual([["4"]]);
+    expect(cheatSheetRows("Drawer").find((row) => row.label === "Enter the activity")?.sequences).toEqual([["5"]]);
     expect(cheatSheetRows("Views").some((row) => row.label === "Keyboard shortcuts")).toBe(true);
   });
 });

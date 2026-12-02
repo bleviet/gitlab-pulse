@@ -18,12 +18,16 @@ vi.mock("../../components/IssueDrawer", () => ({
     issue,
     previous,
     onBack,
+    next,
+    onForward,
     onClose,
     onShowIssue,
   }: {
     issue: IssueItem;
     previous?: IssueItem | null;
     onBack?: () => void;
+    next?: IssueItem | null;
+    onForward?: () => void;
     onClose: () => void;
     onShowIssue: (id: number) => void;
   }) => (
@@ -37,6 +41,11 @@ vi.mock("../../components/IssueDrawer", () => ({
       {previous && (
         <button type="button" onClick={onBack} title={previous.title}>
           {`Back to #${previous.iid}`}
+        </button>
+      )}
+      {next && (
+        <button type="button" onClick={onForward} title={next.title}>
+          {`Forward to #${next.iid}`}
         </button>
       )}
       <button type="button" onClick={onClose}>
@@ -165,5 +174,53 @@ describe("Back in the issue drawer", () => {
       backs++;
     }
     expect(backs).toBe(20);
+  });
+
+  it("goes forward again after Back, through the same issues", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 2, name: "Issue 101" });
+    expect(screen.queryByRole("button", { name: /^Forward to/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "show 102" }));
+    fireEvent.click(screen.getByRole("button", { name: "show 103" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Back to #2" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to #1" }));
+    expect(title()).toHaveTextContent("Issue 101");
+    expect(screen.queryByRole("button", { name: /^Back to/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Forward to #2" }));
+    expect(title()).toHaveTextContent("Issue 102");
+    expect(window.location.search).toBe("?issue=102");
+    expect(screen.getByRole("button", { name: "Back to #1" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Forward to #3" }));
+    expect(title()).toHaveTextContent("Issue 103");
+    expect(screen.queryByRole("button", { name: /^Forward to/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Back to #2" })).toBeInTheDocument();
+  });
+
+  it("drops the forward trail when another issue is opened from the drawer", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 2, name: "Issue 101" });
+    fireEvent.click(screen.getByRole("button", { name: "show 102" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to #1" }));
+    expect(screen.getByRole("button", { name: "Forward to #2" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "show 103" }));
+    expect(screen.queryByRole("button", { name: /^Forward to/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Back to #1" })).toBeInTheDocument();
+  });
+
+  it("clears the forward trail when the drawer is closed", async () => {
+    render(<App />);
+    await screen.findByRole("heading", { level: 2, name: "Issue 101" });
+    fireEvent.click(screen.getByRole("button", { name: "show 102" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to #1" }));
+    fireEvent.click(screen.getByRole("button", { name: "close" }));
+    await waitFor(() => expect(screen.queryByRole("complementary", { name: "drawer" })).toBeNull());
+
+    window.history.pushState(null, "", "/?issue=101");
+    fireEvent(window, new PopStateEvent("popstate"));
+    expect(await screen.findByRole("heading", { level: 2, name: "Issue 101" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Forward to/ })).toBeNull();
   });
 });

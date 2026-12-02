@@ -378,7 +378,7 @@ describe("scrolling and resizing the drawer", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("jumps to the description, child items, linked items and activity with 1 to 4", async () => {
+  it("enters the description, child items, linked items and activity with 1, 2, 3 and 5", async () => {
     const scrollIntoView = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
     onTestFinished(() => {
@@ -392,7 +392,7 @@ describe("scrolling and resizing the drawer", () => {
       ["1", "Description", "description"],
       ["2", "Child items", "children"],
       ["3", "Linked items", "linked"],
-      ["4", "Activity", "activity"],
+      ["5", "Activity", "activity"],
     ] as const) {
       scrollIntoView.mockClear();
       expect(press(key)).toBe(false);
@@ -402,12 +402,13 @@ describe("scrolling and resizing the drawer", () => {
     }
   });
 
-  it("does nothing for a section the drawer does not show", async () => {
+  it("does not move the focus to a section the drawer does not show", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ detail: "Not Found" }, 404)));
     renderDrawer();
     await screen.findByText(/unavailable/i);
     const before = document.activeElement;
-    for (const key of ["1", "3", "4"]) expect(press(key)).toBe(true);
+    // The key is still taken (it says so in a toast); the focus stays where it was.
+    for (const key of ["1", "3", "4", "5"]) expect(press(key)).toBe(false);
     expect(document.activeElement).toBe(before);
   });
 

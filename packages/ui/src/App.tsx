@@ -129,6 +129,9 @@ export function App() {
   const [previewing, setPreviewing] = useState(false);
   const [panelActive, setPanelActive] = useState(false);
   const [issueTrail, setIssueTrail] = useState<number[]>([]);
+  // The issues Back came from, newest last; opening another issue from the drawer clears it.
+  const [forwardTrail, setForwardTrail] = useState<number[]>([]);
+  const [zoneActive, setZoneActive] = useState(false);
 
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [newIssueOpen, setNewIssueOpen] = useState(false);
@@ -306,6 +309,7 @@ export function App() {
       setFacets(parsed.facets);
       setOpenIssueId(parsed.issueId);
       setIssueTrail([]);
+      setForwardTrail([]);
       setGlobalFilters({
         team: parsedGlobal.team ?? "All",
         context: parsedGlobal.context ?? "All",
@@ -450,12 +454,14 @@ export function App() {
   const handleCloseIssue = useCallback(() => setOpenIssueId(null), []);
   const handleShowIssue = useCallback((issueId: number) => {
     setIssueTrail([]);
+    setForwardTrail([]);
     setPreviewing(false);
     setOpenIssueId(issueId);
   }, []);
   // The drawer follows the list cursor while the keyboard stays in the list.
   const handlePreviewIssue = useCallback((issueId: number | null) => {
     setIssueTrail([]);
+    setForwardTrail([]);
     setPreviewing(issueId !== null);
     setOpenIssueId(issueId);
   }, []);
@@ -517,6 +523,7 @@ export function App() {
     if (createdIssue === null || !payload) return;
     if (payload.issues.some((i) => i.id === createdIssue.id)) {
       setIssueTrail([]);
+      setForwardTrail([]);
       setOpenIssueId(createdIssue.id);
     } else {
       setCreatedNotice(createdIssue);
@@ -531,6 +538,7 @@ export function App() {
   useEffect(() => {
     if (openIssueId === null) {
       setIssueTrail([]);
+      setForwardTrail([]);
       setPreviewing(false);
     }
   }, [openIssueId]);
@@ -543,22 +551,41 @@ export function App() {
     return null;
   }, [payload, issueTrail]);
 
+  const nextIssue = useMemo(() => {
+    for (let i = forwardTrail.length - 1; i >= 0; i--) {
+      const found = payload?.issues.find((issue) => issue.id === forwardTrail[i]);
+      if (found) return found;
+    }
+    return null;
+  }, [payload, forwardTrail]);
+
   // Opened from inside the drawer: remember the issue it replaces, so Back can return to it.
   const handleShowRelatedIssue = (issueId: number) => {
     if (openIssueId === null || issueId === openIssueId) return;
     setPreviewing(false);
     setIssueTrail((trail) => [...trail, openIssueId].slice(-MAX_ISSUE_TRAIL));
+    setForwardTrail([]);
     setOpenIssueId(issueId);
   };
 
   const handleBackIssue = () => {
-    if (!previousIssue) return;
+    if (!previousIssue || openIssueId === null) return;
     setPreviewing(false);
     setIssueTrail((trail) => trail.slice(0, trail.lastIndexOf(previousIssue.id)));
+    setForwardTrail((trail) => [...trail, openIssueId].slice(-MAX_ISSUE_TRAIL));
     setOpenIssueId(previousIssue.id);
   };
 
-  const keyContext: KeyContext = openIssue && !previewing ? "drawer" : panelActive ? "panel" : "list";
+  const handleForwardIssue = () => {
+    if (!nextIssue || openIssueId === null) return;
+    setPreviewing(false);
+    setForwardTrail((trail) => trail.slice(0, trail.lastIndexOf(nextIssue.id)));
+    setIssueTrail((trail) => [...trail, openIssueId].slice(-MAX_ISSUE_TRAIL));
+    setOpenIssueId(nextIssue.id);
+  };
+
+  const keyContext: KeyContext =
+    openIssue && !previewing ? (zoneActive ? "zone" : "drawer") : panelActive ? "panel" : "list";
   const pendingKeys = useVimKeys({ enabled: shortcutsEnabled, context: keyContext });
 
   useCommandHandler((id) => {
@@ -939,6 +966,11 @@ export function App() {
           onDataChanged={handleReloadData}
           previous={previousIssue}
           onBack={handleBackIssue}
+          next={nextIssue}
+          onForward={handleForwardIssue}
+          shortcutsEnabled={shortcutsEnabled}
+          onZoneChange={setZoneActive}
+          onNotify={notify}
         />
       )}
 
