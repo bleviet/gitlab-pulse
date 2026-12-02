@@ -11,6 +11,9 @@ export type CommandId =
   | "move.halfDown"
   | "move.halfUp"
   | "list.focus"
+  | "pane.left"
+  | "pane.right"
+  | "panel.enter"
   | "panel.focus"
   | "panel.next"
   | "panel.prev"
@@ -87,7 +90,10 @@ export type CommandId =
  */
 export type KeyContext = "list" | "drawer" | "zone" | "panel";
 
-export type BindingGroup = "Move" | "Panels" | "Search & filters" | "Issue" | "Drawer" | "Standup" | "Views";
+/** The part of the screen the keyboard works in: the chart panels, the issue list or the open drawer. */
+export type KeyPane = "charts" | "list" | "drawer";
+
+export type BindingGroup = "Move" | "Panes" | "Panels" | "Search & filters" | "Issue" | "Drawer" | "Standup" | "Views";
 
 export interface Binding {
   id: CommandId;
@@ -100,7 +106,7 @@ export interface Binding {
   label: string;
 }
 
-export const GROUPS: readonly BindingGroup[] = ["Move", "Panels", "Search & filters", "Issue", "Drawer", "Standup", "Views"];
+export const GROUPS: readonly BindingGroup[] = ["Move", "Panes", "Panels", "Search & filters", "Issue", "Drawer", "Standup", "Views"];
 
 function activeIn(binding: Binding, context: KeyContext): boolean {
   const { when } = binding;
@@ -128,7 +134,12 @@ export const BINDINGS: readonly Binding[] = [
   { id: "page.prev", keys: [["["]], when: "list", group: "Move", label: "Previous page" },
   { id: "column.prev", keys: [["h"]], when: "list", group: "Move", label: "Previous column (board)" },
   { id: "column.next", keys: [["l"]], when: "list", group: "Move", label: "Next column (board)" },
-  { id: "cursor.clear", keys: [["Escape"]], when: "list", group: "Move", label: "Hide the cursor" },
+  { id: "cursor.clear", keys: [["Escape"]], when: "list", group: "Move", label: "Hide the cursor (with the drawer open: close it)" },
+
+  { id: "pane.left", keys: [["Ctrl-h"]], group: "Panes", label: "Focus the pane to the left (drawer to list, list to the charts)" },
+  { id: "pane.right", keys: [["Ctrl-l"]], group: "Panes", label: "Focus the pane to the right (charts to list, list to the open drawer)" },
+  { id: "issue.open", keys: [["Enter"], ["o"], ["Space"]], when: "list", group: "Panes", label: "Open the issue in the drawer and stay in the list (Enter or Space on the open issue closes it)" },
+  { id: "drawer.close", keys: [["Space"]], when: "drawer", group: "Panes", label: "Close the issue and go back to the list" },
 
   { id: "panel.focus", keys: [["1"]], when: ["list", "panel"], group: "Panels", label: "Releases panel" },
   { id: "panel.focus", keys: [["2"]], when: ["list", "panel"], group: "Panels", label: "Open mix panel" },
@@ -150,8 +161,6 @@ export const BINDINGS: readonly Binding[] = [
   { id: "filter.removeLast", keys: [["x"]], group: "Search & filters", label: "Remove the last filter (not the scope)" },
   { id: "filter.clearAll", keys: [["X"]], group: "Search & filters", label: "Clear all filters (keeps the scope)" },
 
-  { id: "issue.open", keys: [["Enter"], ["o"], ["Space"]], when: "list", group: "Issue", label: "Open the issue" },
-  { id: "drawer.close", keys: [["Space"]], when: "drawer", group: "Issue", label: "Close the issue" },
   { id: "edit.assignees", keys: [["a"]], when: ["drawer", "zone"], group: "Issue", label: "Edit assignees" },
   { id: "edit.labels", keys: [["l"]], when: ["drawer", "zone"], group: "Issue", label: "Edit labels" },
   { id: "edit.milestone", keys: [["m"]], when: ["drawer", "zone"], group: "Issue", label: "Edit milestone" },
@@ -229,7 +238,7 @@ const MODIFIER_KEYS = new Set([
 
 /**
  * The token of a key press, or null when the press is not for the keymap: a modifier on its
- * own, Meta, Alt with a letter or digit, or Ctrl with anything but d and u. Alt with a symbol
+ * own, Meta, Alt with a letter or digit, or Ctrl with anything but d, u, h and l. Alt with a symbol
  * passes, because AltGr layouts type `@` and `~` that way.
  */
 export function eventToken(event: KeyEventLike): string | null {
@@ -238,7 +247,9 @@ export function eventToken(event: KeyEventLike): string | null {
   if (event.altKey && (key.length !== 1 || /[\p{L}\p{N}]/u.test(key))) return null;
   if (event.ctrlKey && !event.altKey) {
     const letter = key.toLowerCase();
-    return !event.shiftKey && (letter === "d" || letter === "u") ? `Ctrl-${letter}` : null;
+    return !event.shiftKey && (letter === "d" || letter === "u" || letter === "h" || letter === "l")
+      ? `Ctrl-${letter}`
+      : null;
   }
   if (key === " ") return event.shiftKey ? "Shift-Space" : "Space";
   return key;

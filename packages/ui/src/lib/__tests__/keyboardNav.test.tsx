@@ -109,6 +109,7 @@ const rules = {
 
 const press = (key: string, init: KeyboardEventInit = {}, target: Element = document.body) =>
   fireEvent.keyDown(target, { key, ...init });
+const intoDrawer = () => press("l", { ctrlKey: true });
 const type = (keys: string) => {
   for (const key of keys) press(key);
 };
@@ -358,7 +359,7 @@ describe("list cursor in the table", () => {
     expect(drawerTitle()).toBe(`Issue ${rowIds()[1]}`);
   });
 
-  it("opens the cursor issue with Space like Enter, and in the drawer context", async () => {
+  it("opens the cursor issue with Space like Enter and keeps the list context", async () => {
     await renderApp();
     fireEvent.click(screen.getByRole("button", { name: "30" }));
     const ids = rowIds();
@@ -374,15 +375,19 @@ describe("list cursor in the table", () => {
     expect(drawerTitle()).toBe(`Issue ${ids[1]}`);
     expect(covered(ids[1])).toBe(true);
 
-    // The drawer context applies: the list-only arrow key does not move the cursor.
+    // The list keeps the keys: the cursor moves and the drawer stays on the opened issue.
     press("ArrowDown");
-    expect(cursor()).toBe(ids[1]);
+    expect(cursor()).toBe(ids[2]);
     expect(drawerTitle()).toBe(`Issue ${ids[1]}`);
-    // G jumps to the last issue in the list context; in the drawer context it does not move the cursor.
     press("G", { shiftKey: true });
-    expect(cursor()).toBe(ids[1]);
+    expect(cursor()).toBe(ids[ids.length - 1]);
+    expect(drawerTitle()).toBe(`Issue ${ids[1]}`);
+    expect(covered(ids[2])).toBe(false);
 
-    // j and k walk the issues in the drawer without marking them.
+    // Ctrl+l moves the keys to the drawer: arrows stay with the drawer, j and k walk its issues without marking them.
+    press("l", { ctrlKey: true });
+    press("ArrowDown");
+    expect(cursor()).toBe(ids[ids.length - 1]);
     press("j");
     expect(drawerTitle()).toBe(`Issue ${ids[2]}`);
     expect(covered(ids[2])).toBe(false);
@@ -415,10 +420,17 @@ describe("list cursor in the table", () => {
     press("Enter");
     expect(drawerTitle()).toBe(`Issue ${ids[2]}`);
     expect(covered(ids[2])).toBe(true);
-    // Stepping through issues in the open drawer is not viewing them either.
+    // Stepping through the list, or through the issues of the drawer, is not viewing them either.
+    press("j");
+    expect(cursor()).toBe(ids[3]);
+    expect(drawerTitle()).toBe(`Issue ${ids[2]}`);
+    expect(covered(ids[3])).toBe(false);
+    press("l", { ctrlKey: true });
     press("j");
     expect(drawerTitle()).toBe(`Issue ${ids[3]}`);
     expect(covered(ids[3])).toBe(false);
+    press("Enter");
+    expect(covered(ids[3])).toBe(true);
   });
 
   it("puts the cursor on the first result when Enter is pressed in the search box", async () => {
@@ -436,16 +448,17 @@ describe("list cursor in the table", () => {
     expect(cursor()).toBe(results[1]);
   });
 
-  it("keeps the drawer context when the drawer navigates to a related issue or back", async () => {
+  it("keeps the pane when the drawer navigates to a related issue or back", async () => {
     await renderApp();
     fireEvent.click(screen.getByRole("button", { name: "30" }));
     const ids = rowIds();
     press("j");
     press(" ");
+    press("l", { ctrlKey: true });
     const related = ids[0] > 105 ? ids[0] - 5 : ids[0] + 5;
     fireEvent.click(screen.getByRole("button", { name: "related" }));
     expect(drawerTitle()).toBe(`Issue ${related}`);
-    // The drawer context applies now: the list-only arrow key no longer moves the cursor.
+    // The drawer context still applies: the list-only arrow key does not move the cursor.
     press("ArrowDown");
     expect(cursor()).toBe(ids[0]);
     expect(drawerTitle()).toBe(`Issue ${related}`);
@@ -465,6 +478,7 @@ describe("list cursor in the table", () => {
     expect(cursor()).toBe(first[9]);
     press(" ");
     expect(drawerTitle()).toBe(`Issue ${first[9]}`);
+    press("l", { ctrlKey: true });
     press("j");
     await waitFor(() => expect(rowIds()).not.toEqual(first));
     const second = rowIds();
@@ -605,6 +619,7 @@ describe("drawer navigation", () => {
     const ids = rowIds();
     press("j");
     press("Enter");
+    intoDrawer();
     expect(drawerTitle()).toBe(`Issue ${ids[0]}`);
 
     press("j");
@@ -626,6 +641,7 @@ describe("drawer navigation", () => {
     press("j");
     type("jjjjjjjjj");
     press("Enter");
+    intoDrawer();
     expect(drawerTitle()).toBe(`Issue ${first[9]}`);
 
     press("j");
@@ -646,6 +662,7 @@ describe("drawer navigation", () => {
     fireEvent.click(screen.getByRole("button", { name: "10" }));
     press("j");
     press("Enter");
+    intoDrawer();
     const top = drawerTitle();
     press("k");
     expect(drawerTitle()).toBe(top);
@@ -658,6 +675,7 @@ describe("drawer navigation", () => {
     await waitFor(() => expect(screen.getByText(/21–25 of 25/)).toBeInTheDocument());
     press("G", { shiftKey: true });
     press("Enter");
+    intoDrawer();
     const bottom = drawerTitle();
     press("j");
     expect(drawerTitle()).toBe(bottom);
@@ -676,6 +694,7 @@ describe("drawer navigation", () => {
     press("j");
     type("jjjjjjjjj");
     press("Enter");
+    intoDrawer();
     expect(drawerTitle()).toBe(`Issue ${todoIds[9]}`);
     press("j");
     await waitFor(() => expect(cardIds()).not.toEqual(page1));
@@ -703,6 +722,7 @@ describe("drawer navigation", () => {
     press("j");
     type("jjjjjjjjjjjjjjjjjjj");
     press("Enter");
+    intoDrawer();
     expect(drawerTitle()).toBe(`Issue ${all[19]}`);
 
     fireEvent.click(screen.getByRole("button", { name: "10" }));
@@ -722,6 +742,7 @@ describe("drawer navigation", () => {
     const first = rowIds();
     press("j");
     press("Enter");
+    intoDrawer();
     fireEvent.click(screen.getByRole("button", { name: "Next page" }));
     await act(async () => {});
     expect(rowIds()).not.toEqual(first);
@@ -732,6 +753,7 @@ describe("drawer navigation", () => {
     await renderApp();
     press("j");
     press("Enter");
+    intoDrawer();
     expect(press("ArrowDown")).toBe(true);
     expect(drawerTitle()).toBe(`Issue ${rowIds()[0]}`);
   });

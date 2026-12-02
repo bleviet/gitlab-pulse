@@ -166,10 +166,11 @@ describe("panels and the drawer", () => {
   });
 
   it.each([
-    ["j Space Enter Escape Space", ["j", " ", "Enter", "Escape", " "]],
-    ["j Enter Escape Space", ["j", "Enter", "Escape", " "]],
-    ["j Space Space Space", ["j", " ", " ", " "]],
-  ])("opens again after the drawer closed: %s", async (_name, keys) => {
+    ["j Space Space", ["j", " ", " "], false],
+    ["j Space Enter Space", ["j", " ", "Enter", " "], true],
+    ["j Space Escape Space", ["j", " ", "Escape", " "], true],
+    ["j Enter Escape Space", ["j", "Enter", "Escape", " "], true],
+  ])("toggles and closes the drawer from the list: %s", async (_name, keys, expectOpen) => {
     await renderApp();
     const ids = rowIds();
     for (const key of keys) {
@@ -178,8 +179,6 @@ describe("panels and the drawer", () => {
         await new Promise((resolve) => setTimeout(resolve, 30));
       });
     }
-    const open = keys.filter((k) => k === " ").length % 2 === 1 && !keys.includes("Escape");
-    const expectOpen = keys.includes("Escape") ? keys[keys.length - 1] === " " : open;
     expect(drawerTitle()).toBe(expectOpen ? `Issue ${ids[0]}` : null);
     expect(cursor()).toBe(ids[0]);
   });
@@ -193,7 +192,6 @@ describe("panels and the drawer", () => {
     const target = () => document.activeElement as Element;
     press(" ", {}, target());
     expect(drawerTitle()).toBe(`Issue ${ids[0]}`);
-    press("Enter", {}, target());
     press("Escape", {}, target());
     expect(drawerTitle()).toBeNull();
     press(" ", {}, target());

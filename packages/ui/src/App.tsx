@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { Info, X } from "lucide-react";
 import { AdminModal } from "./components/AdminModal";
 import { IssueDrawer } from "./components/IssueDrawer";
@@ -41,8 +41,8 @@ import {
   resolvePresetDates,
 } from "./lib/facets";
 import { getHost } from "./lib/host";
-import { parseShortcutsPreference, SHORTCUTS_STORAGE_KEY, type KeyContext } from "./lib/keymap";
-import { useCommandHandler, useVimKeys } from "./lib/vimKeys";
+import { parseShortcutsPreference, SHORTCUTS_STORAGE_KEY, type KeyContext, type KeyPane } from "./lib/keymap";
+import { dispatchCommand, useCommandHandler, useVimKeys } from "./lib/vimKeys";
 import { buildSummaryGroups, type SummaryItem } from "./lib/summary";
 import { STANDUP_UNDO_MS } from "./lib/standup";
 import {
@@ -131,6 +131,10 @@ export function App() {
   // The issues Back came from, newest last; opening another issue from the drawer clears it.
   const [forwardTrail, setForwardTrail] = useState<number[]>([]);
   const [zoneActive, setZoneActive] = useState(false);
+  // Where the keyboard works besides the charts (panelActive): the list, or the open drawer.
+  const [pane, setPane] = useState<"list" | "drawer">("list");
+  // Set by the first key command; the active pane is marked only for people who use the keyboard.
+  const [keyboardUsed, setKeyboardUsed] = useState(false);
 
   const [adminModalOpen, setAdminModalOpen] = useState(false);
   const [newIssueOpen, setNewIssueOpen] = useState(false);
@@ -571,12 +575,48 @@ export function App() {
     setOpenIssueId(nextIssue.id);
   };
 
+  useEffect(() => {
+    if (!openIssue) setPane("list");
+  }, [openIssue]);
+
+  const activePane: KeyPane = panelActive ? "charts" : openIssue && pane === "drawer" ? "drawer" : "list";
   const keyContext: KeyContext =
-    openIssue ? (zoneActive ? "zone" : "drawer") : panelActive ? "panel" : "list";
+    activePane === "charts" ? "panel" : activePane === "drawer" ? (zoneActive ? "zone" : "drawer") : "list";
+
+  // A click moves the keyboard to where the user works: the drawer, or the page around the list and charts.
+  const handlePanePointer = (event: MouseEvent<HTMLDivElement>) => {
+    if (!(event.target instanceof Element)) return;
+    if (event.target.closest(".issue-drawer")) setPane("drawer");
+    else if (event.target.closest(".pulse-main")) setPane("list");
+  };
   const pendingKeys = useVimKeys({ enabled: shortcutsEnabled, context: keyContext });
 
   useCommandHandler((id) => {
+    setKeyboardUsed(true);
     switch (id) {
+      // The panes, left to right: charts, list, drawer. Focus leaves the pane it was in; at the ends nothing changes.
+      case "pane.left":
+      case "pane.right": {
+        const leave = () => {
+          if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        };
+        if (id === "pane.left") {
+          if (activePane === "drawer") {
+            leave();
+            setPane("list");
+          } else if (activePane === "list") {
+            leave();
+            dispatchCommand("panel.enter");
+          }
+        } else if (activePane === "charts") {
+          setPane("list");
+          dispatchCommand("list.focus");
+        } else if (activePane === "list" && openIssue) {
+          leave();
+          setPane("drawer");
+        }
+        return true;
+      }
       case "view.table":
         setViewMode("table");
         return true;
@@ -607,6 +647,8 @@ export function App() {
   return (
     <div
       className={`pulse-app${ruleEditor.editMode ? " is-editing-rules" : ""}${openIssue ? " has-issue-drawer" : ""}`}
+      data-key-pane={shortcutsEnabled && keyboardUsed ? activePane : undefined}
+      onMouseDownCapture={handlePanePointer}
     >
       <TopBar
         chartsVisible={chartsVisible}
@@ -928,7 +970,9 @@ export function App() {
                 onSetMilestone={handleSetMilestone}
                 onClearAll={handleClearAll}
                 onShowIssue={handleShowIssue}
+                onCloseIssue={handleCloseIssue}
                 openIssue={openIssue}
+                drawerFocused={activePane === "drawer"}
                 shortcutsEnabled={shortcutsEnabled}
                 onNotify={notify}
                 editMode={ruleEditor.editMode}
@@ -955,6 +999,7 @@ export function App() {
           onForward={handleForwardIssue}
           shortcutsEnabled={shortcutsEnabled}
           onZoneChange={setZoneActive}
+          pane={shortcutsEnabled ? activePane : "drawer"}
           onNotify={notify}
         />
       )}

@@ -68,11 +68,14 @@ interface IssuePanelProps {
   onSetMilestone: (milestone: string) => void;
   onClearAll: () => void;
   onShowIssue: (issueId: number) => void;
+  onCloseIssue?: () => void;
   editMode?: boolean;
   stagesPopoverOpen?: boolean;
   onEditStages?: (anchor: HTMLElement | null) => void;
-  /** The issue open in the drawer; keyboard commands then act on it and move it along the list. */
+  /** The issue open in the drawer. It follows the cursor only while the keyboard works in the drawer. */
   openIssue?: IssueItem | null;
+  /** The keyboard works in the drawer: j and k step the open issue along the list, v and yy act on it. */
+  drawerFocused?: boolean;
   /** The keyboard shortcuts preference; the list cursor is hidden while it is off. */
   shortcutsEnabled?: boolean;
   onNotify?: (message: string, tone?: "error", action?: ToastAction) => void;
@@ -117,10 +120,12 @@ export function IssuePanel({
   onSetMilestone,
   onClearAll,
   onShowIssue,
+  onCloseIssue,
   editMode = false,
   stagesPopoverOpen = false,
   onEditStages,
   openIssue = null,
+  drawerFocused = false,
   shortcutsEnabled = true,
   onNotify,
 }: IssuePanelProps) {
@@ -541,10 +546,11 @@ export function IssuePanel({
     }
   }, [navLanes]);
 
-  // When the page size or the list changes under the open issue (else the cursor), the page follows
-  // it. A page turned by the user is not undone: this runs only for those changes.
+  // When the page size or the list changes under the issue the keys act on (the open one in the
+  // drawer pane, else the cursor), the page follows it. A page turned by the user is not undone:
+  // this runs only for those changes.
   useEffect(() => {
-    const target = openIssue?.id ?? cursorShown;
+    const target = drawerFocused ? (openIssue?.id ?? cursorShown) : (cursorShown ?? openIssue?.id ?? null);
     if (target === null) return;
     const page = pageOf(target);
     if (page !== null && page !== safePageIndex) setPageIndex(page);
@@ -591,9 +597,12 @@ export function IssuePanel({
     return true;
   };
 
+  // The issue the keys act on: the open one while the keyboard is in the drawer, else the one under the cursor.
+  const actionTarget = drawerFocused ? (openIssue ?? cursorIssue) : (cursorIssue ?? openIssue);
+
   useCommandHandler((id, key) => {
     if (id === "copy.reference" || id === "copy.url" || id === "issue.openGitlab") {
-      const target = openIssue ?? cursorIssue;
+      const target = actionTarget;
       if (!target) {
         if (id !== "issue.openGitlab") return false;
         onNotify?.("Select an issue first (j/k)");
@@ -631,7 +640,7 @@ export function IssuePanel({
       return true;
     }
     if (id === "standup.toggle") {
-      const target = openIssue ?? cursorIssue;
+      const target = actionTarget;
       if (!target) {
         onNotify?.("Select an issue first (j/k)");
         return true;
@@ -671,8 +680,8 @@ export function IssuePanel({
         const forward = id === "move.down" || id === "move.halfDown";
         const distance = id === "move.down" || id === "move.up" ? 1 : halfPage(navLanes, cursorShown);
         const delta = forward ? distance : -distance;
-        if (openIssue) {
-          // With the drawer open the list steps through the issues the drawer shows.
+        if (openIssue && drawerFocused) {
+          // In the drawer pane the keys step through the issues the drawer shows.
           const from = containsId(navLanes, openIssue.id) ? openIssue.id : cursorShown;
           const next = moveRows(navLanes, from, delta);
           if (next !== null && next === from && from !== null) {
@@ -742,6 +751,11 @@ export function IssuePanel({
         return true;
       case "issue.open":
         if (cursorShown === null) return false;
+        // Enter or Space on the row that is open closes the drawer; the list keeps the keys either way.
+        if (openIssue?.id === cursorShown && key !== "o") {
+          onCloseIssue?.();
+          return true;
+        }
         handleOpenIssue(cursorShown);
         onShowIssue(cursorShown);
         return true;

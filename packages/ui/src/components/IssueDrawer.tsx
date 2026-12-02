@@ -106,7 +106,7 @@ import { toggledReactions } from "../lib/reactions";
 import { hexWithAlpha } from "../lib/colors";
 import { clearDraft, loadDraft, saveDraft } from "../lib/drafts";
 import { getHost } from "../lib/host";
-import type { CommandId } from "../lib/keymap";
+import type { CommandId, KeyPane } from "../lib/keymap";
 import { useCommandHandler } from "../lib/vimKeys";
 import { clearGitLabToken, getGitLabToken, setGitLabToken } from "../lib/gitlabToken";
 import { sanitizeGitLabHtml, sanitizeSvg } from "../lib/gitlabHtml";
@@ -162,6 +162,11 @@ interface IssueDrawerProps {
   shortcutsEnabled?: boolean;
   /** Reports whether the keyboard works inside a section of the drawer (see `useDrawerZone`). */
   onZoneChange?: (active: boolean) => void;
+  /**
+   * Where the keyboard works. Escape leaves a section and clears search highlights only in the
+   * drawer pane; in the list pane it closes the drawer, in the charts pane it is left to the panel.
+   */
+  pane?: KeyPane;
   /** A short status message (a toast). */
   onNotify?: (text: string, tone?: "error") => void;
 }
@@ -2907,6 +2912,7 @@ export function IssueDrawer({
   onForward,
   shortcutsEnabled = false,
   onZoneChange,
+  pane = "drawer",
   onNotify,
 }: IssueDrawerProps) {
   const [detailLoaded, setDetailLoaded] = useState(false);
@@ -3186,6 +3192,7 @@ export function IssueDrawer({
       const back = e.altKey && e.key === "ArrowLeft" && previous !== null;
       const forward = e.altKey && e.key === "ArrowRight" && next !== null;
       if ((e.key !== "Escape" && !back && !forward) || e.defaultPrevented || e.isComposing) return;
+      if (e.key === "Escape" && pane === "charts") return;
       const target = e.target;
       let asking = discardingRef.current;
       if (asking && (!asking.isConnected || !asking.hasAttribute("data-dirty"))) {
@@ -3240,10 +3247,10 @@ export function IssueDrawer({
       } else if (forward) {
         e.preventDefault();
         onForward?.();
-      } else if (zoneRef.current.isActive()) {
+      } else if (pane === "drawer" && zoneRef.current.isActive()) {
         // The keymap leaves the zone (or the thread's replies) with this Escape; the drawer stays.
         return;
-      } else if (findRef.current.active) {
+      } else if (pane === "drawer" && findRef.current.active) {
         // The highlights go before the drawer does.
         e.preventDefault();
         clearFind();
@@ -3256,7 +3263,7 @@ export function IssueDrawer({
     // Capture phase: run before other Escape handlers unmount their overlay.
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [onClose, onBack, onForward, previous, next, cancelEditor, focusEditor, clearFind]);
+  }, [onClose, onBack, onForward, previous, next, pane, cancelEditor, focusEditor, clearFind]);
 
   useEffect(() => setDiscarding(null), [issue.id]);
 

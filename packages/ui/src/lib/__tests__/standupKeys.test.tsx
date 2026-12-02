@@ -160,6 +160,7 @@ describe("Enter in the drawer", () => {
     const ids = rowIds();
     press("j");
     press("Enter");
+    press("l", { ctrlKey: true });
     press("j");
     expect(drawerTitle()).toBe(`Issue ${ids[1]}`);
     expect(isCovered(ids[1])).toBe(false);
@@ -200,10 +201,18 @@ describe("v, V, R and u", () => {
     expect(isCovered(ids[0])).toBe(false);
     expect(toastText()).toBe("Unmarked #" + (ids[0] - 100));
     press("Enter");
+    // In the list the drawer stays on its issue and v marks the row under the cursor.
     press("j");
     press("v");
-    expect(drawerTitle()).toBe(`Issue ${ids[1]}`);
+    expect(drawerTitle()).toBe(`Issue ${ids[0]}`);
     expect(isCovered(ids[1])).toBe(true);
+    expect(isCovered(ids[0])).toBe(true);
+    // In the drawer pane j steps on from the drawer's issue and v acts on the drawer's issue.
+    press("l", { ctrlKey: true });
+    press("j");
+    expect(drawerTitle()).toBe(`Issue ${ids[1]}`);
+    press("v");
+    expect(isCovered(ids[1])).toBe(false);
   });
 
   it("V cycles the covered filter only when something is covered", async () => {

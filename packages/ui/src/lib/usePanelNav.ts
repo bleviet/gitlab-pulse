@@ -63,6 +63,7 @@ export function usePanelNav({
     setActive(id);
   };
   const pending = useRef<PanelId | null>(null);
+  const lastPanel = useRef<PanelId | null>(null);
 
   const panelElement = (id: PanelId): HTMLElement | null =>
     rootRef.current?.querySelector<HTMLElement>(`[data-panel="${id}"]`) ?? null;
@@ -87,8 +88,11 @@ export function usePanelNav({
     if (!element) return;
     const items = itemsOf(id);
     cursor.current = Math.max(0, items.findIndex(isOn));
+    lastPanel.current = id;
     activate(id);
     markCursor(id, true);
+    // Switching panels with a digit: only the new panel carries the keyboard outline.
+    rootRef.current?.querySelectorAll(`[${FOCUS_ATTRIBUTE}]`).forEach((el) => el.removeAttribute(FOCUS_ATTRIBUTE));
     element.setAttribute(FOCUS_ATTRIBUTE, "");
     element.focus();
   };
@@ -101,17 +105,30 @@ export function usePanelNav({
     if (focused instanceof HTMLElement && focused.dataset.panel) focused.blur();
   };
 
+  /** Focuses the panel; the charts are shown first when it needs them and they are hidden. */
+  const enter = (target: PanelId) => {
+    if (!chartsVisible && chartPanels.has(target)) {
+      pending.current = target;
+      onShowCharts();
+    } else {
+      focusPanel(target);
+    }
+  };
+
   useCommandHandler((id, key) => {
     switch (id) {
       case "panel.focus": {
         const target = order[Number(key) - 1];
         if (!target) return false;
-        if (!chartsVisible && chartPanels.has(target)) {
-          pending.current = target;
-          onShowCharts();
-        } else {
-          focusPanel(target);
-        }
+        enter(target);
+        return true;
+      }
+      // Ctrl+h from the list: the panel used last, else the first.
+      case "panel.enter": {
+        const last = lastPanel.current;
+        const target = last !== null && order.includes(last) ? last : order[0];
+        if (!target) return false;
+        enter(target);
         return true;
       }
       case "list.focus":

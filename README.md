@@ -74,14 +74,15 @@ The dashboard can be driven from the keyboard in the style of Vim. Press `?` for
 
 | Keys | Action |
 |---|---|
-| `j` `k` (or `↓` `↑`) | Next and previous issue; with the drawer open, opens the next or previous issue of the list, crossing to the next or previous page at the edge of a page |
+| `j` `k` (or `↓` `↑`) | Next and previous issue. With the keys in the drawer (see `Ctrl+l`), they open the next or previous issue of the list in the drawer, crossing to the next or previous page at the edge of a page |
 | `gg` `G` | First and last issue of the whole list, across pages; on the board, of the column of the cursor. With the drawer open: scroll the issue to the top or bottom |
 | `Ctrl+d` `Ctrl+u` (or `PgDn` `PgUp`) | Half a page down and up; with the drawer open, scroll the issue by half its height |
 | `]` `[` | Next and previous page |
 | `h` `l` | Previous and next board column |
-| `Enter` `o` | Open the issue under the cursor in the drawer and mark it as covered today; the keys then act on the drawer. In the drawer they mark the issue it shows as covered (after `j` `k`) |
-| `v` `V` `R` `u` | Standup: toggle "covered today" for the cursor issue (the drawer issue when it is open); cycle the covered filter (All, Remaining, Covered today); reset today's covered issues; undo the reset within 8 seconds (also the Undo button in the toast) |
-| `Space` | In the list: the same as `Enter`, open the issue under the cursor in the drawer. In the drawer: close it, the cursor stays on the issue |
+| `Ctrl+h` `Ctrl+l` | Move the keys between the panes, as vim windows: charts, list, drawer. `Ctrl+h` goes from the drawer to the list (the cursor stays where it was) and from the list to the charts (the last panel used, else panel 1; hidden charts are shown first); `Ctrl+l` goes from the charts to the list and from the list to the open drawer. At the ends nothing happens. They are not taken in a text field. Once you have used a key, a thin accent line marks the pane the keys work in. Clicking into the drawer moves the keys to it, clicking into the table or a chart moves them to the list. VS Code can reserve `Ctrl+H` (Replace) and `Ctrl+L` (Select line) in some setups; check them in your VS Code before relying on them there |
+| `Enter` `o` | Open the issue under the cursor in the drawer and mark it as covered today. The keys stay in the list: `j` `k` move the cursor and the drawer keeps showing the opened issue until another one is opened. `Enter` on the row that is open closes the drawer. In the drawer pane `Enter` `o` mark the issue it shows as covered (after `j` `k`) |
+| `v` `V` `R` `u` | Standup: toggle "covered today" for the cursor issue (the issue the drawer shows, with the keys in the drawer pane); cycle the covered filter (All, Remaining, Covered today); reset today's covered issues; undo the reset within 8 seconds (also the Undo button in the toast) |
+| `Space` | In the list: the same as `Enter` (a second `Space` on the open row closes the drawer). In the drawer pane: close the drawer and go back to the list, the cursor stays on the issue. `Esc` in the list closes an open drawer before it hides the cursor |
 | `1`-`6` | In the list: focus a chart panel, numbered in screen order as the badges in the panel titles show: 1 Releases, 2 Open mix (both donuts), 3 Workflow state, 4 Daily new vs. closed, 5 Issue quality signals, 6 Unscheduled milestones (only where it is a panel next to the list, not in the board view). Hidden charts are shown first |
 | `0` | Back to the issue list, with the cursor where it was (on the first row when it was hidden) |
 | In a panel: `j` `k` `h` `l` (or arrows), `Space`, `Enter`, `Esc` | Move over the panel's items (slices, stage bars, days, signals, milestones, and in Releases also its earlier/later/Today controls and the unscheduled button); `Space` toggles the item's filter like a click and stays; `Enter` applies it if it is not on yet, then goes to the list; `Esc` goes to the list without changing a filter |
@@ -89,7 +90,7 @@ The dashboard can be driven from the keyboard in the style of Vim. Press `?` for
 | `x` `X` | Remove the last filter chip; clear all filters. Both leave the scope alone (team, context, milestone, date range; a milestone picked in the search is a scope filter too): remove those with their chip or **Clear all** |
 | `a` `l` `m` `d` `e` `r` | In the drawer: edit assignees, labels, milestone, due date, description; write a comment (in a drawer section `e` and `r` act on the item under the cursor, see below) |
 | `yy` `yu` | Copy the issue reference (`group/project#12`) or its link. In a drawer section: the item's reference, branch name or link |
-| `<` `>` `=` | In the drawer: narrower and wider by 80 px, and the default width (also leave the maximized mode). Not `Ctrl+h` and `Ctrl+l`: browsers take them (history, address bar) and so does VS Code (replace, select line) |
+| `<` `>` `=` | Narrower and wider drawer by 80 px, and the default width (also leave the maximized mode); from the list or the drawer |
 | `gx` | Open the issue (in a drawer section: the item) in GitLab: in a new tab in the browser, in the system browser in the desktop app and VS Code (through the host, not a link click) |
 | `c` | New issue |
 | `gt` `gb` `gc` `gs` | Table view, board view, toggle charts, filter the scope |

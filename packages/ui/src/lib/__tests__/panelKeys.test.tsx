@@ -156,6 +156,8 @@ describe("panel numbers", () => {
     expect(focusedPanel()).toBe("workflow");
     expect(live()).toMatch(/^Stage: Todo, \d+ issues$/);
     expect(document.querySelectorAll("[data-panel-cursor]")).toHaveLength(1);
+    // Only the new panel carries the keyboard outline.
+    expect([...document.querySelectorAll("[data-panel-focus]")].map((el) => el.getAttribute("data-panel"))).toEqual(["workflow"]);
   });
 
   it("does nothing and shows no badges while the shortcuts are off", async () => {

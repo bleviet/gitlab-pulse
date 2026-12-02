@@ -35,6 +35,26 @@ describe("eventToken", () => {
     expect(press("U", { ctrlKey: true })).toBe("Ctrl-u");
   });
 
+  it("names Ctrl+h and Ctrl+l, but not with Shift, Alt (AltGr) or Meta", () => {
+    expect(press("h", { ctrlKey: true })).toBe("Ctrl-h");
+    expect(press("L", { ctrlKey: true })).toBe("Ctrl-l");
+    expect(press("h", { ctrlKey: true, shiftKey: true })).toBeNull();
+    expect(press("h", { ctrlKey: true, altKey: true })).toBeNull();
+    expect(press("l", { ctrlKey: true, altKey: true })).toBeNull();
+    expect(press("l", { ctrlKey: true, metaKey: true })).toBeNull();
+  });
+
+  it("binds the pane keys in every context and lists them in the Panes group", () => {
+    for (const context of ["list", "drawer", "zone", "panel"] as const) {
+      expect(createKeymap().feed("Ctrl-h", context)).toMatchObject({ kind: "command", id: "pane.left" });
+      expect(createKeymap().feed("Ctrl-l", context)).toMatchObject({ kind: "command", id: "pane.right" });
+    }
+    const rows = cheatSheetRows("Panes");
+    expect(rows.find((row) => row.label.startsWith("Focus the pane to the left"))?.sequences).toEqual([["Ctrl+h"]]);
+    expect(rows.find((row) => row.label.startsWith("Focus the pane to the right"))?.sequences).toEqual([["Ctrl+l"]]);
+    expect(rows.find((row) => row.label.startsWith("Open the issue"))?.sequences).toEqual([["Enter"], ["o"], ["Space"]]);
+  });
+
   it("leaves other Ctrl and every Meta combination to the browser", () => {
     expect(press("f", { ctrlKey: true })).toBeNull();
     expect(press("k", { ctrlKey: true })).toBeNull();
