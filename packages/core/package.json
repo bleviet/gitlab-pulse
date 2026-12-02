@@ -1,6 +1,6 @@
 {
   "name": "@gitlab-pulse/core",
-  "version": "2026.3.0",
+  "version": "2026.4.0",
   "private": true,
   "type": "module",
   "exports": {

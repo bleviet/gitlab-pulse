@@ -1,6 +1,6 @@
 {
   "name": "@gitlab-pulse/contract",
-  "version": "2026.3.0",
+  "version": "2026.4.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,10 +11,10 @@
     "node": ">=22.5"
   },
   "devDependencies": {
-    "@gitlab-pulse/core": "^2026.3.0",
-    "@gitlab-pulse/server": "^2026.3.0",
-    "@gitlab-pulse/ui": "^2026.3.0",
-    "@gitlab-pulse/vscode": "^2026.3.0",
+    "@gitlab-pulse/core": "^2026.4.0",
+    "@gitlab-pulse/server": "^2026.4.0",
+    "@gitlab-pulse/ui": "^2026.4.0",
+    "@gitlab-pulse/vscode": "^2026.4.0",
     "@hono/node-server": "^2.1.11",
     "@types/node": "^22.15.0",
     "hono": "^4.13.23",
