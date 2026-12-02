@@ -124,9 +124,10 @@ describe("createKeymap", () => {
     expect(run(["a"], "drawer")[0]).toMatchObject({ id: "edit.assignees" });
     expect(run(["G"], "list")[0]).toMatchObject({ id: "move.last" });
     expect(run(["G"], "drawer")[0]).toMatchObject({ id: "drawer.bottom" });
-    expect(run(["<"], "list")).toEqual([{ kind: "none" }]);
+    // The resize keys also reach a preview drawer, whose keyboard context stays the list.
     for (const [key, id] of [["<", "drawer.narrower"], [">", "drawer.wider"], ["=", "drawer.defaultWidth"]] as const) {
       expect(run([key], "drawer")[0]).toMatchObject({ id });
+      expect(run([key], "list")[0]).toMatchObject({ id });
     }
     expect(run(["j"], "drawer")[0]).toMatchObject({ id: "move.down" });
     expect(run(["ArrowDown"], "drawer")).toEqual([{ kind: "none" }]);

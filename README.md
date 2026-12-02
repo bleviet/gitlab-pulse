@@ -79,8 +79,8 @@ The dashboard can be driven from the keyboard in the style of Vim. Press `?` for
 | `Ctrl+d` `Ctrl+u` (or `PgDn` `PgUp`) | Half a page down and up; with the drawer open, scroll the issue by half its height |
 | `]` `[` | Next and previous page |
 | `h` `l` | Previous and next board column |
-| `Enter` `o` | Open the issue under the cursor in the drawer; the keys then act on the drawer |
-| `Space` | In the list: preview the issue under the cursor in the drawer while the keys stay in the list (`j` `k` move the cursor and the drawer follows); `Space` again closes it. In the drawer: close it, the cursor stays on the issue |
+| `Enter` `o` | Open the issue under the cursor in the drawer and mark it as covered today; the keys then act on the drawer |
+| `Space` | In the list: preview the issue under the cursor in the drawer while the keys stay in the list (`j` `k` move the cursor and the drawer follows); `Space` again closes it. Moving and previewing do not mark issues as covered. In the drawer: close it, the cursor stays on the issue |
 | `1`-`6` | In the list: focus a chart panel, numbered in screen order as the badges in the panel titles show: 1 Releases, 2 Open mix (both donuts), 3 Workflow state, 4 Daily new vs. closed, 5 Issue quality signals, 6 Unscheduled milestones (only where it is a panel next to the list, not in the board view). Hidden charts are shown first |
 | `0` | Back to the issue list, with the cursor where it was (on the first row when it was hidden) |
 | In a panel: `j` `k` `h` `l` (or arrows), `Space`, `Enter`, `Esc` | Move over the panel's items (slices, stage bars, days, signals, milestones, and in Releases also its earlier/later/Today controls and the unscheduled button); `Space` toggles the item's filter like a click and stays; `Enter` applies it if it is not on yet, then goes to the list; `Esc` goes to the list without changing a filter |
@@ -89,7 +89,7 @@ The dashboard can be driven from the keyboard in the style of Vim. Press `?` for
 | `x` `X` | Remove the last filter chip; clear all filters. Both leave the scope alone (team, context, milestone, date range; a milestone picked in the search is a scope filter too): remove those with their chip or **Clear all** |
 | `a` `l` `m` `d` `e` `r` | In the drawer: edit assignees, labels, milestone, due date, description; write a comment |
 | `yy` `yu` | Copy the issue reference (`group/project#12`) or its link |
-| `<` `>` `=` | In the drawer: narrower and wider by 80 px, and the default width (also leave the maximized mode). Not `Ctrl+h` and `Ctrl+l`: browsers take them (history, address bar) and so does VS Code (replace, select line) |
+| `<` `>` `=` | In the drawer, also in a `Space` preview: narrower and wider by 80 px, and the default width (also leave the maximized mode). Not `Ctrl+h` and `Ctrl+l`: browsers take them (history, address bar) and so does VS Code (replace, select line) |
 | `gx` | Open the issue in GitLab: in a new tab in the browser, in the system browser in the desktop app and VS Code (through the host, not a link click) |
 | `c` | New issue |
 | `gt` `gb` `gc` `gs` | Table view, board view, toggle charts, filter the scope |

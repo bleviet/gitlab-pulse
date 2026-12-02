@@ -389,6 +389,30 @@ describe("list cursor in the table", () => {
     expect(cursor()).toBe(ids[1]);
   });
 
+  it("marks an issue as covered only when Enter opens it, not when the keys move or preview", async () => {
+    await renderApp();
+    fireEvent.click(screen.getByRole("button", { name: "30" }));
+    const ids = rowIds();
+    const covered = (id: number) =>
+      within(document.querySelector(`[data-issue-id="${id}"]`) as HTMLElement)
+        .getByRole("button", { name: /as covered today/ })
+        .getAttribute("aria-label")
+        ?.startsWith("Unmark");
+    press("j");
+    press(" ");
+    press("j");
+    press("j");
+    expect(drawerTitle()).toBe(`Issue ${ids[2]}`);
+    expect([covered(ids[0]), covered(ids[1]), covered(ids[2])]).toEqual([false, false, false]);
+
+    press("Enter");
+    expect(covered(ids[2])).toBe(true);
+    // Stepping through issues in the open drawer is not viewing them either.
+    press("j");
+    expect(drawerTitle()).toBe(`Issue ${ids[3]}`);
+    expect(covered(ids[3])).toBe(false);
+  });
+
   it("ends the preview when the drawer navigates to a related issue or back", async () => {
     await renderApp();
     fireEvent.click(screen.getByRole("button", { name: "30" }));

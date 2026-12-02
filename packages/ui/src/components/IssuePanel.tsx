@@ -468,7 +468,7 @@ export function IssuePanel({
         scrollToCursor.current = true;
         setCursorId(id);
         if (arrival.open) {
-          handleOpenIssue(id);
+          // Stepping through issues is not viewing them: only Enter or a click marks one as opened.
           if (arrival.preview && onPreviewIssue) onPreviewIssue(id);
           else onShowIssue(id);
         }
@@ -597,7 +597,6 @@ export function IssuePanel({
           } else if (next !== null) {
             moveCursor(next);
             if (next !== openIssue.id) {
-              handleOpenIssue(next);
               showFromList(next);
             }
           }
@@ -670,7 +669,6 @@ export function IssuePanel({
           return true;
         }
         if (cursorShown === null) return false;
-        handleOpenIssue(cursorShown);
         onPreviewIssue(cursorShown);
         return true;
       // Back from a chart panel: the cursor is shown where it was, on the first issue when it was hidden.
