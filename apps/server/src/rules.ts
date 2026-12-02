@@ -15,8 +15,8 @@ import {
   parseRuleYaml,
   problemsError as hostProblemsError,
   uniqueName,
-} from "@gitlab-pulse/core";
-import type { DomainRule, PulseEngine, RuleSetProblem, StoredRuleSet } from "@gitlab-pulse/core";
+} from "@insights-for-gitlab/core";
+import type { DomainRule, InsightsEngine, RuleSetProblem, StoredRuleSet } from "@insights-for-gitlab/core";
 
 import { sessionToken } from "./admin.js";
 import type { AdminSessions } from "./admin.js";
@@ -53,7 +53,7 @@ async function guarded<T>(task: () => Promise<T>): Promise<T> {
 }
 
 export function createRulesRoutes(
-  engine: PulseEngine,
+  engine: InsightsEngine,
   sessions: AdminSessions,
   jobs: PipelineJobs,
 ): Hono {

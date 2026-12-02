@@ -71,7 +71,7 @@ export function HistoryPanel({ name, refreshKey, canEdit, dirty, onLoadVersion }
         <p className="settings-error-text" role="alert">
           {error}
         </p>
-        <button type="button" className="pulse-btn-secondary" onClick={() => setAttempt((n) => n + 1)}>
+        <button type="button" className="insights-btn-secondary" onClick={() => setAttempt((n) => n + 1)}>
           Try again
         </button>
       </div>
@@ -94,7 +94,7 @@ export function HistoryPanel({ name, refreshKey, canEdit, dirty, onLoadVersion }
             <span>{describe(entry)}</span>
             <button
               type="button"
-              className="pulse-btn-secondary"
+              className="insights-btn-secondary"
               disabled={loadingId !== null}
               onClick={() => void handleLoad(entry)}
             >

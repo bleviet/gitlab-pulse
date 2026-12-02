@@ -30,7 +30,7 @@ Isolation avoids all of it. Every number on the screen comes from exactly one
 rule set, in one place. If two numbers differ, you can find the reason: the two
 instances use different rules.
 
-The top bar shows a badge, such as `Local · Work` or `Remote · pulse.example.com`,
+The top bar shows a badge, such as `Local · Work` or `Remote · insights.example.com`,
 so you always see which instance you are looking at. Two instances with
 different rules show different counts for the same issues, on purpose.
 

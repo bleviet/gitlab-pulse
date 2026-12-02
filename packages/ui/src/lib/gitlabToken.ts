@@ -1,4 +1,4 @@
-const GITLAB_TOKEN_STORAGE_KEY = "pulse_gitlab_token";
+const GITLAB_TOKEN_STORAGE_KEY = "insights_gitlab_token";
 
 export function getGitLabToken(): string | null {
   try {

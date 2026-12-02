@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { NodeSqliteDriver } from "../../src/drivers/nodeSqlite.js";
-import { PulseEngine } from "../../src/engine.js";
+import { InsightsEngine } from "../../src/engine.js";
 import { NodeRuleFileStore } from "../../src/fs/nodeRuleFileStore.js";
 import { createLocalHandlers } from "../../src/host/local.js";
 import type { RuleSetBody } from "../../src/host/ruleBody.js";
@@ -35,7 +35,7 @@ const SECRET = "0123456789abcdef0123456789abcdef";
 
 let tmp: string;
 let gitlab: MockGitLab;
-let engine: PulseEngine;
+let engine: InsightsEngine;
 let handlers: TransportHandlers;
 
 function json(body: unknown, status = 200): Response {
@@ -45,12 +45,12 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
-async function createEngine(token: string | null): Promise<PulseEngine> {
+async function createEngine(token: string | null): Promise<InsightsEngine> {
   const templateDir = join(tmp, "template");
   mkdirSync(templateDir, { recursive: true });
   const template = new NodeRuleFileStore(templateDir);
   await template.write("default.yaml", TEMPLATE_RULE);
-  const created = new PulseEngine({
+  const created = new InsightsEngine({
     driver: new NodeSqliteDriver(":memory:"),
     ruleFiles: new NodeRuleFileStore(join(tmp, "rules")),
     templateRules: template,
@@ -66,7 +66,7 @@ async function createEngine(token: string | null): Promise<PulseEngine> {
 beforeEach(async () => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
-  tmp = mkdtempSync(join(tmpdir(), "pulse-host-local-"));
+  tmp = mkdtempSync(join(tmpdir(), "insights-host-local-"));
   gitlab = new MockGitLab();
   gitlab.addProject(
     1,

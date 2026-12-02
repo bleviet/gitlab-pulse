@@ -1,8 +1,8 @@
-# @gitlab-pulse/core
+# @insights-for-gitlab/core
 
 Host-agnostic core of Insights for GitLab: domain types, the SQLite schema and
-`PulseStore`, the GitLab client and tiered sync, the rule engine, the dashboard
-payload builder, the `PulseEngine` facade, and the adapter interfaces
+`InsightsStore`, the GitLab client and tiered sync, the rule engine, the dashboard
+payload builder, the `InsightsEngine` facade, and the adapter interfaces
 (`HttpFetcher`, `SqlDriver`, `SecretStore`, `RuleFileStore`) that each host
 implements. It contains no Node-, browser-, or VS Code-specific code outside
 `src/drivers/` and `src/fs/`.
@@ -15,20 +15,20 @@ See `docs/plan/unified-multi-variant.md` for where this package fits.
   `IssueDetailsCacheRow`. Timestamps are ISO 8601 UTC strings.
 - `src/adapters.ts`: adapter interfaces only.
 - `src/db/schema.ts`: schema SQL as a string constant and `migrate(driver)`.
-- `src/db/store.ts`: `PulseStore`. `parent_id` and `child_ids` are
+- `src/db/store.ts`: `InsightsStore`. `parent_id` and `child_ids` are
   project-scoped IIDs. `child_ids` is derived from
   `parent_id` within the same project on read; cross-project children (which
   GraphQL reports with ambiguous IIDs) are not listed; `commitIssuePage` upserts a page and advances the
   project cursor in one transaction.
 - `src/drivers/nodeSqlite.ts`: `NodeSqliteDriver` over `node:sqlite`
-  (Node >= 22.5). Exposed as `@gitlab-pulse/core/drivers/node-sqlite` so hosts
+  (Node >= 22.5). Exposed as `@insights-for-gitlab/core/drivers/node-sqlite` so hosts
   that do not run on Node never import `node:sqlite`.
-- `src/engine.ts`: `PulseEngine`, the facade hosts call (see below).
+- `src/engine.ts`: `InsightsEngine`, the facade hosts call (see below).
 
 - `src/host/`: what every bridge host (VS Code, the desktop app) and the server
   share. `createLocalHandlers(engine, { token })` and
   `createRemoteHandlers({ baseUrl, fetch, token })` implement one method per
-  UI `PulseTransport` operation (`TransportHandlers`, defined structurally
+  UI `InsightsTransport` operation (`TransportHandlers`, defined structurally
   here; hosts assign it to their own bridge type). Arguments are checked first
   (`checks`: positive integer ids, 32-hex upload secrets, one-segment file names,
   http(s) URLs, string lists), and failures are a `HostError` with the status and
@@ -39,21 +39,21 @@ See `docs/plan/unified-multi-variant.md` for where this package fits.
 
 ## Entry points
 
-- `@gitlab-pulse/core`: everything browser-safe (types, adapters, schema and
+- `@insights-for-gitlab/core`: everything browser-safe (types, adapters, schema and
   store, GitLab client/sync/uploads, rules, dashboard, engine). A test checks
   that its import graph has no `node:*` module.
-- `@gitlab-pulse/core/drivers/node-sqlite`: `NodeSqliteDriver` (`node:sqlite`).
-- `@gitlab-pulse/core/fs/node`: `NodeRuleFileStore` (`node:fs`).
+- `@insights-for-gitlab/core/drivers/node-sqlite`: `NodeSqliteDriver` (`node:sqlite`).
+- `@insights-for-gitlab/core/fs/node`: `NodeRuleFileStore` (`node:fs`).
 
-## PulseEngine
+## InsightsEngine
 
 ```ts
-import { PulseEngine } from "@gitlab-pulse/core";
-import { NodeSqliteDriver } from "@gitlab-pulse/core/drivers/node-sqlite";
-import { NodeRuleFileStore } from "@gitlab-pulse/core/fs/node";
+import { InsightsEngine } from "@insights-for-gitlab/core";
+import { NodeSqliteDriver } from "@insights-for-gitlab/core/drivers/node-sqlite";
+import { NodeRuleFileStore } from "@insights-for-gitlab/core/fs/node";
 
-const engine = new PulseEngine({
-  driver: new NodeSqliteDriver("data/pulse.db"),
+const engine = new InsightsEngine({
+  driver: new NodeSqliteDriver("data/insights.db"),
   ruleFiles: new NodeRuleFileStore("data/rules"),
   templateRules: new NodeRuleFileStore("packages/core/templates/rules"),
   fetch: globalThis.fetch,

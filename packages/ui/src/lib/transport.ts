@@ -94,12 +94,12 @@ export function parseIssueConflict(value: unknown): IssueConflict | undefined {
 }
 
 /** Push messages from a host shell to the UI. */
-export type PulseHostEvent =
+export type InsightsHostEvent =
   | { type: "sync"; state: "started" | "progress" | "completed" | "failed"; message?: string }
   | { type: "theme"; mode: ThemeMode };
 
 /** Every operation the UI needs from a data source (HTTP server, VS Code host, in-process engine). */
-export interface PulseTransport {
+export interface InsightsTransport {
   fetchDashboard(): Promise<DashboardPayload>;
   fetchSyncSchedulerStatus(): Promise<SyncSchedulerStatus>;
   searchIssueText(query: string): Promise<IssueTextSearchResponse>;
@@ -226,7 +226,7 @@ export interface PulseTransport {
   ): Promise<IssueDetail>;
   syncProject(projectId: number): Promise<ProjectSyncResponse>;
   /** Only transports whose host pushes events implement this. */
-  subscribeHostEvents?(handler: (event: PulseHostEvent) => void): () => void;
+  subscribeHostEvents?(handler: (event: InsightsHostEvent) => void): () => void;
 }
 
 /** A failed field validator prefixes its message with "Value error, "; the UI shows the bare message. */
@@ -285,7 +285,7 @@ function rulePath(name: string): string {
   return `/api/admin/rules/${encodeURIComponent(name)}`;
 }
 
-export class HttpTransport implements PulseTransport {
+export class HttpTransport implements InsightsTransport {
   private readonly baseUrl: string;
 
   constructor(baseUrl = "") {

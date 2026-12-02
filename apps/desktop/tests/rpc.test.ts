@@ -1,4 +1,4 @@
-import { HostError } from "@gitlab-pulse/core";
+import { HostError } from "@insights-for-gitlab/core";
 import { describe, expect, it } from "vitest";
 
 import { toApiError, withApiErrors } from "../src/rpc";
@@ -15,7 +15,7 @@ describe("error conversion", () => {
     const handlers = withApiErrors({
       fail: async () => Promise.reject(new HostError(409, "changed", undefined, conflict)),
     });
-    const response = await handleRpcRequest(handlers, { kind: "pulse-rpc", id: 1, method: "fail", params: [] });
+    const response = await handleRpcRequest(handlers, { kind: "insights-rpc", id: 1, method: "fail", params: [] });
     expect(response).toMatchObject({ ok: false, error: { status: 409, message: "changed", conflict } });
   });
 

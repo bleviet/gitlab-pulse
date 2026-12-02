@@ -43,7 +43,7 @@ export function registerRemoteTests(ctx: Context): void {
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");
     await waitFor("the dashboard tab to close", () => dashboardTab() === undefined);
     const before = ctx.api.rpcLog.length;
-    await vscode.commands.executeCommand("gitlabPulse.openDashboard");
+    await vscode.commands.executeCommand("insightsForGitLab.openDashboard");
     await waitFor("the dashboard tab", dashboardTab);
     const fetched = await waitFor("the webview's fetchDashboard call", () =>
       ctx.api.rpcLog.slice(before).find((entry) => entry.request.method === "fetchDashboard"),
@@ -54,7 +54,7 @@ export function registerRemoteTests(ctx: Context): void {
   });
 
   it("rejects a Sync Now without failing the editor", async () => {
-    await vscode.commands.executeCommand("gitlabPulse.syncNow");
+    await vscode.commands.executeCommand("insightsForGitLab.syncNow");
     assert.equal(ctx.api.sessions.current?.kind, "remote");
   });
 }

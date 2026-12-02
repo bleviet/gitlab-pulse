@@ -86,7 +86,7 @@ export function StagesEditor({
 
             <div className="rule-stage-meta">
               <div
-                className="pulse-segmented compact"
+                className="insights-segmented compact"
                 role="group"
                 aria-label={`Kind of stage ${stage.name || i + 1}`}
               >
@@ -148,7 +148,7 @@ export function StagesEditor({
         <div className="settings-add-row">
           <button
             type="button"
-            className="pulse-btn-secondary settings-btn-small"
+            className="insights-btn-secondary settings-btn-small"
             onClick={() =>
               onChange([...stages, { name: "", labels: [], type: "active", description: "" }])
             }

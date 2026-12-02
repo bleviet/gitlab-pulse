@@ -13,8 +13,8 @@ const dns = require("node:dns") as { lookup: unknown };
 const SYNC_PILL = { x: 396, y: 131 };
 
 const PROFILE_ID = "it-long-remote";
-/** A long self-hosted hostname, so the profile badge is as wide as it gets ("Remote · pulse-test.team-gitlab.example.com:8501"). */
-const LONG_HOST = "pulse-test.team-gitlab.example.com";
+/** A long self-hosted hostname, so the profile badge is as wide as it gets ("Remote · insights-test.team-gitlab.example.com:8501"). */
+const LONG_HOST = "insights-test.team-gitlab.example.com";
 
 function pause(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -31,12 +31,12 @@ function click(x: number, y: number): void {
 }
 
 /**
- * Optional visual check of the dashboard webview: set `PULSE_IT_SCREENSHOT_DIR` (see
+ * Optional visual check of the dashboard webview: set `INSIGHTS_IT_SCREENSHOT_DIR` (see
  * run-in-docker.sh) to write PNGs of the narrow editor with a long Remote badge, the
  * issue drawer, and the sync popover over the drawer. Does nothing otherwise.
  */
 export function registerScreenshotTests(ctx: Context): void {
-  const dir = process.env.PULSE_IT_SCREENSHOT_DIR;
+  const dir = process.env.INSIGHTS_IT_SCREENSHOT_DIR;
   const shoot = dir === undefined || dir === "" ? it.skip : it;
 
   shoot("captures the dashboard with a long Remote badge, the drawer, and a top bar popover", async () => {
@@ -60,12 +60,12 @@ export function registerScreenshotTests(ctx: Context): void {
 
       await vscode.commands.executeCommand("workbench.action.closeAllEditors");
       await waitFor("the dashboard tab to close", () => dashboardTab() === undefined);
-      await vscode.commands.executeCommand("gitlabPulse.openDashboard");
+      await vscode.commands.executeCommand("insightsForGitLab.openDashboard");
       await waitFor("the dashboard tab", dashboardTab);
       await pause(4000);
       capture(dir, "vscode-narrow-topbar");
 
-      await vscode.commands.executeCommand("gitlabPulse.openIssue", issueId);
+      await vscode.commands.executeCommand("insightsForGitLab.openIssue", issueId);
       await pause(3000);
       capture(dir, "vscode-narrow-drawer");
 

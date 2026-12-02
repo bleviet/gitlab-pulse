@@ -1,12 +1,12 @@
 //! GitLab tokens in the OS keychain (Windows Credential Manager, macOS
 //! Keychain, Linux Secret Service) through the `keyring` crate. The service name
-//! is `gitlab-pulse` and the only accepted key shapes are `token.<profileId>`
+//! is `insights-for-gitlab` and the only accepted key shapes are `token.<profileId>`
 //! (read token) and `writeToken.<profileId>` (write token), so the WebView
 //! cannot read other entries.
 
 use crate::fsutil::is_valid_id;
 
-const SERVICE: &str = "gitlab-pulse";
+const SERVICE: &str = "insights-for-gitlab";
 const KEY_PREFIXES: [&str; 2] = ["token.", "writeToken."];
 
 pub fn validate_key(key: &str) -> Result<(), String> {

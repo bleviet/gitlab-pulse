@@ -66,7 +66,7 @@ export function ShortcutsDialog({ enabled, onChangeEnabled, onClose }: Shortcuts
           <button
             ref={closeRef}
             type="button"
-            className="pulse-icon-btn"
+            className="insights-icon-btn"
             aria-label="Close"
             onClick={onClose}
           >

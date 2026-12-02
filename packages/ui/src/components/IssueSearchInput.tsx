@@ -88,8 +88,8 @@ export function IssueSearchInput({ value, onChange, source, onPickField, onSubmi
   const expanded = focused || value.trim().length > 0;
 
   return (
-    <div className={`pulse-search ${expanded ? "expanded" : ""}`}>
-      <Search size={14} className="pulse-search-icon" aria-hidden="true" />
+    <div className={`insights-search ${expanded ? "expanded" : ""}`}>
+      <Search size={14} className="insights-search-icon" aria-hidden="true" />
       <input
         ref={inputRef}
         type="text"
@@ -151,7 +151,7 @@ export function IssueSearchInput({ value, onChange, source, onPickField, onSubmi
         id={listId}
         role="listbox"
         aria-label="Search suggestions"
-        className="pulse-search-list"
+        className="insights-search-list"
         hidden={!listOpen}
       >
         {listOpen &&
@@ -161,29 +161,29 @@ export function IssueSearchInput({ value, onChange, source, onPickField, onSubmi
               id={`${listId}-${index}`}
               role="option"
               aria-selected={index === activeIndex}
-              className="pulse-search-option"
+              className="insights-search-option"
               onMouseDown={(e) => e.preventDefault()}
               onMouseMove={() => setActive(index)}
               onClick={() => pick(option)}
             >
               {option.kind !== "text" && (
-                <span className="pulse-search-option-kind">{KIND_LABELS[option.kind]}</span>
+                <span className="insights-search-option-kind">{KIND_LABELS[option.kind]}</span>
               )}
-              <span className="pulse-search-option-value">
+              <span className="insights-search-option-value">
                 {option.kind === "text" ? `Search text "${option.value}"` : option.value}
               </span>
             </li>
           ))}
       </ul>
       {!expanded && (
-        <kbd className="pulse-search-kbd" aria-hidden="true">
+        <kbd className="insights-search-kbd" aria-hidden="true">
           {shortcut}
         </kbd>
       )}
       {value && (
         <button
           type="button"
-          className="pulse-search-clear"
+          className="insights-search-clear"
           aria-label="Clear search"
           onClick={() => {
             setOpen(false);

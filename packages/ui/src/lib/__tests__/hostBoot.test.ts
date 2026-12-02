@@ -18,8 +18,8 @@ describe("bootHost", () => {
   beforeEach(() => {
     localStorage.clear();
     document.body.className = "";
-    delete document.body.dataset.pulseSearch;
-    delete document.body.dataset.pulseAssetBase;
+    delete document.body.dataset.insightsSearch;
+    delete document.body.dataset.insightsAssetBase;
     window.history.replaceState(null, "", "/");
   });
 
@@ -49,10 +49,10 @@ describe("bootHost", () => {
 
     const pending = getTransport().fetchDashboard();
     expect(postMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "pulse-rpc", method: "fetchDashboard" }),
+      expect.objectContaining({ kind: "insights-rpc", method: "fetchDashboard" }),
     );
     const id = (postMessage.mock.calls[0]?.[0] as { id: number }).id;
-    message({ kind: "pulse-rpc-result", id, ok: true, result: { issues: [] } });
+    message({ kind: "insights-rpc-result", id, ok: true, result: { issues: [] } });
     await expect(pending).resolves.toEqual({ issues: [] });
   });
 
@@ -60,34 +60,34 @@ describe("bootHost", () => {
     hostWindow.acquireVsCodeApi = () => ({ postMessage: vi.fn() });
     document.body.classList.add("vscode-light");
     bootHost();
-    expect(localStorage.getItem("pulse_theme")).toBe("light");
+    expect(localStorage.getItem("insights_theme")).toBe("light");
 
     document.body.className = "vscode-dark";
     bootHost();
-    expect(localStorage.getItem("pulse_theme")).toBe("dark");
+    expect(localStorage.getItem("insights_theme")).toBe("dark");
   });
 
   it("applies the initial search from the host page", () => {
     hostWindow.acquireVsCodeApi = () => ({ postMessage: vi.fn() });
-    document.body.dataset.pulseSearch = "?issue=42";
+    document.body.dataset.insightsSearch = "?issue=42";
     bootHost();
     expect(window.location.search).toBe("?issue=42");
   });
 
   it("resolves asset URLs against the webview root the extension host provides", () => {
     hostWindow.acquireVsCodeApi = () => ({ postMessage: vi.fn() });
-    document.body.dataset.pulseAssetBase = "https://res.test/ext/webview";
+    document.body.dataset.insightsAssetBase = "https://res.test/ext/webview";
     bootHost();
     expect(assetUrl("static/logo.svg")).toBe("https://res.test/ext/webview/static/logo.svg");
   });
 
-  it("navigates on a pulse-navigate message and notifies popstate listeners", () => {
+  it("navigates on a insights-navigate message and notifies popstate listeners", () => {
     hostWindow.acquireVsCodeApi = () => ({ postMessage: vi.fn() });
     bootHost();
     const onPop = vi.fn();
     window.addEventListener("popstate", onPop);
 
-    message({ kind: "pulse-navigate", search: "?issue=7" });
+    message({ kind: "insights-navigate", search: "?issue=7" });
     message({ kind: "something-else", search: "?issue=8" });
 
     window.removeEventListener("popstate", onPop);
@@ -101,7 +101,7 @@ describe("bootHost", () => {
     bootHost();
     window.history.replaceState(null, "", "/?view=board&f_team=Core&issue=3");
 
-    message({ kind: "pulse-navigate", search: "?issue=7" });
+    message({ kind: "insights-navigate", search: "?issue=7" });
 
     const params = new URLSearchParams(window.location.search);
     expect(params.get("issue")).toBe("7");

@@ -4,9 +4,9 @@ import { mkdirSync, readFileSync } from "node:fs";
 
 import { serve } from "@hono/node-server";
 
-import { PulseEngine } from "@gitlab-pulse/core";
-import { NodeSqliteDriver } from "@gitlab-pulse/core/drivers/node-sqlite";
-import { NodeRuleFileStore } from "@gitlab-pulse/core/fs/node";
+import { InsightsEngine } from "@insights-for-gitlab/core";
+import { NodeSqliteDriver } from "@insights-for-gitlab/core/drivers/node-sqlite";
+import { NodeRuleFileStore } from "@insights-for-gitlab/core/fs/node";
 
 import { createApp } from "./app.js";
 import { ConfigError, loadConfig } from "./config.js";
@@ -33,7 +33,7 @@ async function main(): Promise<void> {
   const driver = new NodeSqliteDriver(config.dbPath);
   const reconcileIntervalMs =
     config.fullSyncIntervalHours === null ? null : config.fullSyncIntervalHours * MS_PER_HOUR;
-  const engine = new PulseEngine({
+  const engine = new InsightsEngine({
     driver,
     ruleFiles: new NodeRuleFileStore(config.rulesDir),
     templateRules: new NodeRuleFileStore(config.rulesTemplateDir),

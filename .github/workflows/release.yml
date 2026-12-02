@@ -18,8 +18,8 @@ name: Release
 #
 # In-app updates are built only when both secrets exist:
 #   TAURI_SIGNING_PRIVATE_KEY (and TAURI_SIGNING_PRIVATE_KEY_PASSWORD if it has one)
-#   PULSE_UPDATER_PUBKEY      the public key `tauri signer generate` printed
-# and then the repository variable PULSE_UPDATER_ENDPOINT (the URL of
+#   INSIGHTS_UPDATER_PUBKEY      the public key `tauri signer generate` printed
+# and then the repository variable INSIGHTS_UPDATER_ENDPOINT (the URL of
 # latest.json) is required: the job fails without it, because GitHub's
 # "latest" release is the newest release, so a later release without
 # latest.json would hide it. Without the secrets the installers are unsigned
@@ -151,8 +151,8 @@ jobs:
     env:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-      PULSE_UPDATER_PUBKEY: ${{ secrets.PULSE_UPDATER_PUBKEY }}
-      PULSE_UPDATER_ENDPOINT: ${{ vars.PULSE_UPDATER_ENDPOINT }}
+      INSIGHTS_UPDATER_PUBKEY: ${{ secrets.INSIGHTS_UPDATER_PUBKEY }}
+      INSIGHTS_UPDATER_ENDPOINT: ${{ vars.INSIGHTS_UPDATER_ENDPOINT }}
     steps:
       - uses: actions/checkout@v4
 
@@ -188,11 +188,11 @@ jobs:
       # The UI is built by `beforeBuildCommand` in tauri.conf.json (npm run build).
 
       - name: Enable the updater (signing secrets present)
-        if: env.TAURI_SIGNING_PRIVATE_KEY != '' && env.PULSE_UPDATER_PUBKEY != ''
+        if: env.TAURI_SIGNING_PRIVATE_KEY != '' && env.INSIGHTS_UPDATER_PUBKEY != ''
         shell: bash
         run: |
-          if [ -z "${PULSE_UPDATER_ENDPOINT}" ]; then
-            echo "The updater signing secrets exist but the repository variable PULSE_UPDATER_ENDPOINT is not set." >&2
+          if [ -z "${INSIGHTS_UPDATER_ENDPOINT}" ]; then
+            echo "The updater signing secrets exist but the repository variable INSIGHTS_UPDATER_ENDPOINT is not set." >&2
             exit 1
           fi
           node -e '
@@ -200,8 +200,8 @@ jobs:
               bundle: { createUpdaterArtifacts: true },
               plugins: {
                 updater: {
-                  pubkey: process.env.PULSE_UPDATER_PUBKEY,
-                  endpoints: [process.env.PULSE_UPDATER_ENDPOINT],
+                  pubkey: process.env.INSIGHTS_UPDATER_PUBKEY,
+                  endpoints: [process.env.INSIGHTS_UPDATER_ENDPOINT],
                 },
               },
             };
@@ -256,8 +256,8 @@ jobs:
 
       - name: Build and package
         run: |
-          npm run build -w @gitlab-pulse/vscode
-          npm run package -w @gitlab-pulse/vscode
+          npm run build -w @insights-for-gitlab/vscode
+          npm run package -w @insights-for-gitlab/vscode
 
       - name: Keep the .vsix as a workflow artifact (dry run)
         if: env.DRY_RUN == 'true'

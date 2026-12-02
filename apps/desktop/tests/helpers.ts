@@ -89,7 +89,7 @@ export class FakeRust {
   }
 
   dbPath(profileId: string): string {
-    return join(this.dataDir, "profiles", profileId, "pulse.db");
+    return join(this.dataDir, "profiles", profileId, "insights.db");
   }
 
   rules(profileId: string): NodeRuleFileStore {

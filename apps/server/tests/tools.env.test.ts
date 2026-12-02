@@ -12,12 +12,12 @@ import "../src/tools/quietWarnings.js";
 describe("tool environment", () => {
   let dir: string;
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "pulse-env-"));
-    delete process.env.PULSE_TEST_DOTENV;
+    dir = mkdtempSync(join(tmpdir(), "insights-env-"));
+    delete process.env.INSIGHTS_TEST_DOTENV;
   });
   afterEach(() => {
     delete process.env.DATA_DIR;
-    delete process.env.PULSE_TEST_DOTENV;
+    delete process.env.INSIGHTS_TEST_DOTENV;
     vi.restoreAllMocks();
     rmSync(dir, { recursive: true, force: true });
   });
@@ -32,16 +32,16 @@ describe("tool environment", () => {
     const lines: string[] = [];
     vi.spyOn(console, "log").mockImplementation((...parts: unknown[]) => void lines.push(parts.join(" ")));
     await runDataCli(["--action", "list"]);
-    expect(lines.join("\n")).toContain(join(dir, "from-env", "pulse.db"));
+    expect(lines.join("\n")).toContain(join(dir, "from-env", "insights.db"));
     expect(existsSync(join(dir, "from-env"))).toBe(false);
   });
 
   it("a .env file does not override the environment, and a missing one is ignored", () => {
     const envFile = join(dir, ".env");
-    writeFileSync(envFile, "PULSE_TEST_DOTENV=file\n");
-    process.env.PULSE_TEST_DOTENV = "env";
+    writeFileSync(envFile, "INSIGHTS_TEST_DOTENV=file\n");
+    process.env.INSIGHTS_TEST_DOTENV = "env";
     loadDotenv(envFile);
-    expect(process.env.PULSE_TEST_DOTENV).toBe("env");
+    expect(process.env.INSIGHTS_TEST_DOTENV).toBe("env");
     expect(() => loadDotenv(join(dir, "missing.env"))).not.toThrow();
   });
 

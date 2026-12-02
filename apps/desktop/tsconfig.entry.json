@@ -6,7 +6,7 @@
     "noUnusedParameters": false,
     "baseUrl": ".",
     "paths": {
-      "@gitlab-pulse/core": ["../../packages/core/src/index.ts"]
+      "@insights-for-gitlab/core": ["../../packages/core/src/index.ts"]
     }
   },
   "include": ["src/main.tsx"]

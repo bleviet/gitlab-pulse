@@ -18,7 +18,7 @@ function age(lastSyncAt: string | null, nowMs: number): string | null {
   return Number.isNaN(at) ? null : formatAge(Math.max(0, nowMs - at));
 }
 
-/** The status bar text for a sync state, e.g. `$(pulse) Pulse · 4m ago`. */
+/** The status bar text for a sync state, e.g. `$(pulse) Insights · 4m ago`. */
 export function formatStatus(state: StatusState, nowMs: number): StatusLabel {
   switch (state.kind) {
     case "none":

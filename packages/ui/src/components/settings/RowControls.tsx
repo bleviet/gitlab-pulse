@@ -16,7 +16,7 @@ export function RowControls({ label, index, count, onMove, onRemove }: RowContro
         <>
           <button
             type="button"
-            className="pulse-icon-btn"
+            className="insights-icon-btn"
             aria-label={`Move ${name} up`}
             title="Move up"
             disabled={index === 0}
@@ -26,7 +26,7 @@ export function RowControls({ label, index, count, onMove, onRemove }: RowContro
           </button>
           <button
             type="button"
-            className="pulse-icon-btn"
+            className="insights-icon-btn"
             aria-label={`Move ${name} down`}
             title="Move down"
             disabled={index === count - 1}
@@ -38,7 +38,7 @@ export function RowControls({ label, index, count, onMove, onRemove }: RowContro
       )}
       <button
         type="button"
-        className="pulse-icon-btn settings-remove-btn"
+        className="insights-icon-btn settings-remove-btn"
         aria-label={`Remove ${name}`}
         title="Remove"
         onClick={onRemove}

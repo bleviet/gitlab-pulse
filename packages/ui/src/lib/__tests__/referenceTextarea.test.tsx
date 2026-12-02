@@ -313,7 +313,7 @@ describe("ReferenceTextarea", () => {
 
   it("asks for epics again once a personal token is connected", async () => {
     vi.mocked(fetchGroupEpics).mockResolvedValue({ available: false, epics: [] });
-    localStorage.removeItem("pulse_gitlab_token");
+    localStorage.removeItem("insights_gitlab_token");
     render(<Harness projectId={45} />);
 
     type("&");
@@ -322,13 +322,13 @@ describe("ReferenceTextarea", () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(fetchGroupEpics).toHaveBeenCalledTimes(1);
 
-    localStorage.setItem("pulse_gitlab_token", "glpat-me");
+    localStorage.setItem("insights_gitlab_token", "glpat-me");
     vi.mocked(fetchGroupEpics).mockResolvedValue({ available: true, epics: [{ iid: 1, title: "Found" }] });
     type("&b");
 
     await screen.findByRole("option", { name: /Found/ });
     expect(fetchGroupEpics).toHaveBeenCalledTimes(2);
-    localStorage.removeItem("pulse_gitlab_token");
+    localStorage.removeItem("insights_gitlab_token");
   });
 
   it("shows no list and keeps asking when the epic or merge request search fails", async () => {

@@ -3,7 +3,7 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
-import type { SqlDriver } from "@gitlab-pulse/core";
+import type { SqlDriver } from "@insights-for-gitlab/core";
 
 import { seedDatabase } from "./seed.js";
 
@@ -29,7 +29,7 @@ function hasLegacyParquet(dataDir: string): boolean {
  * Real data is never mixed with synthetic data, so seeding is skipped when
  * the database has a project or an issue, when `<dataDir>/processed/issues_*.parquet`
  * exists (the Parquet files of a deployment from before the TypeScript server,
- * which has not synced into `pulse.db` yet), or when GitLab access is configured.
+ * which has not synced into `insights.db` yet), or when GitLab access is configured.
  * The schema must exist.
  *
  * @returns Whether data was seeded.

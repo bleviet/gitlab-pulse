@@ -375,7 +375,7 @@ export function spaAndFallback(ctx: () => Ctx): void {
     it.each(TRAVERSAL)("never serves files outside the UI directory: %s", async (path) => {
       const reply = await rawRequest(ctx().server.baseUrl, "GET", path);
       expect(reply.text).not.toContain("root:");
-      expect(reply.text).not.toContain("gitlab-pulse-workspace");
+      expect(reply.text).not.toContain("insights-for-gitlab-workspace");
     });
 
     // URL normalization turns `/%2e%2e/%2e%2e/etc/passwd` into an SPA route (index.html, 200); the

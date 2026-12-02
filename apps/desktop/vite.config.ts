@@ -19,7 +19,7 @@ const outDir = here("dist");
  */
 function desktopEntry(): Plugin {
   return {
-    name: "pulse-desktop-entry",
+    name: "insights-desktop-entry",
     enforce: "pre",
     resolveId: (id) => (id === "/src/main.tsx" ? entry : null),
     transformIndexHtml: (html) => html.replace(/\s*<link rel="manifest"[^>]*>/, ""),
@@ -36,7 +36,7 @@ export default defineConfig({
   publicDir: `${ui}/public`,
   plugins: [react(), desktopEntry()],
   resolve: {
-    alias: [{ find: /^@gitlab-pulse\/core$/, replacement: here("../../packages/core/src/index.ts") }],
+    alias: [{ find: /^@insights-for-gitlab\/core$/, replacement: here("../../packages/core/src/index.ts") }],
   },
   clearScreen: false,
   server: { port: 1420, strictPort: true },

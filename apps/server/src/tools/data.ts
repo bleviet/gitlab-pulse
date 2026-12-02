@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Terminal manager for local synthetic project data, operating on
- * `<data dir>/pulse.db`.
+ * `<data dir>/insights.db`.
  */
 
 import "./quietWarnings.js";
@@ -11,10 +11,10 @@ import { createInterface } from "node:readline/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-import { PulseEngine, migrate } from "@gitlab-pulse/core";
-import type { SqlDriver } from "@gitlab-pulse/core";
-import { NodeSqliteDriver } from "@gitlab-pulse/core/drivers/node-sqlite";
-import { NodeRuleFileStore } from "@gitlab-pulse/core/fs/node";
+import { InsightsEngine, migrate } from "@insights-for-gitlab/core";
+import type { SqlDriver } from "@insights-for-gitlab/core";
+import { NodeSqliteDriver } from "@insights-for-gitlab/core/drivers/node-sqlite";
+import { NodeRuleFileStore } from "@insights-for-gitlab/core/fs/node";
 
 import { UsageError, parseFloatValue, parseInteger, parseProjectIds, runTool } from "./cli.js";
 import { DB_FILE_NAME, defaultDataDir, defaultTemplateRulesDir, isMainModule } from "./paths.js";
@@ -48,7 +48,7 @@ export interface ProcessResult {
 const ACTIONS = ["menu", "list", "seed", "delete", "delete-all", "process", "reset"] as const;
 type Action = (typeof ACTIONS)[number];
 
-/** Opens `<dataDir>/pulse.db`, creating the directory and schema. */
+/** Opens `<dataDir>/insights.db`, creating the directory and schema. */
 export async function openDatabase(dataDir: string): Promise<NodeSqliteDriver> {
   mkdirSync(dataDir, { recursive: true });
   const driver = new NodeSqliteDriver(join(dataDir, DB_FILE_NAME));
@@ -96,7 +96,7 @@ export async function rebuildAnalytics(
   rulesDir: string,
   templateRulesDir: string = defaultTemplateRulesDir(),
 ): Promise<ProcessResult> {
-  const engine = new PulseEngine({
+  const engine = new InsightsEngine({
     driver,
     ruleFiles: new NodeRuleFileStore(rulesDir),
     templateRules: new NodeRuleFileStore(templateRulesDir),
@@ -291,7 +291,7 @@ export async function runInteractiveMenu(ctx: Context, ask: Ask, out: (text: str
   }
 }
 
-const USAGE = `Usage: pulse-data [options]
+const USAGE = `Usage: insights-data [options]
 
   --action <name>           menu (default), list, seed, delete, delete-all, process, reset
   --project-ids <ids>       Comma-separated project IDs (seed, delete, reset)

@@ -14,10 +14,10 @@
     <script>
       (function () {
         try {
-          var saved = localStorage.getItem("pulse_theme");
+          var saved = localStorage.getItem("insights_theme");
           var theme = saved === "light" || saved === "dark" ? saved : "dark";
           document.documentElement.dataset.theme = theme;
-          var colorTheme = localStorage.getItem("pulse_color_theme");
+          var colorTheme = localStorage.getItem("insights_color_theme");
           if (colorTheme && colorTheme !== "bahonavi") {
             document.documentElement.dataset.colorTheme = colorTheme;
           }

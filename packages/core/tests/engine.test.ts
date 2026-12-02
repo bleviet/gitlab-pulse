@@ -7,8 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { HttpFetcher } from "../src/adapters.js";
 import { NodeSqliteDriver } from "../src/drivers/nodeSqlite.js";
-import { PulseEngine } from "../src/engine.js";
-import type { PulseEvent, SchedulerTimers } from "../src/engine.js";
+import { InsightsEngine } from "../src/engine.js";
+import type { InsightsEvent, SchedulerTimers } from "../src/engine.js";
 import { NodeRuleFileStore } from "../src/fs/nodeRuleFileStore.js";
 import { InvalidRuleSetNameError, RuleSetNotFoundError } from "../src/rules/store.js";
 import { BASE_URL, MockGitLab, restIssue } from "./gitlab/mockGitLab.js";
@@ -36,7 +36,7 @@ let tmp: string;
 let clock: Date;
 
 beforeEach(() => {
-  tmp = mkdtempSync(join(tmpdir(), "pulse-engine-"));
+  tmp = mkdtempSync(join(tmpdir(), "insights-engine-"));
   clock = new Date(START);
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -71,7 +71,7 @@ async function setup(options: SetupOptions = {}) {
   const template = new NodeRuleFileStore(templateDir);
   await template.write("default.yaml", TEMPLATE_RULE);
   const ruleFiles = new NodeRuleFileStore(join(tmp, "rules"));
-  const engine = new PulseEngine({
+  const engine = new InsightsEngine({
     driver,
     ruleFiles,
     templateRules: template,
@@ -86,7 +86,7 @@ async function setup(options: SetupOptions = {}) {
   return { engine, gitlab, driver, ruleFiles };
 }
 
-describe("PulseEngine sync and dashboard", () => {
+describe("InsightsEngine sync and dashboard", () => {
   it("populates the dashboard after the first sync", async () => {
     const { engine, gitlab } = await setup();
     gitlab.addProject(1, issuesFor(1, 3), {
@@ -268,7 +268,7 @@ describe("PulseEngine sync and dashboard", () => {
     const { engine, gitlab } = await setup({ projectIds: [1, 2] });
     gitlab.addProject(1, issuesFor(1, 2));
     gitlab.addProject(2, issuesFor(2, 2));
-    const events: PulseEvent[] = [];
+    const events: InsightsEvent[] = [];
     const unsubscribe = engine.subscribe((event) => events.push(event));
 
     const summary = await engine.sync();
@@ -289,7 +289,7 @@ describe("PulseEngine sync and dashboard", () => {
 
   it("emits finished with success false and rethrows when sync cannot start", async () => {
     const { engine } = await setup({ projectIds: [] });
-    const events: PulseEvent[] = [];
+    const events: InsightsEvent[] = [];
     engine.subscribe((event) => events.push(event));
 
     await expect(engine.sync()).rejects.toThrow(/No PROJECT_IDS/);
@@ -308,11 +308,11 @@ describe("PulseEngine sync and dashboard", () => {
   });
 });
 
-describe("PulseEngine single-flight", () => {
+describe("InsightsEngine single-flight", () => {
   it("shares one run between concurrent callers", async () => {
     const { engine, gitlab } = await setup();
     gitlab.addProject(1, issuesFor(1, 2));
-    const events: PulseEvent[] = [];
+    const events: InsightsEvent[] = [];
     engine.subscribe((event) => events.push(event));
 
     const [a, b] = await Promise.all([engine.sync(), engine.sync()]);
@@ -336,7 +336,7 @@ describe("PulseEngine single-flight", () => {
     gitlab.addProject(1, issuesFor(1, 2));
     await engine.sync();
     gitlab.requests.length = 0;
-    const events: PulseEvent[] = [];
+    const events: InsightsEvent[] = [];
     engine.subscribe((event) => events.push(event));
 
     let release!: () => void;
@@ -362,7 +362,7 @@ describe("PulseEngine single-flight", () => {
   it("does not chain when the run in progress already reconciles", async () => {
     const { engine, gitlab } = await setup();
     gitlab.addProject(1, issuesFor(1, 2));
-    const events: PulseEvent[] = [];
+    const events: InsightsEvent[] = [];
     engine.subscribe((event) => events.push(event));
 
     const [a, b] = await Promise.all([engine.sync({ reconcile: true }), engine.sync({ reconcile: true })]);
@@ -372,7 +372,7 @@ describe("PulseEngine single-flight", () => {
   });
 });
 
-describe("PulseEngine restricted sync", () => {
+describe("InsightsEngine restricted sync", () => {
   it("syncs only the given projects", async () => {
     const { engine, gitlab } = await setup({ projectIds: [1, 2] });
     gitlab.addProject(1, issuesFor(1, 1));
@@ -426,7 +426,7 @@ describe("PulseEngine restricted sync", () => {
     gitlab.addProject(1, issuesFor(1, 1));
     gitlab.addProject(2, issuesFor(2, 1));
     await engine.sync();
-    const events: PulseEvent[] = [];
+    const events: InsightsEvent[] = [];
     engine.subscribe((event) => events.push(event));
     let day = 4;
     const addIssue = (projectId: number) => {
@@ -481,7 +481,7 @@ describe("PulseEngine restricted sync", () => {
   });
 });
 
-describe("PulseEngine abort", () => {
+describe("InsightsEngine abort", () => {
   it("does not count a project stopped by an abort as synced", async () => {
     const { engine, gitlab } = await setup();
     gitlab.addProject(1, issuesFor(1, 3), { pageSize: 1 });
@@ -499,7 +499,7 @@ describe("PulseEngine abort", () => {
   });
 });
 
-describe("PulseEngine tracked projects", () => {
+describe("InsightsEngine tracked projects", () => {
   it("falls back to previously synced projects when projectIds is empty", async () => {
     const gitlab = new MockGitLab();
     gitlab.addProject(1, issuesFor(1, 2));
@@ -534,7 +534,7 @@ describe("PulseEngine tracked projects", () => {
   });
 });
 
-describe("PulseEngine reconcile", () => {
+describe("InsightsEngine reconcile", () => {
   async function reconcileSetup(reconcileIntervalMs: number | null) {
     const ctx = await setup({ reconcileIntervalMs });
     ctx.gitlab.addProject(1, issuesFor(1, 3));
@@ -606,7 +606,7 @@ describe("PulseEngine reconcile", () => {
   });
 });
 
-describe("PulseEngine live GitLab helpers", () => {
+describe("InsightsEngine live GitLab helpers", () => {
   it("checks tracking, picks the token, and syncs a single issue", async () => {
     const { engine, gitlab } = await setup();
     gitlab.addProject(1, issuesFor(1, 2));
@@ -634,9 +634,9 @@ describe("PulseEngine live GitLab helpers", () => {
   });
 });
 
-describe("PulseEngine restart", () => {
+describe("InsightsEngine restart", () => {
   it("keeps cursors in a file database so a restart does not refetch", async () => {
-    const dbPath = join(tmp, "pulse.db");
+    const dbPath = join(tmp, "insights.db");
     const gitlab = new MockGitLab();
     gitlab.addProject(1, issuesFor(1, 3));
 
@@ -680,7 +680,7 @@ class FakeTimers implements SchedulerTimers {
   }
 }
 
-describe("PulseEngine scheduler", () => {
+describe("InsightsEngine scheduler", () => {
   function gate() {
     let open!: () => void;
     const opened = new Promise<void>((resolve) => {
@@ -714,7 +714,7 @@ describe("PulseEngine scheduler", () => {
     });
     gitlab.addProject(1, issuesFor(1, 2));
     const timers = new FakeTimers();
-    const events: PulseEvent[] = [];
+    const events: InsightsEvent[] = [];
     engine.subscribe((event) => events.push(event));
 
     engine.startScheduler({ intervalMs: 5 * 60_000, reconcileIntervalMs: 24 * 3_600_000, timers });
@@ -838,7 +838,7 @@ describe("PulseEngine scheduler", () => {
   });
 });
 
-describe("@gitlab-pulse/core main entry", () => {
+describe("@insights-for-gitlab/core main entry", () => {
   const srcDir = resolve(dirname(fileURLToPath(import.meta.url)), "../src");
   const IMPORT_RE =
     /(?:from\s+|import\s*\(\s*|import\s+)["']([^"']+)["']/g;

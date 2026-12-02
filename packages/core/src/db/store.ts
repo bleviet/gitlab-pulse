@@ -150,7 +150,7 @@ function toIssue(row: IssueRow, childIds: number[]): RawIssue {
   return { ...rest, labels: JSON.parse(labels_json) as string[], child_ids: childIds };
 }
 
-export class PulseStore {
+export class InsightsStore {
   constructor(private readonly driver: SqlDriver) {}
 
   /** Inserts or updates issues by global `id`. */

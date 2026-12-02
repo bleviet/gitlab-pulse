@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    gitlab_pulse_desktop_lib::run()
+    insights_for_gitlab_desktop_lib::run()
 }

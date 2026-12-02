@@ -1,4 +1,4 @@
-/** Server configuration from environment variables (`GITLAB_*`, `PROJECT_IDS`, `DATA_DIR`, `PULSE_*`, ...). */
+/** Server configuration from environment variables (`GITLAB_*`, `PROJECT_IDS`, `DATA_DIR`, `INSIGHTS_*`, ...). */
 
 import { isIP } from "node:net";
 import { fileURLToPath } from "node:url";
@@ -30,7 +30,7 @@ export interface ServerConfig {
   uiDist: string;
   /** `SEED_LOCAL_DATA=true`: seed synthetic issues at startup when no real data is present (see `seedIfEmpty`). */
   seedLocalData: boolean;
-  /** `PULSE_MCP_ALLOWED_ORIGINS`: exact browser origins allowed to call `/mcp`; empty by default. */
+  /** `INSIGHTS_MCP_ALLOWED_ORIGINS`: exact browser origins allowed to call `/mcp`; empty by default. */
   mcpAllowedOrigins: string[];
 }
 
@@ -90,11 +90,11 @@ export function loadConfig(env: NodeJS.ProcessEnv): ServerConfig {
   if (
     !isLoopbackHost(host) &&
     (adminPassword === "" || adminPassword === DEFAULT_ADMIN_PASSWORD) &&
-    env.PULSE_ALLOW_DEFAULT_ADMIN_PASSWORD !== "1"
+    env.INSIGHTS_ALLOW_DEFAULT_ADMIN_PASSWORD !== "1"
   ) {
     throw new ConfigError(
       `Refusing to listen on ${host} with the default admin password. ` +
-        "Set ADMIN_PASSWORD to a secret value, or set PULSE_ALLOW_DEFAULT_ADMIN_PASSWORD=1 " +
+        "Set ADMIN_PASSWORD to a secret value, or set INSIGHTS_ALLOW_DEFAULT_ADMIN_PASSWORD=1 " +
         "for a local evaluation.",
     );
   }
@@ -111,12 +111,12 @@ export function loadConfig(env: NodeJS.ProcessEnv): ServerConfig {
     syncIntervalMinutes: minutes !== null && minutes > 0 ? minutes : null,
     fullSyncIntervalHours: hours !== null && hours > 0 ? hours : null,
     dataDir,
-    dbPath: join(dataDir, "pulse.db"),
+    dbPath: join(dataDir, "insights.db"),
     rulesDir: join(dataDir, "rules"),
-    rulesTemplateDir: resolve(env.PULSE_RULES_TEMPLATE || repoPath("packages/core/templates/rules")),
-    uiDist: resolve(env.PULSE_UI_DIST || repoPath("packages/ui/dist")),
+    rulesTemplateDir: resolve(env.INSIGHTS_RULES_TEMPLATE || repoPath("packages/core/templates/rules")),
+    uiDist: resolve(env.INSIGHTS_UI_DIST || repoPath("packages/ui/dist")),
     seedLocalData: env.SEED_LOCAL_DATA === "true",
-    mcpAllowedOrigins: (env.PULSE_MCP_ALLOWED_ORIGINS ?? "")
+    mcpAllowedOrigins: (env.INSIGHTS_MCP_ALLOWED_ORIGINS ?? "")
       .split(",")
       .map((origin) => origin.trim().replace(/\/+$/, ""))
       .filter((origin) => origin !== ""),

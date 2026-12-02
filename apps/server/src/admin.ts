@@ -6,13 +6,13 @@ import type { Context } from "hono";
 import { Hono } from "hono";
 import { getCookie } from "hono/cookie";
 
-import type { PulseEngine } from "@gitlab-pulse/core";
+import type { InsightsEngine } from "@insights-for-gitlab/core";
 
 import { HttpError } from "./errors.js";
 import type { PipelineJobs } from "./pipeline.js";
 import { field, parseBody, str } from "./validation.js";
 
-export const ADMIN_COOKIE_NAME = "pulse_admin_session";
+export const ADMIN_COOKIE_NAME = "insights_admin_session";
 
 const COOKIE_SET_SUFFIX = "; HttpOnly; Path=/; SameSite=lax";
 const COOKIE_DELETE =
@@ -53,7 +53,7 @@ export function sessionToken(c: Context): string | undefined {
 }
 
 export function createAdminRoutes(
-  engine: PulseEngine,
+  engine: InsightsEngine,
   sessions: AdminSessions,
   jobs: PipelineJobs,
   adminPassword: string,

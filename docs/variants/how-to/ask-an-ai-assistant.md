@@ -45,12 +45,12 @@ When you switch profiles, the editor refreshes the server.
 ## On the server
 
 The Node server answers MCP at `<server>/mcp`, for example
-`https://pulse.example.com/mcp`. There is nothing to configure.
+`https://insights.example.com/mcp`. There is nothing to configure.
 
 Claude Code:
 
 ```bash
-claude mcp add --transport http gitlab-pulse https://pulse.example.com/mcp
+claude mcp add --transport http insights-for-gitlab https://insights.example.com/mcp
 ```
 
 VS Code, in `.vscode/mcp.json` (or the user `mcp.json`):
@@ -58,9 +58,9 @@ VS Code, in `.vscode/mcp.json` (or the user `mcp.json`):
 ```json
 {
   "servers": {
-    "gitlab-pulse": {
+    "insights-for-gitlab": {
       "type": "http",
-      "url": "https://pulse.example.com/mcp"
+      "url": "https://insights.example.com/mcp"
     }
   }
 }
@@ -71,7 +71,7 @@ open the dashboard can query it. Confidential issue descriptions are included,
 as they are in the dashboard search. Run the server only where that is
 acceptable, for example on a trusted network or behind your own access control.
 Requests that carry an `Origin` header, which is what browsers send, are refused
-unless the administrator lists the origin in `PULSE_MCP_ALLOWED_ORIGINS`
+unless the administrator lists the origin in `INSIGHTS_MCP_ALLOWED_ORIGINS`
 (comma-separated). Assistants and command-line clients send none, so they are not
 affected. This stops web pages from using your browser to reach a server on your
 network.

@@ -5,7 +5,7 @@ import type { StatusState } from "./statusText";
 
 const REFRESH_MS = 30_000;
 
-/** The `Pulse · 4m ago` item; its age text is re-rendered every 30 seconds. */
+/** The `Insights · 4m ago` item; its age text is re-rendered every 30 seconds. */
 export class StatusBarController implements vscode.Disposable {
   private readonly item = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 0);
   private readonly timer: ReturnType<typeof setInterval>;

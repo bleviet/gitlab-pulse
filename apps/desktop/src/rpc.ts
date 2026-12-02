@@ -3,11 +3,11 @@
  * becomes the UI's `ApiError`, so its status and problems reach the UI.
  */
 
-import { HostError } from "@gitlab-pulse/core";
-import type { TransportHandlers } from "@gitlab-pulse/core";
+import { HostError } from "@insights-for-gitlab/core";
+import type { TransportHandlers } from "@insights-for-gitlab/core";
 
 import { ApiError } from "./shared";
-import type { PulseTransportHandlers } from "./shared";
+import type { InsightsTransportHandlers } from "./shared";
 
 export type HandlerMap = Record<string, (...params: never[]) => Promise<unknown>>;
 
@@ -25,10 +25,10 @@ export function toApiError(error: unknown): unknown {
 /**
  * The bridge handlers for `handlers`. The first assignment is the compile-time
  * check that core's structural handler type matches the UI's bridge
- * contract (`PulseTransportHandlers`).
+ * contract (`InsightsTransportHandlers`).
  */
 export function bridgeHandlers(handlers: TransportHandlers): HandlerMap {
-  const contract: PulseTransportHandlers = handlers;
+  const contract: InsightsTransportHandlers = handlers;
   return withApiErrors(contract);
 }
 

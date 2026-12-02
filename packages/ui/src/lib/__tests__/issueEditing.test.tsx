@@ -141,7 +141,7 @@ function renderDrawer(open: IssueItem = issue, issues: IssueItem[] = [issue]) {
 
 beforeEach(() => {
   localStorage.clear();
-  localStorage.setItem("pulse_gitlab_token", "glpat-secret");
+  localStorage.setItem("insights_gitlab_token", "glpat-secret");
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -1118,7 +1118,7 @@ describe("linked items and child items", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Add child item" }));
     const choice = screen.getByRole("group", { name: "Child item source" });
-    expect(choice).toHaveClass("pulse-segmented", "compact");
+    expect(choice).toHaveClass("insights-segmented", "compact");
     expect(within(choice).getByRole("button", { name: "New task" })).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(within(choice).getByRole("button", { name: "Existing" }));
     expect(within(choice).getByRole("button", { name: "Existing" })).toHaveAttribute("aria-pressed", "true");
@@ -1354,8 +1354,8 @@ describe("description editor", () => {
 describe("comment box", () => {
   const NOTES = `POST ${P}/issues/7/notes`;
   const MARKDOWN = `POST ${P}/markdown`;
-  const COMMENT_DRAFT = "pulse_draft_comment:3:7";
-  const DESCRIPTION_DRAFT = "pulse_draft_description:3:7";
+  const COMMENT_DRAFT = "insights_draft_comment:3:7";
+  const DESCRIPTION_DRAFT = "insights_draft_description:3:7";
   const draftValue = (text: string, updatedAt = EDIT.updated_at) => JSON.stringify({ text, updatedAt });
   const draftText = () => {
     const raw = localStorage.getItem(DESCRIPTION_DRAFT);

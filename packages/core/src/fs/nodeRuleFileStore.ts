@@ -1,6 +1,6 @@
 /**
  * `RuleFileStore` on Node's `fs/promises`, for the server, the CLI, and the
- * VS Code extension host. Entry point `@gitlab-pulse/core/fs/node`.
+ * VS Code extension host. Entry point `@insights-for-gitlab/core/fs/node`.
  */
 
 import { randomUUID } from "node:crypto";

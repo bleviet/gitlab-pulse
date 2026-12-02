@@ -43,8 +43,8 @@ export function buildHtml({ template, nonce, cspSource, toUri, search }: HtmlInp
     },
   );
   const bodyAttributes = [
-    `data-pulse-asset-base="${escapeAttribute(toUri(""))}"`,
-    ...(search === null ? [] : [`data-pulse-search="${escapeAttribute(search)}"`]),
+    `data-insights-asset-base="${escapeAttribute(toUri(""))}"`,
+    ...(search === null ? [] : [`data-insights-search="${escapeAttribute(search)}"`]),
   ]
     .map((attribute) => ` ${attribute}`)
     .join("");
@@ -52,6 +52,6 @@ export function buildHtml({ template, nonce, cspSource, toUri, search }: HtmlInp
     .replace(/<head>/i, `<head>\n    <meta http-equiv="Content-Security-Policy" content="${csp}" />`)
     .replace(/<script\b/gi, `<script nonce="${nonce}"`)
     // Marks the VS Code host for CSS that follows the editor font size (global.css).
-    .replace(/<html\b/i, `<html data-pulse-host="vscode"`)
+    .replace(/<html\b/i, `<html data-insights-host="vscode"`)
     .replace(/<body>/i, `<body${bodyAttributes}>`);
 }

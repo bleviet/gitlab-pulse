@@ -1,6 +1,6 @@
 /** Helpers for a graceful shutdown: wait for requests and for sync runs before the database closes. */
 
-import type { PulseEngine } from "@gitlab-pulse/core";
+import type { InsightsEngine } from "@insights-for-gitlab/core";
 
 /** The parts of `http.Server` used here; `Http2Server` has no connection helpers. */
 export interface Closable {
@@ -39,7 +39,7 @@ export interface SyncTracker {
 }
 
 /** Follows the engine's `started` and `finished` events, which cover scheduler runs too. */
-export function trackSyncRuns(engine: PulseEngine): SyncTracker {
+export function trackSyncRuns(engine: InsightsEngine): SyncTracker {
   let active = 0;
   let waiting: (() => void)[] = [];
   engine.subscribe((event) => {

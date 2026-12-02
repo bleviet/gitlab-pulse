@@ -1,6 +1,6 @@
-# GitLab Pulse .gitignore
+# Insights for GitLab .gitignore
 
-# Runtime data (pulse.db, rules/, ...); only data/.gitkeep is tracked
+# Runtime data (insights.db, rules/, ...); only data/.gitkeep is tracked
 data/*
 !data/.gitkeep
 

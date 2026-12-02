@@ -1,10 +1,10 @@
-/** The Hono application: every route of the HTTP API on top of `PulseEngine`. */
+/** The Hono application: every route of the HTTP API on top of `InsightsEngine`. */
 
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 
-import { ISSUE_TEXT_HIT_LIMIT, checks } from "@gitlab-pulse/core";
-import type { PulseEngine } from "@gitlab-pulse/core";
+import { ISSUE_TEXT_HIT_LIMIT, checks } from "@insights-for-gitlab/core";
+import type { InsightsEngine } from "@insights-for-gitlab/core";
 
 import { AdminSessions, createAdminRoutes } from "./admin.js";
 import { compress } from "./compress.js";
@@ -31,7 +31,7 @@ export interface AppConfig {
   adminPassword: string;
   /** Directory of the built SPA. */
   uiDist: string;
-  /** `PULSE_MCP_ALLOWED_ORIGINS`: browser origins allowed to call `/mcp`; requests without `Origin` always pass. */
+  /** `INSIGHTS_MCP_ALLOWED_ORIGINS`: browser origins allowed to call `/mcp`; requests without `Origin` always pass. */
   mcpAllowedOrigins?: string[];
   /** Server version for `GET /api/health`. */
   version: string;
@@ -41,7 +41,7 @@ export interface AppConfig {
   shutdownSignal?: AbortSignal;
 }
 
-function syncEvents(engine: PulseEngine, heartbeatMs: number, signals: AbortSignal[]): Response {
+function syncEvents(engine: InsightsEngine, heartbeatMs: number, signals: AbortSignal[]): Response {
   const encoder = new TextEncoder();
   let cleanup = (): void => undefined;
   const stream = new ReadableStream<Uint8Array>({
@@ -90,7 +90,7 @@ function syncEvents(engine: PulseEngine, heartbeatMs: number, signals: AbortSign
   });
 }
 
-export function createApp(engine: PulseEngine, config: AppConfig): Hono {
+export function createApp(engine: InsightsEngine, config: AppConfig): Hono {
   const app = new Hono();
   const sessions = new AdminSessions();
   const jobs = new PipelineJobs(engine);

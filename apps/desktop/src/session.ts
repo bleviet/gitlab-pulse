@@ -1,5 +1,5 @@
-import { HostError, TRANSPORT_METHOD_NAMES } from "@gitlab-pulse/core";
-import type { DashboardPayload, GitLabUser, TransportHandlers } from "@gitlab-pulse/core";
+import { HostError, TRANSPORT_METHOD_NAMES } from "@insights-for-gitlab/core";
+import type { DashboardPayload, GitLabUser, TransportHandlers } from "@insights-for-gitlab/core";
 
 import type { Profile } from "./shared";
 

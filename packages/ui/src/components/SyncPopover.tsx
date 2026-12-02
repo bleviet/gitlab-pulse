@@ -49,10 +49,10 @@ export function SyncPopover({
   return (
     <div className="scope-popover sync-popover" role="dialog" aria-label="Data freshness">
       <div className="scope-popover-head">
-        <span className="pulse-panel-title">Data Freshness</span>
+        <span className="insights-panel-title">Data Freshness</span>
         <button
           type="button"
-          className="pulse-icon-btn rule-popover-close"
+          className="insights-icon-btn rule-popover-close"
           aria-label="Close"
           onClick={onClose}
         >
@@ -113,7 +113,7 @@ export function SyncPopover({
       <div className="sync-popover-actions">
         <button
           type="button"
-          className="pulse-btn-secondary"
+          className="insights-btn-secondary"
           disabled={refreshing}
           onClick={onRefreshData}
         >
@@ -122,7 +122,7 @@ export function SyncPopover({
         {isAdmin && (
           <button
             type="button"
-            className="pulse-btn-secondary"
+            className="insights-btn-secondary"
             onClick={() => {
               onClose();
               onOpenAdmin();

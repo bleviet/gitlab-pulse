@@ -4,7 +4,7 @@ import { groupIssues } from "./issueGroups";
 import type { IssueGroup } from "./issueGroups";
 import type { DashboardPayload, IssueItem } from "./shared";
 
-export const OPEN_ISSUE_COMMAND = "gitlabPulse.openIssue";
+export const OPEN_ISSUE_COMMAND = "insightsForGitLab.openIssue";
 
 type Node = { type: "group"; group: IssueGroup } | { type: "issue"; group: IssueGroup["id"]; issue: IssueItem };
 

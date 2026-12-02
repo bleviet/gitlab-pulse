@@ -4,7 +4,7 @@ For: anyone who wants to understand why the dashboard shows the numbers it
 shows, and why a change in the rules changes them.
 
 This page explains the reasoning. It gives few steps. For steps, start with the
-[tutorial](../tutorials/4-make-pulse-fit-your-labels.md). For every key, see the
+[tutorial](../tutorials/4-make-insights-fit-your-labels.md). For every key, see the
 [Rules YAML reference](../reference/rules-yaml.md).
 
 ## Words used on this page
@@ -190,6 +190,6 @@ read. A draft with a preview lets you see "this moves 12 issues from `Unset` to
 
 ## Related pages
 
-- [Tutorial: make Insights fit your labels](../tutorials/4-make-pulse-fit-your-labels.md)
+- [Tutorial: make Insights fit your labels](../tutorials/4-make-insights-fit-your-labels.md)
 - [Rules YAML reference](../reference/rules-yaml.md)
 - [Instances and data](instances-and-data.md)

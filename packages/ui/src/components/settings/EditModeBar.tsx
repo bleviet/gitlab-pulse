@@ -325,7 +325,7 @@ export function EditModeBar({
           {dirty && (
             <button
               type="button"
-              className="pulse-btn-secondary edit-bar-btn"
+              className="insights-btn-secondary edit-bar-btn"
               disabled={saving}
               onClick={onDiscard}
             >
@@ -336,7 +336,7 @@ export function EditModeBar({
 
           <button
             type="button"
-            className="pulse-btn-primary edit-bar-btn"
+            className="insights-btn-primary edit-bar-btn"
             disabled={!dirty || saving || problemCount > 0 || loadState !== "ready"}
             onClick={onSave}
           >
@@ -346,7 +346,7 @@ export function EditModeBar({
 
           <button
             type="button"
-            className="pulse-btn-secondary edit-bar-btn"
+            className="insights-btn-secondary edit-bar-btn"
             disabled={saving}
             onClick={onLock}
             title="Lock and exit edit mode"
@@ -368,7 +368,7 @@ export function EditModeBar({
                   {!item.readable && (
                     <button
                       type="button"
-                      className="pulse-btn-secondary edit-bar-btn"
+                      className="insights-btn-secondary edit-bar-btn"
                       aria-label={`Open ${item.file} in the YAML editor`}
                       onClick={() => onOpenBrokenFile(item.name)}
                     >
@@ -395,7 +395,7 @@ export function EditModeBar({
                 {notice.kind === "conflict" && (
                   <button
                     type="button"
-                    className="pulse-btn-secondary edit-bar-btn"
+                    className="insights-btn-secondary edit-bar-btn"
                     onClick={onReloadLatest}
                   >
                     Reload latest
@@ -403,7 +403,7 @@ export function EditModeBar({
                 )}
                 <button
                   type="button"
-                  className="pulse-icon-btn rule-popover-close"
+                  className="insights-icon-btn rule-popover-close"
                   aria-label="Dismiss notice"
                   onClick={onDismissNotice}
                 >

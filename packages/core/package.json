@@ -1,5 +1,5 @@
 {
-  "name": "@gitlab-pulse/core",
+  "name": "@insights-for-gitlab/core",
   "version": "2026.4.0",
   "private": true,
   "type": "module",

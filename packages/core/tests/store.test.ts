@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { PulseStore, migrate } from "../src/index.js";
+import { InsightsStore, migrate } from "../src/index.js";
 import type { RawIssue, RawLabel, RawMilestone } from "../src/index.js";
 import { NodeSqliteDriver } from "../src/drivers/nodeSqlite.js";
 
@@ -36,7 +36,7 @@ function makeIssue(id: number, overrides: Partial<RawIssue> = {}): RawIssue {
 async function openStore(path = ":memory:") {
   const driver = new NodeSqliteDriver(path);
   await migrate(driver);
-  return { driver, store: new PulseStore(driver) };
+  return { driver, store: new InsightsStore(driver) };
 }
 
 describe("migrate", () => {
@@ -50,8 +50,8 @@ describe("migrate", () => {
   });
 });
 
-describe("PulseStore", () => {
-  let store: PulseStore;
+describe("InsightsStore", () => {
+  let store: InsightsStore;
 
   beforeEach(async () => {
     ({ store } = await openStore());
@@ -258,11 +258,11 @@ describe("PulseStore", () => {
   });
 });
 
-describe("PulseStore restart persistence", () => {
+describe("InsightsStore restart persistence", () => {
   let dir: string;
 
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "pulse-core-"));
+    dir = mkdtempSync(join(tmpdir(), "insights-core-"));
   });
 
   afterEach(() => {
@@ -270,7 +270,7 @@ describe("PulseStore restart persistence", () => {
   });
 
   it("keeps cursors, issues, and cache after reopening the file", async () => {
-    const path = join(dir, "pulse.db");
+    const path = join(dir, "insights.db");
     const first = await openStore(path);
     await first.store.commitIssuePage(1, [makeIssue(1), makeIssue(2, { parent_id: 101 })], "2025-01-02T00:00:00Z");
     await first.store.upsertProject(1, { last_sync_at: "2025-01-03T00:00:00Z", labels_etag: "e" });

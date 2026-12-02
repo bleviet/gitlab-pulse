@@ -143,9 +143,9 @@ describe("activity view storage", () => {
     expect(loadActivityView()).toEqual(DEFAULT_ACTIVITY_VIEW);
     saveActivityView({ filter: "history", order: "newest" });
     expect(loadActivityView()).toEqual({ filter: "history", order: "newest" });
-    localStorage.setItem("pulse_issue_activity_view", "{not json");
+    localStorage.setItem("insights_issue_activity_view", "{not json");
     expect(loadActivityView()).toEqual(DEFAULT_ACTIVITY_VIEW);
-    localStorage.setItem("pulse_issue_activity_view", JSON.stringify({ filter: "x", order: "newest" }));
+    localStorage.setItem("insights_issue_activity_view", JSON.stringify({ filter: "x", order: "newest" }));
     expect(loadActivityView()).toEqual({ filter: "all", order: "newest" });
   });
 });

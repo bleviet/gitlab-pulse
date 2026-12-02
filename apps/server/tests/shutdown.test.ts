@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
-import type { PulseEngine, PulseEvent, PulseListener } from "@gitlab-pulse/core";
+import type { InsightsEngine, InsightsEvent, InsightsListener } from "@insights-for-gitlab/core";
 import { describe, expect, it } from "vitest";
 
 import { closeServer, trackSyncRuns } from "../src/shutdown.js";
@@ -36,9 +36,9 @@ describe("closeServer", () => {
 });
 
 describe("trackSyncRuns", () => {
-  function fakeEngine(): { engine: PulseEngine; emit: (event: PulseEvent) => void } {
-    const listeners = new Set<PulseListener>();
-    const engine = { subscribe: (l: PulseListener) => (listeners.add(l), () => listeners.delete(l)) } as unknown as PulseEngine;
+  function fakeEngine(): { engine: InsightsEngine; emit: (event: InsightsEvent) => void } {
+    const listeners = new Set<InsightsListener>();
+    const engine = { subscribe: (l: InsightsListener) => (listeners.add(l), () => listeners.delete(l)) } as unknown as InsightsEngine;
     return { engine, emit: (event) => listeners.forEach((l) => l(event)) };
   }
   const summary = { synced_projects: [], skipped_projects: [], failed_projects: [], reconciled_projects: [], updated_issues: 0, deleted_issues: 0 };

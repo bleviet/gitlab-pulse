@@ -5,13 +5,13 @@ Scope: Routine maintenance, data updates, and configuration management.
 
 ## **1. Data Update Lifecycle**
 
-The server keeps one SQLite file (`data/pulse.db`). A sync writes GitLab changes into it; the dashboard is derived from the stored issues and the rules on read. There is no separate processing step to run.
+The server keeps one SQLite file (`data/insights.db`). A sync writes GitLab changes into it; the dashboard is derived from the stored issues and the rules on read. There is no separate processing step to run.
 
 ### **1.1. Overview**
 
 | Stage | Component | Action | How | Frequency |
 | :--- | :--- | :--- | :--- | :--- |
-| **L1** | **Sync** | Fetches new data from the GitLab API into `pulse.db` | Admin button **Run Collector (L1)**, the built-in scheduler, or `POST /api/admin/run/collector` | Daily / Hourly |
+| **L1** | **Sync** | Fetches new data from the GitLab API into `insights.db` | Admin button **Run Collector (L1)**, the built-in scheduler, or `POST /api/admin/run/collector` | Daily / Hourly |
 | **L2** | **Rule engine** | Applies rules and validation when the dashboard is built | Automatic; **Run Processor (L2)** re-derives it on demand | On read |
 | **L3** | **Dashboard** | Serves the API and the React SPA | `npm run start:server` or the Docker image | Continuous |
 
@@ -30,7 +30,7 @@ The server keeps one SQLite file (`data/pulse.db`). A sync writes GitLab changes
 
 ### **Q: When does the dashboard reflect new data?**
 **A:** On the very next request after the database or the rule files change.
-- **Automatic change check:** `PulseEngine` compares the active rule files (`data/rules/*.yaml`, or `packages/core/templates/rules/*.yaml` while `data/rules/` has no rule files) and SQLite's `data_version` with its cached payload, and rebuilds the payload when either changed.
+- **Automatic change check:** `InsightsEngine` compares the active rule files (`data/rules/*.yaml`, or `packages/core/templates/rules/*.yaml` while `data/rules/` has no rule files) and SQLite's `data_version` with its cached payload, and rebuilds the payload when either changed.
 - **Manual Refresh:** Click the ambient refresh button (status dot + arrows icon) in the top-right navigation bar to reload `/api/dashboard` immediately without reloading the browser page.
 
 ### **Q: How do I change the rules without editing a file?**
@@ -96,8 +96,8 @@ npm run start:server
 Then unlock Edit as admin and run a sync from the Admin Operations dialog.
 
 ### **4.2. Subsequent Syncs**
-Once projects have synced into `pulse.db`, you can remove `PROJECT_IDS` from `.env`. The sync will:
-1. Read the `projects` table of `data/pulse.db`.
+Once projects have synced into `insights.db`, you can remove `PROJECT_IDS` from `.env`. The sync will:
+1. Read the `projects` table of `data/insights.db`.
 2. Re-sync all projects whose last sync succeeded.
 
 This means the Admin "Run Collector" button works without any manual configuration.
@@ -108,7 +108,7 @@ This means the Admin "Run Collector" button works without any manual configurati
 
 The sync also fetches **milestones** independently from issues.
 
-- **Storage:** the `milestones` table of `data/pulse.db`
+- **Storage:** the `milestones` table of `data/insights.db`
 - **Sync Behavior:** Refreshed with `If-None-Match`, so unchanged lists cost one request (lightweight, no incremental needed)
 - **Dashboard:** Milestone data remains available for downstream analytics and future dashboard extensions.
 
@@ -136,7 +136,7 @@ Run a single dashboard process per data directory. With several worker processes
 As an alternative, to sync daily at 2 AM from outside the process, log in with the admin password and call the admin endpoint (the cookie jar keeps the session):
 
 ```bash
-0 2 * * * curl -s -c /tmp/pulse.cookies -H 'Content-Type: application/json' -d '{"password":"<ADMIN_PASSWORD>"}' http://127.0.0.1:8501/api/admin/login >/dev/null && curl -s -b /tmp/pulse.cookies -X POST http://127.0.0.1:8501/api/admin/run/collector >> logs/cron.log 2>&1
+0 2 * * * curl -s -c /tmp/insights.cookies -H 'Content-Type: application/json' -d '{"password":"<ADMIN_PASSWORD>"}' http://127.0.0.1:8501/api/admin/login >/dev/null && curl -s -b /tmp/insights.cookies -X POST http://127.0.0.1:8501/api/admin/run/collector >> logs/cron.log 2>&1
 ```
 
 ## **7. Docker Deployment**
@@ -146,8 +146,8 @@ The `Dockerfile` builds the Node server image (`apps/server` on `node:22-alpine`
 ### **7.1. Image**
 
 ```bash
-docker build -t gitlab-pulse:node .
-docker run -d --name gitlab-pulse -p 8501:8501 --env-file .env -v "$PWD/data:/app/data" gitlab-pulse:node
+docker build -t insights-for-gitlab:node .
+docker run -d --name insights-for-gitlab -p 8501:8501 --env-file .env -v "$PWD/data:/app/data" insights-for-gitlab:node
 ```
 
 The image sets these variables; override them with `-e` or `.env` only when you need to:
@@ -156,17 +156,17 @@ The image sets these variables; override them with `-e` or `.env` only when you 
 |---|---|---|
 | `HOST` | `0.0.0.0` | Bind address inside the container |
 | `PORT` | `8501` | Listen port (also used by the `HEALTHCHECK` on `/api/health`) |
-| `DATA_DIR` | `/app/data` | Volume with `pulse.db` and `rules/`; mount a persistent volume here |
-| `PULSE_UI_DIST` | `/app/packages/ui/dist` | Built SPA |
-| `PULSE_RULES_TEMPLATE` | `/app/packages/core/templates/rules` | Template rules used until `DATA_DIR/rules` holds a `*.yaml` |
+| `DATA_DIR` | `/app/data` | Volume with `insights.db` and `rules/`; mount a persistent volume here |
+| `INSIGHTS_UI_DIST` | `/app/packages/ui/dist` | Built SPA |
+| `INSIGHTS_RULES_TEMPLATE` | `/app/packages/core/templates/rules` | Template rules used until `DATA_DIR/rules` holds a `*.yaml` |
 
-All other variables (`GITLAB_URL`, `GITLAB_TOKEN`, `PROJECT_IDS`, `ADMIN_PASSWORD`, `SYNC_INTERVAL_MINUTES`, `FULL_SYNC_INTERVAL_HOURS`, `GITLAB_DEFAULT_USER_TOKEN`, `SEED_LOCAL_DATA`, `PULSE_MCP_ALLOWED_ORIGINS`) behave as described in `apps/server/README.md`.
+All other variables (`GITLAB_URL`, `GITLAB_TOKEN`, `PROJECT_IDS`, `ADMIN_PASSWORD`, `SYNC_INTERVAL_MINUTES`, `FULL_SYNC_INTERVAL_HOURS`, `GITLAB_DEFAULT_USER_TOKEN`, `SEED_LOCAL_DATA`, `INSIGHTS_MCP_ALLOWED_ORIGINS`) behave as described in `apps/server/README.md`.
 
-Because `HOST` is `0.0.0.0`, the server refuses to start with the default `ADMIN_PASSWORD` (`admin`, empty, or unset). Set a secret value. `PULSE_ALLOW_DEFAULT_ADMIN_PASSWORD=1` bypasses the check for a local evaluation only.
+Because `HOST` is `0.0.0.0`, the server refuses to start with the default `ADMIN_PASSWORD` (`admin`, empty, or unset). Set a secret value. `INSIGHTS_ALLOW_DEFAULT_ADMIN_PASSWORD=1` bypasses the check for a local evaluation only.
 
 The container runs as the non-root `node` user (uid 1000). A bind-mounted data directory must be writable by it (`chown 1000:1000 data`).
 
-**Migrating a data directory from the earlier Python server.** `data/rules/*.yaml` is used as is. `data/pulse.db` is created on first start. The Python server's Parquet files and `data/state/sync_state.json` are ignored and left on disk. The first start does not sync by itself: it syncs from GitLab when `SYNC_INTERVAL_MINUTES` is set (the scheduler runs immediately) or when an admin runs the collector. When switching from the Python server, keep `SEED_LOCAL_DATA` unset in `.env`: the existing `data/` has Parquet but no `pulse.db`, and seeding is skipped there when `data/processed/issues_*.parquet` exists or `GITLAB_TOKEN`/`PROJECT_IDS` is set, but an unset flag is the safe default. Rule files are not rewritten by the migration.
+**Migrating a data directory from the earlier Python server.** `data/rules/*.yaml` is used as is. `data/insights.db` is created on first start. The Python server's Parquet files and `data/state/sync_state.json` are ignored and left on disk. The first start does not sync by itself: it syncs from GitLab when `SYNC_INTERVAL_MINUTES` is set (the scheduler runs immediately) or when an admin runs the collector. When switching from the Python server, keep `SEED_LOCAL_DATA` unset in `.env`: the existing `data/` has Parquet but no `insights.db`, and seeding is skipped there when `data/processed/issues_*.parquet` exists or `GITLAB_TOKEN`/`PROJECT_IDS` is set, but an unset flag is the safe default. Rule files are not rewritten by the migration.
 
 **PWA.** The UI registers a service worker (`/sw.js`) only in the hosted build, over HTTPS or on `localhost`. It precaches the app shell (`index.html`, the entry script and stylesheet, icons, the main font) and serves `index.html` network-first, so a new deployment is picked up on the next load. Requests to `/api/*` are never cached. Put the container behind an HTTPS reverse proxy to make the instance installable.
 

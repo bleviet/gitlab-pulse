@@ -1,7 +1,7 @@
-# @gitlab-pulse/server
+# @insights-for-gitlab/server
 
 Node 22 + [Hono](https://hono.dev) HTTP server that exposes the Insights for GitLab
-API from `@gitlab-pulse/core`'s `PulseEngine`. The paths, request bodies,
+API from `@insights-for-gitlab/core`'s `InsightsEngine`. The paths, request bodies,
 response shapes, status codes, and error messages are pinned by the contract
 suite in `packages/contract`. It replaced an earlier FastAPI server, whose
 API it keeps; `docs/plan/unified-multi-variant.md` (Behavioral Parity) records
@@ -38,19 +38,19 @@ A second signal exits at once.
 | `HOST`, `PORT` | `127.0.0.1`, `8501` | Bind address |
 | `SYNC_INTERVAL_MINUTES` | unset | Enables the scheduler; unset, empty, or `<= 0` disables it; a non-number stops startup |
 | `FULL_SYNC_INTERVAL_HOURS` | `24` | Hours between full checks of each project (Tier 2, see differences); `<= 0` runs a full check only for a project that never had one, or when forced |
-| `DATA_DIR` | `data` | Database at `<DATA_DIR>/pulse.db`, rules at `<DATA_DIR>/rules` |
-| `PULSE_RULES_TEMPLATE` | `packages/core/templates/rules` of the repository | Template rules used until the rules directory has a `*.yaml` |
-| `PULSE_UI_DIST` | `packages/ui/dist` of the repository | Built SPA |
-| `PULSE_ALLOW_DEFAULT_ADMIN_PASSWORD` | unset | `1` allows the default password on a non-loopback `HOST` |
-| `PULSE_MCP_ALLOWED_ORIGINS` | unset | Comma-separated browser origins allowed to call `POST /mcp`; requests without `Origin` always pass |
+| `DATA_DIR` | `data` | Database at `<DATA_DIR>/insights.db`, rules at `<DATA_DIR>/rules` |
+| `INSIGHTS_RULES_TEMPLATE` | `packages/core/templates/rules` of the repository | Template rules used until the rules directory has a `*.yaml` |
+| `INSIGHTS_UI_DIST` | `packages/ui/dist` of the repository | Built SPA |
+| `INSIGHTS_ALLOW_DEFAULT_ADMIN_PASSWORD` | unset | `1` allows the default password on a non-loopback `HOST` |
+| `INSIGHTS_MCP_ALLOWED_ORIGINS` | unset | Comma-separated browser origins allowed to call `POST /mcp`; requests without `Origin` always pass |
 
 Team-deployment guard: if `HOST` is not a loopback address (`127.x`, `::1`,
 `localhost`) and `ADMIN_PASSWORD` is unset, empty, or `admin`, the server
-refuses to start unless `PULSE_ALLOW_DEFAULT_ADMIN_PASSWORD=1`.
+refuses to start unless `INSIGHTS_ALLOW_DEFAULT_ADMIN_PASSWORD=1`.
 
 `SEED_LOCAL_DATA=true` seeds `--count 1000 --inject-errors` synthetic issues
 (projects 101, 102, 103) at startup, before the server listens. It is
-skipped, with the reason logged, when `pulse.db` has a project or an issue,
+skipped, with the reason logged, when `insights.db` has a project or an issue,
 when `<DATA_DIR>/processed/issues_*.parquet` exists (the Parquet files of a
 deployment from before the TypeScript server, which has not been migrated), or
 when `GITLAB_TOKEN` or `PROJECT_IDS` is set.
@@ -58,7 +58,7 @@ when `GITLAB_TOKEN` or `PROJECT_IDS` is set.
 ## Data tools
 
 Command line tools to seed, inspect, and reset synthetic data and to export the
-demo payload. They work on `<data dir>/pulse.db` (the data dir is `DATA_DIR`,
+demo payload. They work on `<data dir>/insights.db` (the data dir is `DATA_DIR`,
 default `data`). From the repository root, with Node 22; each command builds
 core and server first.
 
@@ -73,13 +73,13 @@ npm run data -- --action process                              # derive and count
 npm run data -- --action reset --project-ids 101,102 --count 500
 npm run data -- --action delete-all --include-synced          # also delete GitLab-synced projects
 npm run data -- --action seed --project-ids 7 --force         # replace a synced project
-npm run build:demo -w @gitlab-pulse/ui && npm run export-demo   # static demo payload, see below
+npm run build:demo -w @insights-for-gitlab/ui && npm run export-demo   # static demo payload, see below
 ```
 
 `npm run seed` options: `--count`, `--projects` (default
 `101,102,103`), `--inject-errors`, `--stress`, `--seed`, `--assignment-rate`,
 `--max-team-members`, `--dashboard-url-base`, `--force`. `--output` is the data directory
-that holds `pulse.db` (default `DATA_DIR` or `data`).
+that holds `insights.db` (default `DATA_DIR` or `data`).
 
 `--stress` makes the data heavy, to test the performance of the dashboard and of
 the search. Every labelled issue gets 5 to 40 more labels from a pool of 103
@@ -97,7 +97,7 @@ above, `--data-path` (default `DATA_DIR` or `data`), `--rules-path` (default
 `--clear-state`, `--include-synced`, and `--force`. The command-line actions do not ask
 for confirmation; only the interactive menu prompts (including "Also clear ...?"
 for delete-all). Equivalent binaries are declared in `package.json`
-(`pulse-seed`, `pulse-data`, `pulse-export-demo`).
+(`insights-seed`, `insights-data`, `insights-export-demo`).
 
 How the tools behave:
 
@@ -131,7 +131,7 @@ How the tools behave:
 temporary database, builds the dashboard payload with the template rules in
 `packages/core/templates/rules`, and writes it to `packages/ui/dist-demo/demo-data/dashboard.json`
 (override with `--output`; `--count`, `--projects`, `--seed`,
-`--dashboard-url-base` are available). Run `npm run build:demo -w @gitlab-pulse/ui`
+`--dashboard-url-base` are available). Run `npm run build:demo -w @insights-for-gitlab/ui`
 first, because the Vite build empties `packages/ui/dist-demo/`. The file is
 generated and gitignored.
 
@@ -205,9 +205,9 @@ that are easy to get wrong:
 ## Tests
 
 ```bash
-npm test -w @gitlab-pulse/server
+npm test -w @insights-for-gitlab/server
 ```
 
 Tests call `app.request(...)` on an engine with an in-memory database, temporary
 rule directories, and a mocked `fetch`; nothing listens on a port. `vitest` and
-`tsc` resolve `@gitlab-pulse/core` to its sources, so no build is needed first.
+`tsc` resolve `@insights-for-gitlab/core` to its sources, so no build is needed first.

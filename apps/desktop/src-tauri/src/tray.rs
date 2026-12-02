@@ -9,7 +9,7 @@ use tauri::{App, AppHandle, Emitter, Manager, Wry};
 
 pub const TRAY_ID: &str = "main";
 /// Emitted to the WebView when "Sync Now" is chosen.
-pub const SYNC_NOW_EVENT: &str = "pulse://sync-now";
+pub const SYNC_NOW_EVENT: &str = "insights://sync-now";
 
 pub struct TrayStatus(MenuItem<Wry>);
 

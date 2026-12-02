@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Synthetic data generator. Writes issues and
- * project sync rows into a `pulse.db` so the dashboard can be tested without
+ * project sync rows into a `insights.db` so the dashboard can be tested without
  * GitLab access. Seeded `id`s live in a reserved range at and above 2^40 that
  * real GitLab ids never reach; `iid` counts 1..n per project and `parent_id`
  * is the parent's iid, as in synced data.
@@ -13,9 +13,9 @@ import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-import { PulseStore, migrate } from "@gitlab-pulse/core";
-import type { RawIssue, SqlDriver } from "@gitlab-pulse/core";
-import { NodeSqliteDriver } from "@gitlab-pulse/core/drivers/node-sqlite";
+import { InsightsStore, migrate } from "@insights-for-gitlab/core";
+import type { RawIssue, SqlDriver } from "@insights-for-gitlab/core";
+import { NodeSqliteDriver } from "@insights-for-gitlab/core/drivers/node-sqlite";
 
 import { UsageError, parseFloatValue, parseInteger, parseProjectIds, runTool } from "./cli.js";
 import { DB_FILE_NAME, defaultDataDir, isMainModule } from "./paths.js";
@@ -543,7 +543,7 @@ export interface SeedResult {
 export async function seedDatabase(driver: SqlDriver, input: SeedInput = {}): Promise<SeedResult> {
   const options = resolveSeedOptions(input);
   await migrate(driver);
-  const store = new PulseStore(driver);
+  const store = new InsightsStore(driver);
 
   const now = options.now ?? new Date();
   const issues = generateIssues({ ...options, now });
@@ -570,7 +570,7 @@ export async function seedDatabase(driver: SqlDriver, input: SeedInput = {}): Pr
   return { issues: issues.length, projectIds };
 }
 
-const USAGE = `Usage: pulse-seed [options]
+const USAGE = `Usage: insights-seed [options]
 
   --count <n>               Number of issues to generate (default 1000)
   --projects <ids>          Comma-separated project IDs (default 101,102,103)

@@ -2,11 +2,11 @@
  * Saved connections. The profile list and the active profile id live in
  * `<app data>/profiles.json` (Rust `profiles_read`/`profiles_write`), PATs in
  * the OS keychain (never in that file), and each Local profile's data in its
- * own directory, `profiles/<id>/{pulse.db,rules/}` (Instance Model).
+ * own directory, `profiles/<id>/{insights.db,rules/}` (Instance Model).
  */
 
-import { checks } from "@gitlab-pulse/core";
-import type { SecretStore } from "@gitlab-pulse/core";
+import { checks } from "@insights-for-gitlab/core";
+import type { SecretStore } from "@insights-for-gitlab/core";
 
 import { call } from "./invoke";
 import type { Invoke } from "./invoke";

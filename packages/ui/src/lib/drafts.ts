@@ -1,7 +1,7 @@
 export type DraftKind = "comment" | "description";
 
 const draftKey = (kind: DraftKind, projectId: number, iid: number): string =>
-  `pulse_draft_${kind}:${projectId}:${iid}`;
+  `insights_draft_${kind}:${projectId}:${iid}`;
 
 /** The unsent text saved for an issue, or an empty string when there is none. */
 export function loadDraft(kind: DraftKind, projectId: number, iid: number): string {

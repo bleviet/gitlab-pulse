@@ -13,7 +13,7 @@ function declarations(selector: string): string {
 
 describe("profile badge", () => {
   it("is a block container that ends long text with an ellipsis", () => {
-    const css = declarations(".pulse-icon-btn.profile-badge");
+    const css = declarations(".insights-icon-btn.profile-badge");
     expect(css).toMatch(/display:\s*inline-block/);
     expect(css).toMatch(/max-width:\s*\d/);
     expect(css).toMatch(/text-align:\s*left/);

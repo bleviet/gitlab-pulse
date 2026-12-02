@@ -4,10 +4,10 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PulseEngine, PulseStore, migrate } from "@gitlab-pulse/core";
-import type { RawIssue } from "@gitlab-pulse/core";
-import { NodeSqliteDriver } from "@gitlab-pulse/core/drivers/node-sqlite";
-import { NodeRuleFileStore } from "@gitlab-pulse/core/fs/node";
+import { InsightsEngine, InsightsStore, migrate } from "@insights-for-gitlab/core";
+import type { RawIssue } from "@insights-for-gitlab/core";
+import { NodeSqliteDriver } from "@insights-for-gitlab/core/drivers/node-sqlite";
+import { NodeRuleFileStore } from "@insights-for-gitlab/core/fs/node";
 
 import { runCli as runSeedCli } from "../src/tools/seed.js";
 import {
@@ -165,8 +165,8 @@ describe("generateIssues", () => {
 
 describe("buildLocalIssueUrl", () => {
   it("builds the dashboard deep link", () => {
-    expect(buildLocalIssueUrl(101, 7, "https://x.test/pulse/")).toBe(
-      "https://x.test/pulse/?issue_source=local&issue_project_id=101&issue_iid=7",
+    expect(buildLocalIssueUrl(101, 7, "https://x.test/insights/")).toBe(
+      "https://x.test/insights/?issue_source=local&issue_project_id=101&issue_iid=7",
     );
   });
 });
@@ -183,8 +183,8 @@ describe("seedDatabase", () => {
     try {
       await seedDatabase(driver, { count: 120, seed: 9, now: NOW });
       await seedDatabase(other, { count: 120, seed: 9, now: NOW });
-      const a = new PulseStore(driver);
-      const b = new PulseStore(other);
+      const a = new InsightsStore(driver);
+      const b = new InsightsStore(other);
       expect(await a.listIssues()).toEqual(await b.listIssues());
       expect(await a.listProjects()).toEqual(await b.listProjects());
     } finally {
@@ -195,7 +195,7 @@ describe("seedDatabase", () => {
   it("stores issues with project rows that carry sync cursors", async () => {
     const result = await seedDatabase(driver, { count: 90, projectIds: [201, 202], seed: 2, now: NOW });
     expect(result.issues).toBe(90);
-    const store = new PulseStore(driver);
+    const store = new InsightsStore(driver);
     const projects = await store.listProjects();
     expect(projects.map((p) => p.id)).toEqual([201, 202]);
     expect(projects.reduce((sum, p) => sum + p.issue_count, 0)).toBe(90);
@@ -211,13 +211,13 @@ describe("seedDatabase", () => {
 
   it("derives child ids in the store from the seeded parents", async () => {
     await seedDatabase(driver, { count: 300, projectIds: [101], seed: 42, now: NOW });
-    const issues = await new PulseStore(driver).listIssues();
+    const issues = await new InsightsStore(driver).listIssues();
     expect(issues.some((i) => i.child_ids.length >= 2)).toBe(true);
   });
 
   it("replaces a project's data on reseed and leaves other projects alone", async () => {
     await seedDatabase(driver, { count: 60, projectIds: [101, 102], seed: 1, now: NOW });
-    const store = new PulseStore(driver);
+    const store = new InsightsStore(driver);
     const before102 = await store.listIssues(102);
     await seedDatabase(driver, { count: 40, projectIds: [101], seed: 2, now: NOW });
     expect(await store.listIssues(101)).toHaveLength(40);
@@ -226,7 +226,7 @@ describe("seedDatabase", () => {
 
   it("does not overwrite issues of other projects with colliding ids", async () => {
     await seedDatabase(driver, { count: 50, projectIds: [101], seed: 1, now: NOW });
-    const store = new PulseStore(driver);
+    const store = new InsightsStore(driver);
     const before = await store.listIssues(101);
     await seedDatabase(driver, { count: 50, projectIds: [202], seed: 1, now: NOW });
     expect(await store.listIssues(101)).toEqual(before);
@@ -237,7 +237,7 @@ describe("seedDatabase", () => {
 
   it("keeps seeded rows untouched when a real issue with a small id is upserted", async () => {
     await seedDatabase(driver, { count: 40, projectIds: [101], seed: 1, now: NOW });
-    const store = new PulseStore(driver);
+    const store = new InsightsStore(driver);
     const before = await store.listIssues(101);
     const real: RawIssue = { ...(before[0] as RawIssue), id: 7, iid: 1000, title: "Real", parent_id: null, child_ids: [] };
     await store.upsertIssues([real, { ...real, id: 8, iid: 1, project_id: 555 }]);
@@ -246,7 +246,7 @@ describe("seedDatabase", () => {
   });
 
   it("seeds next to synced rows without collisions", async () => {
-    const store = new PulseStore(driver);
+    const store = new InsightsStore(driver);
     await migrate(driver);
     const base: RawIssue = { ...(generateIssues({ count: 1, seed: 1, now: NOW })[0] as RawIssue), parent_id: null, child_ids: [] };
     await store.upsertIssues([
@@ -268,9 +268,9 @@ describe("seedDatabase", () => {
       const db = new NodeSqliteDriver(":memory:");
       try {
         await seedDatabase(db, { count: 1000, seed: 42, now: NOW, injectErrors });
-        const engine = new PulseEngine({
+        const engine = new InsightsEngine({
           driver: db,
-          ruleFiles: new NodeRuleFileStore(join(tmpdir(), "pulse-tools-no-rules")),
+          ruleFiles: new NodeRuleFileStore(join(tmpdir(), "insights-tools-no-rules")),
           templateRules: new NodeRuleFileStore(defaultTemplateRulesDir()),
           fetch: globalThis.fetch,
           gitlab: { baseUrl: "", token: null },
@@ -296,7 +296,7 @@ describe("seedDatabase", () => {
 describe("seedIfEmpty", () => {
   let dataDir: string;
   beforeEach(() => {
-    dataDir = mkdtempSync(join(tmpdir(), "pulse-seed-guard-"));
+    dataDir = mkdtempSync(join(tmpdir(), "insights-seed-guard-"));
   });
   afterEach(() => {
     rmSync(dataDir, { recursive: true, force: true });
@@ -316,7 +316,7 @@ describe("seedIfEmpty", () => {
     await withDriver(async (driver) => {
       const log = vi.fn();
       expect(await seedIfEmpty(driver, { dataDir, liveConfigured: false }, log)).toBe(true);
-      const store = new PulseStore(driver);
+      const store = new InsightsStore(driver);
       expect(await store.listIssues()).toHaveLength(1000);
       expect((await store.listProjects()).map((p) => p.id)).toEqual([101, 102, 103]);
       expect(await seedIfEmpty(driver, { dataDir, liveConfigured: false }, log)).toBe(false);
@@ -330,7 +330,7 @@ describe("seedIfEmpty", () => {
     await withDriver(async (driver) => {
       const log = vi.fn();
       expect(await seedIfEmpty(driver, { dataDir, liveConfigured: false }, log)).toBe(false);
-      expect(await new PulseStore(driver).listIssues()).toHaveLength(0);
+      expect(await new InsightsStore(driver).listIssues()).toHaveLength(0);
       expect(log).toHaveBeenCalledWith(expect.stringContaining("issues_*.parquet"));
     });
   });
@@ -339,7 +339,7 @@ describe("seedIfEmpty", () => {
     await withDriver(async (driver) => {
       const log = vi.fn();
       expect(await seedIfEmpty(driver, { dataDir, liveConfigured: true }, log)).toBe(false);
-      expect(await new PulseStore(driver).listIssues()).toHaveLength(0);
+      expect(await new InsightsStore(driver).listIssues()).toHaveLength(0);
       expect(log).toHaveBeenCalledWith(expect.stringContaining("GITLAB_TOKEN"));
     });
   });
@@ -349,7 +349,7 @@ describe("seedIfEmpty", () => {
       await driver.run("INSERT INTO projects (id) VALUES (7)");
       const log = vi.fn();
       expect(await seedIfEmpty(driver, { dataDir, liveConfigured: false }, log)).toBe(false);
-      expect(await new PulseStore(driver).listIssues()).toHaveLength(0);
+      expect(await new InsightsStore(driver).listIssues()).toHaveLength(0);
       expect(log).toHaveBeenCalledWith(expect.stringContaining("project"));
     });
   });
@@ -358,7 +358,7 @@ describe("seedIfEmpty", () => {
 describe("seed CLI", () => {
   let dir: string;
   beforeEach(() => {
-    dir = mkdtempSync(join(tmpdir(), "pulse-seed-cli-"));
+    dir = mkdtempSync(join(tmpdir(), "insights-seed-cli-"));
     vi.spyOn(console, "log").mockImplementation(() => undefined);
   });
   afterEach(() => {
@@ -366,11 +366,11 @@ describe("seed CLI", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it("writes <output>/pulse.db", async () => {
+  it("writes <output>/insights.db", async () => {
     await runSeedCli(["--count", "40", "--projects", "301,302", "--seed", "5", "--output", dir, "--inject-errors"]);
-    const driver = new NodeSqliteDriver(join(dir, "pulse.db"));
+    const driver = new NodeSqliteDriver(join(dir, "insights.db"));
     try {
-      const issues = await new PulseStore(driver).listIssues();
+      const issues = await new InsightsStore(driver).listIssues();
       expect(issues).toHaveLength(40);
       expect(new Set(issues.map((i) => i.project_id))).toEqual(new Set([301, 302]));
     } finally {

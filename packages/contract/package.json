@@ -1,5 +1,5 @@
 {
-  "name": "@gitlab-pulse/contract",
+  "name": "@insights-for-gitlab/contract",
   "version": "2026.4.0",
   "private": true,
   "type": "module",
@@ -11,10 +11,10 @@
     "node": ">=22.5"
   },
   "devDependencies": {
-    "@gitlab-pulse/core": "^2026.4.0",
-    "@gitlab-pulse/server": "^2026.4.0",
-    "@gitlab-pulse/ui": "^2026.4.0",
-    "@gitlab-pulse/vscode": "^2026.4.0",
+    "@insights-for-gitlab/core": "^2026.4.0",
+    "@insights-for-gitlab/server": "^2026.4.0",
+    "@insights-for-gitlab/ui": "^2026.4.0",
+    "@insights-for-gitlab/vscode": "^2026.4.0",
     "@hono/node-server": "^2.1.11",
     "@types/node": "^22.15.0",
     "hono": "^4.13.23",

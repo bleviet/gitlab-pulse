@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { RuleStore } from "@gitlab-pulse/core";
+import { RuleStore } from "@insights-for-gitlab/core";
 
 import { TauriRuleFileStore, TauriTemplateRuleFileStore } from "../src/tauriRuleFileStore";
 import { FakeRust, TEMPLATE_RULE, tempDir } from "./helpers";
@@ -10,7 +10,7 @@ let rust: FakeRust;
 let store: TauriRuleFileStore;
 
 beforeEach(() => {
-  dir = tempDir("pulse-desktop-rules-");
+  dir = tempDir("insights-desktop-rules-");
   rust = new FakeRust(dir.path);
   store = new TauriRuleFileStore(rust.invoke, "work", rust.dataDir);
 });

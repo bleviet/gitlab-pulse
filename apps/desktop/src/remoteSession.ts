@@ -1,5 +1,5 @@
-import { createRemoteHandlers } from "@gitlab-pulse/core";
-import type { DashboardPayload, GitLabUser, HttpFetcher, TransportHandlers } from "@gitlab-pulse/core";
+import { createRemoteHandlers } from "@insights-for-gitlab/core";
+import type { DashboardPayload, GitLabUser, HttpFetcher, TransportHandlers } from "@insights-for-gitlab/core";
 
 import { Emitter } from "./emitter";
 import type { Session, SyncEvent } from "./session";

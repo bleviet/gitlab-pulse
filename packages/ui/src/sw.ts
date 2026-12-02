@@ -1,5 +1,5 @@
 /**
- * App-shell service worker. The build (`pulsePwa` in `vite.config.ts`) replaces
+ * App-shell service worker. The build (`insightsPwa` in `vite.config.ts`) replaces
  * the manifest literal below with the version and the files to precache.
  * It is built as its own entry and bundled to `sw.js` at the site root.
  */
@@ -30,7 +30,7 @@ interface WorkerScope {
 }
 
 const worker = self as unknown as WorkerScope;
-const manifest = "__PULSE_PRECACHE__" as unknown as PrecacheManifest;
+const manifest = "__INSIGHTS_PRECACHE__" as unknown as PrecacheManifest;
 const CACHE = cacheName(manifest.version);
 const scope = worker.registration.scope;
 const shellUrl = new URL("index.html", scope).href;

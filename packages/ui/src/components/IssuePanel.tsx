@@ -788,7 +788,7 @@ export function IssuePanel({
               {filteredIssues.length.toLocaleString()} issue
               {filteredIssues.length === 1 ? "" : "s"}
             </span>
-            <div className="pulse-segmented compact" role="group" aria-label="Issue state">
+            <div className="insights-segmented compact" role="group" aria-label="Issue state">
               {(
                 [
                   { state: "opened", label: "Open" },
@@ -876,7 +876,7 @@ export function IssuePanel({
               </button>
             )}
 
-            <div className="pulse-segmented" role="group" aria-label="Issue display mode">
+            <div className="insights-segmented" role="group" aria-label="Issue display mode">
               <button
                 type="button"
                 aria-pressed={viewMode === "table"}
@@ -897,7 +897,7 @@ export function IssuePanel({
 
             <div className="issue-pager">
               {viewMode === "table" ? (
-                <div className="pulse-segmented" role="group" aria-label="Rows per page">
+                <div className="insights-segmented" role="group" aria-label="Rows per page">
                   {(["fit", 10, 20, 30] as const).map((opt) => (
                     <button
                       key={String(opt)}
@@ -910,7 +910,7 @@ export function IssuePanel({
                   ))}
                 </div>
               ) : (
-                <div className="pulse-segmented" role="group" aria-label="Cards per lane">
+                <div className="insights-segmented" role="group" aria-label="Cards per lane">
                   {([10, 20, 30] as const).map((opt) => (
                     <button
                       key={opt}

@@ -1,6 +1,6 @@
 /** Cache naming and request routing for the app-shell service worker (`src/sw.ts`). */
 
-export const CACHE_PREFIX = "pulse-shell-";
+export const CACHE_PREFIX = "insights-shell-";
 
 export type Strategy = "network-first" | "cache-first" | "bypass";
 

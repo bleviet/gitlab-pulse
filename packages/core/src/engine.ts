@@ -1,13 +1,13 @@
 /**
- * `PulseEngine`: the facade hosts (server, desktop, VS Code) call. It owns a
- * `PulseStore`, the tiered sync, the rule files, the cached dashboard payload,
+ * `InsightsEngine`: the facade hosts (server, desktop, VS Code) call. It owns a
+ * `InsightsStore`, the tiered sync, the rule files, the cached dashboard payload,
  * and the optional periodic scheduler. Nothing here touches Node, the DOM, or
  * VS Code APIs; hosts inject the driver, file store, and fetcher.
  */
 
 import type { HttpFetcher, RuleFileStore, SqlDriver } from "./adapters.js";
 import { migrate } from "./db/schema.js";
-import { PulseStore } from "./db/store.js";
+import { InsightsStore } from "./db/store.js";
 import { buildDashboardPayload, buildSyncStatus } from "./dashboard/payload.js";
 import type { DashboardPayload, SyncStatus } from "./dashboard/types.js";
 import { GitLabClient } from "./gitlab/client.js";
@@ -20,7 +20,7 @@ import type { ImpactSummary } from "./rules/preview.js";
 import { RuleSetNotFoundError, RuleStore } from "./rules/store.js";
 import type { ProjectSyncRow, RawIssue } from "./types.js";
 
-export interface PulseEngineOptions {
+export interface InsightsEngineOptions {
   driver: SqlDriver;
   /** The user's rules directory. */
   ruleFiles: RuleFileStore;
@@ -42,7 +42,7 @@ export interface PulseEngineOptions {
   reconcileIntervalMs?: number | null;
 }
 
-export interface PulseSyncOptions {
+export interface InsightsSyncOptions {
   /**
    * Sync exactly these projects instead of every tracked one, like the
    * collector's `--project-ids`. Used for the per-project sync endpoint; the
@@ -80,7 +80,7 @@ export interface SyncSummary {
   deleted_issues: number;
 }
 
-export type PulseEvent =
+export type InsightsEvent =
   | { type: "started" }
   | {
       type: "progress";
@@ -91,7 +91,7 @@ export type PulseEvent =
     }
   | { type: "finished"; success: boolean; summary: SyncSummary };
 
-export type PulseListener = (event: PulseEvent) => void;
+export type InsightsListener = (event: InsightsEvent) => void;
 
 /** The scheduler status of `GET /api/sync/status`; datetimes are ISO strings. */
 export interface SchedulerStatus {
@@ -193,12 +193,12 @@ interface SchedulerState {
   nextRunAt: Date | null;
 }
 
-export class PulseEngine {
+export class InsightsEngine {
   /** Rule sets over `ruleFiles` with `templateRules` as the template (`RuleStore`). */
   readonly rules: RuleStore;
 
   private readonly driver: SqlDriver;
-  private readonly store: PulseStore;
+  private readonly store: InsightsStore;
   private readonly ruleFiles: RuleFileStore;
   private readonly templateRules: RuleFileStore | null;
   private readonly fetcher: HttpFetcher;
@@ -210,7 +210,7 @@ export class PulseEngine {
   private readonly now: () => Date;
   private reconcileIntervalMs: number | null;
 
-  private readonly listeners = new Set<PulseListener>();
+  private readonly listeners = new Set<InsightsListener>();
   private cached: CachedDashboard | null = null;
   private inflight: Promise<SyncSummary> | null = null;
   private inflightRequest: RunRequest | null = null;
@@ -219,9 +219,9 @@ export class PulseEngine {
   /** Runs between their `started` and `finished` events. */
   private activeRuns = 0;
 
-  constructor(options: PulseEngineOptions) {
+  constructor(options: InsightsEngineOptions) {
     this.driver = options.driver;
-    this.store = new PulseStore(options.driver);
+    this.store = new InsightsStore(options.driver);
     this.ruleFiles = options.ruleFiles;
     this.templateRules = options.templateRules ?? null;
     this.fetcher = options.fetch;
@@ -428,17 +428,17 @@ export class PulseEngine {
     return this.store.hasIssues(projectId);
   }
 
-  /** Issues whose description matches `query`, with highlighted snippets (`PulseStore.searchIssueText`). */
+  /** Issues whose description matches `query`, with highlighted snippets (`InsightsStore.searchIssueText`). */
   searchIssueText(query: string, limit?: number): Promise<{ id: number; snippet: string }[]> {
     return this.store.searchIssueText(query, limit);
   }
 
-  /** Ids of the issues whose description matches `query`, uncapped without `limit` (`PulseStore.searchIssueTextIds`). */
+  /** Ids of the issues whose description matches `query`, uncapped without `limit` (`InsightsStore.searchIssueTextIds`). */
   searchIssueTextIds(query: string, limit?: number): Promise<number[]> {
     return this.store.searchIssueTextIds(query, limit);
   }
 
-  /** Snippets of `query` for the given issue ids (`PulseStore.issueTextSnippets`). */
+  /** Snippets of `query` for the given issue ids (`InsightsStore.issueTextSnippets`). */
   issueTextSnippets(query: string, ids: readonly number[]): Promise<Map<number, string>> {
     return this.store.issueTextSnippets(query, ids);
   }
@@ -484,7 +484,7 @@ export class PulseEngine {
    * @throws Error when no project is tracked, no token is configured, or the
    *   store fails
    */
-  sync(options: PulseSyncOptions = {}): Promise<SyncSummary> {
+  sync(options: InsightsSyncOptions = {}): Promise<SyncSummary> {
     const request: RunRequest = {
       scope:
         options.projectIds === undefined
@@ -513,7 +513,7 @@ export class PulseEngine {
     return promise;
   }
 
-  private startSync(request: RunRequest, options: PulseSyncOptions): Promise<SyncSummary> {
+  private startSync(request: RunRequest, options: InsightsSyncOptions): Promise<SyncSummary> {
     const run = this.runSync(options, request).finally(() => {
       this.inflight = null;
       this.inflightRequest = null;
@@ -523,7 +523,7 @@ export class PulseEngine {
     return run;
   }
 
-  private async runSync(options: PulseSyncOptions, request: RunRequest): Promise<SyncSummary> {
+  private async runSync(options: InsightsSyncOptions, request: RunRequest): Promise<SyncSummary> {
     const summary = emptySummary();
     const startedAt = this.now().getTime();
     this.emit({ type: "started" });
@@ -650,19 +650,19 @@ export class PulseEngine {
   // ---- Events ---------------------------------------------------------------
 
   /** Registers a listener for sync events; returns the function that removes it. */
-  subscribe(listener: PulseListener): () => void {
+  subscribe(listener: InsightsListener): () => void {
     this.listeners.add(listener);
     return () => {
       this.listeners.delete(listener);
     };
   }
 
-  private emit(event: PulseEvent): void {
+  private emit(event: InsightsEvent): void {
     for (const listener of [...this.listeners]) {
       try {
         listener(event);
       } catch (error) {
-        console.error(`Pulse event listener failed: ${errorText(error)}`);
+        console.error(`Insights event listener failed: ${errorText(error)}`);
       }
     }
   }

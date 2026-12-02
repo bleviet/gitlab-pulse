@@ -27,8 +27,8 @@ describe("TopBar wrapping", () => {
     vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (
       this: HTMLElement,
     ) {
-      if (this.classList.contains("pulse-topbar-left")) return 200;
-      if (this.classList.contains("pulse-topbar-right")) return 500;
+      if (this.classList.contains("insights-topbar-left")) return 200;
+      if (this.classList.contains("insights-topbar-right")) return 500;
       if (this.classList.contains("scope-probe")) return 400;
       return 0;
     });
@@ -57,7 +57,7 @@ describe("TopBar wrapping", () => {
         onUnlocked={vi.fn()}
       />,
     );
-    const bar = container.querySelector(".pulse-topbar");
+    const bar = container.querySelector(".insights-topbar");
     const fire = () => act(() => callbacks.forEach((callback) => callback()));
 
     // required = 200 + 500 + 400 = 1100

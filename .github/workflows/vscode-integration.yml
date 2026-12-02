@@ -41,4 +41,4 @@ jobs:
           key: vscode-test-${{ runner.os }}-${{ hashFiles('apps/vscode/test-integration/run.mjs') }}
 
       - name: Build, package, and test in VS Code
-        run: xvfb-run -a npm run test:integration -w @gitlab-pulse/vscode
+        run: xvfb-run -a npm run test:integration -w @insights-for-gitlab/vscode

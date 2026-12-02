@@ -8,7 +8,7 @@ export interface StandupState {
   activeId: number | null;
 }
 
-export const STANDUP_STORAGE_KEY = "pulse_standup_today";
+export const STANDUP_STORAGE_KEY = "insights_standup_today";
 
 /** How long a reset of the covered issues can be undone. */
 export const STANDUP_UNDO_MS = 8000;

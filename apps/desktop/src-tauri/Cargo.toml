@@ -1,13 +1,13 @@
 [package]
-name = "gitlab-pulse-desktop"
+name = "insights-for-gitlab-desktop"
 version = "2026.4.0"
-description = "GitLab Pulse desktop shell: Rust commands for SQLite, rule files, and the OS keychain"
+description = "Insights for GitLab desktop shell: Rust commands for SQLite, rule files, and the OS keychain"
 edition = "2021"
 license = "MIT"
 publish = false
 
 [lib]
-name = "gitlab_pulse_desktop_lib"
+name = "insights_for_gitlab_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [features]

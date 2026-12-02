@@ -65,7 +65,7 @@ describe("GitLab picker cache", () => {
     await fetchProjectMembers(1, "");
     await fetchProjectMembers(2, "ada");
     expect(members).toHaveBeenCalledTimes(3);
-    localStorage.setItem("pulse_gitlab_token", "other");
+    localStorage.setItem("insights_gitlab_token", "other");
     await fetchProjectMembers(1, "ada");
     expect(members).toHaveBeenCalledTimes(4);
   });

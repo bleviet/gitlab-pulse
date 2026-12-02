@@ -41,7 +41,7 @@ describe("set and check", () => {
   let work;
 
   before(() => {
-    work = mkdtempSync(join(tmpdir(), "pulse-version-"));
+    work = mkdtempSync(join(tmpdir(), "insights-version-"));
     for (const target of targets(repoRoot)) {
       mkdirSync(dirname(join(work, target.file)), { recursive: true });
       cpSync(join(repoRoot, target.file), join(work, target.file));
@@ -59,7 +59,7 @@ describe("set and check", () => {
     assert.equal(config.bundle.windows.wix.version, "31.12.0");
     const lock = JSON.parse(readFileSync(join(work, "package-lock.json"), "utf8"));
     assert.equal(lock.packages["apps/server"].version, "2031.12.0");
-    assert.equal(lock.packages["apps/server"].dependencies["@gitlab-pulse/core"], "^2031.12.0");
+    assert.equal(lock.packages["apps/server"].dependencies["@insights-for-gitlab/core"], "^2031.12.0");
   });
 
   it("detects a file that was left behind", () => {

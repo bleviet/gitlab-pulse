@@ -1,5 +1,5 @@
 //! Where profile data lives: `<app data>/profiles.json` (the profile list, no
-//! tokens) and `<app data>/profiles/<id>/{pulse.db,rules/}` per profile.
+//! tokens) and `<app data>/profiles/<id>/{insights.db,rules/}` per profile.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -16,7 +16,7 @@ pub fn profile_dir(data_dir: &Path, id: &str) -> Result<PathBuf, String> {
 }
 
 pub fn db_path(data_dir: &Path, id: &str) -> Result<PathBuf, String> {
-    Ok(profile_dir(data_dir, id)?.join("pulse.db"))
+    Ok(profile_dir(data_dir, id)?.join("insights.db"))
 }
 
 pub fn rules_dir(data_dir: &Path, id: &str) -> Result<PathBuf, String> {
@@ -60,7 +60,7 @@ mod tests {
     #[test]
     fn paths_stay_below_the_profiles_directory() {
         let base = Path::new("/data");
-        assert_eq!(db_path(base, "work").unwrap(), Path::new("/data/profiles/work/pulse.db"));
+        assert_eq!(db_path(base, "work").unwrap(), Path::new("/data/profiles/work/insights.db"));
         assert_eq!(rules_dir(base, "work").unwrap(), Path::new("/data/profiles/work/rules"));
         for bad in ["", "..", "../x", "a/b", "a\\b", "."] {
             assert!(profile_dir(base, bad).is_err(), "{bad:?}");

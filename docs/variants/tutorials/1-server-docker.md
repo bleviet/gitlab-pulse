@@ -17,7 +17,7 @@ You need:
 ## 1. Build the image
 
 ```bash
-docker build -t gitlab-pulse:node .
+docker build -t insights-for-gitlab:node .
 ```
 
 This builds the default `Dockerfile`. It compiles the web page and the server.
@@ -26,11 +26,11 @@ The first build takes a few minutes.
 ## 2. Start the server with demo data
 
 ```bash
-docker run --rm --name gitlab-pulse-demo -p 8501:8501 \
+docker run --rm --name insights-for-gitlab-demo -p 8501:8501 \
   -e ADMIN_PASSWORD=choose-a-secret \
   -e SEED_LOCAL_DATA=true \
-  -v pulse-demo-data:/app/data \
-  gitlab-pulse:node
+  -v insights-demo-data:/app/data \
+  insights-for-gitlab:node
 ```
 
 What each part does:
@@ -40,7 +40,7 @@ What each part does:
   addresses, so it refuses to start with the default password `admin`.
 - `SEED_LOCAL_DATA=true` tells the server to create 1000 made-up issues when
   it starts, if it has no data yet.
-- `-v pulse-demo-data:/app/data` keeps the database in a Docker volume, so the
+- `-v insights-demo-data:/app/data` keeps the database in a Docker volume, so the
   data survives a restart.
 - `-p 8501:8501` makes the server reachable on port 8501.
 
@@ -108,7 +108,7 @@ database is in the volume, so the server skips seeding.
 To delete the demo data completely:
 
 ```bash
-docker volume rm pulse-demo-data
+docker volume rm insights-demo-data
 ```
 
 ## What next
@@ -118,4 +118,4 @@ docker volume rm pulse-demo-data
 - Run it for a team: [Deploy, update and roll back](../how-to/deploy-update-rollback.md).
 - Compare with the other variants: [Which variant should I use?](../README.md).
 - Customize your view, once you use your own GitLab: [Make Insights fit your
-  labels](4-make-pulse-fit-your-labels.md).
+  labels](4-make-insights-fit-your-labels.md).

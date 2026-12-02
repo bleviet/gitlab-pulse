@@ -121,7 +121,7 @@ describe("IssueDrawer", () => {
     vi.unstubAllGlobals();
   });
 
-  it("renders the Pulse fields while the GitLab detail is loading", () => {
+  it("renders the Insights fields while the GitLab detail is loading", () => {
     mockFetch({ [DETAIL_ROUTE]: () => new Promise<Response>(() => {}) });
     renderDrawer();
 
@@ -138,7 +138,7 @@ describe("IssueDrawer", () => {
     );
   });
 
-  it("replaces the Pulse fact list with a compact strip once the detail loaded", async () => {
+  it("replaces the Insights fact list with a compact strip once the detail loaded", async () => {
     const parent: IssueItem = { ...issue, id: 201, iid: 5, title: "Epic login", parent_id: null };
     const child: IssueItem = { ...issue, id: 202, iid: 9, title: "Fix cookie", parent_id: 7 };
     const withLinks: IssueItem = { ...issue, parent_id: 5, child_ids: [9, 11] };
@@ -440,7 +440,7 @@ describe("IssueDrawer", () => {
     expect(screen.getByText(/due Mar 1, 2026/)).toBeInTheDocument();
   });
 
-  it("keeps the full Pulse list in the unavailable state", async () => {
+  it("keeps the full Insights list in the unavailable state", async () => {
     mockFetch({ [DETAIL_ROUTE]: () => jsonResponse({ detail: "nope" }, 502) });
     renderDrawer();
 
@@ -472,7 +472,7 @@ describe("IssueDrawer", () => {
   });
 
   it("notes that a token without the api scope can only read, and keeps the edit controls", async () => {
-    localStorage.setItem("pulse_gitlab_token", "glpat-read");
+    localStorage.setItem("insights_gitlab_token", "glpat-read");
     mockFetch({
       "GET /api/gitlab/user": () =>
         jsonResponse({ name: "Ada Lovelace", username: "ada", avatar_url: null, web_url: null, scopes: ["read_api"] }),
@@ -487,7 +487,7 @@ describe("IssueDrawer", () => {
   });
 
   it("shows no read-only note when the token has the api scope or its scopes are unknown", async () => {
-    localStorage.setItem("pulse_gitlab_token", "glpat-secret");
+    localStorage.setItem("insights_gitlab_token", "glpat-secret");
     let scopes: string[] | null = ["api", "read_user"];
     mockFetch({
       "GET /api/gitlab/user": () =>
@@ -506,7 +506,7 @@ describe("IssueDrawer", () => {
   });
 
   it("posts a comment with the stored token and renders the returned note", async () => {
-    localStorage.setItem("pulse_gitlab_token", "glpat-secret");
+    localStorage.setItem("insights_gitlab_token", "glpat-secret");
     const withNote = makeDetail({
       notes: [
         {
@@ -555,7 +555,7 @@ describe("IssueDrawer", () => {
     await waitFor(() => expect(props.onDataChanged).toHaveBeenCalledTimes(1));
   });
 
-  it("renders the Pulse and GitLab attribute rows in the sidebar and the description in the main column", async () => {
+  it("renders the Insights and GitLab attribute rows in the sidebar and the description in the main column", async () => {
     mockFetch({ [DETAIL_ROUTE]: () => jsonResponse(makeDetail()) });
     renderDrawer();
 
@@ -573,7 +573,7 @@ describe("IssueDrawer", () => {
     expect(within(main).getByRole("region", { name: "Activity" })).toBeInTheDocument();
   });
 
-  it("keeps the Pulse fields in the sidebar while the GitLab detail is unavailable", async () => {
+  it("keeps the Insights fields in the sidebar while the GitLab detail is unavailable", async () => {
     mockFetch({ [DETAIL_ROUTE]: () => jsonResponse({ detail: "Not found in GitLab." }, 404) });
     renderDrawer();
 
@@ -664,8 +664,8 @@ describe("IssueDrawer", () => {
     });
 
     it("puts the comment form above the activity when newest first", async () => {
-      localStorage.setItem("pulse_gitlab_token", "glpat-secret");
-      localStorage.setItem("pulse_issue_activity_view", JSON.stringify({ filter: "all", order: "newest" }));
+      localStorage.setItem("insights_gitlab_token", "glpat-secret");
+      localStorage.setItem("insights_issue_activity_view", JSON.stringify({ filter: "all", order: "newest" }));
       mockFetch({
         "GET /api/gitlab/user": () => jsonResponse(ada),
         [DETAIL_ROUTE]: () => jsonResponse(timeline),
@@ -688,7 +688,7 @@ describe("IssueDrawer", () => {
   });
 
   it("clears a stored token that GitLab rejects and shows the connect form", async () => {
-    localStorage.setItem("pulse_gitlab_token", "expired");
+    localStorage.setItem("insights_gitlab_token", "expired");
     mockFetch({
       "GET /api/gitlab/user": () =>
         jsonResponse({ detail: "GitLab rejected the access token." }, 401),
@@ -697,11 +697,11 @@ describe("IssueDrawer", () => {
     renderDrawer();
 
     expect(await screen.findByLabelText("Connect GitLab account")).toBeInTheDocument();
-    expect(localStorage.getItem("pulse_gitlab_token")).toBeNull();
+    expect(localStorage.getItem("insights_gitlab_token")).toBeNull();
   });
 
   it("validates the stored token again on a later open and clears it on 401", async () => {
-    localStorage.setItem("pulse_gitlab_token", "glpat-secret");
+    localStorage.setItem("insights_gitlab_token", "glpat-secret");
     let userStatus = 200;
     const fetchMock = mockFetch({
       "GET /api/gitlab/user": () =>
@@ -718,7 +718,7 @@ describe("IssueDrawer", () => {
     renderDrawer();
 
     expect(await screen.findByLabelText("Connect GitLab account")).toBeInTheDocument();
-    expect(localStorage.getItem("pulse_gitlab_token")).toBeNull();
+    expect(localStorage.getItem("insights_gitlab_token")).toBeNull();
   });
 
   it("does not render scripts from the description", async () => {
@@ -735,7 +735,7 @@ describe("IssueDrawer", () => {
   });
 
   it("keeps the drawer open when Escape is pressed in a text field", async () => {
-    localStorage.setItem("pulse_gitlab_token", "glpat-secret");
+    localStorage.setItem("insights_gitlab_token", "glpat-secret");
     mockFetch({
       "GET /api/gitlab/user": () =>
         jsonResponse({ name: "Ada Lovelace", username: "ada", avatar_url: null, web_url: null }),
@@ -776,7 +776,7 @@ describe("IssueDrawer", () => {
   });
 
   it("sends only the label diff and disables Apply without a change", async () => {
-    localStorage.setItem("pulse_gitlab_token", "glpat-secret");
+    localStorage.setItem("insights_gitlab_token", "glpat-secret");
     const labels = [
       { name: "bug", color: "#d9534f", text_color: "#ffffff" },
       { name: "triage", color: "#428bca", text_color: "#ffffff" },
@@ -817,7 +817,7 @@ describe("IssueDrawer", () => {
   });
 
   it("tells the user the board updates on the next sync when the sync fails", async () => {
-    localStorage.setItem("pulse_gitlab_token", "glpat-secret");
+    localStorage.setItem("insights_gitlab_token", "glpat-secret");
     mockFetch({
       "GET /api/gitlab/user": () =>
         jsonResponse({ name: "Ada Lovelace", username: "ada", avatar_url: null, web_url: null }),
@@ -854,7 +854,7 @@ describe("IssueDrawer", () => {
     await waitFor(() => expect(detailHeaders).toHaveLength(2));
     expect(detailHeaders[0]["X-GitLab-Token"]).toBeUndefined();
     expect(detailHeaders[1]["X-GitLab-Token"]).toBe("glpat-new");
-    expect(localStorage.getItem("pulse_gitlab_token")).toBe("glpat-new");
+    expect(localStorage.getItem("insights_gitlab_token")).toBe("glpat-new");
   });
 
   describe("image preview", () => {
@@ -953,7 +953,7 @@ describe("IssueDrawer", () => {
       makeDetail({
         description_html: `<a href="${UPLOAD_URL}"><img class="lazy" data-src="${UPLOAD_URL}"></a>`,
       });
-    const createObjectURL = vi.fn((_blob: Blob) => "blob:pulse-image");
+    const createObjectURL = vi.fn((_blob: Blob) => "blob:insights-image");
     const revokeObjectURL = vi.fn();
 
     const originalCreate = URL.createObjectURL;
@@ -972,7 +972,7 @@ describe("IssueDrawer", () => {
     });
 
     it("loads uploads through the proxy with the token and revokes the object URL", async () => {
-      localStorage.setItem("pulse_gitlab_token", "glpat-secret");
+      localStorage.setItem("insights_gitlab_token", "glpat-secret");
       let uploadHeaders: Record<string, string> = {};
       mockFetch({
         "GET /api/gitlab/user": () =>
@@ -986,13 +986,13 @@ describe("IssueDrawer", () => {
       const { unmount } = renderDrawer();
 
       await waitFor(() =>
-        expect(document.querySelector("img")?.getAttribute("src")).toBe("blob:pulse-image"),
+        expect(document.querySelector("img")?.getAttribute("src")).toBe("blob:insights-image"),
       );
       expect(uploadHeaders["X-GitLab-Token"]).toBe("glpat-secret");
       expect(document.querySelector(".gitlab-html a")?.getAttribute("href")).toBe(UPLOAD_URL);
 
       unmount();
-      expect(revokeObjectURL).toHaveBeenCalledWith("blob:pulse-image");
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:insights-image");
     });
 
     it("does not open a preview for an upload that has no image yet", async () => {
@@ -1030,7 +1030,7 @@ describe("IssueDrawer", () => {
       let capturedBlob: Blob | null = null;
       createObjectURL.mockImplementation((blob: Blob) => {
         capturedBlob = blob;
-        return "blob:pulse-svg";
+        return "blob:insights-svg";
       });
       mockFetch({
         [DETAIL_ROUTE]: () =>
@@ -1048,7 +1048,7 @@ describe("IssueDrawer", () => {
       const { unmount } = renderDrawer();
 
       await waitFor(() =>
-        expect(document.querySelector("img")?.getAttribute("src")).toBe("blob:pulse-svg"),
+        expect(document.querySelector("img")?.getAttribute("src")).toBe("blob:insights-svg"),
       );
       expect(capturedBlob).not.toBeNull();
       const sanitizedText = await new Promise<string>((resolve, reject) => {
@@ -1072,7 +1072,7 @@ describe("IssueDrawer", () => {
 
     it("renders GitLab mermaid code blocks as sanitized diagrams and opens preview on click", async () => {
       mermaidRender.mockResolvedValue({
-        svg: '<svg id="pulse-mermaid-1" xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 600 200" style="max-width: 600px;"><style>#pulse-mermaid-1 text{fill:#333}</style><text>Pipeline Flow</text><script>alert(1)</script></svg>',
+        svg: '<svg id="insights-mermaid-1" xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 600 200" style="max-width: 600px;"><style>#insights-mermaid-1 text{fill:#333}</style><text>Pipeline Flow</text><script>alert(1)</script></svg>',
       });
       mockFetch({
         [DETAIL_ROUTE]: () =>
@@ -1101,10 +1101,10 @@ describe("IssueDrawer", () => {
       const previewContainer = within(dialog).getByRole("img", { name: "Mermaid diagram" });
       expect(previewContainer.innerHTML).toContain("Pipeline Flow");
       const previewSvg = previewContainer.querySelector("svg");
-      expect(previewSvg?.getAttribute("id")).toBe("pulse-mermaid-1-preview");
+      expect(previewSvg?.getAttribute("id")).toBe("insights-mermaid-1-preview");
       expect(Number(previewSvg?.getAttribute("width"))).toBeGreaterThan(0);
       expect(Number(previewSvg?.getAttribute("height"))).toBeGreaterThan(0);
-      expect(previewContainer.innerHTML).toContain("#pulse-mermaid-1-preview");
+      expect(previewContainer.innerHTML).toContain("#insights-mermaid-1-preview");
     });
 
     it("keeps the original code block visible when Mermaid rendering fails", async () => {
@@ -1173,7 +1173,7 @@ describe("IssueDrawer", () => {
     });
 
     it("goes back on Alt+Left outside text fields only", async () => {
-      localStorage.setItem("pulse_gitlab_token", "glpat-secret");
+      localStorage.setItem("insights_gitlab_token", "glpat-secret");
       mockFetch({
         "GET /api/gitlab/user": () =>
           jsonResponse({ name: "Ada Lovelace", username: "ada", avatar_url: null, web_url: null }),
@@ -1238,18 +1238,18 @@ describe("IssueDrawer", () => {
 
       expect(handle).toHaveAttribute("aria-valuenow", "740");
       expect(document.documentElement.style.getPropertyValue("--issue-drawer-width")).toBe("740px");
-      expect(localStorage.getItem("pulse_issue_drawer_width")).toBe("740");
+      expect(localStorage.getItem("insights_issue_drawer_width")).toBe("740");
 
       fireEvent.doubleClick(handle);
       expect(handle).toHaveAttribute("aria-valuenow", "560");
-      expect(localStorage.getItem("pulse_issue_drawer_width")).toBe("560");
+      expect(localStorage.getItem("insights_issue_drawer_width")).toBe("560");
     });
 
     const widthVar = () => document.documentElement.style.getPropertyValue("--issue-drawer-width");
 
     it("maximizes to the full viewport, persists the flag and restores the stored width", () => {
       mockFetch({ [DETAIL_ROUTE]: () => new Promise<Response>(() => {}) });
-      localStorage.setItem("pulse_issue_drawer_width", "600");
+      localStorage.setItem("insights_issue_drawer_width", "600");
       const { unmount } = renderDrawer();
       const button = screen.getByRole("button", { name: "Maximize drawer" });
       expect(button).toHaveAttribute("aria-pressed", "false");
@@ -1261,7 +1261,7 @@ describe("IssueDrawer", () => {
       expect(widthVar()).toBe("1440px");
       // The page keeps its margin at the dragged width, so the maximized drawer overlays it.
       expect(document.documentElement.style.getPropertyValue("--issue-drawer-reserved-width")).toBe("600px");
-      expect(localStorage.getItem("pulse_issue_drawer_maximized")).toBe("true");
+      expect(localStorage.getItem("insights_issue_drawer_maximized")).toBe("true");
       unmount();
 
       renderDrawer();
@@ -1269,13 +1269,13 @@ describe("IssueDrawer", () => {
       fireEvent.click(screen.getByRole("button", { name: "Restore drawer width" }));
       expect(widthVar()).toBe("600px");
       expect(screen.getByRole("button", { name: "Maximize drawer" })).toHaveAttribute("aria-pressed", "false");
-      expect(localStorage.getItem("pulse_issue_drawer_maximized")).toBe("false");
-      expect(localStorage.getItem("pulse_issue_drawer_width")).toBe("600");
+      expect(localStorage.getItem("insights_issue_drawer_maximized")).toBe("false");
+      expect(localStorage.getItem("insights_issue_drawer_width")).toBe("600");
     });
 
     it("leaves maximized mode when the handle is dragged or double-clicked", () => {
       mockFetch({ [DETAIL_ROUTE]: () => new Promise<Response>(() => {}) });
-      localStorage.setItem("pulse_issue_drawer_maximized", "true");
+      localStorage.setItem("insights_issue_drawer_maximized", "true");
       renderDrawer();
       const handle = screen.getByRole("separator", { name: "Resize issue panel" });
       expect(handle).toHaveAttribute("aria-valuenow", "1440");
@@ -1286,7 +1286,7 @@ describe("IssueDrawer", () => {
       fireEvent(window, new MouseEvent("pointerup"));
 
       expect(screen.getByRole("button", { name: "Maximize drawer" })).toHaveAttribute("aria-pressed", "false");
-      expect(localStorage.getItem("pulse_issue_drawer_maximized")).toBe("false");
+      expect(localStorage.getItem("insights_issue_drawer_maximized")).toBe("false");
       expect(widthVar()).toBe("1224px");
 
       fireEvent.click(screen.getByRole("button", { name: "Maximize drawer" }));
@@ -1297,7 +1297,7 @@ describe("IssueDrawer", () => {
 
     it("supports keyboard resizing and clamps within bounds", () => {
       mockFetch({ [DETAIL_ROUTE]: () => new Promise<Response>(() => {}) });
-      localStorage.setItem("pulse_issue_drawer_width", "600");
+      localStorage.setItem("insights_issue_drawer_width", "600");
       renderDrawer();
 
       const handle = screen.getByRole("separator", { name: "Resize issue panel" });

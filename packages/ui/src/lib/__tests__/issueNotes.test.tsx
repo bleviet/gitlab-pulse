@@ -138,7 +138,7 @@ const comments = () => Array.from(document.querySelectorAll<HTMLElement>(".issue
 
 beforeEach(() => {
   localStorage.clear();
-  localStorage.setItem("pulse_gitlab_token", "glpat-secret");
+  localStorage.setItem("insights_gitlab_token", "glpat-secret");
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -481,7 +481,7 @@ describe("older activity", () => {
   });
 
   it("puts the button after the list when the newest comes first", async () => {
-    localStorage.setItem("pulse_issue_activity_view", JSON.stringify({ filter: "all", order: "newest" }));
+    localStorage.setItem("insights_issue_activity_view", JSON.stringify({ filter: "all", order: "newest" }));
     mockFetch({ ...base(newest), [BEFORE]: () => json(older) });
     renderDrawer();
 

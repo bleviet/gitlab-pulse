@@ -1,10 +1,10 @@
 /**
- * Admin pipeline jobs on top of `PulseEngine`. The engine has one pipeline
+ * Admin pipeline jobs on top of `InsightsEngine`. The engine has one pipeline
  * and one lock, so `run/collector` is a sync and `run/processor` re-derives
  * the dashboard from stored data.
  */
 
-import type { PulseEngine, SyncSummary } from "@gitlab-pulse/core";
+import type { InsightsEngine, SyncSummary } from "@insights-for-gitlab/core";
 
 import { errorText } from "./errors.js";
 
@@ -48,7 +48,7 @@ export function summaryText(summary: SyncSummary): string {
 export class PipelineJobs {
   private readonly lock = new Mutex();
 
-  constructor(private readonly engine: PulseEngine) {}
+  constructor(private readonly engine: InsightsEngine) {}
 
   /** Serializes `task` with every other pipeline job. */
   exclusive<T>(task: () => Promise<T>): Promise<T> {

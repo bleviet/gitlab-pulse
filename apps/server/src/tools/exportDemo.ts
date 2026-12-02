@@ -13,19 +13,19 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-import { PulseEngine } from "@gitlab-pulse/core";
-import type { DashboardPayload } from "@gitlab-pulse/core";
-import { NodeSqliteDriver } from "@gitlab-pulse/core/drivers/node-sqlite";
-import { NodeRuleFileStore } from "@gitlab-pulse/core/fs/node";
+import { InsightsEngine } from "@insights-for-gitlab/core";
+import type { DashboardPayload } from "@insights-for-gitlab/core";
+import { NodeSqliteDriver } from "@insights-for-gitlab/core/drivers/node-sqlite";
+import { NodeRuleFileStore } from "@insights-for-gitlab/core/fs/node";
 
 import { parseInteger, parseProjectIds, runTool } from "./cli.js";
 import { DB_FILE_NAME, defaultTemplateRulesDir, isMainModule, repoPath } from "./paths.js";
 import { DEFAULT_PROJECT_IDS, seedDatabase } from "./seed.js";
 
-/** Where `@gitlab-pulse/ui` `npm run build:demo` expects the payload (`BASE_URL + demo-data/dashboard.json`). */
+/** Where `@insights-for-gitlab/ui` `npm run build:demo` expects the payload (`BASE_URL + demo-data/dashboard.json`). */
 export const DEFAULT_DEMO_OUTPUT = (): string => repoPath("packages/ui/dist-demo/demo-data/dashboard.json");
 
-export const DEMO_DASHBOARD_URL_BASE = "https://bleviet.github.io/gitlab-pulse/demo/";
+export const DEMO_DASHBOARD_URL_BASE = "https://bleviet.github.io/insights-for-gitlab/demo/";
 
 export interface ExportDemoOptions {
   output: string;
@@ -60,7 +60,7 @@ function packageVersion(): string {
  * @returns The payload that was written.
  */
 export async function exportDemoPayload(options: ExportDemoOptions): Promise<DashboardPayload> {
-  const workDir = mkdtempSync(join(tmpdir(), "pulse-demo-"));
+  const workDir = mkdtempSync(join(tmpdir(), "insights-demo-"));
   const driver = new NodeSqliteDriver(join(workDir, DB_FILE_NAME));
   try {
     const seedNow = options.now ?? new Date();
@@ -72,7 +72,7 @@ export async function exportDemoPayload(options: ExportDemoOptions): Promise<Das
       dashboardUrlBase: options.dashboardUrlBase ?? DEMO_DASHBOARD_URL_BASE,
       now: seedNow,
     });
-    const engine = new PulseEngine({
+    const engine = new InsightsEngine({
       driver,
       ruleFiles: new NodeRuleFileStore(join(workDir, "rules")),
       templateRules: new NodeRuleFileStore(options.rulesDir ?? defaultTemplateRulesDir()),
@@ -91,7 +91,7 @@ export async function exportDemoPayload(options: ExportDemoOptions): Promise<Das
   }
 }
 
-const USAGE = `Usage: pulse-export-demo [options]
+const USAGE = `Usage: insights-export-demo [options]
 
   --output <path>           Output JSON (default: packages/ui/dist-demo/demo-data/dashboard.json)
   --count <n>               Number of issues (default 1000)

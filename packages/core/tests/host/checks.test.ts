@@ -5,8 +5,8 @@ import { externalUrl, httpUrl } from "../../src/host/checks.js";
 
 describe("httpUrl", () => {
   it("accepts http(s) URLs and trims trailing slashes", () => {
-    expect(httpUrl(" https://pulse.example.com// ", "URL")).toBe("https://pulse.example.com");
-    expect(httpUrl("http://localhost:8501/pulse/", "URL")).toBe("http://localhost:8501/pulse");
+    expect(httpUrl(" https://insights.example.com// ", "URL")).toBe("https://insights.example.com");
+    expect(httpUrl("http://localhost:8501/insights/", "URL")).toBe("http://localhost:8501/insights");
   });
 
   it("rejects other schemes and unparsable values", () => {

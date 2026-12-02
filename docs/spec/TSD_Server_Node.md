@@ -1,11 +1,11 @@
 # Technical Specification: Hosted Server (Node + Hono)
 
 **Status:** Implemented  
-**Scope:** `apps/server` (`@gitlab-pulse/server`): endpoints, configuration, SSE, admin, static serving and PWA, data tools. Details are in `apps/server/README.md`; rationale is in `docs/architecture/ARCH_Master.md`, sections 8.4 to 8.11.
+**Scope:** `apps/server` (`@insights-for-gitlab/server`): endpoints, configuration, SSE, admin, static serving and PWA, data tools. Details are in `apps/server/README.md`; rationale is in `docs/architecture/ARCH_Master.md`, sections 8.4 to 8.11.
 
 ## 1. Goal and structure
 
-The server exposes the HTTP API (`TSD_Layer3_PresentationLayer.md`, section 2), which keeps the paths, request bodies, response shapes, status codes, and error messages of the earlier FastAPI server, on top of `PulseEngine` (`TSD_Core_TypeScript.md`). It is a thin shell: it holds no business logic and keeps no data outside `<DATA_DIR>`.
+The server exposes the HTTP API (`TSD_Layer3_PresentationLayer.md`, section 2), which keeps the paths, request bodies, response shapes, status codes, and error messages of the earlier FastAPI server, on top of `InsightsEngine` (`TSD_Core_TypeScript.md`). It is a thin shell: it holds no business logic and keeps no data outside `<DATA_DIR>`.
 
 | File | Responsibility |
 | :---- | :---- |
@@ -38,7 +38,7 @@ The contract suite (`packages/contract`) pins the API. Additions over the earlie
 | `POST /api/admin/rules/{name}/preview` | `ImpactSummary` for a draft |
 | `POST /api/admin/rules/{name}/import`, `.../import/preview` | **Added.** Create or replace a rule set from YAML text; the preview returns the `ImpactSummary` |
 | `GET /api/admin/rules/{name}/versions`, `.../versions/{id}` | Earlier versions |
-| `GET /api/admin/status`, `POST /api/admin/login`, `POST /api/admin/logout` | `pulse_admin_session` cookie |
+| `GET /api/admin/status`, `POST /api/admin/login`, `POST /api/admin/logout` | `insights_admin_session` cookie |
 | `POST /api/admin/run/collector`, `POST /api/admin/run/processor`, `POST /api/admin/clear-cache` | Section 5 |
 | `GET /api/gitlab/user` | Validates `X-GitLab-Token`; returns the user and the token's `scopes` (`null` on any non-OK answer, an unexpected body, or a failed request) |
 | `GET /api/gitlab/projects/{id}/issues/{iid}`, `.../labels`, `.../templates/issues`, `.../templates/issues/{key}`, `.../uploads/{secret}/{filename}` | Live reads (section 6) |
@@ -47,7 +47,7 @@ The contract suite (`packages/contract`) pins the API. Additions over the earlie
 | `POST .../issues/{iid}/discussions/{discussion_id}/notes`, `PUT .../issues/{iid}/notes/{note_id}`, `DELETE .../issues/{iid}/notes/{note_id}` | Reply to a thread, edit and delete a note; need a user token (section 6) |
 | `GET /api/gitlab/projects/{id}/issues/{iid}/edit`, `GET .../projects/{id}/members?query=`, `GET .../projects/{id}/milestones`, `POST .../projects/{id}/markdown`, `PUT .../issues/{iid}/assignees`, `PUT .../issues/{iid}/milestone`, `PUT .../issues/{iid}/description` | **New, TypeScript server only.** Issue editors, section 6; need a user token |
 | `POST /api/gitlab/projects/{id}/sync` | `engine.sync({projectIds: [id]})`; never reconciles |
-| `POST /mcp` | **New.** Read-only MCP server (Streamable HTTP, JSON response mode; spec versions 2025-06-18 and 2025-03-26). One JSON-RPC message per `POST`, answered as `application/json`; a notification or a client response gets `202` with no body; invalid JSON gets `400` with `-32700`; a body over 1 MiB gets `413`. `GET` and `DELETE` get `405` with `Allow: POST` (no SSE stream, no sessions). A request that carries an `Origin` header gets `403` unless that exact origin is listed in `PULSE_MCP_ALLOWED_ORIGINS`; requests without `Origin` (MCP clients, curl) pass. Browsers send `Origin` on cross-origin and DNS-rebinding requests, and a rebinding page's `Origin` matches its own `Host`, so the guard cannot compare the two. A `MCP-Protocol-Version` header with an unsupported value gets `400`; an absent one is accepted. The `query` of `search_issues` is limited to 500 characters like the dashboard search. Same exposure as `/api/dashboard`: no authentication, and descriptions of confidential issues are readable. Tools (`search_issues`, `get_issue`, `list_attention`, `summarize`, `list_values`) read the dashboard payload and the database only, never GitLab, and need no token. Code: `src/mcp.ts` over `packages/core/src/mcp/` |
+| `POST /mcp` | **New.** Read-only MCP server (Streamable HTTP, JSON response mode; spec versions 2025-06-18 and 2025-03-26). One JSON-RPC message per `POST`, answered as `application/json`; a notification or a client response gets `202` with no body; invalid JSON gets `400` with `-32700`; a body over 1 MiB gets `413`. `GET` and `DELETE` get `405` with `Allow: POST` (no SSE stream, no sessions). A request that carries an `Origin` header gets `403` unless that exact origin is listed in `INSIGHTS_MCP_ALLOWED_ORIGINS`; requests without `Origin` (MCP clients, curl) pass. Browsers send `Origin` on cross-origin and DNS-rebinding requests, and a rebinding page's `Origin` matches its own `Host`, so the guard cannot compare the two. A `MCP-Protocol-Version` header with an unsupported value gets `400`; an absent one is accepted. The `query` of `search_issues` is limited to 500 characters like the dashboard search. Same exposure as `/api/dashboard`: no authentication, and descriptions of confidential issues are readable. Tools (`search_issues`, `get_issue`, `list_attention`, `summarize`, `list_values`) read the dashboard payload and the database only, never GitLab, and need no token. Code: `src/mcp.ts` over `packages/core/src/mcp/` |
 | `GET /`, `GET /*` | SPA fallback. Unknown `/api/*` is `404` JSON, a wrong method on a known path is `405` with `Allow` |
 
 Errors use `{"detail": ...}`. Validation errors of request bodies use the `[{type, loc, msg, input}]` shape but are not coerced: a string where an integer is expected is rejected, and `msg` covers the common cases only. A body is parsed as JSON only for `application/json` and `application/*+json`, so a cross-site HTML form cannot post as `GITLAB_DEFAULT_USER_TOKEN`. CORS allows `http://localhost:5173` and `http://127.0.0.1:5173` (Vite dev) with credentials.
@@ -64,14 +64,14 @@ Errors use `{"detail": ...}`. Validation errors of request bodies use the `[{typ
 | `HOST`, `PORT` | `127.0.0.1`, `8501` | Bind address |
 | `SYNC_INTERVAL_MINUTES` | unset | Enables the scheduler; unset, empty, or `<= 0` disables it; a non-number stops startup |
 | `FULL_SYNC_INTERVAL_HOURS` | `24` | Tier 2 reconcile interval, not a full re-download; `<= 0` reconciles only when never reconciled or forced |
-| `DATA_DIR` | `data` | `pulse.db` at `<DATA_DIR>/pulse.db`, rules at `<DATA_DIR>/rules` |
-| `PULSE_RULES_TEMPLATE` | `packages/core/templates/rules` | Template rules, used until the rules directory has a `*.yaml` |
-| `PULSE_UI_DIST` | `packages/ui/dist` | Built SPA |
-| `PULSE_ALLOW_DEFAULT_ADMIN_PASSWORD` | unset | `1` allows the default password on a non-loopback `HOST` |
-| `PULSE_MCP_ALLOWED_ORIGINS` | none | Comma-separated browser origins (for example `https://tool.example.com`) allowed to call `POST /mcp`; trailing slashes are ignored. Requests without an `Origin` header are always allowed |
-| `SEED_LOCAL_DATA` | unset | `true` seeds 1000 synthetic issues (projects 101 to 103) before listening, unless `pulse.db` has data, `data/processed/issues_*.parquet` (left by a deployment from before the TypeScript server) exists, or `GITLAB_TOKEN` or `PROJECT_IDS` is set |
+| `DATA_DIR` | `data` | `insights.db` at `<DATA_DIR>/insights.db`, rules at `<DATA_DIR>/rules` |
+| `INSIGHTS_RULES_TEMPLATE` | `packages/core/templates/rules` | Template rules, used until the rules directory has a `*.yaml` |
+| `INSIGHTS_UI_DIST` | `packages/ui/dist` | Built SPA |
+| `INSIGHTS_ALLOW_DEFAULT_ADMIN_PASSWORD` | unset | `1` allows the default password on a non-loopback `HOST` |
+| `INSIGHTS_MCP_ALLOWED_ORIGINS` | none | Comma-separated browser origins (for example `https://tool.example.com`) allowed to call `POST /mcp`; trailing slashes are ignored. Requests without an `Origin` header are always allowed |
+| `SEED_LOCAL_DATA` | unset | `true` seeds 1000 synthetic issues (projects 101 to 103) before listening, unless `insights.db` has data, `data/processed/issues_*.parquet` (left by a deployment from before the TypeScript server) exists, or `GITLAB_TOKEN` or `PROJECT_IDS` is set |
 
-A `.env` file in the working directory is loaded with `process.loadEnvFile()` (variables already in the environment win; no `${VAR}` interpolation; `HOST` and `PORT` from `.env` take effect). Startup guard: if `HOST` is not loopback and `ADMIN_PASSWORD` is unset, empty, or `admin`, the server refuses to start unless `PULSE_ALLOW_DEFAULT_ADMIN_PASSWORD=1`.
+A `.env` file in the working directory is loaded with `process.loadEnvFile()` (variables already in the environment win; no `${VAR}` interpolation; `HOST` and `PORT` from `.env` take effect). Startup guard: if `HOST` is not loopback and `ADMIN_PASSWORD` is unset, empty, or `admin`, the server refuses to start unless `INSIGHTS_ALLOW_DEFAULT_ADMIN_PASSWORD=1`.
 
 On SIGINT or SIGTERM the server stops the scheduler, ends event streams, stops accepting connections, waits up to 10 s for requests and up to 30 s for a running sync, then closes the database. A second signal exits immediately.
 
@@ -81,7 +81,7 @@ On SIGINT or SIGTERM the server stops the scheduler, ends event streams, stops a
 
 ## 5. Admin
 
-- **Session.** `POST /api/admin/login` compares SHA-256 digests of both passwords with `timingSafeEqual` (so non-ASCII passwords work and lengths do not leak) and sets the `pulse_admin_session` cookie. Admin routes answer `401 "Admin authentication required."` without a valid session. Sessions are in memory.
+- **Session.** `POST /api/admin/login` compares SHA-256 digests of both passwords with `timingSafeEqual` (so non-ASCII passwords work and lengths do not leak) and sets the `insights_admin_session` cookie. Admin routes answer `401 "Admin authentication required."` without a valid session. Sessions are in memory.
 - **`run/collector`** runs a sync (Tier 0 and 1, plus Tier 2 when due) instead of a subprocess. The `AdminJobResponse` has `success: true`, `returncode: 0` and a per-project summary in `stdout`; a thrown error (no token, no projects) gives `success: false`, `returncode: 1` and the message in `stderr`. A project that fails does not fail the job.
 - **`run/processor`** and every rule write only drop the payload cache, because enrichment runs on read. `stdout` is a fixed sentence.
 - The collector job, the processor step (also run after each rule write), and the per-project sync run under one lock (`PipelineJobs`).
@@ -108,19 +108,19 @@ Uploads: the secret must be 32 lowercase hex characters, the file name one path 
 
 ## 7. Static files, PWA, compression
 
-- `src/static.ts` serves `PULSE_UI_DIST`: `/assets/*` and `/static/*` from their directories (traversal is rejected), `index.html` with `Cache-Control: no-cache` for `/` and as the SPA fallback, other files as found, with weak `ETag` and `Last-Modified` validators and `304`. Missing files with an asset extension are `404`, not the SPA. Without a built UI, `/` answers a JSON notice.
+- `src/static.ts` serves `INSIGHTS_UI_DIST`: `/assets/*` and `/static/*` from their directories (traversal is rejected), `index.html` with `Cache-Control: no-cache` for `/` and as the SPA fallback, other files as found, with weak `ETag` and `Last-Modified` validators and `304`. Missing files with an asset extension are `404`, not the SPA. Without a built UI, `/` answers a JSON notice.
 - PWA files come from the UI build: `manifest.webmanifest`, `sw.js`, and icons are served like any other file. The service worker is network-first for navigations, cache-first for `assets/` and `static/`, never handles `/api/*`, and registers only over HTTPS or on `localhost` (see `TSD_Layer3_PresentationLayer.md`, section 3.4).
 - `src/compress.ts` compresses text, JSON, JavaScript and SVG responses of at least 1000 bytes with brotli (quality 4) or gzip.
 
 ## 8. Data tools
 
-Command line tools working on `<DATA_DIR>/pulse.db`. Run from the repository root; each builds core and server first.
+Command line tools working on `<DATA_DIR>/insights.db`. Run from the repository root; each builds core and server first.
 
 | Command | Purpose |
 | :---- | :---- |
 | `npm run seed -- --count 1000 --inject-errors --seed 42` | Seed synthetic issues (`--projects`, `--assignment-rate`, `--max-team-members`, `--dashboard-url-base`, `--force`, `--output <data dir>`) |
 | `npm run data` | Interactive menu; `-- --action list\|seed\|delete\|delete-all\|process\|reset` with `--project-ids`, `--data-path`, `--rules-path`, `--clear-state`, `--include-synced`, `--force` |
-| `npm run build:demo -w @gitlab-pulse/ui && npm run export-demo` | Writes the static `IS_DEMO` payload to `packages/ui/dist-demo/demo-data/dashboard.json` |
+| `npm run build:demo -w @insights-for-gitlab/ui && npm run export-demo` | Writes the static `IS_DEMO` payload to `packages/ui/dist-demo/demo-data/dashboard.json` |
 
 Seeded projects get a `projects` row with path `local/project-<id>`. Projects synced from GitLab are protected: `seed` and `reset` refuse them without `--force`, and `delete-all` skips them without `--include-synced`. There is no analytics layer, so `process` re-derives the dashboard and prints counts.
 
@@ -130,4 +130,4 @@ The API behavior notes are in `apps/server/README.md`. In short: the admin job s
 
 ## 10. Tests
 
-`npm test -w @gitlab-pulse/server` calls `app.request(...)` on an engine with an in-memory database, temporary rule directories, and a mocked `fetch`; no port is opened. `npm run test:contract` runs the contract suite against the built server and a mock GitLab.
+`npm test -w @insights-for-gitlab/server` calls `app.request(...)` on an engine with an in-memory database, temporary rule directories, and a mocked `fetch`; no port is opened. `npm run test:contract` runs the contract suite against the built server and a mock GitLab.

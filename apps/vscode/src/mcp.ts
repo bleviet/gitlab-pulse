@@ -11,13 +11,13 @@ import type { IncomingMessage, Server, ServerResponse } from "node:http";
 
 import * as vscode from "vscode";
 
-import { handleMcpPost } from "@gitlab-pulse/core";
+import { handleMcpPost } from "@insights-for-gitlab/core";
 
 import type { Emitter } from "./emitter";
 import { LocalSession } from "./localSession";
 import type { Session } from "./session";
 
-export const MCP_PROVIDER_ID = "gitlabPulse.mcp";
+export const MCP_PROVIDER_ID = "insightsForGitLab.mcp";
 export const MCP_LABEL = "Insights for GitLab";
 const MCP_PATH = "/mcp";
 const MAX_BODY_BYTES = 1024 * 1024;

@@ -8,13 +8,13 @@
  */
 
 import { VsCodeBridgeTransport } from "./shared";
-import type { PulseHostEvent, PulseRpcRequest, PulseRpcResponse } from "./shared";
+import type { InsightsHostEvent, InsightsRpcRequest, InsightsRpcResponse } from "./shared";
 
 export class Loopback {
   readonly transport: VsCodeBridgeTransport;
   private handler: ((message: unknown) => void) | null = null;
 
-  constructor(dispatch: (request: PulseRpcRequest) => Promise<PulseRpcResponse>) {
+  constructor(dispatch: (request: InsightsRpcRequest) => Promise<InsightsRpcResponse>) {
     this.transport = new VsCodeBridgeTransport(
       (request) => {
         void dispatch(structuredClone(request)).then((response) => this.deliver(response));
@@ -28,8 +28,8 @@ export class Loopback {
     );
   }
 
-  postEvent(event: PulseHostEvent): void {
-    this.deliver({ kind: "pulse-event", event });
+  postEvent(event: InsightsHostEvent): void {
+    this.deliver({ kind: "insights-event", event });
   }
 
   private deliver(message: unknown): void {

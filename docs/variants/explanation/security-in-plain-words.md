@@ -44,7 +44,7 @@ Insights uses the two for different jobs:
 | Desktop | In the operating system keychain (one entry per token): Windows Credential Manager, macOS Keychain, or the Linux Secret Service. If the keychain does not work, the app shows an error. It does not write the token to a file instead. |
 
 The drawer token (the one with `api` scope) is kept in the browser or webview,
-in `localStorage` under the key `pulse_gitlab_token`. It stays on that machine.
+in `localStorage` under the key `insights_gitlab_token`. It stays on that machine.
 **Disconnect** in the drawer removes it. The server uses such a token for one
 request and does not store or log it.
 
@@ -73,7 +73,7 @@ password, the server sets a session cookie.
 Because the Docker image listens on all addresses, the server refuses to start
 with the password `admin`, empty or unset. This stops a shared server from going
 live with a well-known password. The check can be switched off with
-`PULSE_ALLOW_DEFAULT_ADMIN_PASSWORD=1`, which is meant for local tests only.
+`INSIGHTS_ALLOW_DEFAULT_ADMIN_PASSWORD=1`, which is meant for local tests only.
 
 The password travels over the network when you log in, so serve the dashboard
 over HTTPS if it is reachable beyond your own machine.

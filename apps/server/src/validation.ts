@@ -6,7 +6,7 @@
 
 import type { Context } from "hono";
 
-import { parse } from "@gitlab-pulse/core";
+import { parse } from "@insights-for-gitlab/core";
 
 import { HttpError } from "./errors.js";
 

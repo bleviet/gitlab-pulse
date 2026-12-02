@@ -70,7 +70,7 @@ const TOAST_MS = 2500;
 
 function getInitialTheme(): ThemeMode {
   try {
-    const saved = localStorage.getItem("pulse_theme");
+    const saved = localStorage.getItem("insights_theme");
     if (saved === "light" || saved === "dark") return saved;
   } catch {
     // ignore storage restriction
@@ -80,7 +80,7 @@ function getInitialTheme(): ThemeMode {
 
 function getInitialValueMode(): ValueMode {
   try {
-    const saved = localStorage.getItem("pulse_value_mode");
+    const saved = localStorage.getItem("insights_value_mode");
     if (saved === "count" || saved === "percent") return saved;
   } catch {
     // ignore storage restriction
@@ -228,7 +228,7 @@ export function App() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     try {
-      localStorage.setItem("pulse_theme", theme);
+      localStorage.setItem("insights_theme", theme);
     } catch {
       // ignore
     }
@@ -265,7 +265,7 @@ export function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem("pulse_value_mode", valueMode);
+      localStorage.setItem("insights_value_mode", valueMode);
     } catch {
       // ignore
     }
@@ -587,7 +587,7 @@ export function App() {
   const handlePanePointer = (event: MouseEvent<HTMLDivElement>) => {
     if (!(event.target instanceof Element)) return;
     if (event.target.closest(".issue-drawer")) setPane("drawer");
-    else if (event.target.closest(".pulse-main")) setPane("list");
+    else if (event.target.closest(".insights-main")) setPane("list");
   };
   const pendingKeys = useVimKeys({ enabled: shortcutsEnabled, context: keyContext });
 
@@ -646,7 +646,7 @@ export function App() {
 
   return (
     <div
-      className={`pulse-app${ruleEditor.editMode ? " is-editing-rules" : ""}${openIssue ? " has-issue-drawer" : ""}`}
+      className={`insights-app${ruleEditor.editMode ? " is-editing-rules" : ""}${openIssue ? " has-issue-drawer" : ""}`}
       data-key-pane={shortcutsEnabled && keyboardUsed ? activePane : undefined}
       onMouseDownCapture={handlePanePointer}
     >
@@ -712,7 +712,7 @@ export function App() {
           </span>
           <button
             type="button"
-            className="pulse-icon-btn rule-popover-close"
+            className="insights-icon-btn rule-popover-close"
             aria-label="Dismiss"
             onClick={() => setCreatedNotice(null)}
           >
@@ -878,14 +878,14 @@ export function App() {
         />
       )}
 
-      <main className={hasCockpit ? "pulse-main analytics-cockpit" : "pulse-main"}>
+      <main className={hasCockpit ? "insights-main analytics-cockpit" : "insights-main"}>
         {loading ? (
-          <div className="pulse-panel" style={{ padding: "2rem", textAlign: "center" }}>
+          <div className="insights-panel" style={{ padding: "2rem", textAlign: "center" }}>
             Loading analytics dataset...
           </div>
         ) : loadError ? (
           <div
-            className="pulse-panel"
+            className="insights-panel"
             style={{
               padding: "1.5rem",
               display: "flex",
@@ -896,20 +896,20 @@ export function App() {
             }}
           >
             <span>{loadError}</span>
-            <button type="button" className="pulse-btn-primary" onClick={() => void loadData(false)}>
+            <button type="button" className="insights-btn-primary" onClick={() => void loadData(false)}>
               Retry
             </button>
           </div>
         ) : !payload || payload.issues.length === 0 ? (
-          <div className="pulse-panel" style={{ padding: "2rem", textAlign: "center", color: "var(--muted)" }}>
+          <div className="insights-panel" style={{ padding: "2rem", textAlign: "center", color: "var(--muted)" }}>
             No analytics data available yet. Run the collector & processor or seed local data via Admin Ops.
           </div>
         ) : scopedIssues.length === 0 ? (
-          <div className="pulse-panel" style={{ padding: "1.5rem", textAlign: "center" }}>
+          <div className="insights-panel" style={{ padding: "1.5rem", textAlign: "center" }}>
             <p style={{ margin: "0 0 0.75rem", color: "var(--muted)" }}>
               No issues match the current filters.
             </p>
-            <button type="button" className="pulse-btn-secondary" onClick={handleClearAll}>
+            <button type="button" className="insights-btn-secondary" onClick={handleClearAll}>
               Reset filters
             </button>
           </div>
@@ -1014,12 +1014,12 @@ export function App() {
 
       <WhichKey pending={pendingKeys} context={keyContext} />
 
-      <div className="pulse-toast-region" role="status">
+      <div className="insights-toast-region" role="status">
         {toast && (
-          <div className={`pulse-toast${toast.tone === "error" ? " is-error" : ""}`}>
+          <div className={`insights-toast${toast.tone === "error" ? " is-error" : ""}`}>
             {toast.text}
             {toast.action && (
-              <button type="button" className="pulse-toast-action" onClick={toast.action.run}>
+              <button type="button" className="insights-toast-action" onClick={toast.action.run}>
                 {toast.action.label}
               </button>
             )}

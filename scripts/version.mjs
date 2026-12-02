@@ -37,7 +37,7 @@ export function parseTag(input, { allowBare = false } = {}) {
 }
 
 const VERSION_LINE = /^(  "version": ")([^"]*)(")/m;
-const INTERNAL_RANGE = /("@gitlab-pulse\/[\w-]+": "\^)([^"]*)(")/g;
+const INTERNAL_RANGE = /("@insights-for-gitlab\/[\w-]+": "\^)([^"]*)(")/g;
 
 /** Workspace directories from the root package.json globs (`packages/*`, `apps/*`). */
 export function workspaceDirs(root) {
@@ -73,7 +73,7 @@ export function targets(root) {
         { pattern: VERSION_LINE, value: "version" },
         { pattern: /("": \{\r?\n\s+"name": "[^"]+",\r?\n\s+"version": ")([^"]*)(")/, value: "version" },
         {
-          pattern: /("(?:apps|packages)\/[\w-]+": \{\r?\n\s+"name": "@gitlab-pulse\/[\w-]+",\r?\n\s+"version": ")([^"]*)(")/g,
+          pattern: /("(?:apps|packages)\/[\w-]+": \{\r?\n\s+"name": "@insights-for-gitlab\/[\w-]+",\r?\n\s+"version": ")([^"]*)(")/g,
           value: "version",
           min: dirs.length,
         },
@@ -88,7 +88,7 @@ export function targets(root) {
       ],
     },
     { file: "apps/desktop/src-tauri/Cargo.toml", rules: [{ pattern: /(\[package\]\r?\n(?:(?!\[)[^\n]*\n)*?version = ")([^"]*)(")/, value: "version" }] },
-    { file: "apps/desktop/src-tauri/Cargo.lock", rules: [{ pattern: /(name = "gitlab-pulse-desktop"\r?\nversion = ")([^"]*)(")/, value: "version" }] },
+    { file: "apps/desktop/src-tauri/Cargo.lock", rules: [{ pattern: /(name = "insights-for-gitlab-desktop"\r?\nversion = ")([^"]*)(")/, value: "version" }] },
   ];
 }
 

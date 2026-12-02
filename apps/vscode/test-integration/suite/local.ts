@@ -55,7 +55,7 @@ export function registerLocalTests(ctx: Context): void {
     const { db } = ctx.api.store.paths(PROFILE_ID);
     assert.ok(existsSync(db), `${db} does not exist`);
     assert.ok(db.startsWith(ctx.userDataDir), `${db} is outside ${ctx.userDataDir}`);
-    assert.ok(db.endsWith(join("profiles", PROFILE_ID, "pulse.db")));
+    assert.ok(db.endsWith(join("profiles", PROFILE_ID, "insights.db")));
   });
 
   it("keeps the token in SecretStorage, not in the profile", async () => {
@@ -74,7 +74,7 @@ export function registerLocalTests(ctx: Context): void {
     const mock = ctx.mock as MockGitLab;
     mock.updateIssue(99, 3, { title: "Dark mode, renamed in GitLab" });
     mock.clearRequests();
-    await vscode.commands.executeCommand("gitlabPulse.syncNow");
+    await vscode.commands.executeCommand("insightsForGitLab.syncNow");
     const issue = (await dashboard()).issues.find((item) => item.project_id === 99 && item.iid === 3);
     assert.equal(issue?.title, "Dark mode, renamed in GitLab");
     assert.ok(mock.requestsTo(/\/api\/v4\/projects\/99\/issues$/).length > 0, "Sync Now did not ask GitLab");
@@ -103,6 +103,6 @@ export function registerLocalTests(ctx: Context): void {
     const children = ctx.api.tree.getChildren(assigned).map((node) => ctx.api.tree.getTreeItem(node));
     assert.equal(children.length, alice.length);
     assert.ok(children.some((item) => item.label === "#3 Dark mode, renamed in GitLab"));
-    assert.equal(children[0]?.command?.command, "gitlabPulse.openIssue");
+    assert.equal(children[0]?.command?.command, "insightsForGitLab.openIssue");
   });
 }

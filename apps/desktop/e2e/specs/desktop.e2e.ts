@@ -1,6 +1,6 @@
 /**
  * Drives the real Linux build of the desktop app (tauri-driver + WebKitWebDriver)
- * against a mock GitLab and a seeded Pulse server, both real HTTP servers. See
+ * against a mock GitLab and a seeded Insights server, both real HTTP servers. See
  * ../../README.md ("End-to-end test"); run it with `e2e/run-in-docker.sh`.
  */
 
@@ -26,12 +26,12 @@ import { WebDriverSession, waitFor } from "../webdriver";
 const run = promisify(execFile);
 
 const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
-const APP_BINARY = process.env.PULSE_DESKTOP_BIN ?? "";
-const ARTIFACTS = process.env.PULSE_E2E_ARTIFACTS ?? "";
-const IDENTIFIER = "io.github.bleviet.gitlab-pulse";
+const APP_BINARY = process.env.INSIGHTS_DESKTOP_BIN ?? "";
+const ARTIFACTS = process.env.INSIGHTS_E2E_ARTIFACTS ?? "";
+const IDENTIFIER = "io.github.bleviet.insights-for-gitlab";
 const DRIVER_PORT = 4444;
 const DRIVER_URL = `http://127.0.0.1:${DRIVER_PORT}`;
-const KEYCTL_SERVICE = "gitlab-pulse";
+const KEYCTL_SERVICE = "insights-for-gitlab";
 
 const SERVER_ADMIN_PASSWORD = "e2e-admin-pw";
 const WEB_ISSUE = "Redesign checkout";
@@ -188,9 +188,9 @@ describe.sequential("desktop app (real Tauri window)", () => {
 
   beforeAll(async () => {
     if (!existsSync(APP_BINARY)) {
-      throw new Error(`PULSE_DESKTOP_BIN must point at the built app binary (got "${APP_BINARY}"). Use e2e/run-in-docker.sh.`);
+      throw new Error(`INSIGHTS_DESKTOP_BIN must point at the built app binary (got "${APP_BINARY}"). Use e2e/run-in-docker.sh.`);
     }
-    root = await mkdtemp(join(tmpdir(), "pulse-desktop-e2e-"));
+    root = await mkdtemp(join(tmpdir(), "insights-desktop-e2e-"));
     const xdgData = join(root, "xdg-data");
     appDataDir = join(xdgData, IDENTIFIER);
     remoteDataDir = join(root, "server-data");
@@ -219,7 +219,7 @@ describe.sequential("desktop app (real Tauri window)", () => {
         // Empty values stop the server's dotenv loader from reading a `.env`.
         GITLAB_TOKEN: "",
         PROJECT_IDS: "",
-        PULSE_RULES_TEMPLATE: join(REPO_ROOT, "packages/core/templates/rules"),
+        INSIGHTS_RULES_TEMPLATE: join(REPO_ROOT, "packages/core/templates/rules"),
         NO_PROXY: "127.0.0.1,localhost",
       },
       root,
@@ -235,14 +235,14 @@ describe.sequential("desktop app (real Tauri window)", () => {
     const stubDir = join(root, "bin");
     openedFile = join(root, "opened-urls.txt");
     await mkdir(stubDir, { recursive: true });
-    await writeFile(join(stubDir, "xdg-open"), '#!/bin/sh\nprintf \'%s\\n\' "$1" >> "$PULSE_E2E_OPENED"\n');
+    await writeFile(join(stubDir, "xdg-open"), '#!/bin/sh\nprintf \'%s\\n\' "$1" >> "$INSIGHTS_E2E_OPENED"\n');
     await chmod(join(stubDir, "xdg-open"), 0o755);
 
     // The app keeps everything under the XDG directories, so a temp dir redirects its data.
     driverEnv = {
       ...process.env,
       PATH: `${stubDir}:${process.env.PATH ?? ""}`,
-      PULSE_E2E_OPENED: openedFile,
+      INSIGHTS_E2E_OPENED: openedFile,
       XDG_DATA_HOME: xdgData,
       XDG_CONFIG_HOME: join(root, "xdg-config"),
       XDG_CACHE_HOME: join(root, "xdg-cache"),
@@ -277,14 +277,14 @@ describe.sequential("desktop app (real Tauri window)", () => {
     if (ARTIFACTS !== "" && driver) {
       await mkdir(ARTIFACTS, { recursive: true });
       await writeFile(join(ARTIFACTS, "tauri-driver.log"), driver.output());
-      await writeFile(join(ARTIFACTS, "pulse-server.log"), remote?.output() ?? "");
+      await writeFile(join(ARTIFACTS, "insights-server.log"), remote?.output() ?? "");
     }
   });
 
   it("loads the UI and asks for a profile because there are none", async () => {
     try {
-      await waitForElement(".pulse-brand-title");
-      expect(await session.text(await waitForElement(".pulse-brand-title"))).toBe("Insights for GitLab");
+      await waitForElement(".insights-brand-title");
+      expect(await session.text(await waitForElement(".insights-brand-title"))).toBe("Insights for GitLab");
       expect(await session.execute<string>("return document.title")).toContain("Insights for GitLab");
       const title = await session.text(await waitForElement("#onboarding-title"));
       expect(title).toBe("Connect Insights for GitLab");
@@ -355,7 +355,7 @@ describe.sequential("desktop app (real Tauri window)", () => {
       await session.click(link);
       await waitForOpened(href);
       expect(await session.execute<string>("return window.location.href")).toMatch(/^tauri:\/\/localhost\//);
-      expect(await session.exists(".pulse-brand-title")).toBe(true);
+      expect(await session.exists(".insights-brand-title")).toBe(true);
 
       // Neither a script navigation nor a new window may leave the app; both go to the browser.
       const away = `${remoteUrl}/navigated-away`;
@@ -376,7 +376,7 @@ describe.sequential("desktop app (real Tauri window)", () => {
       await session.execute(`document.getElementById("e2e-popup")?.remove()`);
       await waitForOpened(popup);
       expect(await session.execute<string>("return window.location.protocol")).toBe("tauri:");
-      expect(await session.exists(".pulse-brand-title")).toBe(true);
+      expect(await session.exists(".insights-brand-title")).toBe(true);
       expect((await openedUrls()).filter((url) => !url.startsWith("http"))).toEqual([]);
 
       await clickElement('button[aria-label="Close issue details"]');
@@ -394,7 +394,7 @@ describe.sequential("desktop app (real Tauri window)", () => {
     expect(file.profiles[0]).toMatchObject({ kind: "local", projectIds: [99] });
     profileId = file.profiles[0]?.id ?? "";
     expect(file.active).toBe(profileId);
-    expect(existsSync(join(appDataDir, "profiles", profileId, "pulse.db"))).toBe(true);
+    expect(existsSync(join(appDataDir, "profiles", profileId, "insights.db"))).toBe(true);
 
     const { stdout } = await run("secret-tool", ["lookup", "service", KEYCTL_SERVICE, "username", `token.${profileId}`]);
     expect(stdout).toBe(USER_TOKEN);
@@ -477,7 +477,7 @@ describe.sequential("desktop app (real Tauri window)", () => {
     );
     expect(box.top).toBeGreaterThanOrEqual(0);
     expect(box.bottom).toBeLessThanOrEqual(box.height);
-    expect(await session.execute<boolean>(`return document.querySelector(".settings-modal")?.closest(".pulse-topbar") === null`)).toBe(true);
+    expect(await session.execute<boolean>(`return document.querySelector(".settings-modal")?.closest(".insights-topbar") === null`)).toBe(true);
     await session.keys("\uE00C");
     await waitFor(async () => !(await session.exists(".settings-modal")), { description: "the dialog to close" });
   });

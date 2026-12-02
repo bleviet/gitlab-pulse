@@ -191,7 +191,7 @@ export function gitlabUserAndDetail(ctx: () => Ctx): void {
       expect(reply.json).toMatchObject({ title: "Confidential: security audit", description_html: "<p>Findings are private.</p>" });
     });
 
-    it("refuses the server token for projects Pulse does not track", async () => {
+    it("refuses the server token for projects Insights does not track", async () => {
       const { anon, mock } = ctx();
       const since = mock.requests.length;
       expectDetail(await anon.get("/api/gitlab/projects/103/issues/1"), 401, NEED_TOKEN_FOR_PROJECT);
@@ -549,7 +549,7 @@ export function gitlabWrites(ctx: () => Ctx): void {
       expectDetail(await ctx().anon.post("/api/gitlab/projects/99/sync"), 401, NEED_TOKEN);
     });
 
-    it("404s for projects Pulse does not track", async () => {
+    it("404s for projects Insights does not track", async () => {
       expectDetail(
         await ctx().anon.post("/api/gitlab/projects/103/sync", undefined, { headers: user }),
         404,

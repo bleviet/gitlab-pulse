@@ -98,7 +98,7 @@ export function AdminModal({
             <Shield size={18} color="var(--brand)" />
             <h2 style={{ fontSize: "1.15rem" }}>Admin Operations</h2>
           </div>
-          <button type="button" className="pulse-icon-btn" aria-label="Close modal" onClick={onClose}>
+          <button type="button" className="insights-icon-btn" aria-label="Close modal" onClick={onClose}>
             <X size={15} />
           </button>
         </div>
@@ -125,12 +125,12 @@ export function AdminModal({
             </div>
             {error && <span style={{ color: "var(--node-pink)", fontSize: "0.82rem" }}>{error}</span>}
             <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>
-              <button type="button" className="pulse-btn-secondary" onClick={onClose}>
+              <button type="button" className="insights-btn-secondary" onClick={onClose}>
                 Cancel
               </button>
               <button
                 type="submit"
-                className="pulse-btn-primary"
+                className="insights-btn-primary"
                 disabled={busyStep === "login" || !password}
               >
                 {busyStep === "login" ? "Signing in..." : "Authenticate"}
@@ -142,7 +142,7 @@ export function AdminModal({
             <div style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem" }}>
               <button
                 type="button"
-                className="pulse-btn-primary"
+                className="insights-btn-primary"
                 disabled={busyStep !== null}
                 onClick={() => void handleRun("Collector", runCollector)}
               >
@@ -151,7 +151,7 @@ export function AdminModal({
               </button>
               <button
                 type="button"
-                className="pulse-btn-primary"
+                className="insights-btn-primary"
                 disabled={busyStep !== null}
                 onClick={() => void handleRun("Processor", runProcessor)}
               >
@@ -160,7 +160,7 @@ export function AdminModal({
               </button>
               <button
                 type="button"
-                className="pulse-btn-secondary"
+                className="insights-btn-secondary"
                 disabled={busyStep !== null}
                 onClick={() => void handleClearCache()}
               >
@@ -169,7 +169,7 @@ export function AdminModal({
               </button>
               <button
                 type="button"
-                className="pulse-btn-secondary"
+                className="insights-btn-secondary"
                 style={{ marginLeft: "auto" }}
                 disabled={busyStep !== null}
                 onClick={() => void onLogout()}

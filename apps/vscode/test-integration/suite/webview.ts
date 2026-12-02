@@ -9,7 +9,7 @@ export function registerWebviewTests(ctx: Context): void {
   it("opens the dashboard in a webview panel", async () => {
     await vscode.commands.executeCommand("workbench.action.closeAllEditors");
     const before = ctx.api.rpcLog.length;
-    await vscode.commands.executeCommand("gitlabPulse.openDashboard");
+    await vscode.commands.executeCommand("insightsForGitLab.openDashboard");
     const tab = await waitFor("the dashboard tab", dashboardTab);
     assert.equal(tab.label, "Insights for GitLab");
 
@@ -32,7 +32,7 @@ export function registerWebviewTests(ctx: Context): void {
   });
 
   it("reveals the same panel for an issue", async () => {
-    await vscode.commands.executeCommand("gitlabPulse.openIssue", 99003);
+    await vscode.commands.executeCommand("insightsForGitLab.openIssue", 99003);
     const tabs = vscode.window.tabGroups.all
       .flatMap((group) => group.tabs)
       .filter((tab) => tab.input instanceof vscode.TabInputWebview);

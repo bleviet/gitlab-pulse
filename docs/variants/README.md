@@ -59,7 +59,7 @@ even rules. See [Instances and data](explanation/instances-and-data.md).
 The view follows rules that map your GitLab labels to issue types, priorities and
 workflow stages. If you run Insights on your own GitLab and most issues show `Unset`
 or `Backlog`, start with the tutorial [Make Insights fit your
-labels](tutorials/4-make-pulse-fit-your-labels.md). The how-to guides next to it
+labels](tutorials/4-make-insights-fit-your-labels.md). The how-to guides next to it
 cover single tasks, such as [Set up rules per team](how-to/set-up-rules-per-team.md).
 
 ## Status of each variant
@@ -86,7 +86,7 @@ the background.
 1. [Run Insights in Docker with demo data](tutorials/1-server-docker.md)
 2. [Use Insights in VS Code](tutorials/2-vscode.md)
 3. [Install the desktop app](tutorials/3-desktop.md)
-4. [Make Insights fit your labels](tutorials/4-make-pulse-fit-your-labels.md)
+4. [Make Insights fit your labels](tutorials/4-make-insights-fit-your-labels.md)
 
 ### How-to guides (solve one task)
 
@@ -107,7 +107,7 @@ the background.
 - [Find issues with search and filters](how-to/find-issues.md)
 - [Work from the keyboard](how-to/work-from-the-keyboard.md)
 - [Walk through issues in a standup](how-to/run-a-standup.md)
-- [Edit an issue from Insights](how-to/edit-an-issue-from-pulse.md)
+- [Edit an issue from Insights](how-to/edit-an-issue-from-insights.md)
 - [Create a branch from an issue](how-to/create-branch-from-issue.md)
 - [Ask an AI assistant about your issues](how-to/ask-an-ai-assistant.md)
 - [Build from source](how-to/build-from-source.md)

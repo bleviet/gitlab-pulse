@@ -15,10 +15,10 @@ version if something goes wrong.
    The error looks like this:
 
    ```text
-   Refusing to listen on 0.0.0.0 with the default admin password. Set ADMIN_PASSWORD to a secret value, or set PULSE_ALLOW_DEFAULT_ADMIN_PASSWORD=1 for a local evaluation.
+   Refusing to listen on 0.0.0.0 with the default admin password. Set ADMIN_PASSWORD to a secret value, or set INSIGHTS_ALLOW_DEFAULT_ADMIN_PASSWORD=1 for a local evaluation.
    ```
 
-   `PULSE_ALLOW_DEFAULT_ADMIN_PASSWORD=1` switches the check off. Use it only
+   `INSIGHTS_ALLOW_DEFAULT_ADMIN_PASSWORD=1` switches the check off. Use it only
    on your own computer, never on a shared server.
 3. Leave `SEED_LOCAL_DATA` unset. It creates made-up issues. The server skips
    it when real data or GitLab settings exist, but an unset value is the safe
@@ -32,9 +32,9 @@ version if something goes wrong.
    Or without compose:
 
    ```bash
-   docker build -t gitlab-pulse:node .
-   docker run -d --name gitlab-pulse -p 8501:8501 --env-file .env \
-     -v "$PWD/data:/app/data" gitlab-pulse:node
+   docker build -t insights-for-gitlab:node .
+   docker run -d --name insights-for-gitlab -p 8501:8501 --env-file .env \
+     -v "$PWD/data:/app/data" insights-for-gitlab:node
    ```
 
 5. Put an HTTPS reverse proxy in front if people reach the server over a
@@ -44,7 +44,7 @@ version if something goes wrong.
    `status`, `version` and `api_version`. The image also checks this address
    itself every 30 seconds.
 
-The `./data` folder must be writable by user ID 1000. It holds `pulse.db` and
+The `./data` folder must be writable by user ID 1000. It holds `insights.db` and
 the `rules` folder. Keep it on a persistent disk.
 
 ## Update
@@ -52,11 +52,11 @@ the `rules` folder. Keep it on a persistent disk.
 1. Keep the image you run now, and back up the data folder:
 
    ```bash
-   docker tag gitlab-pulse:node gitlab-pulse:previous
+   docker tag insights-for-gitlab:node insights-for-gitlab:previous
    cp -a data data.backup
    ```
 
-   (With compose, the image is `gitlab-pulse:local`.)
+   (With compose, the image is `insights-for-gitlab:local`.)
 2. Get the new code (`git pull`).
 3. Rebuild and restart:
 
@@ -64,7 +64,7 @@ the `rules` folder. Keep it on a persistent disk.
    docker compose up --build -d
    ```
 
-   Without compose, run `docker build -t gitlab-pulse:node .` and start the
+   Without compose, run `docker build -t insights-for-gitlab:node .` and start the
    container again with the same `docker run` command.
 4. Open the dashboard and look at the version in the freshness popover (shown
    as `v<version>` at the bottom).
@@ -82,7 +82,7 @@ Use this when you already ran the older FastAPI image (a release before the
 TypeScript server) on the same `./data`.
 
 - Your rules are reused as they are. The server reads `data/rules/*.yaml`.
-- The server creates `data/pulse.db` on first start. It is empty. The old
+- The server creates `data/insights.db` on first start. It is empty. The old
   Parquet files and `data/state/sync_state.json` stay on disk and are ignored.
 - The first start does not sync by itself. Either set
   `SYNC_INTERVAL_MINUTES` (the first sync then runs at once), or open the
@@ -101,18 +101,18 @@ empty.
    from before the update:
 
    ```bash
-   docker stop gitlab-pulse && docker rm gitlab-pulse
+   docker stop insights-for-gitlab && docker rm insights-for-gitlab
    rm -rf data && cp -a data.backup data
-   docker run -d --name gitlab-pulse -p 8501:8501 --env-file .env \
-     -v "$PWD/data:/app/data" gitlab-pulse:previous
+   docker run -d --name insights-for-gitlab -p 8501:8501 --env-file .env \
+     -v "$PWD/data:/app/data" insights-for-gitlab:previous
    ```
 
-   With compose, set `image:` in `docker-compose.yml` to `gitlab-pulse:previous`
+   With compose, set `image:` in `docker-compose.yml` to `insights-for-gitlab:previous`
    and remove the `build:` block, then run `docker compose up -d`.
 
    If you did not keep an image, check out the earlier release tag, run
-   `docker build -t gitlab-pulse:previous .` there, and start that image.
+   `docker build -t insights-for-gitlab:previous .` there, and start that image.
 
 Restoring `data.backup` matters because a newer version can change the layout
-of `pulse.db`. Issues synced after the backup are synced again by the earlier
+of `insights.db`. Issues synced after the backup are synced again by the earlier
 version. Rules in `data/rules` are plain files, so they carry over.

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pencil, Plus, Trash2, X } from "lucide-react";
-import { profileBadge, type Profile, type PulseHost } from "../lib/host";
+import { profileBadge, type Profile, type InsightsHost } from "../lib/host";
 import { OnboardingModal } from "./OnboardingModal";
 
 interface ProfileSwitcherProps {
-  host: PulseHost;
+  host: InsightsHost;
   /** Called after the active profile changed so the dashboard can reload. */
   onSwitched: () => void;
 }
@@ -91,7 +91,7 @@ export function ProfileSwitcher({ host, onSwitched }: ProfileSwitcherProps) {
     <div ref={anchorRef} className="profile-anchor">
       <button
         type="button"
-        className="pulse-icon-btn profile-badge"
+        className="insights-icon-btn profile-badge"
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label={active ? `Instance: ${profileBadge(active)}` : "Choose a profile"}
@@ -104,10 +104,10 @@ export function ProfileSwitcher({ host, onSwitched }: ProfileSwitcherProps) {
       {open && (
         <div className="scope-popover profile-popover" role="dialog" aria-label="Profiles">
           <div className="scope-popover-head">
-            <span className="pulse-panel-title">Profiles</span>
+            <span className="insights-panel-title">Profiles</span>
             <button
               type="button"
-              className="pulse-icon-btn rule-popover-close"
+              className="insights-icon-btn rule-popover-close"
               aria-label="Close"
               onClick={() => setOpen(false)}
             >
@@ -127,7 +127,7 @@ export function ProfileSwitcher({ host, onSwitched }: ProfileSwitcherProps) {
                 </button>
                 <button
                   type="button"
-                  className="pulse-icon-btn"
+                  className="insights-icon-btn"
                   aria-label={`Edit ${profile.name}`}
                   onClick={() => {
                     setOpen(false);
@@ -138,7 +138,7 @@ export function ProfileSwitcher({ host, onSwitched }: ProfileSwitcherProps) {
                 </button>
                 <button
                   type="button"
-                  className="pulse-icon-btn"
+                  className="insights-icon-btn"
                   aria-label={`Delete ${profile.name}`}
                   onClick={() => void handleDelete(profile)}
                 >
@@ -149,7 +149,7 @@ export function ProfileSwitcher({ host, onSwitched }: ProfileSwitcherProps) {
           </ul>
           <button
             type="button"
-            className="pulse-btn-secondary"
+            className="insights-btn-secondary"
             onClick={() => {
               setOpen(false);
               setDialog({ mode: "add" });

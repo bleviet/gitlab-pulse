@@ -6,13 +6,13 @@
 import type { DashboardPayload, IssueItem } from "../dashboard/types.js";
 import { issueSearchText } from "../host/checks.js";
 import { SNIPPET_MARK_END, SNIPPET_MARK_START } from "../db/store.js";
-import type { PulseEngine } from "../engine.js";
+import type { InsightsEngine } from "../engine.js";
 import { parseUtcMs } from "../rules/enricher.js";
 import { Args, ToolInputError } from "./args.js";
 import { matchIssues } from "./search.js";
 
 export type McpEngine = Pick<
-  PulseEngine,
+  InsightsEngine,
   "getDashboard" | "searchIssueTextIds" | "issueTextSnippets" | "getStoredIssue" | "listStoredProjects"
 >;
 

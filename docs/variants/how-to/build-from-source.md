@@ -52,7 +52,7 @@ The dev server opens on port 5173 and passes `/api` requests to
 ## Docker image
 
 ```bash
-docker build -t gitlab-pulse:node .
+docker build -t insights-for-gitlab:node .
 ```
 
 This is the `Dockerfile`: a multi-stage build on `node:22-alpine`.
@@ -61,8 +61,8 @@ This is the `Dockerfile`: a multi-stage build on `node:22-alpine`.
 
 ```bash
 npm ci
-npm run build -w @gitlab-pulse/vscode      # core, web page, bundle, assets
-npm run package -w @gitlab-pulse/vscode    # writes apps/vscode/insights-for-gitlab-<version>.vsix
+npm run build -w @insights-for-gitlab/vscode      # core, web page, bundle, assets
+npm run package -w @insights-for-gitlab/vscode    # writes apps/vscode/insights-for-gitlab-<version>.vsix
 code --install-extension apps/vscode/insights-for-gitlab-2026.1.0.vsix
 ```
 
@@ -70,7 +70,7 @@ The version in the file name comes from `apps/vscode/package.json`. Replace
 `2026.1.0` if it differs.
 
 To test the extension in a real VS Code, run `npm run test:integration -w
-@gitlab-pulse/vscode`. It downloads VS Code, installs the `.vsix` into a
+@insights-for-gitlab/vscode`. It downloads VS Code, installs the `.vsix` into a
 temporary profile, and runs the tests. On a machine without a screen, start it
 with `xvfb-run -a`, as the CI job does.
 
@@ -100,7 +100,7 @@ Then, from the repository root:
 
 ```bash
 npm ci
-npm run build -w @gitlab-pulse/desktop     # type check and build the web part
+npm run build -w @insights-for-gitlab/desktop     # type check and build the web part
 cd apps/desktop
 npm run tauri dev                          # run the app in development mode
 npm run tauri build                        # build installers for this system
@@ -158,7 +158,7 @@ file is missing), and attaches:
 The server has no release asset; build the Docker image from the tag. The
 extension is published to the Visual Studio Marketplace and Open VSX only when
 the `VSCE_PAT` and `OVSX_PAT` secrets exist. In-app updates are built only when
-the signing secrets and the repository variable `PULSE_UPDATER_ENDPOINT` exist;
+the signing secrets and the repository variable `INSIGHTS_UPDATER_ENDPOINT` exist;
 without them the installers contain no updater.
 
 To try the pipeline without releasing, run the workflow manually from the

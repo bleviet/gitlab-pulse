@@ -44,9 +44,9 @@ function npm(...params) {
 }
 
 async function prepare() {
-  npm("run", "build", "-w", "@gitlab-pulse/vscode");
-  npm("run", "build", "-w", "@gitlab-pulse/server");
-  npm("run", "package", "-w", "@gitlab-pulse/vscode");
+  npm("run", "build", "-w", "@insights-for-gitlab/vscode");
+  npm("run", "build", "-w", "@insights-for-gitlab/server");
+  npm("run", "package", "-w", "@insights-for-gitlab/vscode");
   await rm(compiled, { recursive: true, force: true });
   await build({
     entryPoints: [join(here, "suite/index.ts"), join(here, "suite/suite.test.ts")],
@@ -148,7 +148,7 @@ function cliArguments(executable) {
 }
 
 async function run(executable) {
-  const work = await mkdtemp(join(tmpdir(), "pulse-vscode-it-"));
+  const work = await mkdtemp(join(tmpdir(), "insights-vscode-it-"));
   const userDataDir = join(work, "user-data");
   const extensionsDir = join(work, "extensions");
   const workspace = join(work, "workspace");
@@ -175,9 +175,9 @@ async function run(executable) {
       extensionDevelopmentPath: join(extensionsDir, installed),
       extensionTestsPath: join(compiled, "index.cjs"),
       extensionTestsEnv: {
-        PULSE_IT_USER_DATA_DIR: userDataDir,
-        PULSE_IT_REMOTE_URL: server.url,
-        ...(process.env.PULSE_IT_SCREENSHOT_DIR ? { PULSE_IT_SCREENSHOT_DIR: process.env.PULSE_IT_SCREENSHOT_DIR } : {}),
+        INSIGHTS_IT_USER_DATA_DIR: userDataDir,
+        INSIGHTS_IT_REMOTE_URL: server.url,
+        ...(process.env.INSIGHTS_IT_SCREENSHOT_DIR ? { INSIGHTS_IT_SCREENSHOT_DIR: process.env.INSIGHTS_IT_SCREENSHOT_DIR } : {}),
       },
       launchArgs: [workspace, ...isolation, ...EDITOR_FLAGS],
     });

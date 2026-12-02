@@ -256,11 +256,11 @@ describe("setup banner dismissal", () => {
     expect(a).toBe(setupDismissKey([ruleSet("default", shipped, "r1"), ruleSet("team", shipped, "t1")]));
   });
 
-  it("remembers a dismissal under pulse_setup_banner_dismissed:<key> until the rules change", () => {
+  it("remembers a dismissal under insights_setup_banner_dismissed:<key> until the rules change", () => {
     const key = setupDismissKey([ruleSet("default", shipped, "r1")]);
     expect(isSetupDismissed(key)).toBe(false);
     dismissSetup(key);
-    expect(localStorage.getItem(`pulse_setup_banner_dismissed:${key}`)).toBe("1");
+    expect(localStorage.getItem(`insights_setup_banner_dismissed:${key}`)).toBe("1");
     expect(isSetupDismissed(key)).toBe(true);
     expect(isSetupDismissed(setupDismissKey([ruleSet("default", shipped, "r2")]))).toBe(false);
   });

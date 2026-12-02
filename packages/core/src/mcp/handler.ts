@@ -1,5 +1,5 @@
 /**
- * A transport-agnostic MCP server (JSON-RPC 2.0) over `PulseEngine`. It is
+ * A transport-agnostic MCP server (JSON-RPC 2.0) over `InsightsEngine`. It is
  * read-only and answers from the local data only. Hosts feed it one decoded
  * message at a time; a null result means "send nothing" (a notification).
  */
@@ -20,7 +20,7 @@ import type { McpEngine } from "./tools.js";
 /** Newest first. */
 export const SUPPORTED_PROTOCOL_VERSIONS: readonly string[] = ["2025-06-18", "2025-03-26"];
 
-const SERVER_NAME = "gitlab-pulse";
+const SERVER_NAME = "insights-for-gitlab";
 const INSTRUCTIONS =
   "Read-only access to the issues Insights for GitLab last synced. Answers reflect that sync (see synced_at), " +
   "not live GitLab, and comments are not included.";

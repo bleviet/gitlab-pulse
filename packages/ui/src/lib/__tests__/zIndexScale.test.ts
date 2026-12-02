@@ -29,7 +29,7 @@ describe("z-index scale", () => {
   });
 
   it("keeps the top bar above the drawer so its popovers are not covered", () => {
-    expect(zIndexOf(".pulse-topbar")).toBe("var(--z-topbar)");
+    expect(zIndexOf(".insights-topbar")).toBe("var(--z-topbar)");
     expect(zIndexOf(".issue-drawer")).toBe("var(--z-drawer)");
     expect(layer("topbar")).toBeGreaterThan(layer("drawer"));
   });

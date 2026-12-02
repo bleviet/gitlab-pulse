@@ -52,7 +52,7 @@ let secrets: MemorySecrets;
 let store: ProfileStore;
 
 beforeEach(() => {
-  dir = tempDir("pulse-vscode-profiles-");
+  dir = tempDir("insights-vscode-profiles-");
   state = new MemoryState();
   secrets = new MemorySecrets();
   store = new ProfileStore(state, secrets, dir.path);
@@ -66,7 +66,7 @@ describe("profile storage", () => {
 
     expect(store.list()).toEqual([{ ...LOCAL, gitlabUrl: "https://gitlab.example.com" }]);
     expect(JSON.stringify([...state.values])).not.toContain("glpat-secret");
-    expect([...secrets.values]).toEqual([["gitlabPulse.token.work-1", "glpat-secret"]]);
+    expect([...secrets.values]).toEqual([["insightsForGitLab.token.work-1", "glpat-secret"]]);
     expect(await store.token("work-1")).toBe("glpat-secret");
   });
 
@@ -84,8 +84,8 @@ describe("profile storage", () => {
   it("stores the write token under its own key, and keeps, replaces or deletes it", async () => {
     await store.save(LOCAL, "read", "write");
     expect([...secrets.values].sort()).toEqual([
-      ["gitlabPulse.token.work-1", "read"],
-      ["gitlabPulse.writeToken.work-1", "write"],
+      ["insightsForGitLab.token.work-1", "read"],
+      ["insightsForGitLab.writeToken.work-1", "write"],
     ]);
     expect(JSON.stringify([...state.values])).not.toContain("write");
     expect(await store.writeToken("work-1")).toBe("write");
@@ -106,7 +106,7 @@ describe("profile storage", () => {
 
   it("puts each local profile's data under profiles/<id>/", () => {
     const paths = store.paths("work-1");
-    expect(paths.db).toBe(join(dir.path, "profiles", "work-1", "pulse.db"));
+    expect(paths.db).toBe(join(dir.path, "profiles", "work-1", "insights.db"));
     expect(paths.rules).toBe(join(dir.path, "profiles", "work-1", "rules"));
     expect(paths.lock).toBe(join(dir.path, "profiles", "work-1", "scheduler.lock"));
   });
@@ -132,7 +132,7 @@ describe("profile storage", () => {
     await store.setActive("work-1");
     const { dir: profileDir, rules } = store.paths("work-1");
     mkdirSync(rules, { recursive: true });
-    writeFileSync(join(profileDir, "pulse.db"), "db");
+    writeFileSync(join(profileDir, "insights.db"), "db");
     writeFileSync(join(rules, "default.yaml"), "team: x");
 
     await store.delete("work-1");

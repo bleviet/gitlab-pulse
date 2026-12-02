@@ -1,11 +1,11 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SyncFreshnessPill } from "../../components/SyncFreshnessPill";
-import type { PulseHostEvent } from "../transport";
+import type { InsightsHostEvent } from "../transport";
 import type { SyncSchedulerStatus, SyncStatus } from "../types";
 
 const fetchSyncSchedulerStatus = vi.fn();
-let subscribeHostEvents: ((handler: (event: PulseHostEvent) => void) => () => void) | undefined;
+let subscribeHostEvents: ((handler: (event: InsightsHostEvent) => void) => () => void) | undefined;
 
 vi.mock("../api", () => ({
   fetchSyncSchedulerStatus: () => fetchSyncSchedulerStatus(),
@@ -160,7 +160,7 @@ describe("SyncFreshnessPill", () => {
   });
 
   describe("with a host that pushes sync events", () => {
-    let emit: (event: PulseHostEvent) => void;
+    let emit: (event: InsightsHostEvent) => void;
     let unsubscribe: ReturnType<typeof vi.fn>;
 
     beforeEach(() => {

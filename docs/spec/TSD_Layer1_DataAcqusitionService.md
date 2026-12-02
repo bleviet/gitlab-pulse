@@ -7,7 +7,7 @@
 
 ### 1.1 Sync engine
 
-`SmartSyncEngine` (`packages/core/src/gitlab/sync.ts`) coordinates a sync run, driven by `PulseEngine.sync()` (`src/engine.ts`) or its scheduler:
+`SmartSyncEngine` (`packages/core/src/gitlab/sync.ts`) coordinates a sync run, driven by `InsightsEngine.sync()` (`src/engine.ts`) or its scheduler:
 
 1. Resolve the tracked project IDs from `PROJECT_IDS` (or the profile settings), else from the stored projects that synced successfully
 2. Check each project cheaply (Tier 0), fetch changed issues by `updated_after` (Tier 1), and repair deletions and missed rows when due (Tier 2)
@@ -44,7 +44,7 @@
 | `issue_details_cache` | Live issue details of the drawer |
 | `schema_meta` | Schema version, managed by `migrate()` |
 
-The database is one SQLite file per instance (`pulse.db`, WAL). A write that is interrupted rolls back, so a page is either stored with its cursor or not at all.
+The database is one SQLite file per instance (`insights.db`, WAL). A write that is interrupted rolls back, so a page is either stored with its cursor or not at all.
 
 ## 4. Edge Cases
 

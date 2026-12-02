@@ -1,5 +1,5 @@
 /**
- * The handler map a bridge host answers: one method per `PulseTransport`
+ * The handler map a bridge host answers: one method per `InsightsTransport`
  * operation of the frontend (`packages/ui/src/lib/transport.ts`), with the wire
  * types of the HTTP API. The map is defined here, structurally,
  * so core does not depend on the UI; a host assigns it to its own

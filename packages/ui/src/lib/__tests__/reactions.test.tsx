@@ -146,7 +146,7 @@ const bars = () => screen.getAllByRole("group", { name: "Reactions" });
 
 beforeEach(() => {
   localStorage.clear();
-  localStorage.setItem("pulse_gitlab_token", "glpat-secret");
+  localStorage.setItem("insights_gitlab_token", "glpat-secret");
 });
 afterEach(() => {
   vi.unstubAllGlobals();

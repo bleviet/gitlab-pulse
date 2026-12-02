@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { App } from "../../App";
-import { setHost, type PulseHost } from "../host";
+import { setHost, type InsightsHost } from "../host";
 import type { DashboardPayload, IssueItem, RuleSetsResponse } from "../types";
 
 const fetchDashboard = vi.fn();
@@ -833,7 +833,7 @@ describe("g prefix and views", () => {
       validateGitLab: vi.fn(),
       discoverProjects: vi.fn(async () => []),
       capabilities: { openExternal },
-    } as unknown as PulseHost);
+    } as unknown as InsightsHost);
     onTestFinished(() => setHost(null));
   };
 
@@ -1093,7 +1093,7 @@ describe("cheat sheet and preference", () => {
     await renderApp();
     press("?", { shiftKey: true });
     fireEvent.click(screen.getByRole("checkbox", { name: "Keyboard shortcuts (vim-style)" }));
-    expect(localStorage.getItem("pulse_keyboard_shortcuts")).toBe("off");
+    expect(localStorage.getItem("insights_keyboard_shortcuts")).toBe("off");
     press("Escape", {}, screen.getByRole("button", { name: "Close" }));
 
     for (const key of ["j", "/", "?", "c", "g", "x"]) press(key);
@@ -1128,7 +1128,7 @@ describe("cheat sheet and preference", () => {
     const toggle = within(menu).getByRole("checkbox", { name: "Keyboard shortcuts (vim-style)" });
     expect(toggle).toBeChecked();
     fireEvent.click(toggle);
-    expect(localStorage.getItem("pulse_keyboard_shortcuts")).toBe("off");
+    expect(localStorage.getItem("insights_keyboard_shortcuts")).toBe("off");
     fireEvent.click(within(menu).getByRole("button", { name: "Show shortcuts" }));
     expect(sheet()).not.toBeNull();
     expect(screen.queryByRole("dialog", { name: "Appearance and color themes" })).toBeNull();

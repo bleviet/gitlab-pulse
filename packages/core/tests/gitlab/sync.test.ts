@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { HttpFetcher } from "../../src/adapters.js";
 import { NodeSqliteDriver } from "../../src/drivers/nodeSqlite.js";
-import { PulseStore, migrate } from "../../src/index.js";
+import { InsightsStore, migrate } from "../../src/index.js";
 import { GitLabClient, parseRestIssue } from "../../src/gitlab/client.js";
 import { SmartSyncEngine } from "../../src/gitlab/sync.js";
 import type { SyncProgress } from "../../src/gitlab/sync.js";
@@ -13,7 +13,7 @@ const NOW = new Date("2025-02-01T12:00:00.000Z");
 async function setup(options: { concurrency?: number; wrapFetch?: (fetch: HttpFetcher) => HttpFetcher } = {}) {
   const driver = new NodeSqliteDriver(":memory:");
   await migrate(driver);
-  const store = new PulseStore(driver);
+  const store = new InsightsStore(driver);
   const gitlab = new MockGitLab();
   const sleep = vi.fn(async () => {});
   const fetch = options.wrapFetch ? options.wrapFetch(gitlab.fetch) : gitlab.fetch;
@@ -380,7 +380,7 @@ describe("syncDelta project handling", () => {
     gitlab.addProject(2, issuesFor(2, 1));
     vi.spyOn(store, "upsertProject").mockImplementation(async (id, patch) => {
       if (patch.last_error) throw new Error("db locked");
-      return PulseStore.prototype.upsertProject.call(store, id, patch);
+      return InsightsStore.prototype.upsertProject.call(store, id, patch);
     });
 
     const results = await engine.syncDelta([{ id: 1 }, { id: 2 }]);

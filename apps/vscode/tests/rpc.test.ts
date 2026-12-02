@@ -1,4 +1,4 @@
-import { HostError } from "@gitlab-pulse/core";
+import { HostError } from "@insights-for-gitlab/core";
 import { describe, expect, it } from "vitest";
 
 import { bridgeHandlers, parseRpcRequest, toApiError, withApiErrors } from "../src/rpc";
@@ -7,9 +7,9 @@ import { failingHandlers } from "../src/session";
 
 describe("RPC envelope", () => {
   it("accepts a well-formed request", () => {
-    expect(parseRpcRequest({ kind: "pulse-rpc", id: 3, method: "fetchRules", params: [1] })).toEqual({
+    expect(parseRpcRequest({ kind: "insights-rpc", id: 3, method: "fetchRules", params: [1] })).toEqual({
       ok: true,
-      request: { kind: "pulse-rpc", id: 3, method: "fetchRules", params: [1] },
+      request: { kind: "insights-rpc", id: 3, method: "fetchRules", params: [1] },
     });
   });
 
@@ -20,7 +20,7 @@ describe("RPC envelope", () => {
   });
 
   it("rejects a malformed envelope, keeping the id when it can answer", () => {
-    const base = { kind: "pulse-rpc", id: 4, method: "m", params: [] };
+    const base = { kind: "insights-rpc", id: 4, method: "m", params: [] };
     expect(parseRpcRequest({ ...base, id: "4" })).toMatchObject({ ok: false, id: null });
     expect(parseRpcRequest({ ...base, id: 1.5 })).toMatchObject({ ok: false, id: null });
     expect(parseRpcRequest({ ...base, id: 2 ** 60 })).toMatchObject({ ok: false, id: null });
@@ -44,27 +44,27 @@ describe("error conversion", () => {
     const handlers = withApiErrors({
       fail: async () => Promise.reject(new HostError(409, "changed", undefined, conflict)),
     });
-    const response = await handleRpcRequest(handlers, { kind: "pulse-rpc", id: 1, method: "fail", params: [] });
+    const response = await handleRpcRequest(handlers, { kind: "insights-rpc", id: 1, method: "fail", params: [] });
     expect(response).toMatchObject({ ok: false, error: { status: 409, message: "changed", conflict } });
     expect(toApiError(new HostError(409, "changed", undefined, conflict))).toMatchObject({ conflict });
   });
 
   it("reaches the webview with the status over the RPC dispatcher", async () => {
     const handlers = withApiErrors({ fail: async () => Promise.reject(new HostError(409, "conflict")) });
-    const response = await handleRpcRequest(handlers, { kind: "pulse-rpc", id: 1, method: "fail", params: [] });
+    const response = await handleRpcRequest(handlers, { kind: "insights-rpc", id: 1, method: "fail", params: [] });
     expect(response).toMatchObject({ ok: false, error: { status: 409, message: "conflict" } });
   });
 
   it("does not expose inherited properties as methods", async () => {
     const handlers = bridgeHandlers(failingHandlers("no profile", 409));
     const response = await handleRpcRequest(handlers, {
-      kind: "pulse-rpc",
+      kind: "insights-rpc",
       id: 2,
       method: "constructor",
       params: [],
     });
     expect(response).toMatchObject({ ok: false, error: { status: 404 } });
-    const known = await handleRpcRequest(handlers, { kind: "pulse-rpc", id: 3, method: "fetchDashboard", params: [] });
+    const known = await handleRpcRequest(handlers, { kind: "insights-rpc", id: 3, method: "fetchDashboard", params: [] });
     expect(known).toMatchObject({ ok: false, error: { status: 409, message: "no profile" } });
   });
 });

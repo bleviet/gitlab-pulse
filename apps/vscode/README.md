@@ -11,10 +11,10 @@ profile:
   example a team instance). Nothing is stored locally; requests go through the
   extension host, so the server needs no CORS setup.
 
-The extension is the `@gitlab-pulse/vscode` workspace in this repository. It
-reuses `@gitlab-pulse/core` (sync, rules, dashboard payload, and the bridge
+The extension is the `@insights-for-gitlab/vscode` workspace in this repository. It
+reuses `@insights-for-gitlab/core` (sync, rules, dashboard payload, and the bridge
 handlers in `packages/core/src/host/`, which `apps/server` shares for its rule
-and error handling) and the `@gitlab-pulse/ui` SPA (`packages/ui/`); this directory only
+and error handling) and the `@insights-for-gitlab/ui` SPA (`packages/ui/`); this directory only
 contains the editor glue: profiles, the lock, the webview, the views, and Git.
 
 ## What you get
@@ -58,12 +58,12 @@ shows them in the dialog.
 ## Where data lives
 
 Profiles are listed in the extension's `globalState`; they never contain a token.
-Tokens are in VS Code `SecretStorage` under `gitlabPulse.token.<profile id>` (read
-token) and `gitlabPulse.writeToken.<profile id>` (write token).
+Tokens are in VS Code `SecretStorage` under `insightsForGitLab.token.<profile id>` (read
+token) and `insightsForGitLab.writeToken.<profile id>` (write token).
 Each Local profile has its own directory under the extension's global storage:
 
 ```text
-<globalStorage>/profiles/<profile id>/pulse.db     SQLite database (WAL)
+<globalStorage>/profiles/<profile id>/insights.db     SQLite database (WAL)
 <globalStorage>/profiles/<profile id>/rules/       the profile's rule files and .history/
 <globalStorage>/profiles/<profile id>/scheduler.lock
 ```
@@ -127,7 +127,7 @@ machine (its own global storage) and its Node.js must support `node:sqlite`.
 
 ## Requirements and `node:sqlite`
 
-Local profiles use `node:sqlite` through `@gitlab-pulse/core`'s
+Local profiles use `node:sqlite` through `@insights-for-gitlab/core`'s
 `NodeSqliteDriver`. It needs Node.js 22.13 or later in the editor's extension
 host. `engines.vscode` is `^1.101.0`, the first VS Code release on Electron 35
 (Node 22.14). Decision record:
@@ -148,8 +148,8 @@ From the repository root, with Node 22 (`.nvmrc`):
 
 ```bash
 npm ci
-npm run build -w @gitlab-pulse/vscode      # core, ui dist-vscode, esbuild bundle, asset copy
-npm run package -w @gitlab-pulse/vscode    # apps/vscode/insights-for-gitlab-<version>.vsix
+npm run build -w @insights-for-gitlab/vscode      # core, ui dist-vscode, esbuild bundle, asset copy
+npm run package -w @insights-for-gitlab/vscode    # apps/vscode/insights-for-gitlab-<version>.vsix
 code --install-extension apps/vscode/insights-for-gitlab-2026.1.0.vsix
 ```
 
@@ -157,12 +157,12 @@ The build produces `dist/extension.cjs` (esbuild; `vscode` and `node:sqlite`
 are external), `webview/` (the SPA built with `vite build --mode vscode --base ./`),
 `template-rules/default.yaml` (copied from `packages/core/templates/rules/`), and
 `media/icon.png`. The package script stages them in `stage/` with a generated
-manifest named `gitlab-pulse` (vsce rejects the scoped workspace name) and runs
+manifest named `insights-for-gitlab` (vsce rejects the scoped workspace name) and runs
 `vsce package --no-dependencies`; the bundle needs no `node_modules`.
 
-Tests and type check: `npm test -w @gitlab-pulse/vscode` and
-`npm run typecheck -w @gitlab-pulse/vscode`. The tests use a hand-written
-`vscode` module (`tests/vscodeMock.ts`); the handler tests (real `PulseEngine`,
+Tests and type check: `npm test -w @insights-for-gitlab/vscode` and
+`npm run typecheck -w @insights-for-gitlab/vscode`. The tests use a hand-written
+`vscode` module (`tests/vscodeMock.ts`); the handler tests (real `InsightsEngine`,
 mocked GitLab) are in `packages/core/tests/host/`.
 
 Releases: pushing a `vYYYY.NN` tag (for example `v2026.01`) runs

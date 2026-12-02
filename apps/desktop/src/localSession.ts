@@ -1,20 +1,20 @@
 /**
- * A Local profile at run time: a `PulseEngine` over the profile's own SQLite
+ * A Local profile at run time: a `InsightsEngine` over the profile's own SQLite
  * database and rules directory, plus background sync. The desktop app has one
  * window, so unlike the VS Code host there is no cross-window lock: this
  * session owns the scheduler.
  */
 
-import { PulseEngine, createLocalHandlers } from "@gitlab-pulse/core";
+import { InsightsEngine, createLocalHandlers } from "@insights-for-gitlab/core";
 import type {
   DashboardPayload,
   GitLabUser,
   HttpFetcher,
-  PulseEvent,
+  InsightsEvent,
   RuleFileStore,
   SqlDriver,
   TransportHandlers,
-} from "@gitlab-pulse/core";
+} from "@insights-for-gitlab/core";
 
 import { Emitter } from "./emitter";
 import type { Session, SyncEvent } from "./session";
@@ -65,7 +65,7 @@ export class LocalSession implements Session {
 
   private constructor(
     readonly profile: Profile,
-    private readonly engine: PulseEngine,
+    private readonly engine: InsightsEngine,
     private readonly driver: ClosableDriver,
     private readonly token: string | null,
     writeToken: string | null,
@@ -78,7 +78,7 @@ export class LocalSession implements Session {
   static async create(options: LocalSessionOptions): Promise<LocalSession> {
     const { profile, driver } = options;
     try {
-      const engine = new PulseEngine({
+      const engine = new InsightsEngine({
         driver,
         ruleFiles: options.ruleFiles,
         templateRules: options.templateRules,
@@ -203,7 +203,7 @@ export class LocalSession implements Session {
     }
   }
 
-  private forward(event: PulseEvent): void {
+  private forward(event: InsightsEvent): void {
     if (event.type === "started") {
       let finish!: () => void;
       this.running = { done: new Promise<void>((resolve) => (finish = resolve)), finish };

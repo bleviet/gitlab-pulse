@@ -1,6 +1,6 @@
 /**
  * Handlers for a Local profile: every transport operation answered by a
- * `PulseEngine` in this process. Statuses and messages are those of
+ * `InsightsEngine` in this process. Statuses and messages are those of
  * `apps/server`.
  *
  * A Local profile has one user: the person who owns the host and the tokens. So
@@ -15,7 +15,7 @@ import { ISSUE_TEXT_HIT_LIMIT } from "../db/store.js";
 import type { GitLabClient } from "../gitlab/client.js";
 import { ConfigurationConflictError } from "../rules/preview.js";
 import { defaultPalettes } from "../dashboard/palettes.js";
-import type { PulseEngine, SyncSummary } from "../engine.js";
+import type { InsightsEngine, SyncSummary } from "../engine.js";
 import { resolveImageMediaType } from "../gitlab/uploads.js";
 import {
   RuleSetExistsError,
@@ -123,7 +123,7 @@ function toItem(stored: StoredRuleSet): RuleSetItem {
 }
 
 export function createLocalHandlers(
-  engine: PulseEngine,
+  engine: InsightsEngine,
   { token, writeToken }: LocalHandlerOptions,
 ): TransportHandlers {
   const rules = engine.rules;

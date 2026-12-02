@@ -8,12 +8,12 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
-import { INVALID_REQUEST, createMcpHandler, handleMcpPost, jsonRpcError } from "@gitlab-pulse/core";
-import type { PulseEngine } from "@gitlab-pulse/core";
+import { INVALID_REQUEST, createMcpHandler, handleMcpPost, jsonRpcError } from "@insights-for-gitlab/core";
+import type { InsightsEngine } from "@insights-for-gitlab/core";
 
 const MAX_BODY_BYTES = 1024 * 1024;
 
-export function createMcpRoutes(engine: PulseEngine, version: string, allowedOrigins: readonly string[]): Hono {
+export function createMcpRoutes(engine: InsightsEngine, version: string, allowedOrigins: readonly string[]): Hono {
   const routes = new Hono();
   const handler = createMcpHandler(engine, { version });
 

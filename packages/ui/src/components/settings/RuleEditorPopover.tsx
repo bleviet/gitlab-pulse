@@ -116,7 +116,7 @@ export function RuleEditorPopover({
 
   const headerExtra =
     active.id === "mix" ? (
-      <div className="pulse-segmented compact" role="group" aria-label="Rule category">
+      <div className="insights-segmented compact" role="group" aria-label="Rule category">
         <button
           type="button"
           aria-pressed={mixTab === "priority"}

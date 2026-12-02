@@ -123,7 +123,7 @@ export function ContextsEditor({
       <div className="rule-list-footer">
         <button
           type="button"
-          className="pulse-btn-secondary settings-btn-small"
+          className="insights-btn-secondary settings-btn-small"
           onClick={() => setRows([...rows, { name: "", labels: [], title: [] }])}
         >
           <Plus size={13} />

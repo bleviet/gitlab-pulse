@@ -36,13 +36,13 @@ sends and the answers it gets.
 On a machine with a display:
 
 ```bash
-npm run test:integration -w @gitlab-pulse/vscode
+npm run test:integration -w @insights-for-gitlab/vscode
 ```
 
 Headless, under Xvfb:
 
 ```bash
-xvfb-run -a npm run test:integration -w @gitlab-pulse/vscode
+xvfb-run -a npm run test:integration -w @insights-for-gitlab/vscode
 ```
 
 In Docker (builds in a read-write container, then runs the suite with the
@@ -57,10 +57,10 @@ Options: `VSCODE_TEST_VERSION` (for example `stable`) to test another VS Code,
 script to reuse earlier build output. `run.mjs --prepare-only` builds without
 running; `--no-prepare` runs without building.
 
-Set `PULSE_IT_SCREENSHOT_DIR` (a host directory) for the Docker script to also
+Set `INSIGHTS_IT_SCREENSHOT_DIR` (a host directory) for the Docker script to also
 write PNGs of the dashboard webview (narrow editor with a long Remote badge,
 issue drawer, sync popover over the drawer) from the Xvfb display; the display
-size is `PULSE_IT_SCREEN` (default `1100x720x24`). The sync pill is clicked at a
+size is `INSIGHTS_IT_SCREEN` (default `1100x720x24`). The sync pill is clicked at a
 fixed position, so the screenshot step depends on that default size.
 
 The editor is started with `--password-store=basic`: a container has no

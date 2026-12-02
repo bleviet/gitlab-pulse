@@ -34,7 +34,7 @@ export interface HostCapabilities {
 }
 
 /** What a desktop or VS Code shell offers beyond a data transport. */
-export interface PulseHost {
+export interface InsightsHost {
   kind: "vscode" | "desktop";
   listProfiles(): Promise<Profile[]>;
   /**
@@ -50,17 +50,17 @@ export interface PulseHost {
   capabilities: HostCapabilities;
 }
 
-let activeHost: PulseHost | null = null;
+let activeHost: InsightsHost | null = null;
 
-export function setHost(host: PulseHost | null): void {
+export function setHost(host: InsightsHost | null): void {
   activeHost = host;
 }
 
-export function getHost(): PulseHost | null {
+export function getHost(): InsightsHost | null {
   return activeHost;
 }
 
-/** Instance label shown in the top bar: "Local · Work" or "Remote · pulse.example.com". */
+/** Instance label shown in the top bar: "Local · Work" or "Remote · insights.example.com". */
 export function profileBadge(profile: Profile): string {
   if (profile.kind === "local") return `Local · ${profile.name}`;
   let host = profile.serverUrl ?? profile.name;

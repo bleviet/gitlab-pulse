@@ -93,7 +93,7 @@ export function SyncFreshnessPill({
     <div ref={anchorRef} className="sync-pill-anchor">
       <button
         type="button"
-        className="pulse-icon-btn sync-pill"
+        className="insights-icon-btn sync-pill"
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label={`Data freshness: ${label}`}
@@ -103,7 +103,7 @@ export function SyncFreshnessPill({
         <span className={`scope-status-dot ${tone}`} aria-hidden="true" />
         <span>{label}</span>
         {(tone === "syncing" || refreshing) && (
-          <RefreshCw size={12} className="pulse-spin" aria-hidden="true" />
+          <RefreshCw size={12} className="insights-spin" aria-hidden="true" />
         )}
       </button>
 

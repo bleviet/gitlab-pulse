@@ -133,7 +133,7 @@ const editButton = (name: RegExp) => screen.queryByRole("button", { name });
 
 beforeEach(() => {
   localStorage.clear();
-  localStorage.setItem("pulse_gitlab_token", "glpat-secret");
+  localStorage.setItem("insights_gitlab_token", "glpat-secret");
 });
 afterEach(() => {
   cleanup();
@@ -420,13 +420,13 @@ describe("scrolling and resizing the drawer", () => {
 
     press(">", { shiftKey: true });
     expect(width()).toBe(640);
-    expect(localStorage.getItem("pulse_issue_drawer_width")).toBe("640");
+    expect(localStorage.getItem("insights_issue_drawer_width")).toBe("640");
     press("<", { shiftKey: true });
     press("<");
     expect(width()).toBe(480);
     press("=");
     expect(width()).toBe(560);
-    expect(localStorage.getItem("pulse_issue_drawer_width")).toBe("560");
+    expect(localStorage.getItem("insights_issue_drawer_width")).toBe("560");
   });
 
   it("stops at the minimum and the maximum width", async () => {
@@ -440,7 +440,7 @@ describe("scrolling and resizing the drawer", () => {
   });
 
   it("leaves the maximized mode with < and >, and with =", async () => {
-    localStorage.setItem("pulse_issue_drawer_maximized", "true");
+    localStorage.setItem("insights_issue_drawer_maximized", "true");
     mockApi({ editable: false });
     renderDrawer();
     await screen.findByText("Steps to reproduce");
@@ -453,7 +453,7 @@ describe("scrolling and resizing the drawer", () => {
     press("<", { shiftKey: true });
     expect(maximize()).toHaveAttribute("aria-pressed", "false");
     expect(width()).toBe(Math.floor(window.innerWidth * 0.85));
-    expect(localStorage.getItem("pulse_issue_drawer_maximized")).toBe("false");
+    expect(localStorage.getItem("insights_issue_drawer_maximized")).toBe("false");
 
     fireEvent.click(maximize());
     press("=");
@@ -467,6 +467,6 @@ describe("scrolling and resizing the drawer", () => {
     const box = await screen.findByLabelText("Comment");
     press("<", { shiftKey: true }, box);
     press("=", {}, box);
-    expect(localStorage.getItem("pulse_issue_drawer_width")).toBeNull();
+    expect(localStorage.getItem("insights_issue_drawer_width")).toBeNull();
   });
 });

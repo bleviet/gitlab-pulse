@@ -149,7 +149,7 @@ const BAR = "This issue was updated in GitLab.";
 
 beforeEach(() => {
   localStorage.clear();
-  localStorage.setItem("pulse_gitlab_token", "glpat-secret");
+  localStorage.setItem("insights_gitlab_token", "glpat-secret");
 });
 afterEach(() => {
   vi.useRealTimers();

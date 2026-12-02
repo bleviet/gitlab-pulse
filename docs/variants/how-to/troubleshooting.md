@@ -7,7 +7,7 @@ do. Find your message in the list.
 
 Where to look for logs first:
 
-- Server: the container log, for example `docker logs gitlab-pulse`.
+- Server: the container log, for example `docker logs insights-for-gitlab`.
 - VS Code: open **View**, then **Output**, and pick **Insights for GitLab** in the
   list.
 - Desktop: the app writes to its console only. It has no log file. Start it from
@@ -18,7 +18,7 @@ Where to look for logs first:
 You see:
 
 ```text
-https://pulse.example.com does not report an API version at /api/health. Update the server to an Insights for GitLab release that does, or check the URL.
+https://insights.example.com does not report an API version at /api/health. Update the server to an Insights for GitLab release that does, or check the URL.
 ```
 
 The address does not answer `/api/health` with an `api_version`. Check:
@@ -84,7 +84,7 @@ This issue was changed in GitLab since you opened it. Reload to see the latest v
 Someone, or something such as a bot, changed the issue after you started
 editing, so Insights did not save your text. Nothing was overwritten. Copy your
 draft if it is long, click **Reload** next to the message, and open the editor
-again. See [Edit an issue from Insights](edit-an-issue-from-pulse.md#when-someone-else-changed-the-issue).
+again. See [Edit an issue from Insights](edit-an-issue-from-insights.md#when-someone-else-changed-the-issue).
 
 ## The panel has no Edit assignees, Edit milestone or Edit description
 
@@ -92,7 +92,7 @@ These buttons need a token and a server that supports editing. Connect your
 token in the drawer. If the buttons stay hidden, the server is an older one
 that is read-only for these fields. Update it as described in
 [Deploy, update and roll back](deploy-update-rollback.md). See [Edit an issue
-from Insights](edit-an-issue-from-pulse.md#what-you-need).
+from Insights](edit-an-issue-from-insights.md#what-you-need).
 
 ## Saving two assignees keeps only one
 
@@ -148,12 +148,12 @@ This is on purpose. The server never mixes demo data into real data.
 You see:
 
 ```text
-Refusing to listen on 0.0.0.0 with the default admin password. Set ADMIN_PASSWORD to a secret value, or set PULSE_ALLOW_DEFAULT_ADMIN_PASSWORD=1 for a local evaluation.
+Refusing to listen on 0.0.0.0 with the default admin password. Set ADMIN_PASSWORD to a secret value, or set INSIGHTS_ALLOW_DEFAULT_ADMIN_PASSWORD=1 for a local evaluation.
 ```
 
 The server listens beyond your own machine, and the password is `admin`, empty
 or unset. Set `ADMIN_PASSWORD` to your own value, in `.env` or with
-`-e ADMIN_PASSWORD=...`. Use `PULSE_ALLOW_DEFAULT_ADMIN_PASSWORD=1` only for a
+`-e ADMIN_PASSWORD=...`. Use `INSIGHTS_ALLOW_DEFAULT_ADMIN_PASSWORD=1` only for a
 local test.
 
 ## The server cannot write to the data folder

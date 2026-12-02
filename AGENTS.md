@@ -19,18 +19,18 @@ Node 22 (see `.nvmrc`); run everything from the repository root.
 ```bash
 npm ci                                               # Install every workspace's dependencies
 npm test                                             # Vitest in every workspace (not the contract suite)
-npm test -w @gitlab-pulse/core                       # One workspace: core | ui | server | vscode | desktop
+npm test -w @insights-for-gitlab/core                       # One workspace: core | ui | server | vscode | desktop
 npm run typecheck                                    # tsc --noEmit in every workspace
 npm run build                                        # Build every workspace
 npm run test:contract                                # HTTP contract suite against apps/server and the mock GitLab
-npm run start:server                                 # Build core + server, run apps/server on :8501 (data/pulse.db)
+npm run start:server                                 # Build core + server, run apps/server on :8501 (data/insights.db)
 npm run dev:server                                   # Same, with tsc --watch and node --watch
 npm run dev:ui                                       # Vite dev server on :5173 (proxies /api -> :8501)
 npm run build:ui                                     # Type-check + build production SPA to packages/ui/dist/
-npm run seed -- --count 1000 --inject-errors         # Synthetic data into data/pulse.db
+npm run seed -- --count 1000 --inject-errors         # Synthetic data into data/insights.db
 npm run data                                         # Interactive data manager (list, seed, delete, reset, process)
-npm run export-demo                                  # Static demo payload (after npm run build:demo -w @gitlab-pulse/ui)
-npm run build -w @gitlab-pulse/vscode && npm run package -w @gitlab-pulse/vscode   # .vsix in apps/vscode/
+npm run export-demo                                  # Static demo payload (after npm run build:demo -w @insights-for-gitlab/ui)
+npm run build -w @insights-for-gitlab/vscode && npm run package -w @insights-for-gitlab/vscode   # .vsix in apps/vscode/
 cd apps/desktop && npm run tauri dev                 # Tauri desktop app (needs Rust and OS WebView libraries)
 ```
 
@@ -47,12 +47,12 @@ must stay green.
 
 | Path | Package | Role |
 |---|---|---|
-| `packages/core` | `@gitlab-pulse/core` | Host-agnostic engine: SQLite store (`pulse.db`), GitLab client, tiered sync (preflight, delta, repair sweep), rule engine, dashboard payload, `PulseEngine`, shared host handlers, and the shipped rules template (`templates/rules/default.yaml`) |
-| `packages/ui` | `@gitlab-pulse/ui` | React/TS SPA; `PulseTransport` (data) and `PulseHost` (profiles) seams |
-| `packages/contract` | `@gitlab-pulse/contract` | HTTP contract suite for `apps/server`, transport conformance, and the mock GitLab |
-| `apps/server` | `@gitlab-pulse/server` | Node 22 + Hono server (`/api/dashboard`, `/api/rules`, `/api/admin/*`, `/api/gitlab/*`, SSE, PWA) and the data tools (`seed`, `data`, `export-demo`) |
-| `apps/vscode` | `@gitlab-pulse/vscode` | VS Code extension (`node:sqlite`, Local and Remote profiles) |
-| `apps/desktop` | `@gitlab-pulse/desktop` | Tauri v2 shell (Rust commands over `rusqlite`, keychain, rule files) |
+| `packages/core` | `@insights-for-gitlab/core` | Host-agnostic engine: SQLite store (`insights.db`), GitLab client, tiered sync (preflight, delta, repair sweep), rule engine, dashboard payload, `InsightsEngine`, shared host handlers, and the shipped rules template (`templates/rules/default.yaml`) |
+| `packages/ui` | `@insights-for-gitlab/ui` | React/TS SPA; `InsightsTransport` (data) and `InsightsHost` (profiles) seams |
+| `packages/contract` | `@insights-for-gitlab/contract` | HTTP contract suite for `apps/server`, transport conformance, and the mock GitLab |
+| `apps/server` | `@insights-for-gitlab/server` | Node 22 + Hono server (`/api/dashboard`, `/api/rules`, `/api/admin/*`, `/api/gitlab/*`, SSE, PWA) and the data tools (`seed`, `data`, `export-demo`) |
+| `apps/vscode` | `@insights-for-gitlab/vscode` | VS Code extension (`node:sqlite`, Local and Remote profiles) |
+| `apps/desktop` | `@insights-for-gitlab/desktop` | Tauri v2 shell (Rust commands over `rusqlite`, keychain, rule files) |
 
 An instance is one dataset plus one rule set (the server, or one Local profile);
 instances share nothing and rules move between them only by export and import.
@@ -70,9 +70,9 @@ and a rule file may restrict itself to `project_ids`.
 2. **Hosts are adapters.** `packages/core` talks to its environment only through
    `HttpFetcher`, `SqlDriver`, `SecretStore`, and `RuleFileStore`. Node-specific
    code lives only in `packages/core/src/drivers/` and `src/fs/`.
-3. **Browser-safe core entry.** `@gitlab-pulse/core` must not import `node:*`
+3. **Browser-safe core entry.** `@insights-for-gitlab/core` must not import `node:*`
    modules (a test enforces it); Node pieces are separate subpath exports
-   (`@gitlab-pulse/core/drivers/node-sqlite`, `@gitlab-pulse/core/fs/node`).
+   (`@insights-for-gitlab/core/drivers/node-sqlite`, `@insights-for-gitlab/core/fs/node`).
 4. **Dependencies point downward.** `core` imports nothing from `ui` or `apps/*`;
    `ui` does not import `core`; apps are thin shells with no business logic. The
    sync layer knows nothing about business rules, and the rule engine does not
@@ -130,8 +130,8 @@ and a rule file may restrict itself to `project_ids`.
 - **Types:** `strict: true` everywhere; type every exported function and avoid
   `any` and unchecked casts at boundaries.
 - **Imports:** ES modules with `.js` extensions in relative imports; workspace
-  packages by name (`@gitlab-pulse/core`).
-- **Caching:** `PulseEngine` caches the dashboard payload and rebuilds it only
+  packages by name (`@insights-for-gitlab/core`).
+- **Caching:** `InsightsEngine` caches the dashboard payload and rebuilds it only
   when the rule source, rule file contents, or SQLite's `data_version` changed.
 - **Regex rule patterns** (`regex:` in rule files) use Python `re.search`
   syntax and are translated to JavaScript by `packages/core/src/rules/regex.ts`.

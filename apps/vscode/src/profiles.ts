@@ -1,22 +1,22 @@
 /**
  * Saved connections. The profile list and the active profile id live in
  * `globalState`, PATs in `SecretStorage` (never in `globalState`), and each
- * Local profile's data in its own directory, `profiles/<id>/{pulse.db,rules/}`
+ * Local profile's data in its own directory, `profiles/<id>/{insights.db,rules/}`
  * under the extension's global storage (Instance Model).
  */
 
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 
-import { checks } from "@gitlab-pulse/core";
+import { checks } from "@insights-for-gitlab/core";
 
 import { ApiError } from "./shared";
 import type { Profile } from "./shared";
 
-const PROFILES_KEY = "gitlabPulse.profiles";
-const ACTIVE_KEY = "gitlabPulse.activeProfile";
-const SECRET_PREFIX = "gitlabPulse.token.";
-const WRITE_SECRET_PREFIX = "gitlabPulse.writeToken.";
+const PROFILES_KEY = "insightsForGitLab.profiles";
+const ACTIVE_KEY = "insightsForGitLab.activeProfile";
+const SECRET_PREFIX = "insightsForGitLab.token.";
+const WRITE_SECRET_PREFIX = "insightsForGitLab.writeToken.";
 /** Profile ids come from the webview and become directory names. */
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -97,7 +97,7 @@ export class ProfileStore {
     const dir = join(this.storageRoot, "profiles", id);
     return {
       dir,
-      db: join(dir, "pulse.db"),
+      db: join(dir, "insights.db"),
       rules: join(dir, "rules"),
       lock: join(dir, "scheduler.lock"),
     };

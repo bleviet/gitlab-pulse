@@ -30,7 +30,7 @@ export function registerActivationTests(ctx: Context): void {
 
   it("runs the installed package, not the source tree", () => {
     const extension = vscode.extensions.getExtension(EXTENSION_ID);
-    assert.match(extension?.extensionUri.fsPath ?? "", /pulse-vscode-it-.*extensions/);
+    assert.match(extension?.extensionUri.fsPath ?? "", /insights-vscode-it-.*extensions/);
   });
 
   it("registers every contributed command", async () => {
@@ -38,7 +38,7 @@ export function registerActivationTests(ctx: Context): void {
     const contributed = manifest.contributes.commands.map((command) => command.command);
     assert.deepEqual(contributed.length, 5);
     const registered = new Set(await vscode.commands.getCommands(true));
-    for (const command of [...contributed, "gitlabPulse.openIssue"]) {
+    for (const command of [...contributed, "insightsForGitLab.openIssue"]) {
       assert.ok(registered.has(command), `${command} is not registered`);
     }
   });
@@ -46,8 +46,8 @@ export function registerActivationTests(ctx: Context): void {
   it("contributes the Activity Bar issues view", () => {
     const manifest = vscode.extensions.getExtension(EXTENSION_ID)?.packageJSON as Manifest;
     assert.deepEqual(
-      manifest.contributes.views["gitlabPulse"]?.map((view) => view.id),
-      ["gitlabPulse.issuesView"],
+      manifest.contributes.views["insightsForGitLab"]?.map((view) => view.id),
+      ["insightsForGitLab.issuesView"],
     );
   });
 

@@ -297,7 +297,7 @@ export function MatcherInput({
         {kind === "title" && !disabled && query.trim() !== "" && (
           <button
             type="button"
-            className="pulse-btn-secondary settings-btn-small"
+            className="insights-btn-secondary settings-btn-small"
             onClick={addTitleWords}
           >
             Add

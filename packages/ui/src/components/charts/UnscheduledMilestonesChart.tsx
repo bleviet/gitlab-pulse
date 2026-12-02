@@ -259,13 +259,13 @@ export function UnscheduledMilestonesPanelBody({
 }: UnscheduledMilestonesPanelBodyProps) {
   return (
     <>
-      <div className="pulse-panel-head unscheduled-head">
-        <span className="pulse-panel-title">
+      <div className="insights-panel-head unscheduled-head">
+        <span className="insights-panel-title">
           {panelBadge}
           Unscheduled Milestones
         </span>
         <div className="unscheduled-head-controls">
-          <div className="pulse-segmented compact" role="group" aria-label="Bar breakdown">
+          <div className="insights-segmented compact" role="group" aria-label="Bar breakdown">
             {MODE_LABELS.map(([m, label]) => (
               <button
                 key={m}

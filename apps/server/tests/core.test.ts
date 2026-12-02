@@ -162,7 +162,7 @@ describe("admin session", () => {
     expect(login.status).toBe(200);
     expect(await login.json()).toEqual({ authenticated: true });
     const setCookie = login.headers.get("Set-Cookie") ?? "";
-    expect(setCookie).toMatch(/^pulse_admin_session=[\w-]{43}; HttpOnly; Path=\/; SameSite=lax$/);
+    expect(setCookie).toMatch(/^insights_admin_session=[\w-]{43}; HttpOnly; Path=\/; SameSite=lax$/);
     const cookie = setCookie.split(";", 1)[0] ?? "";
 
     expect(await (await h.request("/api/admin/status", { cookie })).json()).toEqual({ authenticated: true });

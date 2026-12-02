@@ -7,7 +7,7 @@ export type {
   SqlRunResult,
 } from "./adapters.js";
 export { SCHEMA_SQL, SCHEMA_VERSION, migrate } from "./db/schema.js";
-export { ISSUE_TEXT_HIT_LIMIT, PulseStore } from "./db/store.js";
+export { ISSUE_TEXT_HIT_LIMIT, InsightsStore } from "./db/store.js";
 export type {
   IssueDetailsCacheRow,
   IssueState,

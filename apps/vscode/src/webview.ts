@@ -5,9 +5,9 @@ import * as vscode from "vscode";
 
 import { buildHtml } from "./html";
 import { parseRpcRequest } from "./rpc";
-import type { PulseHostEvent, PulseRpcRequest, PulseRpcResponse, ThemeMode } from "./shared";
+import type { InsightsHostEvent, InsightsRpcRequest, InsightsRpcResponse, ThemeMode } from "./shared";
 
-const VIEW_TYPE = "gitlabPulse.dashboard";
+const VIEW_TYPE = "insightsForGitLab.dashboard";
 
 export function themeMode(kind: vscode.ColorThemeKind): ThemeMode {
   return kind === vscode.ColorThemeKind.Light || kind === vscode.ColorThemeKind.HighContrastLight
@@ -22,7 +22,7 @@ export class DashboardPanel implements vscode.Disposable {
 
   constructor(
     private readonly extensionUri: vscode.Uri,
-    private readonly dispatch: (request: PulseRpcRequest) => Promise<PulseRpcResponse>,
+    private readonly dispatch: (request: InsightsRpcRequest) => Promise<InsightsRpcResponse>,
   ) {
     this.themeSubscription = vscode.window.onDidChangeActiveColorTheme((theme) =>
       this.postEvent({ type: "theme", mode: themeMode(theme.kind) }),
@@ -33,7 +33,7 @@ export class DashboardPanel implements vscode.Disposable {
   async show(search: string | null = null): Promise<void> {
     if (this.panel) {
       this.panel.reveal();
-      if (search !== null) void this.panel.webview.postMessage({ kind: "pulse-navigate", search });
+      if (search !== null) void this.panel.webview.postMessage({ kind: "insights-navigate", search });
       return;
     }
     const root = vscode.Uri.joinPath(this.extensionUri, "webview");
@@ -54,8 +54,8 @@ export class DashboardPanel implements vscode.Disposable {
       if (parsed.ok) {
         await panel.webview.postMessage(await this.dispatch(parsed.request));
       } else if (parsed.id !== null) {
-        const response: PulseRpcResponse = {
-          kind: "pulse-rpc-result",
+        const response: InsightsRpcResponse = {
+          kind: "insights-rpc-result",
           id: parsed.id,
           ok: false,
           error: { message: parsed.message, status: 422 },
@@ -73,8 +73,8 @@ export class DashboardPanel implements vscode.Disposable {
     });
   }
 
-  postEvent(event: PulseHostEvent): void {
-    void this.panel?.webview.postMessage({ kind: "pulse-event", event });
+  postEvent(event: InsightsHostEvent): void {
+    void this.panel?.webview.postMessage({ kind: "insights-event", event });
   }
 
   dispose(): void {

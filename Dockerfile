@@ -1,5 +1,5 @@
 # Server image: apps/server + the built UI (packages/ui).
-# Build: docker build -t gitlab-pulse:node .
+# Build: docker build -t insights-for-gitlab:node .
 
 # Stage 1: install every workspace's dependencies. Only manifests are copied
 # here so the layer is reused until a dependency changes.
@@ -13,9 +13,9 @@ COPY packages/ui/package.json packages/ui/
 COPY apps/server/package.json apps/server/
 COPY apps/vscode/package.json apps/vscode/
 RUN npm ci \
-    --workspace @gitlab-pulse/core \
-    --workspace @gitlab-pulse/ui \
-    --workspace @gitlab-pulse/server
+    --workspace @insights-for-gitlab/core \
+    --workspace @insights-for-gitlab/ui \
+    --workspace @insights-for-gitlab/server
 
 # Stage 2: build core, the UI and the server
 FROM deps AS build
@@ -24,9 +24,9 @@ COPY tsconfig.base.json ./
 COPY packages/core packages/core
 COPY packages/ui packages/ui
 COPY apps/server apps/server
-RUN npm run build -w @gitlab-pulse/core \
-    && npm run build -w @gitlab-pulse/ui \
-    && npm run build -w @gitlab-pulse/server
+RUN npm run build -w @insights-for-gitlab/core \
+    && npm run build -w @insights-for-gitlab/ui \
+    && npm run build -w @insights-for-gitlab/server
 
 # Stage 3: production dependencies of the server only
 FROM node:22-alpine AS prod-deps
@@ -38,7 +38,7 @@ COPY packages/core/package.json packages/core/
 COPY packages/ui/package.json packages/ui/
 COPY apps/server/package.json apps/server/
 COPY apps/vscode/package.json apps/vscode/
-RUN npm ci --omit=dev --workspace @gitlab-pulse/server
+RUN npm ci --omit=dev --workspace @insights-for-gitlab/server
 
 # Stage 4: runtime
 FROM node:22-alpine
@@ -47,8 +47,8 @@ ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=8501 \
     DATA_DIR=/app/data \
-    PULSE_UI_DIST=/app/packages/ui/dist \
-    PULSE_RULES_TEMPLATE=/app/packages/core/templates/rules
+    INSIGHTS_UI_DIST=/app/packages/ui/dist \
+    INSIGHTS_RULES_TEMPLATE=/app/packages/core/templates/rules
 
 WORKDIR /app
 

@@ -22,7 +22,7 @@ describe("POST /mcp", () => {
     expect(res.headers.get("Content-Type")).toContain("application/json");
     expect(await res.json()).toMatchObject({
       id: 1,
-      result: { protocolVersion: "2025-06-18", serverInfo: { name: "gitlab-pulse", version: "0.1.0" } },
+      result: { protocolVersion: "2025-06-18", serverInfo: { name: "insights-for-gitlab", version: "0.1.0" } },
     });
   });
 

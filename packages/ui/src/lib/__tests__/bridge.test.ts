@@ -4,8 +4,8 @@ import {
   VsCodeBridgeTransport,
   createBridgeHost,
   handleRpcRequest,
-  type PulseHostEvent,
-  type PulseRpcRequest,
+  type InsightsHostEvent,
+  type InsightsRpcRequest,
 } from "../bridge";
 import { setGitLabToken, clearGitLabToken } from "../gitlabToken";
 import { ApiError } from "../transport";
@@ -13,11 +13,11 @@ import { ApiError } from "../transport";
 type Handler = (message: unknown) => void;
 
 /** In-memory loopback: webview posts go to `serve`, replies come back via onMessage. */
-function loopback(serve: (request: PulseRpcRequest) => Promise<unknown>) {
+function loopback(serve: (request: InsightsRpcRequest) => Promise<unknown>) {
   const handlers = new Set<Handler>();
-  const requests: PulseRpcRequest[] = [];
+  const requests: InsightsRpcRequest[] = [];
   const deliver = (message: unknown) => handlers.forEach((h) => h(message));
-  const post = (message: PulseRpcRequest) => {
+  const post = (message: InsightsRpcRequest) => {
     requests.push(message);
     void serve(message).then(deliver);
   };
@@ -38,7 +38,7 @@ describe("VsCodeBridgeTransport", () => {
     await expect(transport.fetchRules()).resolves.toEqual({ rule_sets: [], default_name: null });
     await transport.saveRuleText("default", "rev1", "team: x\n");
 
-    expect(bus.requests[0]).toMatchObject({ kind: "pulse-rpc", method: "fetchRules", params: [] });
+    expect(bus.requests[0]).toMatchObject({ kind: "insights-rpc", method: "fetchRules", params: [] });
     expect(bus.requests[1].method).toBe("saveRuleText");
     expect(bus.requests[1].params).toEqual(["default", "rev1", "team: x\n"]);
     expect(saveRuleText).toHaveBeenCalledWith("default", "rev1", "team: x\n");
@@ -148,21 +148,21 @@ describe("VsCodeBridgeTransport", () => {
     later.abort();
     await expect(pending).rejects.toMatchObject({ name: "AbortError" });
     expect(bus.requests[0].params).toEqual(["a", { team: "x" }]);
-    bus.deliver({ kind: "pulse-rpc-result", id: bus.requests[0].id, ok: true, result: {} });
+    bus.deliver({ kind: "insights-rpc-result", id: bus.requests[0].id, ok: true, result: {} });
   });
 
-  it("ignores unrelated messages and fans out pulse-event pushes", () => {
+  it("ignores unrelated messages and fans out insights-event pushes", () => {
     const bus = loopback(() => new Promise(() => undefined));
     const transport = new VsCodeBridgeTransport(bus.post, bus.onMessage);
-    const seen: PulseHostEvent[] = [];
+    const seen: InsightsHostEvent[] = [];
     const unsubscribe = transport.subscribeHostEvents((e) => seen.push(e));
 
     bus.deliver("noise");
     bus.deliver({ kind: "something-else" });
-    bus.deliver({ kind: "pulse-event", event: { type: "sync", state: "completed" } });
-    bus.deliver({ kind: "pulse-event", event: { type: "theme", mode: "light" } });
+    bus.deliver({ kind: "insights-event", event: { type: "sync", state: "completed" } });
+    bus.deliver({ kind: "insights-event", event: { type: "theme", mode: "light" } });
     unsubscribe();
-    bus.deliver({ kind: "pulse-event", event: { type: "theme", mode: "dark" } });
+    bus.deliver({ kind: "insights-event", event: { type: "theme", mode: "dark" } });
 
     expect(seen).toEqual([
       { type: "sync", state: "completed" },
@@ -218,21 +218,21 @@ describe("BridgeRpc lifecycle", () => {
   it("dispose stops listening and fails waiting calls", async () => {
     const bus = loopback(() => new Promise(() => undefined));
     const transport = new VsCodeBridgeTransport(bus.post, bus.onMessage);
-    const seen: PulseHostEvent[] = [];
+    const seen: InsightsHostEvent[] = [];
     transport.subscribeHostEvents((e) => seen.push(e));
     const pending = transport.fetchDashboard().catch((e: unknown) => e);
 
     transport.dispose();
 
     expect(await pending).toMatchObject({ status: 503 });
-    bus.deliver({ kind: "pulse-event", event: { type: "theme", mode: "light" } });
+    bus.deliver({ kind: "insights-event", event: { type: "theme", mode: "light" } });
     expect(seen).toEqual([]);
   });
 
   it("does not run inherited object members as RPC methods", async () => {
     const res = await handleRpcRequest(
       {},
-      { kind: "pulse-rpc", id: 1, method: "toString", params: [] },
+      { kind: "insights-rpc", id: 1, method: "toString", params: [] },
     );
     expect(res).toMatchObject({ ok: false, error: { status: 404 } });
   });

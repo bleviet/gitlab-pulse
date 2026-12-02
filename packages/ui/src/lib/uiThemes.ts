@@ -9,7 +9,7 @@ export type UiThemeId =
   | "tokyo-night"
   | "gruvbox";
 
-export const UI_THEME_STORAGE_KEY = "pulse_color_theme";
+export const UI_THEME_STORAGE_KEY = "insights_color_theme";
 
 export interface UiThemePreview {
   bg: string;

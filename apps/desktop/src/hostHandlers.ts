@@ -1,12 +1,12 @@
 /** The `host.*` bridge methods: profile management, GitLab onboarding calls, file export, opening links. There is no `createBranch` on desktop. */
 
-import { HostError, checks } from "@gitlab-pulse/core";
+import { HostError, checks } from "@insights-for-gitlab/core";
 
 import { discoverProjects, validateGitLab } from "./gitlabHost";
 import type { GitLabFetch } from "./gitlabHost";
 import type { ProfileStore } from "./profiles";
 import type { SessionManager } from "./sessionManager";
-import type { Profile, PulseHostHandlers } from "./shared";
+import type { Profile, InsightsHostHandlers } from "./shared";
 
 export interface HostHandlerDeps {
   store: ProfileStore;
@@ -35,7 +35,7 @@ export function createHostHandlers({
   fetch,
   saveTextFile,
   openExternal,
-}: HostHandlerDeps): PulseHostHandlers {
+}: HostHandlerDeps): InsightsHostHandlers {
   return {
     listProfiles: async () =>
       Promise.all(

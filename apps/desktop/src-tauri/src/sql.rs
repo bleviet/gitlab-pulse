@@ -232,7 +232,7 @@ mod tests {
     fn open() -> (tempfile::TempDir, Databases, u64) {
         let dir = tempfile::tempdir().unwrap();
         let dbs = Databases::default();
-        let handle = dbs.open(&dir.path().join("p/pulse.db")).unwrap();
+        let handle = dbs.open(&dir.path().join("p/insights.db")).unwrap();
         dbs.exec(handle, "CREATE TABLE kv (k TEXT PRIMARY KEY, v BLOB, n INTEGER, r REAL)")
             .unwrap();
         (dir, dbs, handle)
@@ -271,7 +271,7 @@ mod tests {
     #[test]
     fn another_connection_does_not_see_uncommitted_rows() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("pulse.db");
+        let path = dir.path().join("insights.db");
         let dbs = Databases::default();
         let a = dbs.open(&path).unwrap();
         dbs.exec(a, "CREATE TABLE kv (k TEXT)").unwrap();
@@ -289,7 +289,7 @@ mod tests {
     #[test]
     fn opening_an_open_path_rolls_back_its_transaction_and_replaces_the_handle() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("pulse.db");
+        let path = dir.path().join("insights.db");
         let dbs = Databases::default();
         let old = dbs.open(&path).unwrap();
         dbs.exec(old, "CREATE TABLE kv (k TEXT)").unwrap();

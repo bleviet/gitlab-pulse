@@ -1,7 +1,7 @@
-# @gitlab-pulse/desktop
+# @insights-for-gitlab/desktop
 
 The Insights for GitLab desktop app: a Tauri v2 shell around the shared dashboard UI
-(`packages/ui`) with `PulseEngine` (`packages/core`) running inside the
+(`packages/ui`) with `InsightsEngine` (`packages/core`) running inside the
 WebView. See `docs/plan/unified-multi-variant.md` for where this fits.
 
 The app supports the same two kinds of profile as the VS Code extension. A
@@ -18,7 +18,7 @@ packages/ui  (App, charts, drawer)
    | VsCodeBridgeTransport + createBridgeHost   (in-memory loopback, src/loopback.ts)
 src/boot.ts: ProfileStore, SessionManager, RPC dispatch
    | Local profile                  | Remote profile
-PulseEngine                         createRemoteHandlers (api_version check)
+InsightsEngine                         createRemoteHandlers (api_version check)
    |-- TauriSqlDriver  ----------->  sql_*      rusqlite, one connection per database
    |-- TauriRuleFileStore -------->  rules_*    confined to profiles/<id>/rules
    |-- template rules ------------>  template_* bundled resource, read-only
@@ -31,7 +31,7 @@ There is no UI code in this package. The desktop build runs the UI package's
 own `index.html` and components and replaces one thing, the script the page
 loads: `vite.config.ts` resolves `/src/main.tsx` to `src/main.tsx` here, which
 calls `bootDesktop()` (installs the loopback transport and the desktop
-`PulseHost` with `setTransport`/`setHost`) and renders `App`. `packages/ui` is
+`InsightsHost` with `setTransport`/`setHost`) and renders `App`. `packages/ui` is
 not changed for this. Consequences:
 
 - The service worker is never registered: the desktop entry does not import
@@ -49,8 +49,8 @@ not changed for this. Consequences:
 
 ```bash
 npm install                                     # from the repository root
-npm run build -w @gitlab-pulse/desktop          # typecheck + UI build into apps/desktop/dist
-npm test -w @gitlab-pulse/desktop               # Vitest
+npm run build -w @insights-for-gitlab/desktop          # typecheck + UI build into apps/desktop/dist
+npm test -w @insights-for-gitlab/desktop               # Vitest
 cd apps/desktop && npm run tauri dev            # needs Rust and the OS webview libraries
 cd apps/desktop && npm run tauri build          # installers for the current OS
 ```
@@ -93,7 +93,7 @@ The image (`e2e/Dockerfile`: `rust:1-bookworm`, `libwebkit2gtk-4.1-dev`,
 `webkit2gtk-driver`, Xvfb, `gnome-keyring`, Node 22, `tauri-driver` 2.2.0) is
 built from this repository's pinned inputs. The repository is mounted read-only
 and copied inside the container; `cargo`, the build output, and the npm cache
-are named volumes (`pulse-e2e-*`), so the first run compiles Tauri (several
+are named volumes (`insights-e2e-*`), so the first run compiles Tauri (several
 minutes) and later runs rebuild only what changed. Screenshots of a failing step
 and the driver and server logs go to `e2e/artifacts/` (git-ignored).
 `.github/workflows/desktop-e2e.yml` runs the same script on pull requests that
@@ -107,9 +107,9 @@ WebDriver client in `e2e/webdriver.ts`, so no extra dependencies) checks:
 - Onboarding a Local profile through the UI against the mock GitLab of
   `packages/contract` (validate token, search projects, select, save), then the
   dashboard shows the mock's issues and the freshness pill is fresh.
-- `profiles/<id>/pulse.db` exists in the app data directory, `profiles.json`
+- `profiles/<id>/insights.db` exists in the app data directory, `profiles.json`
   does not contain the token, and the token is in the Secret Service
-  (`secret-tool lookup service gitlab-pulse username token.<id>`).
+  (`secret-tool lookup service insights-for-gitlab username token.<id>`).
 - Reloading the WebView during a collector run and then syncing again works
   (the reloaded page finds the database unlocked).
 - Adding a Remote profile for a running `apps/server` (temporary `DATA_DIR`,
@@ -128,24 +128,24 @@ use them; `dbus-run-session` plus `gnome-keyring-daemon --unlock` give the app a
 real Secret Service; `WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1` is set because
 WebKit's bubblewrap sandbox needs user namespaces that a default Docker container
 does not allow. The opener plugin runs `xdg-open`; the test puts a stub of that name
-first on `PATH` (`PULSE_E2E_OPENED` names the file it appends the URL to), so the
+first on `PATH` (`INSIGHTS_E2E_OPENED` names the file it appends the URL to), so the
 real plugin, capability, and Rust code run and only the browser is replaced. The mock GitLab does not implement the project list that
 onboarding searches, so `e2e/gitlabFront.ts` answers that one request from the
 mock's dataset and forwards all others.
 
 ## Data on disk
 
-Under the app data directory (`%APPDATA%\io.github.bleviet.gitlab-pulse`,
-`~/Library/Application Support/io.github.bleviet.gitlab-pulse`,
-`~/.local/share/io.github.bleviet.gitlab-pulse`):
+Under the app data directory (`%APPDATA%\io.github.bleviet.insights-for-gitlab`,
+`~/Library/Application Support/io.github.bleviet.insights-for-gitlab`,
+`~/.local/share/io.github.bleviet.insights-for-gitlab`):
 
 | Path | Content |
 |---|---|
 | `profiles.json` | Profile list and the active profile id. No tokens. |
-| `profiles/<id>/pulse.db` | The Local profile's SQLite database (WAL). |
+| `profiles/<id>/insights.db` | The Local profile's SQLite database (WAL). |
 | `profiles/<id>/rules/` | The profile's rule files; `.history/` holds snapshots. |
 
-Tokens are in the OS keychain: service `gitlab-pulse`, key `token.<profileId>` (read
+Tokens are in the OS keychain: service `insights-for-gitlab`, key `token.<profileId>` (read
 token) and `writeToken.<profileId>` (optional write token).
 Deleting a profile removes its directory and keychain entries; changing a Local
 profile's GitLab URL does the same for its data, because stored issues belong to
@@ -174,7 +174,7 @@ connection. It passes core's `runSqlDriverConformance` suite in
   call would wait behind the transaction forever. Core uses the `tx` handle. The
   `tx` handle rejects nested transactions and use after the transaction ended.
 - `sql_open` takes a profile id, not a path, so the WebView can only open
-  `profiles/<id>/pulse.db` (ids are `[A-Za-z0-9_-]{1,64}`). `ATTACH` (and so
+  `profiles/<id>/insights.db` (ids are `[A-Za-z0-9_-]{1,64}`). `ATTACH` (and so
   `VACUUM INTO`) is denied by an authorizer and an attached-database limit of 0.
 - Opening a path that is already open (the WebView reloaded without closing it,
   maybe mid-transaction) rolls the old connection back and replaces it, so the
@@ -295,9 +295,9 @@ handle for it), so it is waited for, not stopped.
 `updater` cargo feature, because the plugin needs `plugins.updater` (public key
 and endpoints) in the Tauri config and refuses to start without it. CI enables
 it only when the secrets `TAURI_SIGNING_PRIVATE_KEY` and
-`PULSE_UPDATER_PUBKEY` exist: it merges the updater config at build time
+`INSIGHTS_UPDATER_PUBKEY` exist: it merges the updater config at build time
 (`createUpdaterArtifacts`, the key, and the endpoint from the repository
-variable `PULSE_UPDATER_ENDPOINT`) and builds with `--features updater`;
+variable `INSIGHTS_UPDATER_ENDPOINT`) and builds with `--features updater`;
 `tauri-action` then uploads the signatures and `latest.json`. The release fails
 when the secrets exist but the variable does not: there is no default, because
 GitHub's `latest` release is the newest release, so a later release without

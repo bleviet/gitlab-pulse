@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import type { Invoke } from "../src/invoke";
 import { createDesktop } from "../src/boot";
 import type { Desktop, DesktopEnv } from "../src/boot";
-import type { PulseHostEvent, Profile } from "../src/shared";
+import type { InsightsHostEvent, Profile } from "../src/shared";
 import { BASE_URL, FakeRust, MockGitLab, restIssue, tempDir } from "./helpers";
 
 const LOCAL: Profile = {
@@ -14,7 +14,7 @@ const LOCAL: Profile = {
   gitlabUrl: BASE_URL,
   projectIds: [1],
 };
-const SERVER = "https://pulse.example.com";
+const SERVER = "https://insights.example.com";
 
 let dir: ReturnType<typeof tempDir>;
 let rust: FakeRust;
@@ -33,7 +33,7 @@ let issueListStarts = 0;
 let server: (url: string, init?: RequestInit) => Promise<Response>;
 
 beforeEach(() => {
-  dir = tempDir("pulse-desktop-boot-");
+  dir = tempDir("insights-desktop-boot-");
   rust = new FakeRust(dir.path);
   gitlab = new MockGitLab();
   gitlab.addProject(1, [1, 2].map((iid) => restIssue(1, iid, `2025-01-01T10:0${iid}:00.000Z`)));
@@ -125,7 +125,7 @@ describe("first run", () => {
 describe("a Local profile", () => {
   it("opens the profile's own database and rules, syncs with the keychain token, and serves the dashboard", async () => {
     const desktop = start();
-    const events: PulseHostEvent[] = [];
+    const events: InsightsHostEvent[] = [];
     desktop.transport.subscribeHostEvents?.((event) => events.push(event));
     await addLocalProfile(desktop);
 

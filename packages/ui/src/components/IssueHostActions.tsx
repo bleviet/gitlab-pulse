@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy, GitBranch } from "lucide-react";
-import type { PulseHost } from "../lib/host";
+import type { InsightsHost } from "../lib/host";
 import type { IssueItem } from "../lib/types";
 
 interface IssueHostActionsProps {
-  host: PulseHost;
+  host: InsightsHost;
   issue: Pick<IssueItem, "project_id" | "iid" | "title">;
 }
 
@@ -46,7 +46,7 @@ export function IssueHostActions({ host, issue }: IssueHostActionsProps) {
     <span className="issue-host-actions">
       <button
         type="button"
-        className="pulse-btn-secondary settings-btn-small"
+        className="insights-btn-secondary settings-btn-small"
         onClick={() => void copyIid()}
       >
         {copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
@@ -55,7 +55,7 @@ export function IssueHostActions({ host, issue }: IssueHostActionsProps) {
       {createBranch && (
         <button
           type="button"
-          className="pulse-btn-secondary settings-btn-small"
+          className="insights-btn-secondary settings-btn-small"
           disabled={creating}
           onClick={() => void create()}
         >

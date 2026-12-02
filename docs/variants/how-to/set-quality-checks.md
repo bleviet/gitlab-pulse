@@ -12,7 +12,7 @@ something that every open issue of one type must have.
 
 Unlock editing first. Click **Edit** in the top bar. A server and a Remote
 profile ask for the admin password. A Local profile in VS Code or the desktop
-app does not. See the [tutorial](../tutorials/4-make-pulse-fit-your-labels.md#2-unlock-editing).
+app does not. See the [tutorial](../tutorials/4-make-insights-fit-your-labels.md#2-unlock-editing).
 
 ## Open the quality editor
 

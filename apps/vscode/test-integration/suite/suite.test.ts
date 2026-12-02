@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 
-import type { PulseTestApi } from "../../src/extension";
+import type { InsightsTestApi } from "../../src/extension";
 import { EXTENSION_ID, requireEnv } from "./context";
 import type { Context } from "./context";
 import { registerActivationTests } from "./activation";
@@ -13,13 +13,13 @@ describe("Insights for GitLab in a real VS Code", function () {
   const ctx = {} as Context;
 
   before(async () => {
-    const extension = vscode.extensions.getExtension<PulseTestApi | undefined>(EXTENSION_ID);
+    const extension = vscode.extensions.getExtension<InsightsTestApi | undefined>(EXTENSION_ID);
     if (extension === undefined) throw new Error(`${EXTENSION_ID} is not installed in the editor.`);
     const api = await extension.activate();
     if (api === undefined) throw new Error("The extension returned no test API; is it running in Test mode?");
     ctx.api = api;
-    ctx.userDataDir = requireEnv("PULSE_IT_USER_DATA_DIR");
-    ctx.remoteUrl = requireEnv("PULSE_IT_REMOTE_URL");
+    ctx.userDataDir = requireEnv("INSIGHTS_IT_USER_DATA_DIR");
+    ctx.remoteUrl = requireEnv("INSIGHTS_IT_REMOTE_URL");
   });
 
   after(async () => {

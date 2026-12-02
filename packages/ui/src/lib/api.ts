@@ -31,13 +31,13 @@ import type {
 } from "./types";
 import { assetUrl } from "./assetUrl";
 import { getGitLabToken } from "./gitlabToken";
-import { ApiError, HttpTransport, requestJson, type PulseTransport } from "./transport";
+import { ApiError, HttpTransport, requestJson, type InsightsTransport } from "./transport";
 
 export { ApiError };
 
-let activeTransport: PulseTransport = new HttpTransport();
+let activeTransport: InsightsTransport = new HttpTransport();
 
-export function setTransport(transport: PulseTransport): void {
+export function setTransport(transport: InsightsTransport): void {
   activeTransport = transport;
   clearGitLabCache();
 }
@@ -78,7 +78,7 @@ function pickerKey(kind: string, projectId: number, extra = ""): string {
   return JSON.stringify([kind, getGitLabToken(), projectId, extra]);
 }
 
-export function getTransport(): PulseTransport {
+export function getTransport(): InsightsTransport {
   return activeTransport;
 }
 

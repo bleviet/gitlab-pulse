@@ -1,4 +1,4 @@
-import { HostError } from "@gitlab-pulse/core";
+import { HostError } from "@insights-for-gitlab/core";
 
 /** An error answered with the `{"detail": ...}` envelope. */
 export class HttpError extends Error {

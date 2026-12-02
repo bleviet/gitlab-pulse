@@ -1,5 +1,5 @@
 /**
- * Transport conformance: the UI talks to a `PulseTransport`, and the three ways
+ * Transport conformance: the UI talks to a `InsightsTransport`, and the three ways
  * it reaches data must behave alike. Every transport method runs through
  *
  *   http    `HttpTransport` against `apps/server` (`createApp`) on a random port,
@@ -37,17 +37,17 @@ import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { PulseEngine, createLocalHandlers, createRemoteHandlers } from "@gitlab-pulse/core";
-import type { TransportHandlers } from "@gitlab-pulse/core";
-import { NodeSqliteDriver } from "@gitlab-pulse/core/drivers/node-sqlite";
-import { NodeRuleFileStore } from "@gitlab-pulse/core/fs/node";
+import { InsightsEngine, createLocalHandlers, createRemoteHandlers } from "@insights-for-gitlab/core";
+import type { TransportHandlers } from "@insights-for-gitlab/core";
+import { NodeSqliteDriver } from "@insights-for-gitlab/core/drivers/node-sqlite";
+import { NodeRuleFileStore } from "@insights-for-gitlab/core/fs/node";
 
 import { bridgeHandlers, parseRpcRequest } from "../../../apps/vscode/src/rpc";
 import { createApp } from "../../../apps/server/src/app";
 import { VsCodeBridgeTransport, handleRpcRequest } from "../../ui/src/lib/bridge";
-import type { PulseRpcResponse } from "../../ui/src/lib/bridge";
+import type { InsightsRpcResponse } from "../../ui/src/lib/bridge";
 import { ApiError, HttpTransport } from "../../ui/src/lib/transport";
-import type { PulseHostEvent, PulseTransport } from "../../ui/src/lib/transport";
+import type { InsightsHostEvent, InsightsTransport } from "../../ui/src/lib/transport";
 import type { IssueConflict, RuleProblem, RuleSetBody } from "../../ui/src/lib/types";
 import { SECRETS, SERVER_TOKEN, USER_TOKEN } from "../src/dataset.js";
 import { MockGitLab } from "../src/mockGitLab.js";
@@ -56,10 +56,10 @@ import { ADMIN_PASSWORD } from "../src/servers.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const RULES_TEMPLATE = resolve(here, "..", "..", "..", "packages", "core", "templates", "rules");
-const TOKEN_KEY = "pulse_gitlab_token";
+const TOKEN_KEY = "insights_gitlab_token";
 const realFetch = globalThis.fetch;
 
-/** Every method of `PulseTransport` except the optional event subscription (tested on its own). */
+/** Every method of `InsightsTransport` except the optional event subscription (tested on its own). */
 const METHODS = {
   fetchDashboard: true,
   fetchSyncSchedulerStatus: true,
@@ -116,7 +116,7 @@ const METHODS = {
   removeChildItem: true,
   updateIssueDescription: true,
   syncProject: true,
-} as const satisfies Record<Exclude<keyof PulseTransport, "subscribeHostEvents">, true>;
+} as const satisfies Record<Exclude<keyof InsightsTransport, "subscribeHostEvents">, true>;
 type Method = keyof typeof METHODS;
 
 /** Methods without an error path: they take no input and need no permission (an anonymous session is an answer, not an error). */
@@ -169,32 +169,32 @@ interface Target {
   label: Label;
   /** The data directory; rule file paths in responses name it. */
   dir: string;
-  transport: PulseTransport;
+  transport: InsightsTransport;
   mock: MockGitLab;
   /** Pushes a host event to the webview side; bridge targets only. */
-  push?: (event: PulseHostEvent) => void;
+  push?: (event: InsightsHostEvent) => void;
 }
 
 const cleanups: (() => Promise<void> | void)[] = [];
 const FIXED_NOW = new Date(Math.floor(Date.now() / 1000) * 1000);
 
 interface Backend {
-  engine: PulseEngine;
+  engine: InsightsEngine;
   mock: MockGitLab;
   dir: string;
 }
 
 /** A mock GitLab, an engine on its own temp dir, synced once. */
 async function startBackend(): Promise<Backend> {
-  const dir = mkdtempSync(join(tmpdir(), "pulse-transport-"));
+  const dir = mkdtempSync(join(tmpdir(), "insights-transport-"));
   const mock = await MockGitLab.start(FIXED_NOW.getTime());
-  const driver = new NodeSqliteDriver(join(dir, "pulse.db"));
+  const driver = new NodeSqliteDriver(join(dir, "insights.db"));
   cleanups.push(async () => {
     driver.close();
     await mock.stop();
     rmSync(dir, { recursive: true, force: true });
   });
-  const engine = new PulseEngine({
+  const engine = new InsightsEngine({
     driver,
     ruleFiles: new NodeRuleFileStore(join(dir, "rules")),
     templateRules: new NodeRuleFileStore(RULES_TEMPLATE),
@@ -211,8 +211,8 @@ async function startBackend(): Promise<Backend> {
 }
 
 /** `apps/server`'s app around `engine`, listening on a random local port. */
-async function listen(engine: PulseEngine): Promise<string> {
-  const uiDist = mkdtempSync(join(tmpdir(), "pulse-transport-ui-"));
+async function listen(engine: InsightsEngine): Promise<string> {
+  const uiDist = mkdtempSync(join(tmpdir(), "insights-transport-ui-"));
   mkdirSync(join(uiDist, "assets"));
   const app = createApp(engine, {
     gitlabToken: SERVER_TOKEN,
@@ -237,7 +237,7 @@ async function listen(engine: PulseEngine): Promise<string> {
  * replies go through JSON, as `postMessage` does, and the handlers are wrapped
  * with the extension's own HostError to ApiError mapping (`apps/vscode/src/rpc.ts`).
  */
-function loopback(handlers: TransportHandlers): { transport: VsCodeBridgeTransport; push: (e: PulseHostEvent) => void } {
+function loopback(handlers: TransportHandlers): { transport: VsCodeBridgeTransport; push: (e: InsightsHostEvent) => void } {
   const map = bridgeHandlers(handlers);
   let deliver: ((message: unknown) => void) | null = null;
   const toWebview = (message: unknown): void => deliver?.(JSON.parse(JSON.stringify(message)));
@@ -245,7 +245,7 @@ function loopback(handlers: TransportHandlers): { transport: VsCodeBridgeTranspo
     (request) => {
       const parsed = parseRpcRequest(JSON.parse(JSON.stringify(request)));
       if (parsed === null || !parsed.ok) throw new Error("the transport sent a malformed request");
-      void handleRpcRequest(map, parsed.request).then((response: PulseRpcResponse) => toWebview(response));
+      void handleRpcRequest(map, parsed.request).then((response: InsightsRpcResponse) => toWebview(response));
     },
     (handler) => {
       deliver = handler;
@@ -256,7 +256,7 @@ function loopback(handlers: TransportHandlers): { transport: VsCodeBridgeTranspo
     { timeoutMs: 0 },
   );
   cleanups.push(() => transport.dispose());
-  return { transport, push: (event) => toWebview({ kind: "pulse-event", event }) };
+  return { transport, push: (event) => toWebview({ kind: "insights-event", event }) };
 }
 
 let currentToken: string | null = null;
@@ -320,7 +320,7 @@ interface Case {
   auth?: "admin" | "anon";
   /** The webview's stored GitLab token; default the user token. */
   token?: string | null;
-  call: (t: PulseTransport) => Promise<unknown>;
+  call: (t: InsightsTransport) => Promise<unknown>;
   /** The outcome all of http, local and remote must show, checked on top of their equality. */
   expect: "ok" | { status: number; message?: string | RegExp; conflict?: IssueConflict };
   /**
@@ -348,27 +348,27 @@ const blobInfo = async (blob: Blob): Promise<unknown> => ({
   base64: Buffer.from(await blob.arrayBuffer()).toString("base64"),
 });
 
-const templateRule = async (t: PulseTransport): Promise<RuleSetBody> => {
+const templateRule = async (t: InsightsTransport): Promise<RuleSetBody> => {
   const found = (await t.fetchRules()).rule_sets.find((set) => set.name === "default");
   if (!found) throw new Error("the default rule set is missing");
   return found.rule;
 };
 
-const draft = async (t: PulseTransport, overrides: Partial<RuleSetBody> = {}): Promise<RuleSetBody> => ({
+const draft = async (t: InsightsTransport, overrides: Partial<RuleSetBody> = {}): Promise<RuleSetBody> => ({
   ...structuredClone(await templateRule(t)),
   team: "Ops Team",
   project_ids: [101],
   ...overrides,
 });
 
-const badRegexDraft = async (t: PulseTransport): Promise<RuleSetBody> =>
+const badRegexDraft = async (t: InsightsTransport): Promise<RuleSetBody> =>
   draft(t, {
     team: "Regex",
     project_ids: [556],
     contexts: { rules: [{ name: "X", labels: ["regex:("], title: [] }], require_assignment: false },
   } as Partial<RuleSetBody>);
 
-const revisionOf = async (t: PulseTransport, name: string): Promise<string> => {
+const revisionOf = async (t: InsightsTransport, name: string): Promise<string> => {
   const found = (await t.fetchRules()).rule_sets.find((set) => set.name === name);
   if (!found) throw new Error(`rule set ${name} is missing`);
   return found.revision;
@@ -379,7 +379,7 @@ const IMPORTED = "imported-team";
 const UNKNOWN = "nope";
 
 /** The rule file text of `OPS` with its team renamed, for the import and text-edit cases. */
-const importText = async (t: PulseTransport): Promise<string> =>
+const importText = async (t: InsightsTransport): Promise<string> =>
   (await t.fetchRuleText(OPS)).text
     .replace(/^team:.*$/m, 'team: "Imported Team"')
     .replace(/^project_ids:\n(- \d+\n)+/m, "project_ids:\n- 102\n");
@@ -400,7 +400,7 @@ const BLANK_COMMENT = /Comment body must not be blank\./;
 const NO_THREAD = "0".repeat(40);
 
 /** The ids of a note of issue 99#3 by `username`, optionally with this raw text; the case fails when there is none. */
-async function noteBy(t: PulseTransport, username: string, body?: string): Promise<{ note_id: number; discussion_id: string }> {
+async function noteBy(t: InsightsTransport, username: string, body?: string): Promise<{ note_id: number; discussion_id: string }> {
   const found = (await t.fetchIssueDetail(99, 3)).notes.find(
     (n) => n.author?.username === username && (body === undefined || n.body === body),
   );
@@ -1900,7 +1900,7 @@ const CASES: Case[] = [
   },
   {
     method: "syncProject",
-    title: "answers 404 for a project Pulse does not track",
+    title: "answers 404 for a project Insights does not track",
     call: (t) => t.syncProject(103),
     expect: { status: 404, message: "Project is not tracked by Insights for GitLab." },
   },
@@ -1964,7 +1964,7 @@ describe("transport conformance", () => {
       Object.getOwnPropertyNames(ctor.prototype).filter((name) => name !== "constructor");
     const NOT_OPERATIONS = new Set(["request", "dispose", "subscribeHostEvents"]);
 
-    it("has a case for every PulseTransport method of both implementations", () => {
+    it("has a case for every InsightsTransport method of both implementations", () => {
       const covered = new Set(CASES.map((c) => c.method));
       const declared = Object.keys(METHODS);
       for (const implementation of [proto(HttpTransport), proto(VsCodeBridgeTransport)]) {
@@ -2017,9 +2017,9 @@ describe("transport conformance", () => {
     it("are delivered by the bridge transports only", () => {
       const [http, local, remote] = targets;
       expect(http?.transport.subscribeHostEvents, "HttpTransport has no host events (known difference)").toBeUndefined();
-      const event: PulseHostEvent = { type: "sync", state: "completed", message: "done" };
+      const event: InsightsHostEvent = { type: "sync", state: "completed", message: "done" };
       for (const target of [local, remote]) {
-        const received: PulseHostEvent[] = [];
+        const received: InsightsHostEvent[] = [];
         const unsubscribe = target?.transport.subscribeHostEvents?.((e) => received.push(e));
         expect(unsubscribe, `${target?.label} subscribes`).toBeTypeOf("function");
         target?.push?.(event);

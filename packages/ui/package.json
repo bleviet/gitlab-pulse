@@ -1,12 +1,12 @@
 {
-  "name": "@gitlab-pulse/ui",
+  "name": "@insights-for-gitlab/ui",
   "private": true,
   "version": "2026.4.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "build:demo": "tsc --noEmit && vite build --mode demo --base /gitlab-pulse/demo/ --outDir dist-demo",
+    "build:demo": "tsc --noEmit && vite build --mode demo --base /insights-for-gitlab/demo/ --outDir dist-demo",
     "build:vscode": "tsc --noEmit && vite build --mode vscode --base ./ --outDir dist-vscode",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

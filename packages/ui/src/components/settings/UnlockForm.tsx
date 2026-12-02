@@ -41,7 +41,7 @@ export function UnlockForm({ onLogin, onDone }: UnlockFormProps) {
           aria-describedby={error ? "settings-unlock-error" : undefined}
         />
       </div>
-      <button type="submit" className="pulse-btn-primary" disabled={busy || !password}>
+      <button type="submit" className="insights-btn-primary" disabled={busy || !password}>
         {busy ? "Signing in..." : "Authenticate"}
       </button>
       {error && (

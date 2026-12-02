@@ -31,7 +31,7 @@ jobs:
       - name: Build demo frontend
         run: |
           npm ci
-          npm run build:demo -w @gitlab-pulse/ui
+          npm run build:demo -w @insights-for-gitlab/ui
 
       # The Vite build empties dist-demo, so the payload is written after it.
       - name: Export the demo payload from synthetic data

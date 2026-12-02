@@ -126,7 +126,7 @@ export function SuggestFromLabels({
       )}
       <button
         type="button"
-        className={`${empty ? "pulse-btn-primary" : "pulse-btn-secondary"} settings-btn-small`}
+        className={`${empty ? "insights-btn-primary" : "insights-btn-secondary"} settings-btn-small`}
         aria-expanded={open}
         onClick={() => (open ? setOpen(false) : openPanel())}
       >
@@ -218,7 +218,7 @@ export function SuggestFromLabels({
               {others.length > OTHER_LIMIT && (
                 <button
                   type="button"
-                  className="pulse-btn-secondary settings-btn-small"
+                  className="insights-btn-secondary settings-btn-small"
                   onClick={() => setShowAll(!showAll)}
                 >
                   {showAll ? "Show fewer" : `Show all ${others.length}`}
@@ -227,13 +227,13 @@ export function SuggestFromLabels({
             </div>
           )}
           <div className="settings-modal-actions">
-            <button type="button" className="pulse-btn-secondary" onClick={() => setOpen(false)}>
+            <button type="button" className="insights-btn-secondary" onClick={() => setOpen(false)}>
               Cancel
             </button>
             {suggestions.length > 0 && (
               <button
                 type="button"
-                className="pulse-btn-primary"
+                className="insights-btn-primary"
                 disabled={chosen.size === 0}
                 onClick={apply}
               >

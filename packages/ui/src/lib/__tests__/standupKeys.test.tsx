@@ -138,7 +138,7 @@ const rowOf = (id: number) => document.querySelector<HTMLElement>(`tbody tr[data
 const isCovered = (id: number) =>
   within(rowOf(id)).getByRole("button", { name: /as covered today/ }).getAttribute("aria-label")?.startsWith("Unmark") ?? false;
 const isViewing = (id: number) => rowOf(id).textContent?.includes("Viewing") ?? false;
-const toastText = () => document.querySelector(".pulse-toast")?.textContent ?? "";
+const toastText = () => document.querySelector(".insights-toast")?.textContent ?? "";
 const undoButton = () => screen.queryByRole("button", { name: "Undo" });
 
 async function coverThree() {
@@ -268,7 +268,7 @@ describe("v, V, R and u", () => {
     fireEvent.click(undo);
     expect(isCovered(ids[0])).toBe(true);
     expect(undoButton()).toBeNull();
-    expect(document.querySelector(".pulse-toast-region")).toHaveAttribute("role", "status");
+    expect(document.querySelector(".insights-toast-region")).toHaveAttribute("role", "status");
   });
 
   it("u works in the drawer and does not disturb yu or Ctrl-u", async () => {
@@ -323,7 +323,7 @@ describe("v, V, R and u", () => {
     press("v", {}, search());
     expect(isCovered(ids[0])).toBe(false);
     cleanup();
-    localStorage.setItem("pulse_keyboard_shortcuts", "off");
+    localStorage.setItem("insights_keyboard_shortcuts", "off");
     await renderApp();
     press("v");
     press("R", { shiftKey: true });

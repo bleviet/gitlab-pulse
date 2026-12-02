@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { DiscoveredProject, Profile, PulseHost } from "../lib/host";
+import type { DiscoveredProject, Profile, InsightsHost } from "../lib/host";
 import { clearGitLabCache } from "../lib/api";
 import type { GitLabAccount } from "../lib/types";
 
@@ -8,7 +8,7 @@ const DEFAULT_SYNC_INTERVAL_MINUTES = 5;
 const DEFAULT_GITLAB_URL = "https://gitlab.com";
 
 interface OnboardingModalProps {
-  host: PulseHost;
+  host: InsightsHost;
   /** Profile being edited; absent when adding a new one. */
   initial?: Profile;
   /** First run: there is nothing to go back to, so the dialog cannot be dismissed. */
@@ -237,7 +237,7 @@ export function OnboardingModal({
         )}
 
         {!editing && (
-          <div className="pulse-segmented" role="group" aria-label="Connection type">
+          <div className="insights-segmented" role="group" aria-label="Connection type">
             <button
               type="button"
               aria-pressed={kind === "local"}
@@ -275,7 +275,7 @@ export function OnboardingModal({
               type="url"
               className="settings-input"
               value={serverUrl}
-              placeholder="https://pulse.example.com"
+              placeholder="https://insights.example.com"
               onChange={(e) => setServerUrl(e.target.value)}
             />
           </div>
@@ -313,7 +313,7 @@ export function OnboardingModal({
                 />
                 <button
                   type="button"
-                  className="pulse-btn-secondary"
+                  className="insights-btn-secondary"
                   disabled={validating || token === "" || gitlabUrl.trim() === ""}
                   onClick={() => void validate()}
                 >
@@ -341,14 +341,14 @@ export function OnboardingModal({
                       <span className="settings-hint">A write token is saved.</span>
                       <button
                         type="button"
-                        className="pulse-btn-secondary"
+                        className="insights-btn-secondary"
                         onClick={() => setSavedWrite("replace")}
                       >
                         Replace
                       </button>
                       <button
                         type="button"
-                        className="pulse-btn-secondary"
+                        className="insights-btn-secondary"
                         onClick={() => setSavedWrite("remove")}
                       >
                         Remove
@@ -361,7 +361,7 @@ export function OnboardingModal({
                       </span>
                       <button
                         type="button"
-                        className="pulse-btn-secondary"
+                        className="insights-btn-secondary"
                         onClick={() => setSavedWrite("keep")}
                       >
                         Keep it
@@ -385,7 +385,7 @@ export function OnboardingModal({
                   />
                   <button
                     type="button"
-                    className="pulse-btn-secondary"
+                    className="insights-btn-secondary"
                     disabled={validatingWrite || writeToken === "" || gitlabUrl.trim() === ""}
                     onClick={() => void validateWrite()}
                   >
@@ -394,7 +394,7 @@ export function OnboardingModal({
                   {hasSavedWrite && (
                     <button
                       type="button"
-                      className="pulse-btn-secondary"
+                      className="insights-btn-secondary"
                       onClick={() => {
                         setSavedWrite("keep");
                         setWriteToken("");
@@ -444,7 +444,7 @@ export function OnboardingModal({
                 />
                 <button
                   type="button"
-                  className="pulse-btn-secondary"
+                  className="insights-btn-secondary"
                   disabled={user === null || searching}
                   onClick={() => void discover()}
                 >
@@ -498,7 +498,7 @@ export function OnboardingModal({
           {!required && onClose && (
             <button
               type="button"
-              className="pulse-btn-secondary"
+              className="insights-btn-secondary"
               disabled={saving}
               onClick={onClose}
             >
@@ -507,7 +507,7 @@ export function OnboardingModal({
           )}
           <button
             type="button"
-            className="pulse-btn-primary"
+            className="insights-btn-primary"
             disabled={!canSave}
             onClick={() => void save()}
           >

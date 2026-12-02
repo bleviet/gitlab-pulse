@@ -85,7 +85,7 @@ export function ProjectChecklist({
         />
         <button
           type="button"
-          className="pulse-btn-secondary settings-btn-small"
+          className="insights-btn-secondary settings-btn-small"
           disabled={!extraValid}
           onClick={addExtra}
         >

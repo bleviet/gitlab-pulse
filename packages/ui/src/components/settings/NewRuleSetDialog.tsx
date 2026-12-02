@@ -104,12 +104,12 @@ export function NewRuleSetDialog({
           </p>
         )}
         <div className="settings-modal-actions">
-          <button type="button" className="pulse-btn-secondary" disabled={busy} onClick={onClose}>
+          <button type="button" className="insights-btn-secondary" disabled={busy} onClick={onClose}>
             Cancel
           </button>
           <button
             type="button"
-            className="pulse-btn-primary"
+            className="insights-btn-primary"
             disabled={busy || team.trim() === "" || ids.length === 0}
             onClick={() => onCreate(team, ids)}
           >

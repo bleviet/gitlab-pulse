@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import type { SqlDriver } from "../src/adapters.js";
 import { SCHEMA_SQL, migrate } from "../src/db/schema.js";
-import { PulseStore, issueTextMatch } from "../src/db/store.js";
+import { InsightsStore, issueTextMatch } from "../src/db/store.js";
 import { NodeSqliteDriver } from "../src/drivers/nodeSqlite.js";
 import type { RawIssue } from "../src/types.js";
 
@@ -55,12 +55,12 @@ describe("issueTextMatch", () => {
 
 describe("issue text index", () => {
   let driver: NodeSqliteDriver;
-  let store: PulseStore;
+  let store: InsightsStore;
 
   beforeEach(async () => {
     driver = new NodeSqliteDriver(":memory:");
     await migrate(driver);
-    store = new PulseStore(driver);
+    store = new InsightsStore(driver);
   });
 
   it("finds substrings case-insensitively and highlights them with control characters", async () => {
@@ -145,7 +145,7 @@ describe("issue text index", () => {
   it("indexes existing issues once when the table is created on an existing database", async () => {
     const old = new NodeSqliteDriver(":memory:");
     await old.exec(SCHEMA_SQL);
-    const oldStore = new PulseStore(old);
+    const oldStore = new InsightsStore(old);
     await oldStore.upsertIssues([makeIssue(1, "legacy description"), makeIssue(2, null)]);
     expect(await oldStore.searchIssueText("legacy")).toEqual([]);
 
@@ -163,7 +163,7 @@ describe("an interrupted index build", () => {
   it("is redone by the next migrate, so later description updates work", async () => {
     const inner = new NodeSqliteDriver(":memory:");
     await inner.exec(SCHEMA_SQL);
-    const seeded = new PulseStore(inner);
+    const seeded = new InsightsStore(inner);
     await seeded.upsertIssues([makeIssue(1, "legacy description")]);
 
     let failures = 1;
@@ -212,7 +212,7 @@ describe("without FTS5", () => {
   it("migrates, stores issues and finds no text", async () => {
     const stub = withoutFts(new NodeSqliteDriver(":memory:"));
     await migrate(stub);
-    const store = new PulseStore(stub);
+    const store = new InsightsStore(stub);
     await store.upsertIssues([makeIssue(1, "timeout")]);
     await store.deleteIssues(1, [1]);
     await store.upsertIssues([makeIssue(2, "timeout")]);

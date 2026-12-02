@@ -13,11 +13,11 @@ the title.
 
 | Title in the palette | Command id | What it does |
 |---|---|---|
-| **Insights for GitLab: Open Dashboard** | `gitlabPulse.openDashboard` | Opens the dashboard in a tab. With no profile, it shows the **Connect Insights for GitLab** dialog. |
-| **Insights for GitLab: Sync Now** | `gitlabPulse.syncNow` | Syncs the active profile now. Shows a notification with the result. A Remote profile answers that its server does the syncing. |
-| **Insights for GitLab: Full Check** | `gitlabPulse.fullReconcile` | Syncs, and also runs a full check on every project: Insights compares every issue with GitLab, fetches issues that are missing or changed, and removes issues deleted in GitLab. |
-| **Insights for GitLab: Switch Profile** | `gitlabPulse.switchProfile` | Shows a list of profiles and an **Add connection…** entry. |
-| **Insights for GitLab: Configure Connection** | `gitlabPulse.configureConnection` | Opens the dashboard so you can add or edit a profile. It opens the same view as **Open Dashboard**. |
+| **Insights for GitLab: Open Dashboard** | `insightsForGitLab.openDashboard` | Opens the dashboard in a tab. With no profile, it shows the **Connect Insights for GitLab** dialog. |
+| **Insights for GitLab: Sync Now** | `insightsForGitLab.syncNow` | Syncs the active profile now. Shows a notification with the result. A Remote profile answers that its server does the syncing. |
+| **Insights for GitLab: Full Check** | `insightsForGitLab.fullReconcile` | Syncs, and also runs a full check on every project: Insights compares every issue with GitLab, fetches issues that are missing or changed, and removes issues deleted in GitLab. |
+| **Insights for GitLab: Switch Profile** | `insightsForGitLab.switchProfile` | Shows a list of profiles and an **Add connection…** entry. |
+| **Insights for GitLab: Configure Connection** | `insightsForGitLab.configureConnection` | Opens the dashboard so you can add or edit a profile. It opens the same view as **Open Dashboard**. |
 
 The extension also adds:
 
@@ -46,28 +46,28 @@ Run these from the repository root. They need Node.js 22 and `npm ci` first.
 | `npm run dev:ui` | Starts the web page dev server on port 5173, passing `/api` to port 8501. |
 | `npm run build:ui` | Builds the web page into `packages/ui/dist`. |
 | `npm run test:contract` | Builds core and the server, then runs the contract tests against the server and a mock GitLab. |
-| `npm run seed -- <flags>` | Creates synthetic issues in `pulse.db`. |
+| `npm run seed -- <flags>` | Creates synthetic issues in `insights.db`. |
 | `npm run data -- <flags>` | Manages synthetic data. Without flags it opens an interactive menu. |
-| `npm run export-demo -- <flags>` | Writes the static demo data file. Run `npm run build:demo -w @gitlab-pulse/ui` first. |
+| `npm run export-demo -- <flags>` | Writes the static demo data file. Run `npm run build:demo -w @insights-for-gitlab/ui` first. |
 
 ### Workspace scripts
 
 | Command | What it does |
 |---|---|
-| `npm run build -w @gitlab-pulse/vscode` | Builds the extension. |
-| `npm run package -w @gitlab-pulse/vscode` | Writes `apps/vscode/insights-for-gitlab-<version>.vsix`. |
-| `npm run test:integration -w @gitlab-pulse/vscode` | Runs the tests inside a real VS Code. |
-| `npm run build -w @gitlab-pulse/desktop` | Type-checks and builds the desktop web part. |
+| `npm run build -w @insights-for-gitlab/vscode` | Builds the extension. |
+| `npm run package -w @insights-for-gitlab/vscode` | Writes `apps/vscode/insights-for-gitlab-<version>.vsix`. |
+| `npm run test:integration -w @insights-for-gitlab/vscode` | Runs the tests inside a real VS Code. |
+| `npm run build -w @insights-for-gitlab/desktop` | Type-checks and builds the desktop web part. |
 | `cd apps/desktop && npm run tauri dev` | Runs the desktop app in development mode. |
 | `cd apps/desktop && npm run tauri build` | Builds installers for the current system. |
-| `npm run test:e2e -w @gitlab-pulse/desktop` | The desktop end-to-end test. The documented way to run it is `apps/desktop/e2e/run-in-docker.sh`. |
+| `npm run test:e2e -w @insights-for-gitlab/desktop` | The desktop end-to-end test. The documented way to run it is `apps/desktop/e2e/run-in-docker.sh`. |
 
 ## Server data tools
 
-These work on `<DATA_DIR>/pulse.db` (the folder `DATA_DIR`, default `data`).
+These work on `<DATA_DIR>/insights.db` (the folder `DATA_DIR`, default `data`).
 Run them from the repository root with Node.js 22. Each command builds core and
-the server first. The package also declares the binaries `pulse-seed`,
-`pulse-data` and `pulse-export-demo`.
+the server first. The package also declares the binaries `insights-seed`,
+`insights-data` and `insights-export-demo`.
 
 ```bash
 npm run seed -- --count 1000 --inject-errors --seed 42
@@ -88,7 +88,7 @@ npm run data -- --action seed --project-ids 7 --force
 | `--count <n>` | Number of issues. Default 1000. |
 | `--projects <ids>` | Comma-separated project IDs. Default `101,102,103`. |
 | `--inject-errors` | Adds quality problems on purpose. |
-| `--output <dir>` | The data folder that holds `pulse.db`. Default `DATA_DIR` or `data`. |
+| `--output <dir>` | The data folder that holds `insights.db`. Default `DATA_DIR` or `data`. |
 | `--seed <n>` | Random seed, for repeatable output. |
 | `--assignment-rate <r>` | Share of issues with an assignee, 0.0 to 1.0. Default 0.95. |
 | `--max-team-members <n>` | Most distinct assignees. Default 12. |
@@ -127,5 +127,5 @@ touch them without `--force`.
 
 | Command | What it does |
 |---|---|
-| `docker build -t gitlab-pulse:node .` | Builds the server image. |
+| `docker build -t insights-for-gitlab:node .` | Builds the server image. |
 | `docker compose up --build -d` | Builds and starts the server in the background. Needs `.env`. |

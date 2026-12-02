@@ -26,7 +26,7 @@ You need:
 ## 1. Download the installer
 
 Open the releases page of the repository
-(<https://github.com/bleviet/gitlab-pulse/releases>) and find
+(<https://github.com/bleviet/insights-for-gitlab/releases>) and find
 the latest release, for example `Insights for GitLab v2026.03`. Download the file for your system (or use the file you built yourself). In the file names below, `2026.3.0` is the version of release `v2026.03`; another release has a different version:
 
 | System | File |
@@ -124,4 +124,4 @@ to show tray icons.
   server](../how-to/connect-to-remote-server.md).
 - Where your data is stored: [Data locations](../reference/data-locations.md).
 - Customize your view, so it matches your labels: [Make Insights fit your
-  labels](4-make-pulse-fit-your-labels.md).
+  labels](4-make-insights-fit-your-labels.md).

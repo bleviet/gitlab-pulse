@@ -80,4 +80,4 @@ projects.
   own token. Use it only on a private, single-user server. On a shared dashboard everyone would write as that user.
 - Each person can connect their own token under **Connect GitLab account** in
   the drawer (scope `api`). Then comments and edits are made as that
-  person. See [Edit an issue from Insights](edit-an-issue-from-pulse.md).
+  person. See [Edit an issue from Insights](edit-an-issue-from-insights.md).

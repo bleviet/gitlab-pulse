@@ -1,4 +1,4 @@
-//! GitLab Pulse desktop shell. The engine runs in the WebView; this crate only
+//! Insights for GitLab desktop shell. The engine runs in the WebView; this crate only
 //! provides what a WebView cannot: SQLite with real transactions, confined rule
 //! files, the OS keychain, the tray, and the plugins (HTTP without CORS, dialog,
 //! window state, updater). Every command below is a thin wrapper over a module
@@ -229,7 +229,7 @@ pub(crate) fn show_main_window(app: &AppHandle) {
 /// Opens `url` in the system browser; a failure is logged, not shown (the WebView has nowhere to).
 fn open_in_browser(app: &AppHandle, url: &Url) {
     if let Err(e) = app.opener().open_url(url.as_str(), None::<&str>) {
-        eprintln!("[gitlab-pulse] cannot open {url}: {e}");
+        eprintln!("[insights-for-gitlab] cannot open {url}: {e}");
     }
 }
 

@@ -9,14 +9,14 @@ The repository has one TypeScript test suite per npm workspace, plus the HTTP co
 
 | Suite | Covers | Run from the repository root |
 |---|---|---|
-| `@gitlab-pulse/core` (`packages/core/tests/`) | Store, driver conformance, GitLab client and sync tiers (mocked GitLab), engine, rule engine, regex translation, dashboard payload, host handlers, golden fixtures | `npm test -w @gitlab-pulse/core` |
-| `@gitlab-pulse/ui` (`packages/ui/src/lib/__tests__/`) | Domain logic, URL contract, transports and bridge, host UI, service worker cache rules | `npm test -w @gitlab-pulse/ui` |
-| `@gitlab-pulse/server` (`apps/server/tests/`) | Every route through `app.request(...)` on an in-memory engine and mocked `fetch`, config, static serving, shutdown, data tools | `npm test -w @gitlab-pulse/server` |
-| `@gitlab-pulse/vscode` (`apps/vscode/tests/`) | Profiles, scheduler lock with simulated windows, RPC envelope, session, tree and status views against a hand-written `vscode` mock | `npm test -w @gitlab-pulse/vscode` |
-| `@gitlab-pulse/desktop` (`apps/desktop/tests/`) | `TauriSqlDriver` conformance against a `node:sqlite` stand-in for `invoke`, rule file store, profiles, host handlers, boot wiring, entry checks | `npm test -w @gitlab-pulse/desktop` |
+| `@insights-for-gitlab/core` (`packages/core/tests/`) | Store, driver conformance, GitLab client and sync tiers (mocked GitLab), engine, rule engine, regex translation, dashboard payload, host handlers, golden fixtures | `npm test -w @insights-for-gitlab/core` |
+| `@insights-for-gitlab/ui` (`packages/ui/src/lib/__tests__/`) | Domain logic, URL contract, transports and bridge, host UI, service worker cache rules | `npm test -w @insights-for-gitlab/ui` |
+| `@insights-for-gitlab/server` (`apps/server/tests/`) | Every route through `app.request(...)` on an in-memory engine and mocked `fetch`, config, static serving, shutdown, data tools | `npm test -w @insights-for-gitlab/server` |
+| `@insights-for-gitlab/vscode` (`apps/vscode/tests/`) | Profiles, scheduler lock with simulated windows, RPC envelope, session, tree and status views against a hand-written `vscode` mock | `npm test -w @insights-for-gitlab/vscode` |
+| `@insights-for-gitlab/desktop` (`apps/desktop/tests/`) | `TauriSqlDriver` conformance against a `node:sqlite` stand-in for `invoke`, rule file store, profiles, host handlers, boot wiring, entry checks | `npm test -w @insights-for-gitlab/desktop` |
 | HTTP contract (`packages/contract/`) | HTTP tests against the built server on a mock GitLab (status codes, shapes, errors, admin flow, rules, GitLab endpoints, configuration), a second-sync scenario, and transport conformance across HTTP, Local, and Remote. Needs a built server | `npm run test:contract` |
 | Rust (`apps/desktop/src-tauri/`) | Rust unit tests for the SQL, rules, secrets, and profile modules; compile and lint checks | Docker command in section 1.2 |
-| VS Code integration (`apps/vscode/test-integration/`) | The packaged `.vsix` in a real VS Code; needs a display | `npm run test:integration -w @gitlab-pulse/vscode` |
+| VS Code integration (`apps/vscode/test-integration/`) | The packaged `.vsix` in a real VS Code; needs a display | `npm run test:integration -w @insights-for-gitlab/vscode` |
 
 `npm test` at the root runs the `test` script of every workspace except the contract suite, which has no `test` script because it starts real server processes. `npm run test:contract` builds core and the server first. The contract suite skips itself with a visible message when the server is not built; a skipped suite is not a pass.
 
@@ -35,7 +35,7 @@ The golden fixtures were generated once from the Python implementation and are f
 Rust tests and the compile check run in a container, so the Rust toolchain and the WebKit headers are not needed locally. Build the desktop UI first (`dist/` and `src-tauri/resources/rules/` must exist):
 
 ```bash
-npm run build -w @gitlab-pulse/desktop
+npm run build -w @insights-for-gitlab/desktop
 docker run --rm -v "$PWD/apps/desktop:/w" -w /w/src-tauri rust:1-bookworm bash -c \
   "apt-get update && apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev \
    libayatana-appindicator3-dev librsvg2-dev libssl-dev libdbus-1-dev pkg-config \
@@ -67,7 +67,7 @@ Tests verify:
 Tests verify:
 
 - `/api/health`, `/api/dashboard`, and `/api/admin/*` endpoints and session auth
-- `PulseEngine` context collapsing, YAML palette resolution, and cache invalidation on rule and data changes
+- `InsightsEngine` context collapsing, YAML palette resolution, and cache invalidation on rule and data changes
 - issue hierarchy indentation, lane ordering, and priority ranking
 - unified fuzzy scope search (`proj v14`), `Ctrl/Cmd+K` fuzzy issue search, URL query serialization (`f_*` / `g_*` / `view`), workflow state closed buckets, and milestone rail status calculations
 
@@ -96,7 +96,7 @@ Tests verify:
 ```bash
 npm ci
 npm run build:ui
-npm run seed -- --count 1000 --inject-errors --seed 42   # writes data/pulse.db
+npm run seed -- --count 1000 --inject-errors --seed 42   # writes data/insights.db
 npm run start:server                                      # :8501
 ```
 
@@ -109,7 +109,7 @@ Set `GITLAB_URL`, `GITLAB_TOKEN`, and `PROJECT_IDS` in `.env`, run `npm run star
 ### 3.3 VS Code extension and desktop app
 
 ```bash
-npm run build -w @gitlab-pulse/vscode && npm run package -w @gitlab-pulse/vscode
+npm run build -w @insights-for-gitlab/vscode && npm run package -w @insights-for-gitlab/vscode
 code --install-extension apps/vscode/insights-for-gitlab-2026.1.0.vsix
 cd apps/desktop && npm run tauri dev      # needs Rust and the OS WebView libraries
 ```

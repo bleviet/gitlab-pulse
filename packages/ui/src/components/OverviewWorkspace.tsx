@@ -345,19 +345,19 @@ export function OverviewWorkspace({
 
   const panelEditClass = (id: RulePopoverId) =>
     editMode
-      ? `pulse-panel edit-target${activeRulePopover === id ? " edit-active" : ""}`
-      : "pulse-panel";
+      ? `insights-panel edit-target${activeRulePopover === id ? " edit-active" : ""}`
+      : "insights-panel";
 
   const renderChartCards = () => (
     <>
       <div className={panelEditClass("mix")} {...panelProps("mix", "Open mix")}>
-        <div className="pulse-panel-head">
-          <span className="pulse-panel-title">
+        <div className="insights-panel-head">
+          <span className="insights-panel-title">
             {badge("mix")}
             Open Mix
           </span>
-          <div className="pulse-panel-head-right">
-            {!editMode && <span className="pulse-panel-meta">Priority · Type</span>}
+          <div className="insights-panel-head-right">
+            {!editMode && <span className="insights-panel-meta">Priority · Type</span>}
             {renderEditButton("mix", "Edit priority and issue type rules", mixProblems)}
           </div>
         </div>
@@ -396,13 +396,13 @@ export function OverviewWorkspace({
       </div>
 
       <div className={panelEditClass("stages")} {...panelProps("workflow", "Workflow state")}>
-        <div className="pulse-panel-head">
-          <span className="pulse-panel-title">
+        <div className="insights-panel-head">
+          <span className="insights-panel-title">
             {badge("workflow")}
             Workflow State
           </span>
-          <div className="pulse-panel-head-right">
-            {!editMode && <span className="pulse-panel-meta">Open · Closed</span>}
+          <div className="insights-panel-head-right">
+            {!editMode && <span className="insights-panel-meta">Open · Closed</span>}
             {renderEditButton("stages", "Edit workflow stages", stagesProblems)}
           </div>
         </div>
@@ -421,9 +421,9 @@ export function OverviewWorkspace({
         />
       </div>
 
-      <div className="pulse-panel" {...panelProps("velocity", "Daily new versus closed")}>
-        <div className="pulse-panel-head">
-          <span className="pulse-panel-title">
+      <div className="insights-panel" {...panelProps("velocity", "Daily new versus closed")}>
+        <div className="insights-panel-head">
+          <span className="insights-panel-title">
             {badge("velocity")}
             Daily New vs. Closed
           </span>
@@ -471,13 +471,13 @@ export function OverviewWorkspace({
       </div>
 
       <div className={panelEditClass("quality")} {...panelProps("quality", "Issue quality signals")}>
-        <div className="pulse-panel-head">
-          <span className="pulse-panel-title">
+        <div className="insights-panel-head">
+          <span className="insights-panel-title">
             {badge("quality")}
             Issue Quality Signals
           </span>
-          <div className="pulse-panel-head-right">
-            {!editMode && <span className="pulse-panel-meta">Open Hints</span>}
+          <div className="insights-panel-head-right">
+            {!editMode && <span className="insights-panel-meta">Open Hints</span>}
             {renderEditButton("quality", "Edit quality check rules", qualityProblems)}
           </div>
         </div>
@@ -492,7 +492,7 @@ export function OverviewWorkspace({
 
       {hasUnscheduledPanel && (
         <div
-          className="pulse-panel"
+          className="insights-panel"
           ref={unscheduledPanelRef}
           onAnimationEnd={(e) => e.currentTarget.classList.remove("flash")}
           {...panelProps("unscheduled", "Unscheduled milestones")}
@@ -508,7 +508,7 @@ export function OverviewWorkspace({
       <div className="settings-visually-hidden" aria-live="polite" aria-atomic="true">
         {announcement}
       </div>
-      <div className="pulse-panel release-rail-panel" {...panelProps("releases", "Releases")}>
+      <div className="insights-panel release-rail-panel" {...panelProps("releases", "Releases")}>
         <ReleaseTimeline
           issues={timelineIssues}
           palette={palette}
@@ -529,7 +529,7 @@ export function OverviewWorkspace({
           <div
             id="unscheduled-popover"
             ref={popoverRef}
-            className="pulse-panel unscheduled-popover"
+            className="insights-panel unscheduled-popover"
             role="dialog"
             aria-label="Unscheduled milestones"
             tabIndex={-1}
@@ -537,7 +537,7 @@ export function OverviewWorkspace({
             {renderUnscheduledBody(
               <button
                 type="button"
-                className="pulse-icon-btn"
+                className="insights-icon-btn"
                 aria-label="Close"
                 onClick={() => {
                   setUnscheduledPopoverOpen(false);

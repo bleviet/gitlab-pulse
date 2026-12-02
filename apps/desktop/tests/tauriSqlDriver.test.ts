@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 function backend(): FakeRust {
-  const dir = tempDir("pulse-desktop-sql-");
+  const dir = tempDir("insights-desktop-sql-");
   dirs.push(dir);
   const fake = new FakeRust(dir.path);
   backends.push(fake);

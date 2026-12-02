@@ -129,7 +129,7 @@ export function TextView({
         <p className="settings-error-text" role="alert">
           {error}
         </p>
-        <button type="button" className="pulse-btn-secondary settings-btn-small" onClick={() => setAttempt((n) => n + 1)}>
+        <button type="button" className="insights-btn-secondary settings-btn-small" onClick={() => setAttempt((n) => n + 1)}>
           Try again
         </button>
       </div>
@@ -146,7 +146,7 @@ export function TextView({
         <div className="yaml-editor-actions">
           <button
             type="button"
-            className="pulse-btn-secondary settings-btn-small"
+            className="insights-btn-secondary settings-btn-small"
             onClick={() => void copy()}
           >
             {copyState === "copied" ? <Check size={12} /> : <Copy size={12} />}
@@ -155,7 +155,7 @@ export function TextView({
           {canEdit && yamlDirty && (
             <button
               type="button"
-              className="pulse-btn-secondary settings-btn-small"
+              className="insights-btn-secondary settings-btn-small"
               disabled={saving}
               onClick={() => {
                 setValue(data.text);
@@ -171,7 +171,7 @@ export function TextView({
           {canEdit && (
             <button
               type="button"
-              className="pulse-btn-primary settings-btn-small"
+              className="insights-btn-primary settings-btn-small"
               disabled={!yamlDirty || saving}
               onClick={() => void handleSave()}
             >
@@ -201,7 +201,7 @@ export function TextView({
             {conflict && (
               <button
                 type="button"
-                className="pulse-btn-secondary settings-btn-small"
+                className="insights-btn-secondary settings-btn-small"
                 onClick={onReloadLatest}
               >
                 Reload latest

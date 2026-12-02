@@ -6,7 +6,7 @@ import { TRANSPORT_METHOD_NAMES } from "../../src/host/types.js";
 
 type RemoteFetch = HttpFetcher;
 
-const SERVER = "https://pulse.example.com";
+const SERVER = "https://insights.example.com";
 
 const RULE = {
   project_ids: [],
@@ -52,7 +52,7 @@ function server(
 }
 
 describe("remote handlers: forwarding", () => {
-  it("implements every PulseTransport method", () => {
+  it("implements every InsightsTransport method", () => {
     const handlers = createRemoteHandlers({ baseUrl: SERVER, fetch: vi.fn(), token: null });
     expect(Object.keys(handlers).sort()).toEqual([...TRANSPORT_METHOD_NAMES].sort());
   });
@@ -391,16 +391,16 @@ describe("remote handlers: admin session cookie", () => {
     const s = server({ api_version: "1" }, (call) => {
       if (call.url.endsWith("/api/admin/login")) {
         return json({ authenticated: true }, 200, {
-          "Set-Cookie": "pulse_admin_session=tok123; HttpOnly; Path=/; SameSite=lax",
+          "Set-Cookie": "insights_admin_session=tok123; HttpOnly; Path=/; SameSite=lax",
         });
       }
       if (call.url.endsWith("/api/admin/logout")) {
         return json({ authenticated: false }, 200, {
           "Set-Cookie":
-            'pulse_admin_session=""; expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Path=/; SameSite=lax',
+            'insights_admin_session=""; expires=Thu, 01 Jan 1970 00:00:00 GMT; Max-Age=0; Path=/; SameSite=lax',
         });
       }
-      return json({ authenticated: call.headers.Cookie === "pulse_admin_session=tok123" });
+      return json({ authenticated: call.headers.Cookie === "insights_admin_session=tok123" });
     });
     const handlers = createRemoteHandlers({ baseUrl: SERVER, fetch: s.fetch, token: null });
 
@@ -418,8 +418,8 @@ describe("remote handlers: a host that hides Set-Cookie", () => {
   function loginServer(): (call: Call) => Response {
     return (call) =>
       call.url.endsWith("/api/admin/login")
-        ? json({ authenticated: true }, 200, { "Set-Cookie": "pulse_admin_session=tok123; Path=/" })
-        : json({ authenticated: call.headers.Cookie === "pulse_admin_session=tok123" });
+        ? json({ authenticated: true }, 200, { "Set-Cookie": "insights_admin_session=tok123; Path=/" })
+        : json({ authenticated: call.headers.Cookie === "insights_admin_session=tok123" });
   }
 
   /** Like the Tauri HTTP client: a cookie jar in the host, and a `Response` that does not expose the header. */

@@ -1,13 +1,13 @@
 import * as vscode from "vscode";
 
 import type { MockGitLab } from "../../../../packages/contract/src/mockGitLab";
-import type { PulseTestApi } from "../../src/extension";
+import type { InsightsTestApi } from "../../src/extension";
 
 export const EXTENSION_ID = "bahonavi.insights-for-gitlab";
 
 /** What the test groups share: the extension's test API and the editor's isolated directories. */
 export interface Context {
-  api: PulseTestApi;
+  api: InsightsTestApi;
   userDataDir: string;
   remoteUrl: string;
   /** The GitLab stand-in the Local group starts. */
@@ -38,5 +38,5 @@ export async function waitFor<T>(
 export function dashboardTab(): vscode.Tab | undefined {
   return vscode.window.tabGroups.all
     .flatMap((group) => group.tabs)
-    .find((tab) => tab.input instanceof vscode.TabInputWebview && tab.input.viewType.endsWith("gitlabPulse.dashboard"));
+    .find((tab) => tab.input instanceof vscode.TabInputWebview && tab.input.viewType.endsWith("insightsForGitLab.dashboard"));
 }

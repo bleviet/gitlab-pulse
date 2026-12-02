@@ -13,12 +13,12 @@ export function SetupBanner({ count, onSetup, onDismiss }: SetupBannerProps) {
       <span className="setup-banner-text">
         {count} of your labels {count === 1 ? "isn't" : "aren't"} used by any rule yet.
       </span>
-      <button type="button" className="pulse-btn-primary edit-bar-btn" onClick={onSetup}>
+      <button type="button" className="insights-btn-primary edit-bar-btn" onClick={onSetup}>
         Set up your view
       </button>
       <button
         type="button"
-        className="pulse-icon-btn rule-popover-close"
+        className="insights-icon-btn rule-popover-close"
         aria-label="Dismiss"
         onClick={onDismiss}
       >

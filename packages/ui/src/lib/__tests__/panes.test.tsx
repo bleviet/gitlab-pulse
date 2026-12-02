@@ -139,7 +139,7 @@ afterEach(() => {
 const drawerTitle = () => screen.queryByRole("heading", { level: 2 })?.textContent ?? null;
 const ctrl = (key: string, init: KeyboardEventInit = {}, target: Element = document.body) =>
   press(key, { ctrlKey: true, ...init }, target);
-const appPane = () => document.querySelector(".pulse-app")?.getAttribute("data-key-pane") ?? null;
+const appPane = () => document.querySelector(".insights-app")?.getAttribute("data-key-pane") ?? null;
 const sectionFocused = () =>
   document.activeElement?.closest("[data-drawer-section]")?.getAttribute("data-drawer-section") ?? null;
 const opened = async () => {
@@ -416,7 +416,7 @@ describe("panes: charts, list, drawer", () => {
     expect(appPane()).toBe("charts");
     cleanup();
 
-    localStorage.setItem("pulse_keyboard_shortcuts", "off");
+    localStorage.setItem("insights_keyboard_shortcuts", "off");
     await renderApp();
     press("j");
     expect(appPane()).toBeNull();
@@ -441,7 +441,7 @@ describe("panes: charts, list, drawer", () => {
     expect(drawerTitle()).toBe(`Issue ${ids[1]}`);
 
     fireEvent.mouseDown(document.querySelector(".issue-drawer-head") as Element);
-    fireEvent.mouseDown(document.querySelector('[data-panel="workflow"] .pulse-panel-title') as Element);
+    fireEvent.mouseDown(document.querySelector('[data-panel="workflow"] .insights-panel-title') as Element);
     expect(appPane()).toBe("list");
     expect(focusedPanel()).toBeNull();
   });

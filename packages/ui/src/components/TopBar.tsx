@@ -4,7 +4,7 @@ import { IS_DEMO } from "../lib/api";
 import { assetUrl } from "../lib/assetUrl";
 import { shouldWrapTopBar } from "../lib/topBarWrap";
 import { useHeightVar } from "../lib/useHeightVar";
-import type { PulseHost } from "../lib/host";
+import type { InsightsHost } from "../lib/host";
 import type { UiThemeId } from "../lib/uiThemes";
 import type { ProcessingError, SyncStatus, ThemeMode, ValueMode } from "../lib/types";
 import { ProfileSwitcher } from "./ProfileSwitcher";
@@ -27,7 +27,7 @@ interface TopBarProps {
   editMode: boolean;
   unlockPopoverOpen: boolean;
   scopeBar?: ReactNode;
-  host?: PulseHost | null;
+  host?: InsightsHost | null;
   syncStatus?: SyncStatus;
   processingErrors?: ProcessingError[];
   version?: string;
@@ -149,9 +149,9 @@ export function TopBar({
   }, [unlockPopoverOpen, onCloseUnlockPopover]);
 
   return (
-    <header ref={barRef} className={`pulse-topbar${wrapped ? " is-wrapped" : ""}`}>
-      <div ref={leftRef} className="pulse-topbar-left">
-        <div className="pulse-brand">
+    <header ref={barRef} className={`insights-topbar${wrapped ? " is-wrapped" : ""}`}>
+      <div ref={leftRef} className="insights-topbar-left">
+        <div className="insights-brand">
           <img
             src={assetUrl("static/logo.svg")}
             alt=""
@@ -159,20 +159,20 @@ export function TopBar({
             height={28}
             style={{ borderRadius: "7px", display: "block" }}
           />
-          <span className="pulse-brand-title">
-            Insights <span className="pulse-brand-accent">for GitLab</span>
+          <span className="insights-brand-title">
+            Insights <span className="insights-brand-accent">for GitLab</span>
           </span>
         </div>
         {host && <ProfileSwitcher host={host} onSwitched={() => onProfileSwitched?.()} />}
       </div>
 
-      {scopeBar && <div ref={centerRef} className="pulse-topbar-center">{scopeBar}</div>}
+      {scopeBar && <div ref={centerRef} className="insights-topbar-center">{scopeBar}</div>}
 
-      <div ref={rightRef} className="pulse-topbar-right">
+      <div ref={rightRef} className="insights-topbar-right">
         {IS_DEMO && (
           <a
-            className="pulse-icon-btn"
-            href="https://github.com/bleviet/gitlab-pulse#quick-start-synthetic-demo"
+            className="insights-icon-btn"
+            href="https://github.com/bleviet/insights-for-gitlab#quick-start-synthetic-demo"
             target="_blank"
             rel="noopener noreferrer"
             title="Run Insights for GitLab locally with synthetic data"
@@ -184,7 +184,7 @@ export function TopBar({
         {!IS_DEMO && (
           <button
             type="button"
-            className="pulse-icon-btn"
+            className="insights-icon-btn"
             onClick={onNewIssue}
             title="Create an issue in GitLab"
           >
@@ -207,7 +207,7 @@ export function TopBar({
 
         <button
           type="button"
-          className="pulse-icon-btn pulse-toggle-btn"
+          className="insights-icon-btn insights-toggle-btn"
           aria-pressed={chartsVisible}
           onClick={onToggleCharts}
           title={chartsVisible ? "Hide analytics charts" : "Show analytics charts"}
@@ -216,7 +216,7 @@ export function TopBar({
           <span>Charts</span>
         </button>
 
-        <div className="pulse-segmented" role="group" aria-label="Show numbers as">
+        <div className="insights-segmented" role="group" aria-label="Show numbers as">
           <button
             type="button"
             aria-pressed={valueMode === "count"}
@@ -249,7 +249,7 @@ export function TopBar({
           <div ref={unlockAnchorRef} className="topbar-unlock-anchor">
             <button
               type="button"
-              className={`pulse-icon-btn pulse-toggle-btn${editMode ? " edit-unlocked" : ""}`}
+              className={`insights-icon-btn insights-toggle-btn${editMode ? " edit-unlocked" : ""}`}
               aria-pressed={editMode}
               aria-expanded={unlockPopoverOpen ? true : undefined}
               aria-label={editMode ? "Lock rules" : "Unlock rules to edit"}
@@ -271,10 +271,10 @@ export function TopBar({
                 aria-label="Unlock rule editing"
               >
                 <div className="scope-popover-head">
-                  <span className="pulse-panel-title">Unlock Editing</span>
+                  <span className="insights-panel-title">Unlock Editing</span>
                   <button
                     type="button"
-                    className="pulse-icon-btn rule-popover-close"
+                    className="insights-icon-btn rule-popover-close"
                     aria-label="Close"
                     onClick={onCloseUnlockPopover}
                   >
@@ -293,7 +293,7 @@ export function TopBar({
         {!IS_DEMO && (
           <button
             type="button"
-            className="pulse-icon-btn"
+            className="insights-icon-btn"
             aria-label="Open admin operations"
             onClick={onOpenAdmin}
             title="Admin operations"

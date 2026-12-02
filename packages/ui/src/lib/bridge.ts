@@ -1,8 +1,8 @@
 import { getGitLabToken } from "./gitlabToken";
-import { ApiError, parseIssueConflict, type PulseHostEvent, type PulseTransport } from "./transport";
+import { ApiError, parseIssueConflict, type InsightsHostEvent, type InsightsTransport } from "./transport";
 
-export type { PulseHostEvent };
-import type { DiscoveredProject, PulseHost, Profile } from "./host";
+export type { InsightsHostEvent };
+import type { DiscoveredProject, InsightsHost, Profile } from "./host";
 import type {
   AdminJobResponse,
   AdminStatusResponse,
@@ -47,24 +47,24 @@ function expectedArg<T>(expected: T | undefined): Expected<T> | null {
   return expected === undefined ? null : { value: expected };
 }
 
-/** Webview to host request. `method` is a PulseTransport method or a `host.*` method. */
-export interface PulseRpcRequest {
-  kind: "pulse-rpc";
+/** Webview to host request. `method` is an InsightsTransport method or a `host.*` method. */
+export interface InsightsRpcRequest {
+  kind: "insights-rpc";
   id: number;
   method: string;
   params: unknown[];
 }
 
-export interface PulseRpcErrorBody {
+export interface InsightsRpcErrorBody {
   message: string;
   status: number;
   problems?: RuleProblem[];
   conflict?: IssueConflict;
 }
 
-export type PulseRpcResponse =
-  | { kind: "pulse-rpc-result"; id: number; ok: true; result: unknown }
-  | { kind: "pulse-rpc-result"; id: number; ok: false; error: PulseRpcErrorBody };
+export type InsightsRpcResponse =
+  | { kind: "insights-rpc-result"; id: number; ok: true; result: unknown }
+  | { kind: "insights-rpc-result"; id: number; ok: false; error: InsightsRpcErrorBody };
 
 /** Binary results (issue uploads) cross the bridge as base64. */
 export interface BinaryPayload {
@@ -73,12 +73,12 @@ export interface BinaryPayload {
 }
 
 /** Host to webview push message. */
-export interface PulseEventMessage {
-  kind: "pulse-event";
-  event: PulseHostEvent;
+export interface InsightsEventMessage {
+  kind: "insights-event";
+  event: InsightsHostEvent;
 }
 
-export type PulseBridgeMessage = PulseRpcRequest | PulseRpcResponse | PulseEventMessage;
+export type InsightsBridgeMessage = InsightsRpcRequest | InsightsRpcResponse | InsightsEventMessage;
 
 /** The calls that reach GitLab with the user's token. */
 type GitLabCalls =
@@ -122,7 +122,7 @@ type GitLabCalls =
  * falls back to the profile's token when it is empty), and uploads are
  * returned as BinaryPayload.
  */
-export type PulseTransportHandlers = Omit<PulseTransport, GitLabCalls | "subscribeHostEvents"> & {
+export type InsightsTransportHandlers = Omit<InsightsTransport, GitLabCalls | "subscribeHostEvents"> & {
   fetchGitLabUser(userToken?: string | null): Promise<GitLabAccount>;
   fetchIssueDetail(projectId: number, iid: number, userToken?: string | null): Promise<IssueDetail>;
   fetchIssueUpload(
@@ -295,7 +295,7 @@ export type PulseTransportHandlers = Omit<PulseTransport, GitLabCalls | "subscri
 };
 
 /** Host-side handlers for the `host.*` methods, without the prefix. */
-export interface PulseHostHandlers {
+export interface InsightsHostHandlers {
   listProfiles(): Promise<Profile[]>;
   saveProfile(profile: Profile, token?: string, writeToken?: string | null): Promise<void>;
   deleteProfile(id: string): Promise<void>;
@@ -316,21 +316,21 @@ type RpcHandlerMap = Record<string, (...params: never[]) => Promise<unknown>>;
  */
 export async function handleRpcRequest(
   handlers: RpcHandlerMap,
-  request: PulseRpcRequest,
-): Promise<PulseRpcResponse> {
+  request: InsightsRpcRequest,
+): Promise<InsightsRpcResponse> {
   try {
     if (!Object.hasOwn(handlers, request.method)) {
       throw new ApiError(`Unknown method ${request.method}`, 404);
     }
     const handler = handlers[request.method] as (...params: unknown[]) => Promise<unknown>;
     const result = await handler(...request.params);
-    return { kind: "pulse-rpc-result", id: request.id, ok: true, result };
+    return { kind: "insights-rpc-result", id: request.id, ok: true, result };
   } catch (err) {
-    const error: PulseRpcErrorBody =
+    const error: InsightsRpcErrorBody =
       err instanceof ApiError
         ? { message: err.message, status: err.status, problems: err.problems, conflict: err.conflict }
         : { message: err instanceof Error ? err.message : "Request failed", status: 500 };
-    return { kind: "pulse-rpc-result", id: request.id, ok: false, error };
+    return { kind: "insights-rpc-result", id: request.id, ok: false, error };
   }
 }
 
@@ -365,12 +365,12 @@ const DEFAULT_TIMEOUT_MS = 60_000;
 export class BridgeRpc {
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
-  private readonly listeners = new Set<(event: PulseHostEvent) => void>();
+  private readonly listeners = new Set<(event: InsightsHostEvent) => void>();
   private readonly timeoutMs: number;
   private readonly unsubscribe: () => void;
 
   constructor(
-    private readonly post: (message: PulseRpcRequest) => void,
+    private readonly post: (message: InsightsRpcRequest) => void,
     onMessage: (handler: (message: unknown) => void) => () => void,
     options: BridgeRpcOptions = {},
   ) {
@@ -412,7 +412,7 @@ export class BridgeRpc {
       }
       signal?.addEventListener("abort", onAbort, { once: true });
       try {
-        this.post({ kind: "pulse-rpc", id, method, params });
+        this.post({ kind: "insights-rpc", id, method, params });
       } catch (err) {
         settle();
         reject(err);
@@ -420,7 +420,7 @@ export class BridgeRpc {
     });
   }
 
-  subscribe(handler: (event: PulseHostEvent) => void): () => void {
+  subscribe(handler: (event: InsightsHostEvent) => void): () => void {
     this.listeners.add(handler);
     return () => this.listeners.delete(handler);
   }
@@ -436,18 +436,18 @@ export class BridgeRpc {
 
   private handle(message: unknown): void {
     if (!isRecord(message)) return;
-    if (message.kind === "pulse-event" && isRecord(message.event)) {
-      for (const listener of this.listeners) listener(message.event as PulseHostEvent);
+    if (message.kind === "insights-event" && isRecord(message.event)) {
+      for (const listener of this.listeners) listener(message.event as InsightsHostEvent);
       return;
     }
-    if (message.kind !== "pulse-rpc-result" || typeof message.id !== "number") return;
+    if (message.kind !== "insights-rpc-result" || typeof message.id !== "number") return;
     const entry = this.pending.get(message.id);
     if (!entry) return;
     if (message.ok === true) {
       entry.resolve(message.result);
       return;
     }
-    const error = isRecord(message.error) ? (message.error as unknown as PulseRpcErrorBody) : null;
+    const error = isRecord(message.error) ? (message.error as unknown as InsightsRpcErrorBody) : null;
     entry.reject(
       new ApiError(
         error?.message ?? "Request failed",
@@ -459,11 +459,11 @@ export class BridgeRpc {
   }
 }
 
-export class VsCodeBridgeTransport implements PulseTransport {
+export class VsCodeBridgeTransport implements InsightsTransport {
   readonly rpc: BridgeRpc;
 
   constructor(
-    post: (message: PulseRpcRequest) => void,
+    post: (message: InsightsRpcRequest) => void,
     onMessage: (handler: (message: unknown) => void) => () => void,
     options?: BridgeRpcOptions,
   ) {
@@ -474,7 +474,7 @@ export class VsCodeBridgeTransport implements PulseTransport {
     this.rpc.dispose();
   }
 
-  subscribeHostEvents(handler: (event: PulseHostEvent) => void): () => void {
+  subscribeHostEvents(handler: (event: InsightsHostEvent) => void): () => void {
     return this.rpc.subscribe(handler);
   }
 
@@ -810,11 +810,11 @@ export class VsCodeBridgeTransport implements PulseTransport {
   }
 }
 
-/** A PulseHost whose operations run in the extension host or desktop shell (`host.*` methods). */
+/** An InsightsHost whose operations run in the extension host or desktop shell (`host.*` methods). */
 export function createBridgeHost(
   rpc: BridgeRpc,
-  options: { kind: PulseHost["kind"]; createBranch?: boolean; saveTextFile?: boolean; openExternal?: boolean },
-): PulseHost {
+  options: { kind: InsightsHost["kind"]; createBranch?: boolean; saveTextFile?: boolean; openExternal?: boolean },
+): InsightsHost {
   return {
     kind: options.kind,
     listProfiles: () => rpc.call("host.listProfiles"),

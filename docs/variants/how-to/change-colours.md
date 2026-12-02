@@ -36,7 +36,7 @@ default rule set**.
 
 Click **Edit** in the top bar. A server and a Remote profile ask for the admin
 password. A Local profile in VS Code or the desktop app does not. See the
-[tutorial](../tutorials/4-make-pulse-fit-your-labels.md#2-unlock-editing).
+[tutorial](../tutorials/4-make-insights-fit-your-labels.md#2-unlock-editing).
 
 ## Change one colour from its row
 

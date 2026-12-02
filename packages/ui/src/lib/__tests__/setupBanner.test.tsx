@@ -175,7 +175,7 @@ describe("setup banner in the app", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Dismiss" }));
     expect(screen.queryByText(BANNER)).toBeNull();
     const key = setupDismissKey(rulesOf("r1").rule_sets);
-    expect(localStorage.getItem(`pulse_setup_banner_dismissed:${key}`)).toBe("1");
+    expect(localStorage.getItem(`insights_setup_banner_dismissed:${key}`)).toBe("1");
     unmount();
 
     render(<App />);

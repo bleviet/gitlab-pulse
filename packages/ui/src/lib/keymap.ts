@@ -389,7 +389,7 @@ export function cheatSheetRows(
   return [...rows.values()];
 }
 
-export const SHORTCUTS_STORAGE_KEY = "pulse_keyboard_shortcuts";
+export const SHORTCUTS_STORAGE_KEY = "insights_keyboard_shortcuts";
 
 /** The stored preference; on unless the user turned it off. */
 export function parseShortcutsPreference(raw: string | null): boolean {

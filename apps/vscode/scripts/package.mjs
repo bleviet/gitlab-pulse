@@ -1,7 +1,7 @@
 // Packages the built extension into apps/vscode/insights-for-gitlab-<version>.vsix.
 //
 // vsce requires `name` to be a plain extension id, but the workspace is named
-// `@gitlab-pulse/vscode`. So the files that go into the .vsix are staged in
+// `@insights-for-gitlab/vscode`. So the files that go into the .vsix are staged in
 // `stage/` with a generated manifest, and vsce runs there. The bundle has no
 // run-time dependencies, so the .vsix contains no node_modules.
 import { execFileSync } from "node:child_process";

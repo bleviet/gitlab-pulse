@@ -1,4 +1,4 @@
-# @gitlab-pulse/contract
+# @insights-for-gitlab/contract
 
 The HTTP contract suite for `apps/server`: one set of tests that pins status
 codes, response shapes, error envelopes and messages, and behavior of the public
@@ -16,12 +16,12 @@ npm ci
 npm run test:contract        # builds core and server, then runs vitest here
 ```
 
-To skip the build, run `npm run contract -w @gitlab-pulse/contract`. A single
+To skip the build, run `npm run contract -w @insights-for-gitlab/contract`. A single
 file works with `npx vitest run tests/contract.test.ts` from this directory.
 
 The server suites skip themselves with a visible message instead of failing when
 `apps/server/dist/index.js` does not exist (run
-`npm run build -w @gitlab-pulse/server`). A skipped suite is not a pass.
+`npm run build -w @insights-for-gitlab/server`). A skipped suite is not a pass.
 
 ## What runs
 
@@ -29,7 +29,7 @@ The server suites skip themselves with a visible message instead of failing when
 |---|---|
 | `tests/contract.test.ts` | One group per HTTP inventory row. Status codes, JSON shape (key sets and types), error envelopes and messages, admin cookie flow, rule create/update/text/import/preview/versions/delete with `409` on a stale revision, live GitLab endpoints with and without `X-GitLab-Token`, the tracked-project server-token fallback, confidential and internal-note filtering, upload content-type sniffing, SPA fallback versus `/api` 404, the configuration variables (`GITLAB_DEFAULT_USER_TOKEN`, `GITLAB_TOKEN`, `PROJECT_IDS`, `SYNC_INTERVAL_MINUTES`, `FULL_SYNC_INTERVAL_HOURS`, `ADMIN_PASSWORD`), `/api/sync/events`, and the issue editors (edit state, members, milestones, Markdown preview, assignee, milestone and description writes). |
 | `tests/secondSync.test.ts` | Changes issues in the mock GitLab and syncs again: the dashboard reflects the changes, the hierarchy survives the delta sync, and a sync without changes leaves the payload unchanged. |
-| `tests/transportConformance.test.ts` | Runs every `PulseTransport` method through `HttpTransport` against `apps/server`, through `VsCodeBridgeTransport` over an in-memory loopback to core's local handlers, and through the same bridge to core's remote handlers (forwarding to a second `apps/server`). Results and `ApiError` status, message, and problems must be equal. Core, server, and UI run from source. See "Transport conformance". |
+| `tests/transportConformance.test.ts` | Runs every `InsightsTransport` method through `HttpTransport` against `apps/server`, through `VsCodeBridgeTransport` over an in-memory loopback to core's local handlers, and through the same bridge to core's remote handlers (forwarding to a second `apps/server`). Results and `ApiError` status, message, and problems must be equal. Core, server, and UI run from source. See "Transport conformance". |
 | `tests/mockGitLab.test.ts` | Checks the mock's own GitLab semantics. |
 
 Each server keeps its files in a fresh temporary directory (`mkdtemp` under the
@@ -83,7 +83,7 @@ state and `generated_at`, sync times, and rule-history ids are equal without
 scrubbing; only the mock's URL and the data directory are replaced. A case lists
 the method, the inputs, the outcome it must have (a success or a status and
 message), and, where Local intentionally differs, what Local does instead
-(`local`, with a reason). The suite fails when a `PulseTransport` method has no
+(`local`, with a reason). The suite fails when a `InsightsTransport` method has no
 case, or has no success case or no error case (except the methods listed in
 `NO_ERROR_PATH`).
 

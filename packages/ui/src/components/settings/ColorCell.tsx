@@ -65,7 +65,7 @@ export function ColorCell({
         <span className="settings-hint">Automatic</span>
         <button
           type="button"
-          className="pulse-btn-secondary settings-btn-small"
+          className="insights-btn-secondary settings-btn-small"
           aria-label={`Choose a colour for ${name} in the ${themeLabel} theme`}
           disabled={start === null}
           onClick={() => start && onSet(start)}
@@ -126,7 +126,7 @@ export function ColorCell({
       </span>
       <button
         type="button"
-        className="pulse-icon-btn"
+        className="insights-icon-btn"
         aria-label={`Reset ${name} for the ${themeLabel} theme to the brand colour`}
         title="Reset to the brand colour"
         disabled={!canReset(colors, defaults, theme, colorKey)}

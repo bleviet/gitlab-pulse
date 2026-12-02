@@ -14,7 +14,7 @@ const lockFor = (owner: string): SchedulerLock =>
   new SchedulerLock(file, () => clock, owner);
 
 beforeEach(() => {
-  dir = tempDir("pulse-vscode-lock-");
+  dir = tempDir("insights-vscode-lock-");
   file = join(dir.path, "profiles", "p", "scheduler.lock");
   clock = 1_000_000;
 });

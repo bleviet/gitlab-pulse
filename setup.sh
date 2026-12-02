@@ -55,8 +55,8 @@ install_dependencies() {
 
     # [COMMAND] Build the UI and the server
     npm run build:ui
-    npm run build -w @gitlab-pulse/core
-    npm run build -w @gitlab-pulse/server
+    npm run build -w @insights-for-gitlab/core
+    npm run build -w @insights-for-gitlab/server
 
     log_success "Dependencies installed and the dashboard built successfully."
 }
@@ -79,7 +79,7 @@ setup_environment() {
 
 generate_test_data() {
     log_info "\n${CYAN}Generating synthetic data...${NC}"
-    # [COMMAND] Run the seeder (writes data/pulse.db)
+    # [COMMAND] Run the seeder (writes data/insights.db)
     npm run seed -- --count 1000 --inject-errors
     log_success "Synthetic data generated."
 }
@@ -87,8 +87,8 @@ generate_test_data() {
 setup_local_data() {
     log_step "Local Demo Setup"
 
-    if [ -f data/pulse.db ]; then
-        log_success "A local database (data/pulse.db) already exists."
+    if [ -f data/insights.db ]; then
+        log_success "A local database (data/insights.db) already exists."
         read -p "Would you like to reseed the synthetic projects? [y/N]: " regen_choice
 
         if [[ "$regen_choice" =~ ^[Yy]$ ]]; then

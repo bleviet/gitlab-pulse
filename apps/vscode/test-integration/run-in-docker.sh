@@ -12,15 +12,15 @@
 #
 # Environment:
 #   VSCODE_TEST_VERSION  VS Code version to download (default: the minimum in run.mjs)
-#   VSCODE_CACHE_VOLUME  docker volume that caches the download (default: gitlab-pulse-vscode-test)
+#   VSCODE_CACHE_VOLUME  docker volume that caches the download (default: insights-for-gitlab-vscode-test)
 #   SKIP_PREPARE         set to 1 to reuse the artifacts of an earlier run
-#   PULSE_IT_SCREENSHOT_DIR  host directory to write dashboard screenshots to (default: none)
+#   INSIGHTS_IT_SCREENSHOT_DIR  host directory to write dashboard screenshots to (default: none)
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/../../.." && pwd)"
-image="gitlab-pulse-vscode-it"
-volume="${VSCODE_CACHE_VOLUME:-gitlab-pulse-vscode-test}"
+image="insights-for-gitlab-vscode-it"
+volume="${VSCODE_CACHE_VOLUME:-insights-for-gitlab-vscode-test}"
 
 docker build --quiet --tag "$image" "$here" >/dev/null
 
@@ -40,15 +40,15 @@ if [[ -n "${VSCODE_TEST_VERSION:-}" ]]; then
 fi
 
 run_extra=()
-if [[ -n "${PULSE_IT_SCREENSHOT_DIR:-}" ]]; then
-  mkdir -p "$PULSE_IT_SCREENSHOT_DIR"
-  run_extra+=(--volume "$(cd "$PULSE_IT_SCREENSHOT_DIR" && pwd):/shots" --env PULSE_IT_SCREENSHOT_DIR=/shots)
+if [[ -n "${INSIGHTS_IT_SCREENSHOT_DIR:-}" ]]; then
+  mkdir -p "$INSIGHTS_IT_SCREENSHOT_DIR"
+  run_extra+=(--volume "$(cd "$INSIGHTS_IT_SCREENSHOT_DIR" && pwd):/shots" --env INSIGHTS_IT_SCREENSHOT_DIR=/shots)
 fi
 
 if [[ "${SKIP_PREPARE:-0}" != "1" ]]; then
   docker run "${common[@]}" --volume "$repo:/repo" "$image" \
-    npm run build:integration -w @gitlab-pulse/vscode
+    npm run build:integration -w @insights-for-gitlab/vscode
 fi
 
 docker run "${common[@]}" "${run_extra[@]}" --volume "$repo:/repo:ro" --tmpfs /tmp:exec,mode=1777 --shm-size 1g "$image" \
-  xvfb-run -a -s "-screen 0 ${PULSE_IT_SCREEN:-1100x720x24}" npm run test:integration -w @gitlab-pulse/vscode -- --no-prepare
+  xvfb-run -a -s "-screen 0 ${INSIGHTS_IT_SCREEN:-1100x720x24}" npm run test:integration -w @insights-for-gitlab/vscode -- --no-prepare

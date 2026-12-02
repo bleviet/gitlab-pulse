@@ -5,9 +5,9 @@
     "types": ["node"],
     "baseUrl": ".",
     "paths": {
-      "@gitlab-pulse/core": ["../../packages/core/src/index.ts"],
-      "@gitlab-pulse/core/drivers/node-sqlite": ["../../packages/core/src/drivers/nodeSqlite.ts"],
-      "@gitlab-pulse/core/fs/node": ["../../packages/core/src/fs/nodeRuleFileStore.ts"]
+      "@insights-for-gitlab/core": ["../../packages/core/src/index.ts"],
+      "@insights-for-gitlab/core/drivers/node-sqlite": ["../../packages/core/src/drivers/nodeSqlite.ts"],
+      "@insights-for-gitlab/core/fs/node": ["../../packages/core/src/fs/nodeRuleFileStore.ts"]
     }
   },
   "include": ["src", "tests", "vitest.config.ts"]

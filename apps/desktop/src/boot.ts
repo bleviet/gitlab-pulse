@@ -4,12 +4,12 @@
  * stand-ins; `tauriEnv.ts` supplies the real ones.
  *
  * The shape mirrors the VS Code host: a `ProfileStore`, a `SessionManager`
- * that opens the active profile's session (a `PulseEngine` for a Local profile,
+ * that opens the active profile's session (a `InsightsEngine` for a Local profile,
  * `createRemoteHandlers` for a Remote one), and an RPC dispatcher that answers
  * the UI's `VsCodeBridgeTransport` over an in-memory `Loopback`.
  */
 
-import type { HttpFetcher } from "@gitlab-pulse/core";
+import type { HttpFetcher } from "@insights-for-gitlab/core";
 
 import { createHostHandlers } from "./hostHandlers";
 import { call } from "./invoke";
@@ -24,14 +24,14 @@ import { failingHandlers } from "./session";
 import type { Session, SyncEvent } from "./session";
 import { SessionManager } from "./sessionManager";
 import { ApiError, createBridgeHost, handleRpcRequest } from "./shared";
-import type { PulseHost, PulseRpcRequest, PulseRpcResponse, VsCodeBridgeTransport } from "./shared";
+import type { InsightsHost, InsightsRpcRequest, InsightsRpcResponse, VsCodeBridgeTransport } from "./shared";
 import { TauriRuleFileStore, TauriTemplateRuleFileStore } from "./tauriRuleFileStore";
 import { TauriSecretStore } from "./tauriSecretStore";
 import { TauriSqlDriver } from "./tauriSqlDriver";
 import { formatTrayStatus } from "./trayStatus";
 import type { TrayState } from "./trayStatus";
 
-/** The `host.*` methods (`PulseHostHandlers`), so a failed start answers them with the failure too. */
+/** The `host.*` methods (`InsightsHostHandlers`), so a failed start answers them with the failure too. */
 const HOST_METHOD_NAMES = [
   "listProfiles",
   "saveProfile",
@@ -73,7 +73,7 @@ export interface DesktopEnv {
 
 export interface Desktop {
   transport: VsCodeBridgeTransport;
-  host: PulseHost;
+  host: InsightsHost;
   /** The active profile's session, or null when none is open. */
   currentSession(): Session | null;
   /**
@@ -168,7 +168,7 @@ export function createDesktop(env: DesktopEnv): Desktop {
     env.log(`Start failed: ${error instanceof Error ? error.message : String(error)}`);
   });
 
-  async function dispatch(request: PulseRpcRequest): Promise<PulseRpcResponse> {
+  async function dispatch(request: InsightsRpcRequest): Promise<InsightsRpcResponse> {
     await ready;
     if (runtime === null) {
       const message = startFailure instanceof Error ? startFailure.message : "The app could not start.";

@@ -14,7 +14,7 @@ import { UnavailableSession, failingHandlers } from "./session";
 import type { Session, SyncEvent } from "./session";
 import { SessionManager } from "./sessionManager";
 import { handleRpcRequest } from "./shared";
-import type { PulseHostHandlers, PulseRpcRequest, PulseRpcResponse } from "./shared";
+import type { InsightsHostHandlers, InsightsRpcRequest, InsightsRpcResponse } from "./shared";
 import { StatusBarController } from "./statusBar";
 import type { StatusState } from "./statusText";
 import { DashboardPanel } from "./webview";
@@ -28,17 +28,17 @@ let manager: SessionManager | undefined;
  * only when the editor runs the extension under test (`ExtensionMode.Test`); in
  * normal use the extension exports nothing.
  */
-export interface PulseTestApi {
-  host: PulseHostHandlers;
+export interface InsightsTestApi {
+  host: InsightsHostHandlers;
   sessions: SessionManager;
   store: ProfileStore;
   tree: IssuesTreeProvider;
   /** Every RPC the webview sent and the response the extension host returned. */
-  rpcLog: { request: PulseRpcRequest; response: PulseRpcResponse }[];
+  rpcLog: { request: InsightsRpcRequest; response: InsightsRpcResponse }[];
   statusText(): string;
 }
 
-export function activate(context: vscode.ExtensionContext): PulseTestApi | undefined {
+export function activate(context: vscode.ExtensionContext): InsightsTestApi | undefined {
   const output = vscode.window.createOutputChannel("Insights for GitLab");
   const log = (message: string): void => output.appendLine(message);
   const fetcher = (url: string, init?: RequestInit): Promise<Response> => fetch(url, init);
@@ -76,9 +76,9 @@ export function activate(context: vscode.ExtensionContext): PulseTestApi | undef
   });
   const hostMap = withApiErrors(hostHandlers);
 
-  const rpcLog: PulseTestApi["rpcLog"] = [];
+  const rpcLog: InsightsTestApi["rpcLog"] = [];
   const testing = context.extensionMode === vscode.ExtensionMode.Test;
-  const dispatch = async (request: PulseRpcRequest): Promise<PulseRpcResponse> => {
+  const dispatch = async (request: InsightsRpcRequest): Promise<InsightsRpcResponse> => {
     const handlers: HandlerMap = {
       ...bridgeHandlers(sessions.current?.handlers ?? failingHandlers(NO_PROFILE_MESSAGE, 409)),
     };
@@ -89,7 +89,7 @@ export function activate(context: vscode.ExtensionContext): PulseTestApi | undef
   };
 
   const panel = new DashboardPanel(context.extensionUri, dispatch);
-  const status = new StatusBarController("gitlabPulse.openDashboard");
+  const status = new StatusBarController("insightsForGitLab.openDashboard");
   const tree = new IssuesTreeProvider();
   let lastSyncAt: string | null = null;
 
@@ -180,15 +180,15 @@ export function activate(context: vscode.ExtensionContext): PulseTestApi | undef
     panel,
     mcp,
     vscode.lm.registerMcpServerDefinitionProvider(MCP_PROVIDER_ID, mcp),
-    vscode.window.createTreeView("gitlabPulse.issuesView", { treeDataProvider: tree }),
-    vscode.commands.registerCommand("gitlabPulse.openDashboard", () => panel.show()),
-    vscode.commands.registerCommand("gitlabPulse.configureConnection", () => panel.show()),
+    vscode.window.createTreeView("insightsForGitLab.issuesView", { treeDataProvider: tree }),
+    vscode.commands.registerCommand("insightsForGitLab.openDashboard", () => panel.show()),
+    vscode.commands.registerCommand("insightsForGitLab.configureConnection", () => panel.show()),
     vscode.commands.registerCommand(OPEN_ISSUE_COMMAND, (issueId: number) =>
       panel.show(`?issue=${issueId}`),
     ),
-    vscode.commands.registerCommand("gitlabPulse.syncNow", () => runSync(false)),
-    vscode.commands.registerCommand("gitlabPulse.fullReconcile", () => runSync(true)),
-    vscode.commands.registerCommand("gitlabPulse.switchProfile", switchProfile),
+    vscode.commands.registerCommand("insightsForGitLab.syncNow", () => runSync(false)),
+    vscode.commands.registerCommand("insightsForGitLab.fullReconcile", () => runSync(true)),
+    vscode.commands.registerCommand("insightsForGitLab.switchProfile", switchProfile),
     vscode.window.onDidChangeWindowState((state) => {
       if (state.focused) sessions.current?.onWindowFocus();
     }),

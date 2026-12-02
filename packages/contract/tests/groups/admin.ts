@@ -44,8 +44,8 @@ export function adminAuth(ctx: () => Ctx): void {
       const reply = await client.login(ADMIN_PASSWORD);
       expectReply(reply, 200, adminStatus);
       expect(reply.json).toEqual({ authenticated: true });
-      const cookie = reply.headers.getSetCookie().find((line) => line.startsWith("pulse_admin_session="));
-      expect(cookie, "Set-Cookie: pulse_admin_session").toBeDefined();
+      const cookie = reply.headers.getSetCookie().find((line) => line.startsWith("insights_admin_session="));
+      expect(cookie, "Set-Cookie: insights_admin_session").toBeDefined();
       expect(cookie).toMatch(/;\s*HttpOnly/i);
       expect(cookie).toMatch(/;\s*Path=\//i);
       expect(cookie).toMatch(/;\s*SameSite=lax/i);
@@ -67,7 +67,7 @@ export function adminAuth(ctx: () => Ctx): void {
 
     it("ignores a forged session cookie", async () => {
       const client = fresh();
-      const headers = { Cookie: "pulse_admin_session=forged-session-token" };
+      const headers = { Cookie: "insights_admin_session=forged-session-token" };
       expect((await client.get("/api/admin/status", { headers })).json).toEqual({ authenticated: false });
       expectDetail(await client.post("/api/admin/clear-cache", undefined, { headers }), 401, ADMIN_REQUIRED);
     });
@@ -79,7 +79,7 @@ export function adminAuth(ctx: () => Ctx): void {
       const reply = await client.post("/api/admin/logout");
       expectReply(reply, 200, adminStatus);
       expect(reply.json).toEqual({ authenticated: false });
-      const cleared = reply.headers.getSetCookie().find((line) => line.startsWith("pulse_admin_session="));
+      const cleared = reply.headers.getSetCookie().find((line) => line.startsWith("insights_admin_session="));
       expect(cleared, "logout sets an expiring cookie").toBeDefined();
       expect(cleared).toMatch(/Max-Age=0|expires=/i);
       expect(client.cookieNames).toEqual([]);

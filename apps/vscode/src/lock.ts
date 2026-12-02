@@ -1,7 +1,7 @@
 /**
  * Single-writer ownership of a profile's auto-sync scheduler across VS Code
  * windows. Every window has its own extension host, so each would otherwise
- * poll GitLab and write the same `pulse.db`. The lock file holds the owner id
+ * poll GitLab and write the same `insights.db`. The lock file holds the owner id
  * and a heartbeat time; a lock without a heartbeat for `staleMs` is taken over.
  *
  * Takeover is not an atomic compare-and-swap: two windows that find a stale

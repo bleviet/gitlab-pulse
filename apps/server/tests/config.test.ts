@@ -13,9 +13,9 @@ describe("loadConfig", () => {
     expect(load({ SEED_LOCAL_DATA: "true" }).seedLocalData).toBe(true);
   });
 
-  it("reads PULSE_MCP_ALLOWED_ORIGINS as a trimmed list without trailing slashes", () => {
+  it("reads INSIGHTS_MCP_ALLOWED_ORIGINS as a trimmed list without trailing slashes", () => {
     expect(load({}).mcpAllowedOrigins).toEqual([]);
-    expect(load({ PULSE_MCP_ALLOWED_ORIGINS: " https://a.example/, ,https://b.example:8443 " }).mcpAllowedOrigins).toEqual([
+    expect(load({ INSIGHTS_MCP_ALLOWED_ORIGINS: " https://a.example/, ,https://b.example:8443 " }).mcpAllowedOrigins).toEqual([
       "https://a.example",
       "https://b.example:8443",
     ]);
@@ -34,7 +34,7 @@ describe("loadConfig", () => {
       syncIntervalMinutes: null,
       fullSyncIntervalHours: 24,
     });
-    expect(config.dbPath).toMatch(/data[\\/]pulse\.db$/);
+    expect(config.dbPath).toMatch(/data[\\/]insights\.db$/);
     expect(config.rulesDir).toMatch(/data[\\/]rules$/);
     expect(config.rulesTemplateDir).toMatch(/packages[\\/]core[\\/]templates[\\/]rules$/);
     expect(config.uiDist).toMatch(/packages[\\/]ui[\\/]dist$/);
@@ -51,9 +51,9 @@ describe("loadConfig", () => {
       PORT: "9000",
       SYNC_INTERVAL_MINUTES: "5",
       FULL_SYNC_INTERVAL_HOURS: "12.5",
-      DATA_DIR: "/srv/pulse",
-      PULSE_RULES_TEMPLATE: "/srv/template",
-      PULSE_UI_DIST: "/srv/ui",
+      DATA_DIR: "/srv/insights",
+      INSIGHTS_RULES_TEMPLATE: "/srv/template",
+      INSIGHTS_UI_DIST: "/srv/ui",
     });
     expect(config).toMatchObject({
       gitlabUrl: "https://git.example.com",
@@ -65,9 +65,9 @@ describe("loadConfig", () => {
       port: 9000,
       syncIntervalMinutes: 5,
       fullSyncIntervalHours: 12.5,
-      dataDir: resolve("/srv/pulse"),
-      dbPath: join(resolve("/srv/pulse"), "pulse.db"),
-      rulesDir: join(resolve("/srv/pulse"), "rules"),
+      dataDir: resolve("/srv/insights"),
+      dbPath: join(resolve("/srv/insights"), "insights.db"),
+      rulesDir: join(resolve("/srv/insights"), "rules"),
       rulesTemplateDir: resolve("/srv/template"),
       uiDist: resolve("/srv/ui"),
     });
@@ -121,7 +121,7 @@ describe("team deployment guard", () => {
   it("allows loopback with the default, and other hosts with a real password or the opt-out", () => {
     expect(() => load({ HOST: "127.0.0.1" })).not.toThrow();
     expect(() => load({ HOST: "0.0.0.0", ADMIN_PASSWORD: "real" })).not.toThrow();
-    expect(() => load({ HOST: "0.0.0.0", PULSE_ALLOW_DEFAULT_ADMIN_PASSWORD: "1" })).not.toThrow();
-    expect(() => load({ HOST: "0.0.0.0", PULSE_ALLOW_DEFAULT_ADMIN_PASSWORD: "true" })).toThrow(ConfigError);
+    expect(() => load({ HOST: "0.0.0.0", INSIGHTS_ALLOW_DEFAULT_ADMIN_PASSWORD: "1" })).not.toThrow();
+    expect(() => load({ HOST: "0.0.0.0", INSIGHTS_ALLOW_DEFAULT_ADMIN_PASSWORD: "true" })).toThrow(ConfigError);
   });
 });

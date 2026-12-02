@@ -43,7 +43,7 @@ function computePosition(
   }
 
   const triggerRect = anchor.getBoundingClientRect();
-  const panelEl = anchor.closest<HTMLElement>(".pulse-panel");
+  const panelEl = anchor.closest<HTMLElement>(".insights-panel");
   const panelRect = panelEl?.getBoundingClientRect() ?? triggerRect;
 
   if (placement === "right") {
@@ -139,12 +139,12 @@ export function RulePopover({
     >
       <div className="rule-popover-head">
         <div className="rule-popover-head-left">
-          <span className="pulse-panel-title">{title}</span>
+          <span className="insights-panel-title">{title}</span>
           {headerExtra}
         </div>
         <button
           type="button"
-          className="pulse-icon-btn rule-popover-close"
+          className="insights-icon-btn rule-popover-close"
           aria-label={`Close ${title}`}
           onClick={() => {
             onClose();

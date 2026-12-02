@@ -47,7 +47,7 @@ How to dispatch a role depends on the tool:
    - Exact verification commands: `npm run typecheck`, the targeted
      `npm test -w <workspace>` (add `-- <file>` for one test file), `npm run test:contract` when
      an API response changes, and for frontend changes
-     `npm run typecheck -w @gitlab-pulse/ui && npm test -w @gitlab-pulse/ui && npm run build:ui`.
+     `npm run typecheck -w @insights-for-gitlab/ui && npm test -w @insights-for-gitlab/ui && npm run build:ui`.
      For dashboard changes, add a visual check against seeded data
      (`npm run seed`, then `npm run start:server`) in light and dark mode.
    - Minimal surface area: no speculative abstractions.

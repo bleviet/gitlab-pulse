@@ -161,7 +161,7 @@ describe("panel numbers", () => {
   });
 
   it("does nothing and shows no badges while the shortcuts are off", async () => {
-    localStorage.setItem("pulse_keyboard_shortcuts", "off");
+    localStorage.setItem("insights_keyboard_shortcuts", "off");
     await renderApp();
     expect(badges()).toEqual([]);
     press("2");

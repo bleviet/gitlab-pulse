@@ -30,7 +30,7 @@ const opened: Session[] = [];
 beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
-  dir = tempDir("pulse-vscode-session-");
+  dir = tempDir("insights-vscode-session-");
   gitlab = new MockGitLab();
   gitlab.addProject(1, [1, 2].map((iid) => restIssue(1, iid, `2025-01-01T10:0${iid}:00.000Z`)));
 });
@@ -88,7 +88,7 @@ async function until(check: () => Promise<boolean> | boolean): Promise<void> {
 
 describe("openNodeSqlite", () => {
   it("opens the profile database in WAL mode with a busy timeout", async () => {
-    const driver = await openNodeSqlite(join(dir.path, "profiles", "p", "pulse.db"));
+    const driver = await openNodeSqlite(join(dir.path, "profiles", "p", "insights.db"));
     try {
       expect(await driver.query("PRAGMA journal_mode")).toEqual([{ journal_mode: "wal" }]);
       expect(await driver.query("PRAGMA busy_timeout")).toEqual([{ timeout: 5000 }]);

@@ -1,4 +1,4 @@
-import type { PulseStore } from "../db/store.js";
+import type { InsightsStore } from "../db/store.js";
 import type { RawIssue } from "../types.js";
 import type { GitLabClient } from "./client.js";
 import { GitLabApiError, PREFLIGHT_CHUNK_SIZE } from "./client.js";
@@ -46,7 +46,7 @@ export interface ReconcileResult {
 
 export interface SmartSyncEngineOptions {
   client: GitLabClient;
-  store: PulseStore;
+  store: InsightsStore;
   now?: () => Date;
   /** Maximum projects processed in parallel. Default 3. */
   concurrency?: number;
@@ -80,14 +80,14 @@ async function mapLimit<T, R>(
 }
 
 /**
- * Tiered sync of GitLab projects into a `PulseStore`: Tier 0 pre-flight,
+ * Tiered sync of GitLab projects into a `InsightsStore`: Tier 0 pre-flight,
  * Tier 1 delta per page with persisted cursors, Tier 2 repair sweep.
  * Callers compose `syncDelta(await preflightCheck(projects))`; `syncDelta`
  * syncs exactly the projects it is given.
  */
 export class SmartSyncEngine {
   private readonly client: GitLabClient;
-  private readonly store: PulseStore;
+  private readonly store: InsightsStore;
   private readonly now: () => Date;
   private readonly concurrency: number;
 

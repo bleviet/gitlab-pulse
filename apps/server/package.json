@@ -1,13 +1,13 @@
 {
-  "name": "@gitlab-pulse/server",
+  "name": "@insights-for-gitlab/server",
   "version": "2026.4.0",
   "private": true,
   "type": "module",
   "main": "dist/index.js",
   "bin": {
-    "pulse-data": "dist/tools/data.js",
-    "pulse-seed": "dist/tools/seed.js",
-    "pulse-export-demo": "dist/tools/exportDemo.js"
+    "insights-data": "dist/tools/data.js",
+    "insights-seed": "dist/tools/seed.js",
+    "insights-export-demo": "dist/tools/exportDemo.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -27,7 +27,7 @@
     "vitest": "^3.1.3"
   },
   "dependencies": {
-    "@gitlab-pulse/core": "^2026.4.0",
+    "@insights-for-gitlab/core": "^2026.4.0",
     "@hono/node-server": "^2.1.11",
     "hono": "^4.13.23"
   }

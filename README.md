@@ -1,6 +1,6 @@
 # Insights for GitLab
 
-The project was called GitLab Pulse. The repository, the package names and the other technical identifiers keep the `gitlab-pulse` name.
+The project was called GitLab Pulse; the repository moved from bleviet/gitlab-pulse.
 
 Insights for GitLab is a local-first analytics application for GitLab issue data. It syncs issues from the GitLab API into a local SQLite database, applies custom workflow mapping rules, and serves a React/TypeScript dashboard from a Node server. It is designed to run on a local PC or internal server, allowing teams to inspect issue flow through their web browser.
 
@@ -9,15 +9,15 @@ Insights for GitLab is a local-first analytics application for GitLab issue data
 - **Analytics Dashboards**: Visualizes workflow state, issue velocity, priority/type mix, unscheduled milestones, and quality hints.
 - **Interactive Data Filtering**: Charts support drill-down filtering to inspect the underlying issue data in a table or Kanban board.
 - **Search and Filters**: Typo-tolerant issue search, exact label terms (`~bug`, `sprint::XYZ`), assignee and label filters suggested while you type, opt-in matches in issue descriptions, and an Open / Closed / All switch. See [Find issues with search and filters](docs/variants/how-to/find-issues.md).
-- **Work on Issues in GitLab**: Open an issue in a side drawer with its live GitLab details, comment, edit the title, labels, assignees, milestone, due date, weight, state, description, child and linked items, and create new issues with **New issue**. Writes use your own GitLab token. See [Edit an issue from Insights](docs/variants/how-to/edit-an-issue-from-pulse.md).
+- **Work on Issues in GitLab**: Open an issue in a side drawer with its live GitLab details, comment, edit the title, labels, assignees, milestone, due date, weight, state, description, child and linked items, and create new issues with **New issue**. Writes use your own GitLab token. See [Edit an issue from Insights](docs/variants/how-to/edit-an-issue-from-insights.md).
 - **Keyboard Navigation**: Vim-style keys for the list, the chart panels and the issue drawer, with `Ctrl+h` / `Ctrl+l` to move between them. See [Work from the keyboard](docs/variants/how-to/work-from-the-keyboard.md).
 - **Standup Walk-Through**: Issues you open are marked as covered for the day, with a Remaining / Covered filter and a reset with undo. See [Walk through issues in a standup](docs/variants/how-to/run-a-standup.md).
 - **In-Dashboard Rule Editing**: Unlock edit mode directly on the dashboard to map labels to workflow stages, issue types, impact levels, priorities, contexts, and quality checks—or edit YAML directly while preserving comments.
 - **Ask an AI Assistant**: The server and the VS Code extension can act as a read-only MCP server, so an AI assistant can search and summarise the synced issues without access to GitLab. See [Ask an AI assistant about your issues](docs/variants/how-to/ask-an-ai-assistant.md).
 - **Personal Light & Dark Themes**: Every user can pick from Bahonavi Insights, Catppuccin (Mocha/Latte), Dracula (Dark/Alucard), GitHub, Nord, Tokyo Night (Night/Day), and Gruvbox in the top bar without admin access.
-- **Three Variants**: A Docker server for the team, a VS Code extension and a desktop app (Windows, macOS, Linux). Installers and the `.vsix` are in the [GitHub releases](https://github.com/bleviet/gitlab-pulse/releases); see [Variants](#variants).
+- **Three Variants**: A Docker server for the team, a VS Code extension and a desktop app (Windows, macOS, Linux). Installers and the `.vsix` are in the [GitHub releases](https://github.com/bleviet/insights-for-gitlab/releases); see [Variants](#variants).
 
-**Live demo:** <https://bleviet.github.io/gitlab-pulse/demo/> (read-only, synthetic data, rebuilt weekly). To build it locally, run `npm run build:demo -w @gitlab-pulse/ui` and then `npm run export-demo` from the repository root (it seeds synthetic data into a temporary database and writes `packages/ui/dist-demo/demo-data/dashboard.json`), and serve `packages/ui/dist-demo/` under the path `/gitlab-pulse/demo/` (for example, copy it to `site/gitlab-pulse/demo/` and serve `site/` with any static file server).
+**Live demo:** <https://bleviet.github.io/insights-for-gitlab/demo/> (read-only, synthetic data, rebuilt weekly). To build it locally, run `npm run build:demo -w @insights-for-gitlab/ui` and then `npm run export-demo` from the repository root (it seeds synthetic data into a temporary database and writes `packages/ui/dist-demo/demo-data/dashboard.json`), and serve `packages/ui/dist-demo/` under the path `/insights-for-gitlab/demo/` (for example, copy it to `site/insights-for-gitlab/demo/` and serve `site/` with any static file server).
 
 ---
 
@@ -72,7 +72,7 @@ With Charts on, clicking a donut slice or legend item, a workflow-state bar segm
 ### Issue drawer and GitLab account
 A plain click on an issue title opens a drawer on the right with the issue's live GitLab details (description, labels, milestone, and an activity timeline of comments, system notes and label, milestone and state changes with filter and sort), fetched from GitLab when the drawer opens. Under the header a one-line Insights strip shows the stage, days in stage, age, a stale marker, quality hints, and parent and children links. While the details load, when GitLab cannot be reached, and in the static demo, the strip is replaced by the full Insights fact list (stage, age, priority, assignee, milestone, team, labels, hints, hierarchy). Local synthetic data has no live counterpart, so the drawer then shows an "unavailable" note and the full Insights list. Images attached in GitLab are loaded through an Insights proxy so they also show for private projects (GitLab 17.4 or later; otherwise the image falls back to its direct GitLab URL). Clicking an image in a description or comment enlarges it in a preview (close with the button, a click outside the image, or Escape; Ctrl/Cmd+click still opens the original in GitLab). The drawer can be resized by dragging its left edge or maximized with the header button; from about 900px wide the attributes (assignees, labels, milestone, due date, weight and the Insights fields) move to a sticky sidebar on the right. The drawer has its own URL parameter (`issue=<id>`), so a link to it can be shared.
 
-Scoped labels (`type::bug`) are shown in two parts, as in GitLab, in the drawer, the label pickers and the Context column of the table. On the Node server, with a token, **New issue** in the top bar creates an issue (project, template, title, Markdown description, labels, assignees, milestone, due date and weight, as in GitLab's form), and the drawer can also edit the title, the assignees (a search over the project's members, several at once; GitLab Free keeps one), the milestone (project and group milestones), the due date, the weight (only where GitLab sends one, a paid-plan field), the open/closed state (Close issue and Reopen issue buttons), the linked items (add with a link type and an issue search, remove), the child items (create a task, attach or detach an issue of the same project) and the description (Markdown with an Edit/Preview toggle rendered by GitLab and a formatting toolbar with keyboard shortcuts over the text box). Labels are sent to GitLab as chosen; its paid plans keep one label per scope. A description save is refused with a "changed in GitLab since you opened it" message when someone changed the issue meanwhile. While the drawer is open it picks up changes made in GitLab (quietly, or with a Reload bar when you are editing), and a save of the assignees, milestone, due date, weight or title is refused with GitLab's current value when someone else changed that field since you opened its editor, so you can use theirs or apply yours anyway. The drawer also shows the issue's merge requests, branches and participants, read-only, as GitLab's Development section does, and the emoji reactions on the description and on each comment, which you can toggle or add; typing `!` or `&` in a comment suggests merge requests and, where GitLab has them, epics. See [Edit an issue from Insights](docs/variants/how-to/edit-an-issue-from-pulse.md).
+Scoped labels (`type::bug`) are shown in two parts, as in GitLab, in the drawer, the label pickers and the Context column of the table. On the Node server, with a token, **New issue** in the top bar creates an issue (project, template, title, Markdown description, labels, assignees, milestone, due date and weight, as in GitLab's form), and the drawer can also edit the title, the assignees (a search over the project's members, several at once; GitLab Free keeps one), the milestone (project and group milestones), the due date, the weight (only where GitLab sends one, a paid-plan field), the open/closed state (Close issue and Reopen issue buttons), the linked items (add with a link type and an issue search, remove), the child items (create a task, attach or detach an issue of the same project) and the description (Markdown with an Edit/Preview toggle rendered by GitLab and a formatting toolbar with keyboard shortcuts over the text box). Labels are sent to GitLab as chosen; its paid plans keep one label per scope. A description save is refused with a "changed in GitLab since you opened it" message when someone changed the issue meanwhile. While the drawer is open it picks up changes made in GitLab (quietly, or with a Reload bar when you are editing), and a save of the assignees, milestone, due date, weight or title is refused with GitLab's current value when someone else changed that field since you opened its editor, so you can use theirs or apply yours anyway. The drawer also shows the issue's merge requests, branches and participants, read-only, as GitLab's Development section does, and the emoji reactions on the description and on each comment, which you can toggle or add; typing `!` or `&` in a comment suggests merge requests and, where GitLab has them, epics. See [Edit an issue from Insights](docs/variants/how-to/edit-an-issue-from-insights.md).
 
 To comment or change labels, enter a GitLab personal access token with the `api` scope under **Connect GitLab account** in the drawer. The token is stored in your browser's `localStorage` and sent to the Insights backend in an `X-GitLab-Token` header on each request; the backend uses it for that request only and never persists or logs it. Writes are made with your own token, so GitLab attributes them to you. Without a token, the drawer is read-only and, for projects Insights already tracks, uses the server's `GITLAB_TOKEN` (internal notes are hidden, and confidential issues ask you to connect your account). For other projects a token is required. After a write, Insights checks that your token can read the project and re-syncs that one (tracked) project in the background so the board and the stale flag follow. In the comment box and the description editor, typing `@`, `%`, `~` or `#` suggests users, milestones, labels and issues of the project; Enter or Tab inserts the reference; a `/` at the start of a line suggests quick actions; Ctrl/Cmd+Enter posts the comment; the **Close issue** button next to **Comment** closes or reopens the issue, and posts the typed comment first. Comments are grouped in threads with a **Reply** button; your own comments have edit and delete buttons; **Show older activity** loads the notes before the newest 100. Both fields have a Preview tab, and unsent comments and descriptions are kept in the browser per issue until they are posted, saved or discarded. **Disconnect** removes the token from the browser.
 
@@ -149,7 +149,7 @@ Insights for GitLab syncs GitLab data into one SQLite file per instance and deri
 ```mermaid
 flowchart LR
     A[GitLab API] -->|REST + GraphQL| B(Tiered sync)
-    B -->|Upsert| C[("SQLite<br>pulse.db")]
+    B -->|Upsert| C[("SQLite<br>insights.db")]
     C -->|Apply YAML rules| D(Rule engine)
     D -->|Dashboard payload| E(Node server)
     E -->|React/TS SPA| F[Web Dashboard]
@@ -219,19 +219,19 @@ docker compose up --build
 ```
 *Your dashboard will be available at `http://localhost:8501`.*
 
-The image listens on `0.0.0.0`, so the server refuses to start with the default admin password: `ADMIN_PASSWORD` must be set to a secret value (in `.env` for compose, or `-e ADMIN_PASSWORD=...` for `docker run`). Set `SEED_LOCAL_DATA=true` in `.env` (see `.env.example`) to seed 1000 synthetic issues into a fresh evaluation instance. It is skipped when `pulse.db` has a project or an issue, when `data/processed/issues_*.parquet` exists (left by an earlier deployment), or when `GITLAB_TOKEN` or `PROJECT_IDS` is set, so it never mixes synthetic data into a real deployment.
+The image listens on `0.0.0.0`, so the server refuses to start with the default admin password: `ADMIN_PASSWORD` must be set to a secret value (in `.env` for compose, or `-e ADMIN_PASSWORD=...` for `docker run`). Set `SEED_LOCAL_DATA=true` in `.env` (see `.env.example`) to seed 1000 synthetic issues into a fresh evaluation instance. It is skipped when `insights.db` has a project or an issue, when `data/processed/issues_*.parquet` exists (left by an earlier deployment), or when `GITLAB_TOKEN` or `PROJECT_IDS` is set, so it never mixes synthetic data into a real deployment.
 
 Without compose:
 
 ```bash
-docker build -t gitlab-pulse:node .
+docker build -t insights-for-gitlab:node .
 docker run --rm -p 8501:8501 -e ADMIN_PASSWORD=choose-a-secret -e SEED_LOCAL_DATA=true \
-  -v "$PWD/data:/app/data" gitlab-pulse:node
+  -v "$PWD/data:/app/data" insights-for-gitlab:node
 ```
 
-The image sets `HOST=0.0.0.0`, `PORT=8501`, `DATA_DIR=/app/data`, `PULSE_UI_DIST=/app/packages/ui/dist`, and `PULSE_RULES_TEMPLATE=/app/packages/core/templates/rules`; the data volume holds `pulse.db` and `rules/`. The container runs as the non-root `node` user (uid 1000), so a bind-mounted `./data` must be writable by that user.
+The image sets `HOST=0.0.0.0`, `PORT=8501`, `DATA_DIR=/app/data`, `INSIGHTS_UI_DIST=/app/packages/ui/dist`, and `INSIGHTS_RULES_TEMPLATE=/app/packages/core/templates/rules`; the data volume holds `insights.db` and `rules/`. The container runs as the non-root `node` user (uid 1000), so a bind-mounted `./data` must be writable by that user.
 
-**Data directory from an earlier deployment.** `data/rules/*.yaml` is used as is. `data/pulse.db` is created on first start. The Parquet files and `data/state/sync_state.json` of the earlier Python server are ignored, so the new database starts empty. The first start does not sync by itself: set `SYNC_INTERVAL_MINUTES` (the scheduler runs immediately) or run a sync as admin. Do not set `SEED_LOCAL_DATA=true` on such a deployment (it is ignored when Parquet files or GitLab settings are present). To go back to an earlier release, restore the `data/` backup you took before the update and run the older image tag on it (see the [deploy, update and roll back guide](docs/variants/how-to/deploy-update-rollback.md)).
+**Data directory from an earlier deployment.** `data/rules/*.yaml` is used as is. `data/insights.db` is created on first start. The Parquet files and `data/state/sync_state.json` of the earlier Python server are ignored, so the new database starts empty. The first start does not sync by itself: set `SYNC_INTERVAL_MINUTES` (the scheduler runs immediately) or run a sync as admin. Do not set `SEED_LOCAL_DATA=true` on such a deployment (it is ignored when Parquet files or GitLab settings are present). To go back to an earlier release, restore the `data/` backup you took before the update and run the older image tag on it (see the [deploy, update and roll back guide](docs/variants/how-to/deploy-update-rollback.md)).
 
 **Install as an app (PWA).** A hosted instance served over HTTPS (or `localhost`) can be installed from the browser (install icon in the address bar, or *Add to Home Screen*). The service worker caches the app shell only; `/api/*` is never cached, so data always comes from the server.
 
@@ -289,7 +289,7 @@ npm run build:ui
 npm run start:server      # builds core and server, then listens on http://localhost:8501
 ```
 
-`.env` is read from the working directory. Unlock **Edit** as admin and run a sync from the Admin Operations dialog, or set `SYNC_INTERVAL_MINUTES` (for example `60`) in `.env` and the server syncs on that interval. The first scheduled run is a full check of each project only if none is recorded in `pulse.db` or the last one is older than `FULL_SYNC_INTERVAL_HOURS` (default 24), so a restart does not force one; further full checks run every `FULL_SYNC_INTERVAL_HOURS`. The scheduler is off by default; see [Operations Guide](docs/guidelines/GUIDE_Operations.md) section 6.
+`.env` is read from the working directory. Unlock **Edit** as admin and run a sync from the Admin Operations dialog, or set `SYNC_INTERVAL_MINUTES` (for example `60`) in `.env` and the server syncs on that interval. The first scheduled run is a full check of each project only if none is recorded in `insights.db` or the last one is older than `FULL_SYNC_INTERVAL_HOURS` (default 24), so a restart does not force one; further full checks run every `FULL_SYNC_INTERVAL_HOURS`. The scheduler is off by default; see [Operations Guide](docs/guidelines/GUIDE_Operations.md) section 6.
 
 ---
 
@@ -300,7 +300,7 @@ If you are developing locally and want to manage your synthetic datasets, use th
 ```bash
 npm run data
 ```
-This CLI allows you to reseed specific projects, delete or reset them, and adjust the assignment rates or team sizes for realistic testing. `npm run seed -- --count 1000 --inject-errors` writes synthetic issues into `data/pulse.db` directly. See [`apps/server/README.md`](apps/server/README.md).
+This CLI allows you to reseed specific projects, delete or reset them, and adjust the assignment rates or team sizes for realistic testing. `npm run seed -- --count 1000 --inject-errors` writes synthetic issues into `data/insights.db` directly. See [`apps/server/README.md`](apps/server/README.md).
 
 > **AI Support**: A dedicated `SKILL.md` is provided in the repository to help AI assistants automatically detect, manage, and interact with the local data manager on your behalf.
 
@@ -309,7 +309,7 @@ This CLI allows you to reseed specific projects, delete or reset them, and adjus
 ## Security & Deployment
 
 - **Least Privilege**: The `GITLAB_TOKEN` only requires `read_api`. Sync never requests write permissions. Writes from the issue drawer use each user's own personal access token (`api` scope), which the server never stores or logs; the server token is never used for writes. Run Insights behind HTTPS or a trusted network, because the token travels in a request header.
-- **Persistent Storage**: If deploying via Docker, ensure the `./data` directory is mapped to a persistent volume. It holds `pulse.db` and the saved rules in `data/rules/`.
+- **Persistent Storage**: If deploying via Docker, ensure the `./data` directory is mapped to a persistent volume. It holds `insights.db` and the saved rules in `data/rules/`.
 - **Intranet Ready**: The dashboard is designed for internal team use or corporate VPNs. It has an `ADMIN_PASSWORD` (set in `.env`) for administrative actions such as running a sync and editing rules.
 
 ---

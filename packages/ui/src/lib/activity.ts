@@ -31,7 +31,7 @@ export type ActivityEntry =
 
 export const DEFAULT_ACTIVITY_VIEW: ActivityView = { filter: "all", order: "oldest" };
 
-const VIEW_KEY = "pulse_issue_activity_view";
+const VIEW_KEY = "insights_issue_activity_view";
 const FILTERS: readonly ActivityFilter[] = ["all", "comments", "history"];
 const ORDERS: readonly ActivityOrder[] = ["oldest", "newest"];
 

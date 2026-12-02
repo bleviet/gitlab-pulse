@@ -1,11 +1,11 @@
 /**
  * `SecretStore` over the Rust `secret_*` commands, which use the OS keychain
  * (Windows Credential Manager, macOS Keychain, Linux Secret Service) through
- * the `keyring` crate under the service name `gitlab-pulse`. Rust accepts only
+ * the `keyring` crate under the service name `insights-for-gitlab`. Rust accepts only
  * keys of the form `token.<profileId>` or `writeToken.<profileId>`.
  */
 
-import type { SecretStore } from "@gitlab-pulse/core";
+import type { SecretStore } from "@insights-for-gitlab/core";
 
 import { call } from "./invoke";
 import type { Invoke } from "./invoke";

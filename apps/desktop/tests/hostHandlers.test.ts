@@ -18,7 +18,7 @@ const LOCAL: Profile = {
   projectIds: [1, 2],
   syncIntervalMinutes: 10,
 };
-const REMOTE: Profile = { id: "lab", name: "Lab", kind: "remote", serverUrl: "https://pulse.example.com" };
+const REMOTE: Profile = { id: "lab", name: "Lab", kind: "remote", serverUrl: "https://insights.example.com" };
 
 let dir: ReturnType<typeof tempDir>;
 let rust: FakeRust;
@@ -27,7 +27,7 @@ let intercept: Invoke;
 const invoke: Invoke = (command, args) => intercept(command, args);
 
 beforeEach(() => {
-  dir = tempDir("pulse-desktop-profiles-");
+  dir = tempDir("insights-desktop-profiles-");
   rust = new FakeRust(dir.path);
   intercept = rust.invoke;
 });

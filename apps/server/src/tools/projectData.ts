@@ -1,6 +1,6 @@
-/** Row-level operations on the seeded projects of a `pulse.db`, shared by the seeder and the data manager. */
+/** Row-level operations on the seeded projects of a `insights.db`, shared by the seeder and the data manager. */
 
-import type { SqlDriver, SqlParam } from "@gitlab-pulse/core";
+import type { SqlDriver, SqlParam } from "@insights-for-gitlab/core";
 
 import { UsageError } from "./cli.js";
 

@@ -41,8 +41,8 @@ export function tauriEnv(): DesktopEnv {
       window.addEventListener("pagehide", callback);
       return () => window.removeEventListener("pagehide", callback);
     },
-    onSyncNow: (callback) => onEvent("pulse://sync-now", callback),
-    log: (message) => console.warn(`[gitlab-pulse] ${message}`),
+    onSyncNow: (callback) => onEvent("insights://sync-now", callback),
+    log: (message) => console.warn(`[insights-for-gitlab] ${message}`),
   };
 }
 

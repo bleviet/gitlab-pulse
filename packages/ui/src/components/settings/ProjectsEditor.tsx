@@ -109,7 +109,7 @@ export function ProjectsEditor({
           </p>
           <button
             type="button"
-            className="pulse-btn-secondary settings-danger-btn"
+            className="insights-btn-secondary settings-danger-btn"
             aria-describedby={deleteBlocked ? "settings-delete-hint" : undefined}
             disabled={deleteBlocked || deleting}
             onClick={onDelete}

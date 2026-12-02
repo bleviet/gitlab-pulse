@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../api";
-import { ApiError, HttpTransport, parseIssueConflict, type PulseTransport } from "../transport";
+import { ApiError, HttpTransport, parseIssueConflict, type InsightsTransport } from "../transport";
 import type { RuleSetBody } from "../types";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -10,8 +10,8 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function stubTransport(overrides: Partial<PulseTransport>): PulseTransport {
-  return overrides as PulseTransport;
+function stubTransport(overrides: Partial<InsightsTransport>): InsightsTransport {
+  return overrides as InsightsTransport;
 }
 
 describe("api.ts delegation", () => {
@@ -84,12 +84,12 @@ describe("HttpTransport", () => {
 
   it("prefixes the base URL and drops a trailing slash", async () => {
     fetchMock.mockResolvedValue(jsonResponse({ rule_sets: [] }));
-    await new HttpTransport("https://pulse.example.com/").fetchRules();
-    expect(fetchMock.mock.calls[0][0]).toBe("https://pulse.example.com/api/rules");
+    await new HttpTransport("https://insights.example.com/").fetchRules();
+    expect(fetchMock.mock.calls[0][0]).toBe("https://insights.example.com/api/rules");
   });
 
   it("adds the GitLab token header from browser storage on issue calls", async () => {
-    localStorage.setItem("pulse_gitlab_token", "glpat-1");
+    localStorage.setItem("insights_gitlab_token", "glpat-1");
     fetchMock.mockResolvedValue(jsonResponse({}));
     await new HttpTransport().postIssueNote(3, 7, "hello");
 
@@ -254,8 +254,8 @@ const NEW_ISSUE = {
   weight: 3,
 };
 
-/** One entry per PulseTransport method: adding a method without a case fails type-checking. */
-const CALLS: Record<Exclude<keyof PulseTransport, "subscribeHostEvents">, Call> = {
+/** One entry per InsightsTransport method: adding a method without a case fails type-checking. */
+const CALLS: Record<Exclude<keyof InsightsTransport, "subscribeHostEvents">, Call> = {
   fetchDashboard: {
     run: (t) => t.fetchDashboard(),
     url: "/api/dashboard",
@@ -673,7 +673,7 @@ describe("HttpTransport request shapes", () => {
     fetchMock.mockReset();
     fetchMock.mockImplementation(async () => jsonResponse({}));
     vi.stubGlobal("fetch", fetchMock);
-    localStorage.setItem("pulse_gitlab_token", "tok");
+    localStorage.setItem("insights_gitlab_token", "tok");
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -696,8 +696,8 @@ describe("HttpTransport request shapes", () => {
   it("prefixes the base URL on every call", async () => {
     for (const call of Object.values(CALLS)) {
       fetchMock.mockClear();
-      await call.run(new HttpTransport("https://pulse.example.com"));
-      expect(fetchMock.mock.calls[0][0]).toBe(`https://pulse.example.com${call.url}`);
+      await call.run(new HttpTransport("https://insights.example.com"));
+      expect(fetchMock.mock.calls[0][0]).toBe(`https://insights.example.com${call.url}`);
     }
   });
 });

@@ -74,7 +74,7 @@ Rows are typed objects, not data frames. Plain loops and array methods are the i
 
 `packages/core` reaches its environment only through `HttpFetcher`, `SqlDriver`, `SecretStore`, and `RuleFileStore` (`src/adapters.ts`).
 
-* **Context:** `PulseEngine` and `SmartSyncEngine` take the adapters as constructor arguments.
+* **Context:** `InsightsEngine` and `SmartSyncEngine` take the adapters as constructor arguments.
 * **Implementations:** `NodeSqliteDriver` and `NodeRuleFileStore` for the server and VS Code, Rust-backed drivers for the desktop app, in-memory fakes for tests.
 * **Usage:** The same engine code runs on every host, and one conformance suite (`tests/driverConformance.ts`) checks every `SqlDriver`.
 
@@ -87,9 +87,9 @@ Used for **enrichment and validation**.
 
 ### **3.3. Caching & Payload Preparation (Layer 3)**
 
-Used for **dashboard loading** in `PulseEngine` (`packages/core/src/engine.ts`).
+Used for **dashboard loading** in `InsightsEngine` (`packages/core/src/engine.ts`).
 
-* **Implementation:** `PulseEngine.getDashboard()` caches the built `DashboardPayload` in memory. Every call compares the active rule source and rule file contents plus SQLite's `PRAGMA data_version` with the cached build, and rebuilds when any changed. The engine invalidates the cache itself after its own writes. The build collapses multi-context rows into unique issues and resolves YAML palettes once per change.
+* **Implementation:** `InsightsEngine.getDashboard()` caches the built `DashboardPayload` in memory. Every call compares the active rule source and rule file contents plus SQLite's `PRAGMA data_version` with the cached build, and rebuilds when any changed. The engine invalidates the cache itself after its own writes. The build collapses multi-context rows into unique issues and resolves YAML palettes once per change.
 
 ## **4. Extensibility & OCP (Open/Closed Principle)**
 
@@ -130,7 +130,7 @@ Do not change engine code.
 
 ### **6.2. Integration Tests (Seeder and contract suite)**
 
-* Use `npm run seed` (or `npm run data`) to fill `data/pulse.db` with synthetic issues.
+* Use `npm run seed` (or `npm run data`) to fill `data/insights.db` with synthetic issues.
 * **Requirement:** When you change an API response, run `npm run test:contract`. When you change the dashboard build, seed 10k issues (`npm run seed -- --count 10000 --inject-errors`) and verify that the dashboard loads in under 2 seconds.
 
 ## **7. Error Handling & Resilience**

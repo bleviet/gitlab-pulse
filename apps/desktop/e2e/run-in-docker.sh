@@ -10,15 +10,15 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(cd "$here/../../.." && pwd)"
-image="${PULSE_E2E_IMAGE:-gitlab-pulse-desktop-e2e}"
+image="${INSIGHTS_E2E_IMAGE:-insights-for-gitlab-desktop-e2e}"
 
 mkdir -p "$here/artifacts"
 docker build -t "$image" "$here"
 exec docker run --rm \
   -v "$repo:/src:ro" \
   -v "$here/artifacts:/artifacts" \
-  -v pulse-e2e-cargo-registry:/usr/local/cargo/registry \
-  -v pulse-e2e-cargo-git:/usr/local/cargo/git \
-  -v pulse-e2e-cargo-target:/cache/target \
-  -v pulse-e2e-npm-cache:/cache/npm \
+  -v insights-e2e-cargo-registry:/usr/local/cargo/registry \
+  -v insights-e2e-cargo-git:/usr/local/cargo/git \
+  -v insights-e2e-cargo-target:/cache/target \
+  -v insights-e2e-npm-cache:/cache/npm \
   "$image" bash /src/apps/desktop/e2e/in-container.sh

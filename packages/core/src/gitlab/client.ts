@@ -922,7 +922,7 @@ export class GitLabClient {
   }
 
   /**
-   * Adds and removes labels in one update, as given. Pulse does not enforce
+   * Adds and removes labels in one update, as given. Insights does not enforce
    * one label per scope: GitLab decides (Free allows several, paid tiers keep
    * one and reject or replace the others).
    */

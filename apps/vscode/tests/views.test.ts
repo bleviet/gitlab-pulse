@@ -110,7 +110,7 @@ describe("issue tree grouping", () => {
     if (!first) throw new Error("no issue");
     const item = tree.getTreeItem(first);
     expect(item.label).toBe("#3 Issue 3");
-    expect(item.command).toMatchObject({ command: "gitlabPulse.openIssue", arguments: [3] });
+    expect(item.command).toMatchObject({ command: "insightsForGitLab.openIssue", arguments: [3] });
     expect(tree.getChildren(first)).toEqual([]);
 
     tree.update(null, null);
@@ -159,7 +159,7 @@ describe("webview html", () => {
   });
 
   it("marks the html element as the VS Code host so the font size follows editor.fontSize", () => {
-    expect(html(null)).toContain('<html data-pulse-host="vscode">');
+    expect(html(null)).toContain('<html data-insights-host="vscode">');
   });
 
   it("puts a nonce on every script and a strict CSP first in the head", () => {
@@ -174,16 +174,16 @@ describe("webview html", () => {
   });
 
   it("hands the initial search to the SPA", () => {
-    expect(html("?issue=42")).toContain('data-pulse-search="?issue=42"');
-    expect(html('?a="x"')).toContain('data-pulse-search="?a=&quot;x&quot;"');
+    expect(html("?issue=42")).toContain('data-insights-search="?issue=42"');
+    expect(html('?a="x"')).toContain('data-insights-search="?a=&quot;x&quot;"');
     expect(html(null)).toContain("<body");
-    expect(html(null)).not.toContain("data-pulse-search");
+    expect(html(null)).not.toContain("data-insights-search");
   });
 
   it("hands the webview root to the SPA so runtime-built asset URLs resolve", () => {
-    expect(html(null)).toContain('<body data-pulse-asset-base="https://res.test/">');
+    expect(html(null)).toContain('<body data-insights-asset-base="https://res.test/">');
     expect(html("?issue=42")).toContain(
-      '<body data-pulse-asset-base="https://res.test/" data-pulse-search="?issue=42">',
+      '<body data-insights-asset-base="https://res.test/" data-insights-search="?issue=42">',
     );
   });
 });

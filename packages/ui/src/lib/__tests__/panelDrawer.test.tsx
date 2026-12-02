@@ -146,7 +146,7 @@ describe("panels and the drawer", () => {
     await renderApp();
     const ids = rowIds();
     press("j");
-    fireEvent.click(document.querySelector('[data-panel="workflow"] .pulse-panel-title') as Element);
+    fireEvent.click(document.querySelector('[data-panel="workflow"] .insights-panel-title') as Element);
     (panel("workflow") as HTMLElement).focus();
     await act(async () => {});
     press("Enter");

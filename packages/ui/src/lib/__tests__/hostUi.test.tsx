@@ -7,7 +7,7 @@ import { TopBar } from "../../components/TopBar";
 import { EditModeBar } from "../../components/settings/EditModeBar";
 import { ImportRuleDialog } from "../../components/settings/ImportRuleDialog";
 import { useRuleSetActions } from "../../components/settings/useRuleSetActions";
-import { getHost, profileBadge, setHost, type Profile, type PulseHost } from "../host";
+import { getHost, profileBadge, setHost, type Profile, type InsightsHost } from "../host";
 import { ApiError } from "../transport";
 import { downloadTextFile, ruleNameFromFile } from "../ruleFile";
 import type { GitLabAccount, RuleSetItem } from "../types";
@@ -51,12 +51,12 @@ function fakeHost(initial: Profile[] = [], activeId: string | null = null) {
       { id: 12, path_with_namespace: "grp/beta", name: "beta" },
     ]),
     capabilities: {},
-  } satisfies PulseHost;
+  } satisfies InsightsHost;
   return host;
 }
 
 const work: Profile = { id: "w", name: "Work", kind: "local", gitlabUrl: "https://gl.example", projectIds: [1] };
-const lab: Profile = { id: "r", name: "Lab", kind: "remote", serverUrl: "https://pulse.example.com:8501" };
+const lab: Profile = { id: "r", name: "Lab", kind: "remote", serverUrl: "https://insights.example.com:8501" };
 
 afterEach(() => {
   setHost(null);
@@ -68,7 +68,7 @@ describe("host registry", () => {
   it("has no host by default and formats the instance badge", () => {
     expect(getHost()).toBeNull();
     expect(profileBadge(work)).toBe("Local · Work");
-    expect(profileBadge(lab)).toBe("Remote · pulse.example.com:8501");
+    expect(profileBadge(lab)).toBe("Remote · insights.example.com:8501");
   });
 });
 
@@ -80,19 +80,19 @@ describe("ProfileSwitcher", () => {
 
     const badge = await screen.findByRole("button", { name: "Instance: Local · Work" });
     fireEvent.click(badge);
-    fireEvent.click(screen.getByRole("button", { name: "Remote · pulse.example.com:8501" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remote · insights.example.com:8501" }));
 
     await waitFor(() => expect(host.switchProfile).toHaveBeenCalledWith("r"));
     await waitFor(() => expect(onSwitched).toHaveBeenCalledTimes(1));
     expect(
-      await screen.findByRole("button", { name: "Instance: Remote · pulse.example.com:8501" }),
+      await screen.findByRole("button", { name: "Instance: Remote · insights.example.com:8501" }),
     ).toBeInTheDocument();
   });
 
   it("keeps the full instance name in the tooltip", async () => {
     render(<ProfileSwitcher host={fakeHost([lab], "r")} onSwitched={vi.fn()} />);
     const badge = await screen.findByRole("button", { name: /Instance:/ });
-    expect(badge).toHaveAttribute("title", "Remote · pulse.example.com:8501 (switch instance)");
+    expect(badge).toHaveAttribute("title", "Remote · insights.example.com:8501 (switch instance)");
   });
 
   it("deletes a profile after confirmation", async () => {
@@ -127,7 +127,7 @@ describe("ProfileSwitcher", () => {
   it("renders the Add-profile dialog on document.body, outside the top bar", async () => {
     const host = fakeHost([work], "w");
     const { container } = render(
-      <header className="pulse-topbar">
+      <header className="insights-topbar">
         <ProfileSwitcher host={host} onSwitched={vi.fn()} />
       </header>,
     );
@@ -138,7 +138,7 @@ describe("ProfileSwitcher", () => {
     const dialog = await screen.findByRole("dialog", { name: "Add profile" });
     const backdrop = dialog.parentElement as HTMLElement;
     expect(backdrop.parentElement).toBe(document.body);
-    expect(container.querySelector(".pulse-topbar")).not.toContainElement(dialog);
+    expect(container.querySelector(".insights-topbar")).not.toContainElement(dialog);
   });
 
   it("opens onboarding when the host has no profiles", async () => {
@@ -382,7 +382,7 @@ describe("OnboardingModal", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Connect to an Insights server" }));
     fireEvent.change(screen.getByLabelText("Server URL"), {
-      target: { value: "https://pulse.example.com" },
+      target: { value: "https://insights.example.com" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
@@ -390,8 +390,8 @@ describe("OnboardingModal", () => {
     const [profile, token] = host.saveProfile.mock.calls[0] as unknown as [Profile, unknown];
     expect(profile).toMatchObject({
       kind: "remote",
-      name: "pulse.example.com",
-      serverUrl: "https://pulse.example.com",
+      name: "insights.example.com",
+      serverUrl: "https://insights.example.com",
     });
     expect(token).toBeUndefined();
     expect(host.switchProfile).toHaveBeenCalledWith(profile.id);

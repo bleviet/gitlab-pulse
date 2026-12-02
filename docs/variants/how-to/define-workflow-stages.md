@@ -13,7 +13,7 @@ first stage that matches it.
 
 Unlock editing first. Click **Edit** in the top bar. A server and a Remote
 profile ask for the admin password. A Local profile in VS Code or the desktop
-app does not. See the [tutorial](../tutorials/4-make-pulse-fit-your-labels.md#2-unlock-editing)
+app does not. See the [tutorial](../tutorials/4-make-insights-fit-your-labels.md#2-unlock-editing)
 for the steps.
 
 ## Open the stage editor
@@ -110,6 +110,6 @@ the stage first. Typical messages:
 
 ## Related pages
 
-- [Tutorial: make Insights fit your labels](../tutorials/4-make-pulse-fit-your-labels.md)
+- [Tutorial: make Insights fit your labels](../tutorials/4-make-insights-fit-your-labels.md)
 - [Rules YAML reference](../reference/rules-yaml.md#workflow)
 - [How rules shape the view](../explanation/how-rules-shape-the-view.md#stages-closed-issues-and-stale-issues)

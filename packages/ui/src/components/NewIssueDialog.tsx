@@ -305,7 +305,7 @@ export function NewIssueDialog({ issues, onClose, onCreated }: NewIssueDialogPro
       >
         <div className="new-issue-head">
           <h2>New issue</h2>
-          <button type="button" className="pulse-icon-btn" aria-label="Close" onClick={requestClose}>
+          <button type="button" className="insights-icon-btn" aria-label="Close" onClick={requestClose}>
             <X size={15} />
           </button>
         </div>
@@ -314,10 +314,10 @@ export function NewIssueDialog({ issues, onClose, onCreated }: NewIssueDialogPro
           <div className="new-issue-confirm" role="alertdialog" aria-label="Discard this issue">
             <span>Discard what you typed?</span>
             <div className="issue-drawer-row">
-              <button type="button" className="pulse-btn-secondary" onClick={() => setConfirmClose(false)}>
+              <button type="button" className="insights-btn-secondary" onClick={() => setConfirmClose(false)}>
                 Keep editing
               </button>
-              <button type="button" className="pulse-btn-primary" onClick={onClose}>
+              <button type="button" className="insights-btn-primary" onClick={onClose}>
                 Discard
               </button>
             </div>
@@ -377,12 +377,12 @@ export function NewIssueDialog({ issues, onClose, onCreated }: NewIssueDialogPro
                 <div className="new-issue-confirm" role="alertdialog" aria-label="Replace the description">
                   <span>Replace the description you typed with this template?</span>
                   <div className="issue-drawer-row">
-                    <button type="button" className="pulse-btn-secondary" onClick={() => setPending(null)}>
+                    <button type="button" className="insights-btn-secondary" onClick={() => setPending(null)}>
                       Keep my text
                     </button>
                     <button
                       type="button"
-                      className="pulse-btn-primary"
+                      className="insights-btn-primary"
                       onClick={() => applyTemplate(pending.key, pending.content)}
                     >
                       Replace
@@ -579,10 +579,10 @@ export function NewIssueDialog({ issues, onClose, onCreated }: NewIssueDialogPro
         )}
 
         <div className="issue-drawer-row new-issue-actions">
-          <button type="button" className="pulse-btn-secondary" onClick={requestClose} disabled={busy}>
+          <button type="button" className="insights-btn-secondary" onClick={requestClose} disabled={busy}>
             Cancel
           </button>
-          <button type="submit" className="pulse-btn-primary" disabled={!canSubmit}>
+          <button type="submit" className="insights-btn-primary" disabled={!canSubmit}>
             {busy ? "Creating..." : "Create issue"}
           </button>
         </div>

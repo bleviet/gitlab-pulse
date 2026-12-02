@@ -6,7 +6,7 @@ const hosted: SwEnv = {
   mode: "production",
   prod: true,
   protocol: "https:",
-  hostname: "pulse.example.com",
+  hostname: "insights.example.com",
   hasServiceWorker: true,
   inVsCodeWebview: false,
   inTauri: false,

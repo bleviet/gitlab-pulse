@@ -53,7 +53,7 @@ export function ThemePicker({
       <button
         ref={triggerRef}
         type="button"
-        className={`pulse-icon-btn pulse-toggle-btn${open ? " active" : ""}`}
+        className={`insights-icon-btn insights-toggle-btn${open ? " active" : ""}`}
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label={`Appearance: ${current.name} ${variantLabel}`}
@@ -75,8 +75,8 @@ export function ThemePicker({
           aria-label="Appearance and color themes"
         >
           <div className="scope-popover-head">
-            <span className="pulse-panel-title">Appearance</span>
-            <div className="pulse-segmented compact" role="group" aria-label="Color mode">
+            <span className="insights-panel-title">Appearance</span>
+            <div className="insights-segmented compact" role="group" aria-label="Color mode">
               <button
                 type="button"
                 aria-pressed={mode === "dark"}
@@ -96,7 +96,7 @@ export function ThemePicker({
             </div>
             <button
               type="button"
-              className="pulse-icon-btn rule-popover-close"
+              className="insights-icon-btn rule-popover-close"
               aria-label="Close appearance"
               onClick={() => setOpen(false)}
             >

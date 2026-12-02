@@ -11,14 +11,14 @@ Both hosts run the shared UI (`packages/ui`) and answer its requests through the
 | :---- | :---- | :---- |
 | Engine runs in | Extension host (Node) | WebView (TypeScript) |
 | SQLite | `NodeSqliteDriver` over `node:sqlite` | `TauriSqlDriver` over Rust `rusqlite` commands |
-| Secrets | VS Code `SecretStorage`, keys `gitlabPulse.token.<profile id>` (read token) and `gitlabPulse.writeToken.<profile id>` (write token) | OS keychain, service `gitlab-pulse`, keys `token.<profileId>` and `writeToken.<profileId>` |
+| Secrets | VS Code `SecretStorage`, keys `insightsForGitLab.token.<profile id>` (read token) and `insightsForGitLab.writeToken.<profile id>` (write token) | OS keychain, service `insights-for-gitlab`, keys `token.<profileId>` and `writeToken.<profileId>` |
 | Rule files | `NodeRuleFileStore` | `TauriRuleFileStore` over Rust `rules_*` commands |
 | HTTP | Node `fetch` in the extension host | `@tauri-apps/plugin-http` (no CORS, cookie jar) |
 | Extras | Activity Bar tree, status bar, `Create branch` (Git API), `Copy #iid`, MCP server definition (below) | Tray, window state, single instance, updater, rule export dialog |
 
-**MCP (VS Code only).** The extension contributes `mcpServerDefinitionProviders` (`gitlabPulse.mcp`, label "Insights for GitLab") and registers `McpProvider` (`apps/vscode/src/mcp.ts`) with `vscode.lm.registerMcpServerDefinitionProvider`. For a Remote profile it returns `<serverUrl>/mcp` without headers. For a Local profile it starts, on first use, an HTTP server on `127.0.0.1` with a random port and path `/mcp`; every request must carry `Authorization: Bearer <secret>`, a random value created per activation and compared in constant time. Requests go to the active Local session's core MCP handler (`LocalSession.mcp`); with no Local profile active the server answers `503`. The provider fires `onDidChangeMcpServerDefinitions` when the active profile changes, and closes the server on dispose. With no profile, no server is offered. The tools are read-only and never call GitLab. The desktop app has no MCP server.
+**MCP (VS Code only).** The extension contributes `mcpServerDefinitionProviders` (`insightsForGitLab.mcp`, label "Insights for GitLab") and registers `McpProvider` (`apps/vscode/src/mcp.ts`) with `vscode.lm.registerMcpServerDefinitionProvider`. For a Remote profile it returns `<serverUrl>/mcp` without headers. For a Local profile it starts, on first use, an HTTP server on `127.0.0.1` with a random port and path `/mcp`; every request must carry `Authorization: Bearer <secret>`, a random value created per activation and compared in constant time. Requests go to the active Local session's core MCP handler (`LocalSession.mcp`); with no Local profile active the server answers `503`. The provider fires `onDidChangeMcpServerDefinitions` when the active profile changes, and closes the server on dispose. With no profile, no server is offered. The tools are read-only and never call GitLab. The desktop app has no MCP server.
 
-The UI interface for a host is `PulseHost` (`packages/ui/src/lib/host.ts`): `listProfiles`, `saveProfile`, `deleteProfile`, `activeProfileId`, `switchProfile`, `validateGitLab`, `discoverProjects`, and optional capabilities (`createBranch`, `saveTextFile`, `openExternal`: opens a checked http(s) URL in the system browser). Desktop offers no `createBranch`, so the UI hides it.
+The UI interface for a host is `InsightsHost` (`packages/ui/src/lib/host.ts`): `listProfiles`, `saveProfile`, `deleteProfile`, `activeProfileId`, `switchProfile`, `validateGitLab`, `discoverProjects`, and optional capabilities (`createBranch`, `saveTextFile`, `openExternal`: opens a checked http(s) URL in the system browser). Desktop offers no `createBranch`, so the UI hides it.
 
 ## 2. Profiles
 
@@ -34,16 +34,16 @@ A `Profile` has `id`, `name`, `kind` (`local` or `remote`), and for Local `gitla
 VS Code, under the extension's global storage:
 
 ```text
-<globalStorage>/profiles/<profile id>/pulse.db          SQLite (WAL)
+<globalStorage>/profiles/<profile id>/insights.db          SQLite (WAL)
 <globalStorage>/profiles/<profile id>/rules/            rule files and .history/
 <globalStorage>/profiles/<profile id>/scheduler.lock    scheduler owner
 ```
 
-Desktop, under the app data directory named after the bundle identifier `io.github.bleviet.gitlab-pulse` (`%APPDATA%`, `~/Library/Application Support`, or `~/.local/share`):
+Desktop, under the app data directory named after the bundle identifier `io.github.bleviet.insights-for-gitlab` (`%APPDATA%`, `~/Library/Application Support`, or `~/.local/share`):
 
 ```text
 profiles.json                      profile list and active id; no tokens
-profiles/<id>/pulse.db             SQLite (WAL)
+profiles/<id>/insights.db             SQLite (WAL)
 profiles/<id>/rules/               rule files and .history/
 ```
 
@@ -65,18 +65,18 @@ The WebView or webview page is treated as less trusted than the host process: it
 - VS Code webview (`apps/vscode/src/html.ts`): `default-src 'none'`; `img-src <cspSource> https: data: blob:`; `font-src <cspSource>`; `style-src <cspSource> 'unsafe-inline'`; `script-src 'nonce-<random>' <cspSource>`. `unsafe-inline` for styles is needed because the UI sets `style` attributes; scripts are nonce-only plus the extension's own files (code-split chunks load through `import()`, which a nonce does not cover). `localResourceRoots` is the extension's web asset directory.
 - Desktop (`tauri.conf.json`): `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost; worker-src 'self' blob:; object-src 'none'; base-uri 'none'`. All network access goes through the Rust HTTP client, not the WebView.
 
-**Parameter validation.** Every argument that arrives from the page is checked on the host side before it reaches the engine, a file path, or an HTTP URL (`packages/core/src/host/checks.ts`): positive safe-integer ids, 32-lowercase-hex upload secrets, one-segment file names (no separators, dot names, or control characters), `http(s)` URLs without query, fragment, or credentials, string lists, and rule bodies parsed field by field. A bad value is a `HostError` with status `422`. Bridge envelopes are validated too (`apps/vscode/src/rpc.ts`: `{kind: "pulse-rpc", id: safe integer, method: string, params: array}`); `handleRpcRequest` (`packages/ui/src/lib/bridge.ts`) answers an unknown method with `404`, looking only at own properties of the handler map. Profile ids are matched against the pattern above in the host handlers and again in Rust.
+**Parameter validation.** Every argument that arrives from the page is checked on the host side before it reaches the engine, a file path, or an HTTP URL (`packages/core/src/host/checks.ts`): positive safe-integer ids, 32-lowercase-hex upload secrets, one-segment file names (no separators, dot names, or control characters), `http(s)` URLs without query, fragment, or credentials, string lists, and rule bodies parsed field by field. A bad value is a `HostError` with status `422`. Bridge envelopes are validated too (`apps/vscode/src/rpc.ts`: `{kind: "insights-rpc", id: safe integer, method: string, params: array}`); `handleRpcRequest` (`packages/ui/src/lib/bridge.ts`) answers an unknown method with `404`, looking only at own properties of the handler map. Profile ids are matched against the pattern above in the host handlers and again in Rust.
 
 **Token handling.**
 
 - GitLab PATs are stored only in `SecretStorage` or the OS keychain. They are never written to profile files, the database, or logs, and are passed as call arguments. A failing keychain is reported as an error; the token is not written to disk as a fallback.
-- The page may hold a token in `localStorage` (`pulse_gitlab_token`) for drawer calls, as in the browser build; it is sent with each call as the last argument and takes precedence over the profile's token.
+- The page may hold a token in `localStorage` (`insights_gitlab_token`) for drawer calls, as in the browser build; it is sent with each call as the last argument and takes precedence over the profile's token.
 - The Remote admin session cookie is kept by the host: in memory in the VS Code extension host, in the Rust HTTP client's cookie jar on desktop (the plugin persists the jar to a `.cookies` file in the app cache directory, so a session can survive a restart for as long as the server's cookie lives). The page cannot set a `Cookie` header.
 - Token values are used for the request only; the server and hosts do not log them.
 
 **Rust command confinement (desktop).** The capability file (`capabilities/default.json`) grants the page only event listen/unlisten, `http:default` scoped to `https://*:*` and `http://*:*`, `opener:allow-open-url` scoped to `https://*` and `http://*` (links open in the system browser; no file or path opening), the update-prompt dialog, updater check/install, and restart. App commands are defined in `src-tauri/src/lib.rs` and each confines its own arguments:
 
-- `sql_open` takes a profile id, not a path, so only `profiles/<id>/pulse.db` can be opened (ids as above). Connections deny `ATTACH` (and so `VACUUM INTO`) through an authorizer and an attached-database limit of 0. Each database has one connection behind a `Mutex`.
+- `sql_open` takes a profile id, not a path, so only `profiles/<id>/insights.db` can be opened (ids as above). Connections deny `ATTACH` (and so `VACUUM INTO`) through an authorizer and an attached-database limit of 0. Each database has one connection behind a `Mutex`.
 - `rules_*` operate on one profile's `rules/` directory. Names are `file.yaml` or `.history/file.yaml` only; `..`, absolute paths, `\`, `:`, deeper nesting, and control characters are rejected before the filesystem is touched. Writes are temp file plus rename. Symlinked rule files are readable, but a save replaces the link with a regular file instead of writing through it.
 - `secret_*` accept only `token.<profileId>` and `writeToken.<profileId>` keys.
 - `profiles_*` and `profile_remove_data` act on `profiles.json` and `profiles/<id>` only.
@@ -88,8 +88,8 @@ The HTTP scope is deliberately wide because the GitLab and server URLs are user-
 
 ## 6. Packaging and release
 
-- VS Code: `npm run build -w @gitlab-pulse/vscode` (core, UI built for `--mode vscode`, esbuild bundle `dist/extension.cjs` with `vscode` and `node:sqlite` external), then `npm run package -w @gitlab-pulse/vscode` stages the files and runs `vsce package --no-dependencies` into a universal `.vsix`. `engines.vscode` is `^1.101.0`. `extensionKind` is `["workspace", "ui"]` so the extension runs next to the workspace and the Git extension. Release: the shared tag `vYYYY.NN`, `.github/workflows/release.yml` attaches the `.vsix` to the draft release and publishes to the Visual Studio Marketplace and Open VSX when `VSCE_PAT` and `OVSX_PAT` exist and the run is not a dry run.
-- Desktop: `npm run build -w @gitlab-pulse/desktop` (typecheck and UI build), `cd apps/desktop && npm run tauri build` for installers of the current OS. Release: the shared tag `vYYYY.NN`, `.github/workflows/release.yml` builds `.msi`/`.exe`, `.dmg` for Apple silicon (aarch64) only, `.AppImage`/`.deb` into the same draft release. The package version is `YYYY.N.0`; the MSI version is `YY.N.0` because MSI caps the major version at 255 (`bundle.windows.wix.version`). `node scripts/version.mjs set|check` keeps every file in step. The updater is compiled in only with the `updater` cargo feature, which CI enables when `TAURI_SIGNING_PRIVATE_KEY` and `PULSE_UPDATER_PUBKEY` exist; it also requires the repository variable `PULSE_UPDATER_ENDPOINT`.
+- VS Code: `npm run build -w @insights-for-gitlab/vscode` (core, UI built for `--mode vscode`, esbuild bundle `dist/extension.cjs` with `vscode` and `node:sqlite` external), then `npm run package -w @insights-for-gitlab/vscode` stages the files and runs `vsce package --no-dependencies` into a universal `.vsix`. `engines.vscode` is `^1.101.0`. `extensionKind` is `["workspace", "ui"]` so the extension runs next to the workspace and the Git extension. Release: the shared tag `vYYYY.NN`, `.github/workflows/release.yml` attaches the `.vsix` to the draft release and publishes to the Visual Studio Marketplace and Open VSX when `VSCE_PAT` and `OVSX_PAT` exist and the run is not a dry run.
+- Desktop: `npm run build -w @insights-for-gitlab/desktop` (typecheck and UI build), `cd apps/desktop && npm run tauri build` for installers of the current OS. Release: the shared tag `vYYYY.NN`, `.github/workflows/release.yml` builds `.msi`/`.exe`, `.dmg` for Apple silicon (aarch64) only, `.AppImage`/`.deb` into the same draft release. The package version is `YYYY.N.0`; the MSI version is `YY.N.0` because MSI caps the major version at 255 (`bundle.windows.wix.version`). `node scripts/version.mjs set|check` keeps every file in step. The updater is compiled in only with the `updater` cargo feature, which CI enables when `TAURI_SIGNING_PRIVATE_KEY` and `INSIGHTS_UPDATER_PUBKEY` exist; it also requires the repository variable `INSIGHTS_UPDATER_ENDPOINT`.
 
 ## 7. Failure behavior
 
@@ -101,6 +101,6 @@ The HTTP scope is deliberately wide because the GitLab and server URLs are user-
 
 Run each suite with the commands in `TSD_Testing.md`. Covered: driver conformance (including `TauriSqlDriver` against a `node:sqlite` stand-in for `invoke`), rule store, profiles, host handlers, boot wiring, lock behavior with simulated windows, RPC envelope checks, Rust unit tests, and `cargo check`/`clippy` in Docker.
 
-The VS Code extension also has an integration test that installs the packaged `.vsix` into a real VS Code (`npm run test:integration -w @gitlab-pulse/vscode`; it needs a display, for example `xvfb-run`, and is not part of `npm test`).
+The VS Code extension also has an integration test that installs the packaged `.vsix` into a real VS Code (`npm run test:integration -w @insights-for-gitlab/vscode`; it needs a display, for example `xvfb-run`, and is not part of `npm test`).
 
 Not verified in CI: the desktop app as an installed product (IPC argument naming against the real `invoke`, keychain on each OS, plugin-http cookie behavior against a real server, tray and close-to-tray on macOS and Windows, Mermaid under the desktop CSP, installers for Windows and macOS, the updater flow, and timers in a hidden window on every OS).

@@ -1,12 +1,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
-import type { PulseEngine } from "../../src/engine.js";
+import type { InsightsEngine } from "../../src/engine.js";
 import { createMcpHandler } from "../../src/mcp/handler.js";
 import { handleMcpPost } from "../../src/mcp/http.js";
 import type { JsonRpcResponse } from "../../src/mcp/jsonrpc.js";
 import { NOW, makeEngine, makeIssue } from "./fixture.js";
 
-let engine: PulseEngine;
+let engine: InsightsEngine;
 beforeAll(async () => {
   engine = await makeEngine();
 });
@@ -57,7 +57,7 @@ describe("protocol", () => {
       result: {
         protocolVersion: "2025-03-26",
         capabilities: { tools: {} },
-        serverInfo: { name: "gitlab-pulse", version: "9.9.9" },
+        serverInfo: { name: "insights-for-gitlab", version: "9.9.9" },
       },
     });
     expect(JSON.stringify(response)).toContain("Read-only");

@@ -4,9 +4,9 @@ import { join } from "node:path";
 
 import type { Hono } from "hono";
 
-import { PulseEngine } from "@gitlab-pulse/core";
-import { NodeSqliteDriver } from "@gitlab-pulse/core/drivers/node-sqlite";
-import { NodeRuleFileStore } from "@gitlab-pulse/core/fs/node";
+import { InsightsEngine } from "@insights-for-gitlab/core";
+import { NodeSqliteDriver } from "@insights-for-gitlab/core/drivers/node-sqlite";
+import { NodeRuleFileStore } from "@insights-for-gitlab/core/fs/node";
 
 import { createApp } from "../src/app.js";
 import type { AppConfig } from "../src/app.js";
@@ -49,7 +49,7 @@ export interface HarnessOptions {
 
 export interface Harness {
   app: Hono;
-  engine: PulseEngine;
+  engine: InsightsEngine;
   gitlab: MockGitLab;
   dir: string;
   rulesDir: string;
@@ -114,7 +114,7 @@ export const NOTES = [
 ];
 
 export async function makeHarness(options: HarnessOptions = {}): Promise<Harness> {
-  const dir = mkdtempSync(join(tmpdir(), "pulse-server-"));
+  const dir = mkdtempSync(join(tmpdir(), "insights-server-"));
   const templateDir = join(dir, "template");
   const rulesDir = join(dir, "rules");
   const uiDist = join(dir, "dist");
@@ -159,7 +159,7 @@ export async function makeHarness(options: HarnessOptions = {}): Promise<Harness
     return Response.json({ id: 9 }, { status: request.method === "POST" ? 201 : 200 });
   };
 
-  const engine = new PulseEngine({
+  const engine = new InsightsEngine({
     driver: new NodeSqliteDriver(":memory:"),
     ruleFiles: new NodeRuleFileStore(rulesDir),
     templateRules: new NodeRuleFileStore(templateDir),

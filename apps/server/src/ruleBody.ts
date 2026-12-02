@@ -1,8 +1,8 @@
 /**
  * `RuleSetBody` and its conversion to and from the core `DomainRule`. The
  * implementation is shared with the standalone hosts and lives in
- * `@gitlab-pulse/core`.
+ * `@insights-for-gitlab/core`.
  */
 
-export { bodyToRule, duplicateClassificationProblems, ruleSetBody, ruleToBody } from "@gitlab-pulse/core";
-export type { RuleSetBody } from "@gitlab-pulse/core";
+export { bodyToRule, duplicateClassificationProblems, ruleSetBody, ruleToBody } from "@insights-for-gitlab/core";
+export type { RuleSetBody } from "@insights-for-gitlab/core";

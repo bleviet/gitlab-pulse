@@ -10,7 +10,7 @@ export interface SetupNudge {
   section: SuggestSection;
 }
 
-const DISMISS_PREFIX = "pulse_setup_banner_dismissed:";
+const DISMISS_PREFIX = "insights_setup_banner_dismissed:";
 const SECTIONS = Object.keys(SUGGEST_SCOPES) as SuggestSection[];
 const SECTION_ORDER: SuggestSection[] = ["type", "priority", "stages", "impact"];
 

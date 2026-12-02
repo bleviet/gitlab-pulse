@@ -1,6 +1,6 @@
 /**
- * A Local profile at run time: a `PulseEngine` over the profile's own
- * `pulse.db` and rules directory, plus background sync. Several windows may
+ * A Local profile at run time: a `InsightsEngine` over the profile's own
+ * `insights.db` and rules directory, plus background sync. Several windows may
  * have the same profile open; only the one holding the profile's lock runs the
  * scheduler, the others read the shared database and reload when it changes.
  */
@@ -8,17 +8,17 @@
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 
-import { PulseEngine, createLocalHandlers, createMcpHandler } from "@gitlab-pulse/core";
+import { InsightsEngine, createLocalHandlers, createMcpHandler } from "@insights-for-gitlab/core";
 import type {
   DashboardPayload,
   GitLabUser,
   HttpFetcher,
   McpHandler,
-  PulseEvent,
+  InsightsEvent,
   SqlDriver,
   TransportHandlers,
-} from "@gitlab-pulse/core";
-import { NodeRuleFileStore } from "@gitlab-pulse/core/fs/node";
+} from "@insights-for-gitlab/core";
+import { NodeRuleFileStore } from "@insights-for-gitlab/core/fs/node";
 
 import { Emitter } from "./emitter";
 import { SchedulerLock } from "./lock";
@@ -61,9 +61,9 @@ export class NodeSqliteUnavailableError extends Error {
  * the writer, and a writer waits for another's short transaction.
  */
 export async function openNodeSqlite(path: string): Promise<ClosableDriver> {
-  let NodeSqliteDriver: typeof import("@gitlab-pulse/core/drivers/node-sqlite").NodeSqliteDriver;
+  let NodeSqliteDriver: typeof import("@insights-for-gitlab/core/drivers/node-sqlite").NodeSqliteDriver;
   try {
-    ({ NodeSqliteDriver } = await import("@gitlab-pulse/core/drivers/node-sqlite"));
+    ({ NodeSqliteDriver } = await import("@insights-for-gitlab/core/drivers/node-sqlite"));
   } catch (error) {
     throw new NodeSqliteUnavailableError(error);
   }
@@ -109,7 +109,7 @@ export class LocalSession implements Session {
 
   private constructor(
     readonly profile: Profile,
-    private readonly engine: PulseEngine,
+    private readonly engine: InsightsEngine,
     private readonly driver: ClosableDriver,
     private readonly lock: SchedulerLock,
     private readonly token: string | null,
@@ -126,7 +126,7 @@ export class LocalSession implements Session {
     const { profile, paths } = options;
     const driver = await (options.openDriver ?? openNodeSqlite)(paths.db);
     try {
-      const engine = new PulseEngine({
+      const engine = new InsightsEngine({
         driver,
         ruleFiles: new NodeRuleFileStore(paths.rules),
         templateRules: new NodeRuleFileStore(options.templateDir),
@@ -284,7 +284,7 @@ export class LocalSession implements Session {
     this.seenGeneratedAt = generatedAt;
   }
 
-  private forward(event: PulseEvent): void {
+  private forward(event: InsightsEvent): void {
     if (event.type === "started") {
       this.events.emit({ type: "sync", state: "started" });
     } else if (event.type === "progress") {

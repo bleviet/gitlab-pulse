@@ -179,7 +179,7 @@ export function ClassificationEditor({
         <div className="settings-add-row">
           <button
             type="button"
-            className="pulse-btn-secondary settings-btn-small"
+            className="insights-btn-secondary settings-btn-small"
             onClick={() => onChange([...rows, { name: "", labels: [], title: [] }])}
           >
             <Plus size={13} />

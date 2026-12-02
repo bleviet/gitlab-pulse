@@ -10,7 +10,7 @@ Words used here. A **row** is one named entry, such as the type `Bug`. A **label
 matcher** is one entry in a row that says which labels belong to it. **First
 match wins** means Insights checks the rows from top to bottom and an issue gets
 the first row that matches. If you have not done this before, the
-[tutorial](../tutorials/4-make-pulse-fit-your-labels.md) walks through it once.
+[tutorial](../tutorials/4-make-insights-fit-your-labels.md) walks through it once.
 
 ## Before you start
 

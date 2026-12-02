@@ -10,8 +10,8 @@ interface VsCodeApi {
 type HostWindow = Window & { acquireVsCodeApi?: () => VsCodeApi };
 
 /** Host to webview request to set URL query parameters (`?issue=42`), keeping the others. */
-export interface PulseNavigateMessage {
-  kind: "pulse-navigate";
+export interface InsightsNavigateMessage {
+  kind: "insights-navigate";
   search: string;
 }
 
@@ -48,13 +48,13 @@ export function bootHost(target: HostWindow = window): boolean {
 
   const { document, history, location } = target;
   try {
-    target.localStorage.setItem("pulse_theme", isLight(document.body) ? "light" : "dark");
+    target.localStorage.setItem("insights_theme", isLight(document.body) ? "light" : "dark");
   } catch {
     // storage may be restricted; the host sends a theme event after load
   }
-  const assetBase = document.body.dataset.pulseAssetBase;
+  const assetBase = document.body.dataset.insightsAssetBase;
   if (assetBase) setAssetBase(assetBase);
-  const initial = document.body.dataset.pulseSearch;
+  const initial = document.body.dataset.insightsSearch;
   if (initial) {
     history.replaceState(null, "", `${location.pathname}${mergeSearch(location.search, initial)}${location.hash}`);
   }
@@ -68,8 +68,8 @@ export function bootHost(target: HostWindow = window): boolean {
   });
 
   target.addEventListener("message", (event: MessageEvent) => {
-    const data = event.data as Partial<PulseNavigateMessage> | null;
-    if (data?.kind !== "pulse-navigate" || typeof data.search !== "string") return;
+    const data = event.data as Partial<InsightsNavigateMessage> | null;
+    if (data?.kind !== "insights-navigate" || typeof data.search !== "string") return;
     history.pushState(
       null,
       "",

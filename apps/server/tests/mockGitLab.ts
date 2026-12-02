@@ -1,4 +1,4 @@
-import type { HttpFetcher } from "@gitlab-pulse/core";
+import type { HttpFetcher } from "@insights-for-gitlab/core";
 
 export const BASE_URL = "https://gitlab.example.com";
 

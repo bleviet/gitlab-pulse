@@ -1,5 +1,5 @@
 {
-  "name": "@gitlab-pulse/vscode",
+  "name": "@insights-for-gitlab/vscode",
   "displayName": "Insights for GitLab",
   "description": "GitLab issue analytics in VS Code: local SQLite sync or an Insights for GitLab server, with a status bar freshness indicator and an issue tree.",
   "version": "2026.4.0",
@@ -11,7 +11,7 @@
   "icon": "media/icon.png",
   "repository": {
     "type": "git",
-    "url": "https://github.com/bleviet/gitlab-pulse"
+    "url": "https://github.com/bleviet/insights-for-gitlab"
   },
   "categories": [
     "Visualization",
@@ -31,79 +31,79 @@
   "contributes": {
     "commands": [
       {
-        "command": "gitlabPulse.openDashboard",
+        "command": "insightsForGitLab.openDashboard",
         "title": "Open Dashboard",
         "category": "Insights for GitLab",
         "icon": "$(graph)"
       },
       {
-        "command": "gitlabPulse.syncNow",
+        "command": "insightsForGitLab.syncNow",
         "title": "Sync Now",
         "category": "Insights for GitLab",
         "icon": "$(sync)"
       },
       {
-        "command": "gitlabPulse.fullReconcile",
+        "command": "insightsForGitLab.fullReconcile",
         "title": "Full Check",
         "category": "Insights for GitLab"
       },
       {
-        "command": "gitlabPulse.switchProfile",
+        "command": "insightsForGitLab.switchProfile",
         "title": "Switch Profile",
         "category": "Insights for GitLab"
       },
       {
-        "command": "gitlabPulse.configureConnection",
+        "command": "insightsForGitLab.configureConnection",
         "title": "Configure Connection",
         "category": "Insights for GitLab"
       }
     ],
     "mcpServerDefinitionProviders": [
       {
-        "id": "gitlabPulse.mcp",
+        "id": "insightsForGitLab.mcp",
         "label": "Insights for GitLab"
       }
     ],
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "gitlabPulse",
+          "id": "insightsForGitLab",
           "title": "Insights for GitLab",
-          "icon": "media/pulse.svg"
+          "icon": "media/insights.svg"
         }
       ]
     },
     "views": {
-      "gitlabPulse": [
+      "insightsForGitLab": [
         {
-          "id": "gitlabPulse.issuesView",
+          "id": "insightsForGitLab.issuesView",
           "name": "Issues"
         }
       ]
     },
     "viewsWelcome": [
       {
-        "view": "gitlabPulse.issuesView",
-        "contents": "No Insights for GitLab connection yet.\n[Configure Connection](command:gitlabPulse.configureConnection)"
+        "view": "insightsForGitLab.issuesView",
+        "contents": "No Insights for GitLab connection yet.\n[Configure Connection](command:insightsForGitLab.configureConnection)"
       }
     ],
     "menus": {
       "view/title": [
         {
-          "command": "gitlabPulse.syncNow",
-          "when": "view == gitlabPulse.issuesView",
+          "command": "insightsForGitLab.syncNow",
+          "when": "view == insightsForGitLab.issuesView",
           "group": "navigation"
         },
         {
-          "command": "gitlabPulse.openDashboard",
-          "when": "view == gitlabPulse.issuesView",
+          "command": "insightsForGitLab.openDashboard",
+          "when": "view == insightsForGitLab.issuesView",
           "group": "navigation"
         }
       ]
     }
   },
   "scripts": {
-    "build": "npm run build -w @gitlab-pulse/core && npm run build:vscode -w @gitlab-pulse/ui && node scripts/build.mjs",
+    "build": "npm run build -w @insights-for-gitlab/core && npm run build:vscode -w @insights-for-gitlab/ui && node scripts/build.mjs",
     "package": "node scripts/package.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -111,7 +111,7 @@
     "test:integration": "node test-integration/run.mjs"
   },
   "dependencies": {
-    "@gitlab-pulse/core": "^2026.4.0"
+    "@insights-for-gitlab/core": "^2026.4.0"
   },
   "devDependencies": {
     "@types/mocha": "10.0.10",

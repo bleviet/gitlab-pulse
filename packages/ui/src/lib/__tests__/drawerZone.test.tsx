@@ -208,7 +208,7 @@ let windowOpen: MockInstance<Window["open"]>;
 
 beforeEach(() => {
   localStorage.clear();
-  localStorage.setItem("pulse_gitlab_token", "glpat-secret");
+  localStorage.setItem("insights_gitlab_token", "glpat-secret");
   writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
   windowOpen = vi.spyOn(window, "open").mockImplementation(() => null);

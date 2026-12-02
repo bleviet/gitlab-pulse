@@ -20,8 +20,8 @@ body {
 /* In VS Code, the base size follows the user's editor.fontSize, which VS Code passes to
    webviews as --vscode-editor-font-size and updates live. Text sizes are in rem, so the
    whole dashboard scales with it; 14px stays the fallback and the size everywhere else. */
-html[data-pulse-host="vscode"],
-html[data-pulse-host="vscode"] body {
+html[data-insights-host="vscode"],
+html[data-insights-host="vscode"] body {
   font-size: var(--vscode-editor-font-size, 14px);
 }
 
@@ -102,13 +102,13 @@ select {
 }
 
 /* App Shell */
-.pulse-app {
+.insights-app {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
 }
 
-.pulse-topbar {
+.insights-topbar {
   position: sticky;
   top: 0;
   z-index: var(--z-topbar);
@@ -124,7 +124,7 @@ select {
   border-bottom: 1px solid var(--line);
 }
 
-.pulse-topbar::after {
+.insights-topbar::after {
   content: "";
   position: absolute;
   left: 0;
@@ -135,15 +135,15 @@ select {
   pointer-events: none;
 }
 
-.pulse-topbar-left,
-.pulse-topbar-right {
+.insights-topbar-left,
+.insights-topbar-right {
   display: flex;
   align-items: center;
   gap: 0.65rem;
   flex-shrink: 0;
 }
 
-.pulse-topbar-center {
+.insights-topbar-center {
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
@@ -398,7 +398,7 @@ select {
   gap: 0.5rem;
 }
 
-.scope-popover-head .pulse-panel-title {
+.scope-popover-head .insights-panel-title {
   margin-right: auto;
 }
 
@@ -531,7 +531,7 @@ select {
 }
 
 /*
- * A block container, not the inline-flex of .pulse-icon-btn, with left-aligned
+ * A block container, not the inline-flex of .insights-icon-btn, with left-aligned
  * text: centered text that overflows is clipped on both sides, and text-overflow
  * only ends it with an ellipsis when it starts at the left edge.
  */
@@ -540,8 +540,8 @@ select {
   color: var(--accent);
 }
 
-/* Same specificity as .pulse-icon-btn, which is declared later and would win. */
-.pulse-icon-btn.profile-badge {
+/* Same specificity as .insights-icon-btn, which is declared later and would win. */
+.insights-icon-btn.profile-badge {
   display: inline-block;
   max-width: 14rem;
   line-height: 30px;
@@ -655,12 +655,12 @@ select {
   }
 }
 
-.pulse-spin {
+.insights-spin {
   animation: pulseSpin 0.8s linear infinite;
 }
 
 /* Wrapped two-row bar: applied by TopBar when the viewport is <= 960px or the single row does not fit. */
-.pulse-topbar.is-wrapped {
+.insights-topbar.is-wrapped {
   height: auto;
   min-height: var(--nav-height);
   flex-wrap: wrap;
@@ -668,40 +668,40 @@ select {
   gap: 0.45rem 0.75rem;
 }
 /* The bar wraps, so its popovers anchor to the bar, not to a button mid-row. */
-.pulse-topbar.is-wrapped .profile-anchor,
-.pulse-topbar.is-wrapped .sync-pill-anchor,
-.pulse-topbar.is-wrapped .theme-picker-anchor,
-.pulse-topbar.is-wrapped .topbar-unlock-anchor {
+.insights-topbar.is-wrapped .profile-anchor,
+.insights-topbar.is-wrapped .sync-pill-anchor,
+.insights-topbar.is-wrapped .theme-picker-anchor,
+.insights-topbar.is-wrapped .topbar-unlock-anchor {
   position: static;
 }
-.pulse-topbar.is-wrapped .profile-popover {
+.insights-topbar.is-wrapped .profile-popover {
   left: 0.75rem;
 }
-.pulse-topbar.is-wrapped .sync-popover,
-.pulse-topbar.is-wrapped .theme-picker-popover,
-.pulse-topbar.is-wrapped .topbar-unlock-popover {
+.insights-topbar.is-wrapped .sync-popover,
+.insights-topbar.is-wrapped .theme-picker-popover,
+.insights-topbar.is-wrapped .topbar-unlock-popover {
   right: 0.75rem;
 }
-.pulse-topbar.is-wrapped .pulse-topbar-center {
+.insights-topbar.is-wrapped .insights-topbar-center {
   order: 3;
   flex: 1 1 100%;
   justify-content: flex-start;
 }
-.pulse-topbar.is-wrapped .scope-root,
-.pulse-topbar.is-wrapped .scope-inline,
-.pulse-topbar.is-wrapped .scope-combobox-wrap {
+.insights-topbar.is-wrapped .scope-root,
+.insights-topbar.is-wrapped .scope-inline,
+.insights-topbar.is-wrapped .scope-combobox-wrap {
   width: 100%;
 }
-.pulse-topbar.is-wrapped .scope-inline {
+.insights-topbar.is-wrapped .scope-inline {
   flex-wrap: wrap;
 }
-.pulse-topbar.is-wrapped .scope-combobox {
+.insights-topbar.is-wrapped .scope-combobox {
   max-width: none;
   width: 100%;
 }
 
 @media (max-width: 960px) {
-  .pulse-main.analytics-cockpit {
+  .insights-main.analytics-cockpit {
     height: auto;
     overflow: visible;
   }
@@ -722,7 +722,7 @@ select {
   }
 }
 
-.pulse-brand {
+.insights-brand {
   display: inline-flex;
   align-items: center;
   gap: 0.55rem;
@@ -730,18 +730,18 @@ select {
   color: var(--heading);
 }
 
-.pulse-brand-title {
+.insights-brand-title {
   font-family: var(--font-display);
   font-weight: 700;
   font-size: 1.08rem;
   letter-spacing: -0.03em;
 }
 
-.pulse-brand-accent {
+.insights-brand-accent {
   color: var(--brand);
 }
 
-.pulse-main {
+.insights-main {
   width: 100%;
   padding: 0.85rem 1.25rem 1.5rem;
   display: flex;
@@ -750,7 +750,7 @@ select {
 }
 
 /* Reusable Controls */
-.pulse-icon-btn {
+.insights-icon-btn {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -769,18 +769,18 @@ select {
   transition: border-color 0.18s var(--ease), background-color 0.18s var(--ease), transform 0.18s var(--ease);
 }
 
-.pulse-icon-btn:hover {
+.insights-icon-btn:hover {
   border-color: var(--accent-border);
   background: var(--surface-hover);
 }
 
-.pulse-toggle-btn[aria-pressed="true"] {
+.insights-toggle-btn[aria-pressed="true"] {
   background: var(--accent-soft);
   border-color: var(--accent-border);
   color: var(--heading);
 }
 
-.pulse-badge {
+.insights-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -795,7 +795,7 @@ select {
   font-weight: 700;
 }
 
-.pulse-segmented {
+.insights-segmented {
   display: inline-flex;
   align-items: center;
   padding: 2px;
@@ -805,7 +805,7 @@ select {
   gap: 2px;
 }
 
-.pulse-segmented button {
+.insights-segmented button {
   display: inline-flex;
   align-items: center;
   gap: 0.32rem;
@@ -822,7 +822,7 @@ select {
   transition: all 0.15s var(--ease);
 }
 
-.pulse-segmented.compact button {
+.insights-segmented.compact button {
   height: 20px;
   padding: 0 0.5rem;
   font-size: 0.68rem;
@@ -833,7 +833,7 @@ select {
   row-gap: 0.3rem;
 }
 
-.unscheduled-head .pulse-panel-title {
+.unscheduled-head .insights-panel-title {
   white-space: nowrap;
 }
 
@@ -843,11 +843,11 @@ select {
   gap: 0.4rem;
 }
 
-.pulse-segmented button:hover {
+.insights-segmented button:hover {
   color: var(--heading);
 }
 
-.pulse-segmented button[aria-pressed="true"] {
+.insights-segmented button[aria-pressed="true"] {
   background: var(--accent-soft);
   border-color: var(--accent-border);
   color: var(--heading);
@@ -869,7 +869,7 @@ select {
   text-decoration: underline;
 }
 
-.pulse-btn-primary {
+.insights-btn-primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -887,16 +887,16 @@ select {
   transition: transform 0.18s var(--ease), opacity 0.18s var(--ease);
 }
 
-.pulse-btn-primary:hover:not(:disabled) {
+.insights-btn-primary:hover:not(:disabled) {
   transform: translateY(-1px);
 }
 
-.pulse-btn-primary:disabled {
+.insights-btn-primary:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-.pulse-btn-secondary {
+.insights-btn-secondary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -913,24 +913,24 @@ select {
   transition: border-color 0.18s var(--ease), background-color 0.18s var(--ease);
 }
 
-.pulse-btn-secondary:hover:not(:disabled) {
+.insights-btn-secondary:hover:not(:disabled) {
   border-color: var(--accent-border);
   background: var(--surface-hover);
 }
 
-.pulse-btn-secondary.active {
+.insights-btn-secondary.active {
   background: var(--accent-soft);
   border-color: var(--accent-border);
   color: var(--heading);
 }
 
-.pulse-btn-secondary:disabled {
+.insights-btn-secondary:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 
 /* Panels & Cards */
-.pulse-panel {
+.insights-panel {
   background: var(--bg-card);
   border: 1px solid var(--line);
   border-radius: var(--r);
@@ -938,7 +938,7 @@ select {
   box-shadow: var(--shadow-card);
 }
 
-.pulse-panel-head {
+.insights-panel-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -946,7 +946,7 @@ select {
   margin-bottom: 0.45rem;
 }
 
-.pulse-panel-title {
+.insights-panel-title {
   font-family: var(--font-display);
   font-size: 0.76rem;
   font-weight: 700;
@@ -955,7 +955,7 @@ select {
   color: var(--muted);
 }
 
-.pulse-panel-meta {
+.insights-panel-meta {
   font-family: var(--font-display);
   font-size: 0.68rem;
   font-weight: 700;
@@ -990,16 +990,16 @@ select {
 }
 
 /* The pane the keyboard works in, marked once a key has been used (the charts mark their focused panel). */
-.pulse-app[data-key-pane="list"] .issue-panel {
+.insights-app[data-key-pane="list"] .issue-panel {
   border-top-color: var(--accent);
 }
 
-.pulse-app[data-key-pane="drawer"] .issue-drawer {
+.insights-app[data-key-pane="drawer"] .issue-drawer {
   box-shadow: var(--shadow), inset 0 2px 0 var(--accent);
 }
 
 /* Analytics Responsive Hybrid Cockpit */
-.pulse-main.analytics-cockpit {
+.insights-main.analytics-cockpit {
   height: calc(100vh - var(--nav-height));
   overflow: hidden;
   padding: 0.5rem 0.9rem 0.6rem;
@@ -1057,7 +1057,7 @@ select {
   padding-right: 2px;
 }
 
-.pulse-panel.flash {
+.insights-panel.flash {
   animation: pulse-panel-flash 0.9s var(--ease);
 }
 
@@ -1074,7 +1074,7 @@ select {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pulse-panel.flash {
+  .insights-panel.flash {
     animation: none;
   }
 }
@@ -1093,7 +1093,7 @@ select {
   gap: 0.45rem;
 }
 
-.analytics-cockpit .pulse-panel {
+.analytics-cockpit .insights-panel {
   padding: 0.55rem 0.75rem;
 }
 
@@ -1101,7 +1101,7 @@ select {
   padding: 0.35rem 0.75rem;
 }
 
-.analytics-cockpit .pulse-panel-head {
+.analytics-cockpit .insights-panel-head {
   margin-bottom: 0.3rem;
 }
 
@@ -1169,7 +1169,7 @@ select {
 }
 
 @media (max-width: 767px) {
-  .pulse-main.analytics-cockpit {
+  .insights-main.analytics-cockpit {
     height: auto;
     overflow: visible;
   }
@@ -1281,7 +1281,7 @@ select {
 }
 
 /* Search Box */
-.pulse-search {
+.insights-search {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -1289,18 +1289,18 @@ select {
   transition: width 0.18s var(--ease);
 }
 
-.pulse-search.expanded {
+.insights-search.expanded {
   width: min(24rem, 46vw);
 }
 
-.pulse-search-icon {
+.insights-search-icon {
   position: absolute;
   left: 10px;
   color: var(--muted);
   pointer-events: none;
 }
 
-.pulse-search input {
+.insights-search input {
   width: 100%;
   height: 30px;
   padding: 0 50px 0 30px;
@@ -1311,15 +1311,15 @@ select {
   font-size: 0.82rem;
 }
 
-.pulse-search.expanded input {
+.insights-search.expanded input {
   padding-right: 28px;
 }
 
-.pulse-search input::placeholder {
+.insights-search input::placeholder {
   color: var(--muted);
 }
 
-.pulse-search-kbd {
+.insights-search-kbd {
   position: absolute;
   right: 8px;
   pointer-events: none;
@@ -1333,7 +1333,7 @@ select {
   line-height: 1.3;
 }
 
-.pulse-search-clear {
+.insights-search-clear {
   position: absolute;
   right: 6px;
   display: inline-flex;
@@ -1348,12 +1348,12 @@ select {
   cursor: pointer;
 }
 
-.pulse-search-clear:hover {
+.insights-search-clear:hover {
   color: var(--heading);
   background: var(--surface-hover);
 }
 
-.pulse-search-list {
+.insights-search-list {
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
@@ -1369,11 +1369,11 @@ select {
   min-width: 14rem;
 }
 
-.pulse-search-list[hidden] {
+.insights-search-list[hidden] {
   display: none;
 }
 
-.pulse-search-option {
+.insights-search-option {
   display: flex;
   align-items: baseline;
   gap: 0.5rem;
@@ -1384,12 +1384,12 @@ select {
   cursor: pointer;
 }
 
-.pulse-search-option[aria-selected="true"] {
+.insights-search-option[aria-selected="true"] {
   background: var(--accent-soft);
   color: var(--heading);
 }
 
-.pulse-search-option-kind {
+.insights-search-option-kind {
   flex-shrink: 0;
   min-width: 4.6rem;
   color: var(--muted);
@@ -1398,7 +1398,7 @@ select {
   letter-spacing: 0.04em;
 }
 
-.pulse-search-option-value {
+.insights-search-option-value {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1999,7 +1999,7 @@ select {
   gap: 0.6rem;
 }
 
-.pulse-toggle-btn.edit-unlocked {
+.insights-toggle-btn.edit-unlocked {
   border-color: var(--accent-border);
   background: var(--accent-soft);
   color: var(--accent);
@@ -2304,20 +2304,20 @@ select {
 }
 
 /* Direct-on-panel Edit Triggers */
-.pulse-panel-head-right {
+.insights-panel-head-right {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
 }
 
-.pulse-panel.edit-target {
+.insights-panel.edit-target {
   border-style: dashed;
   border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
   transition: border-color 0.16s var(--ease), box-shadow 0.16s var(--ease);
 }
 
-.pulse-panel.edit-target:hover,
-.pulse-panel.edit-active {
+.insights-panel.edit-target:hover,
+.insights-panel.edit-active {
   border-style: solid;
   border-color: var(--accent-border);
   box-shadow: 0 0 0 1px var(--accent-soft), var(--shadow-card);
@@ -2784,13 +2784,13 @@ select {
   flex-shrink: 0;
 }
 
-.settings-row-controls .pulse-icon-btn {
+.settings-row-controls .insights-icon-btn {
   width: 24px;
   height: 24px;
   padding: 0;
 }
 
-.settings-row-controls .pulse-icon-btn:disabled {
+.settings-row-controls .insights-icon-btn:disabled {
   opacity: 0.35;
   cursor: not-allowed;
 }
@@ -3350,7 +3350,7 @@ select {
   gap: 0.6rem;
 }
 
-.theme-picker-popover .pulse-segmented.compact button {
+.theme-picker-popover .insights-segmented.compact button {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
@@ -3526,7 +3526,7 @@ select {
 }
 
 @media (min-width: 1280px) {
-  .pulse-app.has-issue-drawer .pulse-main {
+  .insights-app.has-issue-drawer .insights-main {
     width: auto;
     margin-right: min(var(--issue-drawer-reserved-width, 560px), 100vw);
   }
@@ -3631,7 +3631,7 @@ select {
   }
 }
 
-/* Narrow: the attribute sidebar comes first, as the Pulse and GitLab sections always did. */
+/* Narrow: the attribute sidebar comes first, as the Insights and GitLab sections always did. */
 .issue-drawer-layout {
   --issue-drawer-sidebar-width: 20rem;
   display: flex;
@@ -4265,7 +4265,7 @@ textarea.issue-drawer-input {
   justify-content: flex-end;
 }
 
-.issue-edit-panel > .pulse-segmented {
+.issue-edit-panel > .insights-segmented {
   align-self: flex-start;
 }
 
@@ -4708,7 +4708,7 @@ textarea.issue-drawer-input {
   border-top: 1px solid var(--line);
 }
 
-.pulse-btn-secondary.issue-note-danger {
+.insights-btn-secondary.issue-note-danger {
   border-color: var(--node-pink);
   color: var(--node-pink);
 }
@@ -5202,7 +5202,7 @@ button.reaction-pill[aria-disabled="true"] {
 }
 
 .which-key-region,
-.pulse-toast-region {
+.insights-toast-region {
   position: fixed;
   bottom: 1rem;
   z-index: var(--z-floating);
@@ -5213,7 +5213,7 @@ button.reaction-pill[aria-disabled="true"] {
   left: 1rem;
 }
 
-.pulse-toast-region {
+.insights-toast-region {
   left: 0;
   right: 0;
   display: flex;
@@ -5221,7 +5221,7 @@ button.reaction-pill[aria-disabled="true"] {
 }
 
 .which-key,
-.pulse-toast {
+.insights-toast {
   background: var(--bg-card);
   border: 1px solid var(--accent-border);
   border-radius: var(--r);
@@ -5260,15 +5260,15 @@ button.reaction-pill[aria-disabled="true"] {
   gap: 0.6rem;
 }
 
-.pulse-toast {
+.insights-toast {
   padding: 0.45rem 0.8rem;
 }
 
-.pulse-toast.is-error {
+.insights-toast.is-error {
   border-color: var(--node-pink);
 }
 
-.pulse-toast-action {
+.insights-toast-action {
   margin-left: 0.7rem;
   padding: 0.1rem 0.5rem;
   background: transparent;

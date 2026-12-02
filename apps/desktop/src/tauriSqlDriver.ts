@@ -24,8 +24,8 @@
  * `tx` handle, as core does.
  */
 
-import type { SqlDriver, SqlParam, SqlRunResult } from "@gitlab-pulse/core";
-import { toBase64 } from "@gitlab-pulse/core";
+import type { SqlDriver, SqlParam, SqlRunResult } from "@insights-for-gitlab/core";
+import { toBase64 } from "@insights-for-gitlab/core";
 
 import { call } from "./invoke";
 import type { Invoke } from "./invoke";
@@ -107,7 +107,7 @@ export class TauriSqlDriver implements SqlDriver {
   ) {}
 
   /**
-   * Opens `<app data>/profiles/<profileId>/pulse.db` (created with its
+   * Opens `<app data>/profiles/<profileId>/insights.db` (created with its
    * directory) in WAL mode with a 5 s busy timeout.
    */
   static async open(invoke: Invoke, profileId: string): Promise<TauriSqlDriver> {

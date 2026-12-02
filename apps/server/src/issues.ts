@@ -11,8 +11,8 @@ import {
   checks,
   mapGitLabError,
   resolveImageMediaType,
-} from "@gitlab-pulse/core";
-import type { Expected, GitLabClient, PulseEngine, ReactionTarget } from "@gitlab-pulse/core";
+} from "@insights-for-gitlab/core";
+import type { Expected, GitLabClient, InsightsEngine, ReactionTarget } from "@insights-for-gitlab/core";
 
 import { HttpError, toHttpError } from "./errors.js";
 import type { PipelineJobs } from "./pipeline.js";
@@ -259,7 +259,7 @@ async function mapped<T>(task: () => Promise<T>): Promise<T> {
 }
 
 export function createIssuesRoutes(
-  engine: PulseEngine,
+  engine: InsightsEngine,
   jobs: PipelineJobs,
   config: IssuesConfig,
 ): Hono {

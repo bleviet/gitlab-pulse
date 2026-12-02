@@ -21,7 +21,7 @@ file.
 ## 1. Create a GitLab token
 
 1. In GitLab, open your user settings and find **Access tokens**.
-2. Create a new token. Give it a name such as `pulse`.
+2. Create a new token. Give it a name such as `insights`.
 3. Tick the scope `read_api`. This lets Insights read issues. It cannot change
    anything.
 4. Create the token and copy it. It starts with `glpat-`. GitLab shows it only
@@ -39,13 +39,13 @@ that can change GitLab. You can add the write token later. See
 
 You need the `.vsix` file, for example `insights-for-gitlab-2026.3.0.vsix`. Download
 it from the latest release on the releases page
-(<https://github.com/bleviet/gitlab-pulse/releases>), or build it from this
+(<https://github.com/bleviet/insights-for-gitlab/releases>), or build it from this
 repository (you need Node.js 22):
 
 ```bash
 npm ci
-npm run build -w @gitlab-pulse/vscode
-npm run package -w @gitlab-pulse/vscode
+npm run build -w @insights-for-gitlab/vscode
+npm run package -w @insights-for-gitlab/vscode
 ```
 
 The file is created at `apps/vscode/insights-for-gitlab-2026.3.0.vsix`. The
@@ -145,4 +145,4 @@ The dashboard text follows your editor font size (`editor.fontSize`), and
   server](../how-to/connect-to-remote-server.md).
 - Understand the timing: [How sync works](../explanation/how-sync-works.md).
 - Customize your view, so it matches your labels: [Make Insights fit your
-  labels](4-make-pulse-fit-your-labels.md).
+  labels](4-make-insights-fit-your-labels.md).

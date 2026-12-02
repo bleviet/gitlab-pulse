@@ -6,7 +6,7 @@
  * directory; this class only forwards.
  */
 
-import type { RuleFileStore } from "@gitlab-pulse/core";
+import type { RuleFileStore } from "@insights-for-gitlab/core";
 
 import { call } from "./invoke";
 import type { Invoke } from "./invoke";

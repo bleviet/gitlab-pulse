@@ -62,7 +62,7 @@ export function ColorsEditor({
             {message}{" "}
             <button
               type="button"
-              className="pulse-btn-secondary settings-btn-small"
+              className="insights-btn-secondary settings-btn-small"
               disabled={readOnly}
               onClick={() => update(removeColorEntry(rule.colors, path))}
             >
@@ -85,7 +85,7 @@ export function ColorsEditor({
           {canGoToDefault && (
             <button
               type="button"
-              className="pulse-btn-secondary settings-add-btn settings-btn-small"
+              className="insights-btn-secondary settings-add-btn settings-btn-small"
               disabled={switchLocked}
               onClick={onGoToDefault}
             >

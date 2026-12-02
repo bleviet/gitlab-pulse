@@ -22,18 +22,18 @@ substitution in `.env`.
 | `PORT` | `8501` | Port the server listens on. A whole number from 0 to 65535. |
 | `SYNC_INTERVAL_MINUTES` | unset | Turns on the automatic sync. The first sync runs at start, and the next one this many minutes after each sync ends. Unset, empty or 0 or less turns it off. A value that is not a number stops startup. |
 | `FULL_SYNC_INTERVAL_HOURS` | `24` | How often each project gets a full check (the slower check that finds deleted issues). 0 or less: only a project that never had a full check gets one, or a forced run. |
-| `DATA_DIR` | `data` (the Docker image sets `/app/data`) | Folder with the database `pulse.db` and the `rules` folder. |
-| `PULSE_RULES_TEMPLATE` | `packages/core/templates/rules` in the repository (the image sets `/app/packages/core/templates/rules`) | Template rules, used until `<DATA_DIR>/rules` holds a `*.yaml` file. |
-| `PULSE_UI_DIST` | `packages/ui/dist` in the repository (the image sets `/app/packages/ui/dist`) | The built web page. |
-| `PULSE_ALLOW_DEFAULT_ADMIN_PASSWORD` | unset | `1` allows the default password even when `HOST` is not local. For local tests only. |
-| `PULSE_MCP_ALLOWED_ORIGINS` | unset | Comma-separated browser origins allowed to call `POST /mcp`. Requests without an `Origin` header always pass. |
+| `DATA_DIR` | `data` (the Docker image sets `/app/data`) | Folder with the database `insights.db` and the `rules` folder. |
+| `INSIGHTS_RULES_TEMPLATE` | `packages/core/templates/rules` in the repository (the image sets `/app/packages/core/templates/rules`) | Template rules, used until `<DATA_DIR>/rules` holds a `*.yaml` file. |
+| `INSIGHTS_UI_DIST` | `packages/ui/dist` in the repository (the image sets `/app/packages/ui/dist`) | The built web page. |
+| `INSIGHTS_ALLOW_DEFAULT_ADMIN_PASSWORD` | unset | `1` allows the default password even when `HOST` is not local. For local tests only. |
+| `INSIGHTS_MCP_ALLOWED_ORIGINS` | unset | Comma-separated browser origins allowed to call `POST /mcp`. Requests without an `Origin` header always pass. |
 | `SEED_LOCAL_DATA` | unset | `true` (exactly) creates 1000 made-up issues in projects 101, 102 and 103 at start, with some errors on purpose. See the rules below. |
 
 ### The admin password guard
 
 If `HOST` is not a local address (`127.x`, `::1` or `localhost`) and
 `ADMIN_PASSWORD` is unset, empty or `admin`, the server stops with an error,
-unless `PULSE_ALLOW_DEFAULT_ADMIN_PASSWORD=1`. The Docker image listens on
+unless `INSIGHTS_ALLOW_DEFAULT_ADMIN_PASSWORD=1`. The Docker image listens on
 `0.0.0.0`, so it always needs a real password.
 
 ### When seeding is skipped
@@ -49,8 +49,8 @@ reason.
 ### Docker image defaults
 
 The image sets `NODE_ENV=production`, `HOST=0.0.0.0`, `PORT=8501`,
-`DATA_DIR=/app/data`, `PULSE_UI_DIST=/app/packages/ui/dist` and
-`PULSE_RULES_TEMPLATE=/app/packages/core/templates/rules`. It runs as the user `node` (ID
+`DATA_DIR=/app/data`, `INSIGHTS_UI_DIST=/app/packages/ui/dist` and
+`INSIGHTS_RULES_TEMPLATE=/app/packages/core/templates/rules`. It runs as the user `node` (ID
 1000) and exposes port 8501. A health check calls `/api/health` every 30
 seconds.
 
@@ -72,7 +72,7 @@ A profile never contains a token. Tokens are in the secret storage of the host.
 | `gitlabUrl` | Local | Address of GitLab. Must be an `http://` or `https://` address without a query, fragment or login. Default in the dialog: `https://gitlab.com`. Changing it deletes the profile's issues and rules. |
 | `projectIds` | Local | Positive whole numbers. The dialog needs at least one. |
 | `syncIntervalMinutes` | Local | Minutes between syncs. Default 5. The dialog accepts whole numbers of 1 or more. The VS Code extension and the desktop app accept 0, which turns off the timer (the sync at start still runs when the data is older than 2 minutes). |
-| `serverUrl` | Remote | Address of an Insights server, for example `https://pulse.example.com`. Same rules as `gitlabUrl`. |
+| `serverUrl` | Remote | Address of an Insights server, for example `https://insights.example.com`. Same rules as `gitlabUrl`. |
 
 ## Sync timings
 

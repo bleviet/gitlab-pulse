@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import type { DashboardPayload, IssueItem } from "@gitlab-pulse/core";
+import type { DashboardPayload, IssueItem } from "@insights-for-gitlab/core";
 
 import { DEFAULT_DEMO_OUTPUT, exportDemoPayload } from "../src/tools/exportDemo.js";
 
@@ -12,7 +12,7 @@ const NOW = new Date("2026-06-01T12:00:00Z");
 
 let dir: string;
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "pulse-export-"));
+  dir = mkdtempSync(join(tmpdir(), "insights-export-"));
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -97,7 +97,7 @@ describe("exportDemoPayload", () => {
     expect(payload.sync_status.last_sync_at).not.toBeNull();
     expect(payload.stages.length).toBeGreaterThan(0);
     expect(payload.issues.some((i) => i.quality_hints.length > 0)).toBe(true);
-    expect(payload.issues.every((i) => i.web_url?.startsWith("https://bleviet.github.io/gitlab-pulse/demo/?issue_source=local"))).toBe(true);
+    expect(payload.issues.every((i) => i.web_url?.startsWith("https://bleviet.github.io/insights-for-gitlab/demo/?issue_source=local"))).toBe(true);
   });
 
   it("is deterministic for the same seed and time", async () => {

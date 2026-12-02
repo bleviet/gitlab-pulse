@@ -5,7 +5,7 @@ For: admins and developers who need to find, back up or delete Insights data.
 This page lists where each variant keeps its database, rules, history, tokens
 and logs.
 
-A word on terms: the **database** (`pulse.db`) holds the synced issues. The
+A word on terms: the **database** (`insights.db`) holds the synced issues. The
 **rules** are YAML files that say how issues are sorted and checked. The
 **history** is a `.history` folder next to the rules, with the earlier version
 of each file (the newest 20 per rule set).
@@ -14,15 +14,15 @@ of each file (the newest 20 per rule set).
 
 | What | Where |
 |---|---|
-| Database | `<DATA_DIR>/pulse.db`. In the Docker image: `/app/data/pulse.db`. With compose or the `docker run` examples: `./data/pulse.db` on the host. |
-| Rules | `<DATA_DIR>/rules/*.yaml`. Until this folder has a `*.yaml` file, the server uses the template in `packages/core/templates/rules/` (`PULSE_RULES_TEMPLATE`). The first save from the dashboard writes the files to `<DATA_DIR>/rules/`. |
+| Database | `<DATA_DIR>/insights.db`. In the Docker image: `/app/data/insights.db`. With compose or the `docker run` examples: `./data/insights.db` on the host. |
+| Rules | `<DATA_DIR>/rules/*.yaml`. Until this folder has a `*.yaml` file, the server uses the template in `packages/core/templates/rules/` (`INSIGHTS_RULES_TEMPLATE`). The first save from the dashboard writes the files to `<DATA_DIR>/rules/`. |
 | History | `<DATA_DIR>/rules/.history/` |
 | GitLab token | The server's environment: `GITLAB_TOKEN`, and optionally `GITLAB_DEFAULT_USER_TOKEN`. |
-| Users' drawer tokens | In each person's browser, in `localStorage` under the key `pulse_gitlab_token`. Never on the server. |
+| Users' drawer tokens | In each person's browser, in `localStorage` under the key `insights_gitlab_token`. Never on the server. |
 | Logs | Standard output of the process. With Docker: `docker logs <container>`. |
 | Data of the earlier Python server | `data/processed/`, `data/analytics/`, `data/state/`. The Node server ignores them. |
 
-The demo tutorial keeps the data in the Docker volume `pulse-demo-data`.
+The demo tutorial keeps the data in the Docker volume `insights-demo-data`.
 
 ## VS Code extension
 
@@ -30,7 +30,7 @@ Each Local profile has its own folder under the extension's global storage
 folder:
 
 ```text
-<globalStorage>/profiles/<profile id>/pulse.db
+<globalStorage>/profiles/<profile id>/insights.db
 <globalStorage>/profiles/<profile id>/rules/
 <globalStorage>/profiles/<profile id>/rules/.history/
 <globalStorage>/profiles/<profile id>/scheduler.lock
@@ -54,9 +54,9 @@ on that machine.
 
 | What | Where |
 |---|---|
-| Profile list and active profile | VS Code's `globalState`, keys `gitlabPulse.profiles` and `gitlabPulse.activeProfile`. No tokens. |
-| GitLab read token | VS Code secret storage, key `gitlabPulse.token.<profile id>` |
-| GitLab write token (optional) | VS Code secret storage, key `gitlabPulse.writeToken.<profile id>` |
+| Profile list and active profile | VS Code's `globalState`, keys `insightsForGitLab.profiles` and `insightsForGitLab.activeProfile`. No tokens. |
+| GitLab read token | VS Code secret storage, key `insightsForGitLab.token.<profile id>` |
+| GitLab write token (optional) | VS Code secret storage, key `insightsForGitLab.writeToken.<profile id>` |
 | Logs | The **Insights for GitLab** channel in the **Output** panel |
 
 A Remote profile stores no issues and no rules. Deleting a profile deletes its
@@ -65,23 +65,23 @@ folder and its secret.
 ## Desktop app
 
 The app data folder is named after the app identifier,
-`io.github.bleviet.gitlab-pulse`:
+`io.github.bleviet.insights-for-gitlab`:
 
 | System | Folder |
 |---|---|
-| Windows | `%APPDATA%\io.github.bleviet.gitlab-pulse` |
-| macOS | `~/Library/Application Support/io.github.bleviet.gitlab-pulse` |
-| Linux | `~/.local/share/io.github.bleviet.gitlab-pulse` |
+| Windows | `%APPDATA%\io.github.bleviet.insights-for-gitlab` |
+| macOS | `~/Library/Application Support/io.github.bleviet.insights-for-gitlab` |
+| Linux | `~/.local/share/io.github.bleviet.insights-for-gitlab` |
 
 | Path inside it | Content |
 |---|---|
 | `profiles.json` | The profile list and the active profile. No tokens. |
-| `profiles/<id>/pulse.db` | The Local profile's database. |
+| `profiles/<id>/insights.db` | The Local profile's database. |
 | `profiles/<id>/rules/` | The profile's rules. `.history/` holds earlier versions. |
 
 | What | Where |
 |---|---|
-| GitLab read token | The system keychain: service `gitlab-pulse`, key `token.<profile id>` (Windows Credential Manager, macOS Keychain, or the Linux Secret Service) |
+| GitLab read token | The system keychain: service `insights-for-gitlab`, key `token.<profile id>` (Windows Credential Manager, macOS Keychain, or the Linux Secret Service) |
 | GitLab write token (optional) | The same keychain, key `writeToken.<profile id>` |
 | Remote admin session | A cookie file `.cookies` in the app's cache folder. It can survive a restart while the server's session is valid. |
 | Window size and position | Remembered by the app. We did not check where the file is. |

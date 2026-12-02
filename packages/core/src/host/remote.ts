@@ -1,5 +1,5 @@
 /**
- * Handlers for a Remote profile: each call is forwarded to a GitLab Pulse
+ * Handlers for a Remote profile: each call is forwarded to an Insights for GitLab
  * server with the host's `fetch`, so a webview needs no CORS access. This
  * module keeps the admin session cookie in memory only; a host whose `fetch`
  * has its own cookie store (the Tauri HTTP client) may persist it. Arguments
@@ -55,13 +55,13 @@ import type { TransportHandlers } from "./types.js";
 /** The `GET /api/health` `api_version` this client speaks. */
 export const SUPPORTED_API_VERSION = "1";
 
-const ADMIN_COOKIE = "pulse_admin_session";
+const ADMIN_COOKIE = "insights_admin_session";
 
 /** A failed field validator prefixes its message with "Value error, "; the UI shows the bare message. */
 const VALIDATION_PREFIX = /^Value error, /;
 
 export interface RemoteHandlerOptions {
-  /** Server base URL, e.g. `https://pulse.example.com`; must be http(s). */
+  /** Server base URL, e.g. `https://insights.example.com`; must be http(s). */
   baseUrl: string;
   fetch: HttpFetcher;
   /** Sent as `X-GitLab-Token` for issue calls when the webview sends none; null when none is saved. */

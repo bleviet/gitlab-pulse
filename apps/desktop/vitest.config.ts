@@ -7,6 +7,6 @@ const core = (path: string): string =>
 
 export default defineConfig({
   resolve: {
-    alias: [{ find: /^@gitlab-pulse\/core$/, replacement: core("index.ts") }],
+    alias: [{ find: /^@insights-for-gitlab\/core$/, replacement: core("index.ts") }],
   },
 });

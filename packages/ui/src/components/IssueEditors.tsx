@@ -147,12 +147,12 @@ interface EditorButtonsProps {
 function EditorButtons({ busy, unchanged, onCancel, onApply }: EditorButtonsProps) {
   return (
     <div className="issue-drawer-row">
-      <button type="button" className="pulse-btn-secondary" data-cancel onClick={onCancel} disabled={busy}>
+      <button type="button" className="insights-btn-secondary" data-cancel onClick={onCancel} disabled={busy}>
         Cancel
       </button>
       <button
         type="button"
-        className="pulse-btn-primary"
+        className="insights-btn-primary"
         disabled={busy || unchanged}
         onClick={onApply}
       >
@@ -464,12 +464,12 @@ function ValueEditor<E>({
         <ConflictNotice conflict={conflict} busy={busy} onUseTheirs={onUseTheirs} onApplyAnyway={applyAnyway} />
       )}
       <div className="issue-drawer-row">
-        <button type="button" className="pulse-btn-secondary" data-cancel onClick={onCancel} disabled={busy}>
+        <button type="button" className="insights-btn-secondary" data-cancel onClick={onCancel} disabled={busy}>
           Cancel
         </button>
         <button
           type="button"
-          className="pulse-btn-secondary"
+          className="insights-btn-secondary"
           disabled={busy || current === ""}
           onClick={() => void save(null)}
         >
@@ -477,7 +477,7 @@ function ValueEditor<E>({
         </button>
         <button
           type="button"
-          className="pulse-btn-primary"
+          className="insights-btn-primary"
           disabled={busy || parsed === null || text === current}
           onClick={() => void save(parsed)}
         >
@@ -817,12 +817,12 @@ export function AddLinkForm({ projectId, candidates, onAdd, onClose }: AddLinkFo
       />
       <FormError message={error} />
       <div className="issue-drawer-row">
-        <button type="button" className="pulse-btn-secondary" data-cancel onClick={onClose} disabled={busy}>
+        <button type="button" className="insights-btn-secondary" data-cancel onClick={onClose} disabled={busy}>
           Cancel
         </button>
         <button
           type="button"
-          className="pulse-btn-primary"
+          className="insights-btn-primary"
           disabled={busy || target === null}
           onClick={() => target && void run(() => add(target))}
         >
@@ -859,7 +859,7 @@ export function AddChildForm({ projectId, candidates, onAdd, onCreate, onClose }
       data-editor="addChild"
       data-dirty={(mode === "new" && trimmed !== "") || undefined}
     >
-      <div className="pulse-segmented compact" role="group" aria-label="Child item source">
+      <div className="insights-segmented compact" role="group" aria-label="Child item source">
         {(["new", "existing"] as const).map((choice) => (
           <button
             key={choice}
@@ -902,13 +902,13 @@ export function AddChildForm({ projectId, candidates, onAdd, onCreate, onClose }
       )}
       <FormError message={error} />
       <div className="issue-drawer-row">
-        <button type="button" className="pulse-btn-secondary" data-cancel onClick={onClose} disabled={busy}>
+        <button type="button" className="insights-btn-secondary" data-cancel onClick={onClose} disabled={busy}>
           Cancel
         </button>
         {mode === "new" ? (
           <button
             type="button"
-            className="pulse-btn-primary"
+            className="insights-btn-primary"
             disabled={busy || trimmed === ""}
             onClick={() => void run(() => onCreate(trimmed))}
           >
@@ -917,7 +917,7 @@ export function AddChildForm({ projectId, candidates, onAdd, onCreate, onClose }
         ) : (
           <button
             type="button"
-            className="pulse-btn-primary"
+            className="insights-btn-primary"
             disabled={busy || child === null}
             onClick={() => child && void run(() => onAdd(child))}
           >
@@ -996,7 +996,7 @@ export function MarkdownField({
   return (
     <>
       <div className="markdown-field-head">
-        <div className="pulse-segmented compact" role="group" aria-label={`${label} view`}>
+        <div className="insights-segmented compact" role="group" aria-label={`${label} view`}>
           <button type="button" aria-pressed={mode === "edit"} onClick={() => setMode("edit")}>
             Edit
           </button>
@@ -1098,10 +1098,10 @@ export function NoteForm({
       />
       <FormError message={error} />
       <div className="issue-drawer-row">
-        <button type="button" className="pulse-btn-secondary" data-cancel disabled={busy} onClick={onClose}>
+        <button type="button" className="insights-btn-secondary" data-cancel disabled={busy} onClick={onClose}>
           Cancel
         </button>
-        <button type="button" className="pulse-btn-primary" disabled={busy || !ready} onClick={submit}>
+        <button type="button" className="insights-btn-primary" disabled={busy || !ready} onClick={submit}>
           {busy ? busyLabel : submitLabel}
         </button>
       </div>
@@ -1149,7 +1149,7 @@ export function DescriptionEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ message: string; conflict: boolean } | null>(null);
 
-  // A save elsewhere in Pulse (a comment, a label) moves `updated_at`; the draft is still based on the
+  // A save elsewhere in Insights (a comment, a label) moves `updated_at`; the draft is still based on the
   // same text, so the check follows it. A changed text keeps the loaded `updated_at` and ends in a conflict.
   useEffect(() => {
     if (!pinned && lineFeeds(state.description) === lineFeeds(base.description)) {

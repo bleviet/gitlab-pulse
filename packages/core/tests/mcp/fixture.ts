@@ -1,8 +1,8 @@
 import type { RuleFileStore } from "../../src/adapters.js";
 import { migrate } from "../../src/db/schema.js";
-import { PulseStore } from "../../src/db/store.js";
+import { InsightsStore } from "../../src/db/store.js";
 import { NodeSqliteDriver } from "../../src/drivers/nodeSqlite.js";
-import { PulseEngine } from "../../src/engine.js";
+import { InsightsEngine } from "../../src/engine.js";
 import type { RawIssue } from "../../src/types.js";
 
 export const NOW = new Date("2025-03-01T12:00:00.000Z");
@@ -101,14 +101,14 @@ export const ISSUES: RawIssue[] = [
   }),
 ];
 
-export async function makeEngine(extra: RawIssue[] = []): Promise<PulseEngine> {
+export async function makeEngine(extra: RawIssue[] = []): Promise<InsightsEngine> {
   const driver = new NodeSqliteDriver(":memory:");
   await migrate(driver);
-  const store = new PulseStore(driver);
+  const store = new InsightsStore(driver);
   await store.upsertProject(1, { path_with_namespace: "g/p", name: "p", last_sync_at: "2025-03-01T11:00:00Z" });
   await store.upsertProject(2, { path_with_namespace: "g/q", name: "q", last_sync_at: "2025-03-01T11:00:00Z" });
   await store.upsertIssues([...ISSUES, ...extra]);
-  const engine = new PulseEngine({
+  const engine = new InsightsEngine({
     driver,
     ruleFiles: memoryRules(),
     fetch: async () => {

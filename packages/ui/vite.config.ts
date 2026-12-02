@@ -8,7 +8,7 @@ import type { Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
 const root = fileURLToPath(new URL(".", import.meta.url));
-const SW_PLACEHOLDER = /["'`]__PULSE_PRECACHE__["'`]/;
+const SW_PLACEHOLDER = /["'`]__INSIGHTS_PRECACHE__["'`]/;
 const PRECACHED_STATIC = /^static\/[^/]+\.(png|svg|woff2)$/;
 
 function listFiles(dir: string): string[] {
@@ -25,11 +25,11 @@ function listFiles(dir: string): string[] {
  * used. The version hashes every listed file, so `sw.js` changes whenever the
  * build does and browsers pick up the update.
  */
-function pulsePwa(): Plugin {
+function insightsPwa(): Plugin {
   let outDir = "";
   let base = "/";
   return {
-    name: "pulse-pwa",
+    name: "insights-pwa",
     apply: "build",
     configResolved(config) {
       outDir = resolve(config.root, config.build.outDir);
@@ -61,7 +61,7 @@ function pulsePwa(): Plugin {
 /** The demo and the VS Code webview are not installable, so their page drops the manifest link. */
 function withoutManifestLink(): Plugin {
   return {
-    name: "pulse-no-manifest",
+    name: "insights-no-manifest",
     transformIndexHtml: (html) => html.replace(/\s*<link rel="manifest"[^>]*>/, ""),
   };
 }
@@ -70,7 +70,7 @@ export default defineConfig(({ command, mode }) => {
   const embedded = mode === "demo" || mode === "vscode" || mode === "desktop";
   const hosted = command === "build" && !embedded;
   return {
-    plugins: [react(), ...(hosted ? [pulsePwa()] : embedded ? [withoutManifestLink()] : [])],
+    plugins: [react(), ...(hosted ? [insightsPwa()] : embedded ? [withoutManifestLink()] : [])],
     build: hosted
       ? {
           rollupOptions: {

@@ -451,7 +451,7 @@ export function ScopeBar({
           )}
         </div>
 
-        <div className="pulse-segmented" role="group" aria-label="Time range presets">
+        <div className="insights-segmented" role="group" aria-label="Time range presets">
           {FIXED_PRESETS.map(([preset, label]) => (
             <button
               key={preset}
@@ -467,7 +467,7 @@ export function ScopeBar({
         <div className="scope-popover-anchor">
           <button
             type="button"
-            className="pulse-icon-btn pulse-toggle-btn"
+            className="insights-icon-btn insights-toggle-btn"
             aria-pressed={filters.preset === "custom"}
             aria-expanded={dateOpen}
             aria-label="Custom date range"
@@ -492,13 +492,13 @@ export function ScopeBar({
               aria-label="Custom date range"
             >
               <div className="scope-popover-head">
-                <span className="pulse-panel-title">Custom Date Range</span>
+                <span className="insights-panel-title">Custom Date Range</span>
                 <span className="issue-count-caption">
                   {matchedCount} / {totalCount}
                 </span>
                 <button
                   type="button"
-                  className="pulse-icon-btn"
+                  className="insights-icon-btn"
                   style={{ width: "26px", height: "26px", padding: 0 }}
                   aria-label="Close custom date range"
                   onClick={() => setDateOpen(false)}

@@ -23,7 +23,7 @@ When editing the dashboard (`packages/ui/src/`), follow these repository rules:
   not introduce heavy third-party charting bundles or external font requests.
 - **Fonts** (`Manrope`, `Space Grotesk`, `Space Mono`) are self-hosted in
   `packages/ui/public/static/` and declared in `packages/ui/src/styles/fonts.css`.
-- Verify changes with `npm run typecheck -w @gitlab-pulse/ui && npm test -w @gitlab-pulse/ui && npm run build:ui`
+- Verify changes with `npm run typecheck -w @insights-for-gitlab/ui && npm test -w @insights-for-gitlab/ui && npm run build:ui`
   and visually check both dark and light themes against seeded data
   (`npm run seed`). Update both `_dark` and light screenshots in
   `docs/images/screenshots/` when visible workspace layout changes.

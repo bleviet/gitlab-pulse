@@ -1,15 +1,15 @@
 # Technical Specification: Core (TypeScript)
 
 **Status:** Implemented  
-**Scope:** `packages/core` (`@gitlab-pulse/core`): engine API, store schema, sync semantics, rule engine, golden fixtures. Rationale for the major decisions is in `docs/architecture/ARCH_Master.md`, section 8.
+**Scope:** `packages/core` (`@insights-for-gitlab/core`): engine API, store schema, sync semantics, rule engine, golden fixtures. Rationale for the major decisions is in `docs/architecture/ARCH_Master.md`, section 8.
 
 ## 1. Entry points and adapters
 
 | Import | Content |
 | :---- | :---- |
-| `@gitlab-pulse/core` | Everything browser-safe: types, adapters, schema and store, GitLab client, sync, rules, dashboard, engine, host handlers. A test checks that its import graph has no `node:*` module |
-| `@gitlab-pulse/core/drivers/node-sqlite` | `NodeSqliteDriver` over `node:sqlite` (Node >= 22.5) |
-| `@gitlab-pulse/core/fs/node` | `NodeRuleFileStore` over `node:fs` |
+| `@insights-for-gitlab/core` | Everything browser-safe: types, adapters, schema and store, GitLab client, sync, rules, dashboard, engine, host handlers. A test checks that its import graph has no `node:*` module |
+| `@insights-for-gitlab/core/drivers/node-sqlite` | `NodeSqliteDriver` over `node:sqlite` (Node >= 22.5) |
+| `@insights-for-gitlab/core/fs/node` | `NodeRuleFileStore` over `node:fs` |
 
 Hosts supply four interfaces (`src/adapters.ts`):
 
@@ -36,7 +36,7 @@ Every `SqlDriver` must pass `runSqlDriverConformance` (`packages/core/tests/driv
 
 `issues_fts` is created by `migrate` apart from `SCHEMA_SQL`, because a SQLite build without FTS5 must still open the database: when `CREATE VIRTUAL TABLE` fails, the table and triggers are skipped and text search returns no hits. When the table is created on a database that already has issues, `migrate` runs the FTS5 `rebuild` command once, so existing descriptions are searchable without a resync. `schema_version` stays 1: the change only adds objects and `migrate` creates them when missing. We chose a trigram FTS5 index over scanning descriptions in the client because descriptions are not part of the dashboard payload (they would add a lot of size to a payload shipped once and cached), and trigrams give case-insensitive substring matching, which is what the issue search already does on titles; the external-content table stores no second copy of the text. The cost is that a term of fewer than 3 characters cannot match.
 
-`PulseStore` (`src/db/store.ts`): `upsertIssues`, `deleteIssues`, `listIssues`, `replaceLabels`, `replaceMilestones`, `getProject`, `listProjects`, `upsertProject`, `hasIssues`, `searchIssueText`, `searchIssueTextIds`, `issueTextSnippets`, `getIssueDetails`, `putIssueDetails`, and `commitIssuePage`, which upserts a page and advances the cursor in one transaction. `issue_count` is maintained from the stored issues and cannot be set. `searchIssueText(query, limit = ISSUE_TEXT_HIT_LIMIT)` (200) splits the query on whitespace, drops label terms (`::` or a leading `~`, handled client-side) and terms under 3 characters, quotes each remaining term as an FTS5 string (a `"` is doubled, so operators in the query are text) and ANDs them; it returns `{id, snippet}` ordered by rank, where the snippet comes from `snippet()` with the control characters U+0002 and U+0003 around hits, never HTML. `searchIssueTextIds(query, limit?)` returns only the ranked ids (uncapped without `limit`), and `issueTextSnippets(query, ids)` the snippets of the given ids only; the dashboard uses these two because `snippet()` dominates the cost of a search. No searchable term, or no FTS5, gives `[]`. `child_ids` is not stored: it is derived from `parent_id` within the same project on read, so cross-project children are not listed.
+`InsightsStore` (`src/db/store.ts`): `upsertIssues`, `deleteIssues`, `listIssues`, `replaceLabels`, `replaceMilestones`, `getProject`, `listProjects`, `upsertProject`, `hasIssues`, `searchIssueText`, `searchIssueTextIds`, `issueTextSnippets`, `getIssueDetails`, `putIssueDetails`, and `commitIssuePage`, which upserts a page and advances the cursor in one transaction. `issue_count` is maintained from the stored issues and cannot be set. `searchIssueText(query, limit = ISSUE_TEXT_HIT_LIMIT)` (200) splits the query on whitespace, drops label terms (`::` or a leading `~`, handled client-side) and terms under 3 characters, quotes each remaining term as an FTS5 string (a `"` is doubled, so operators in the query are text) and ANDs them; it returns `{id, snippet}` ordered by rank, where the snippet comes from `snippet()` with the control characters U+0002 and U+0003 around hits, never HTML. `searchIssueTextIds(query, limit?)` returns only the ranked ids (uncapped without `limit`), and `issueTextSnippets(query, ids)` the snippets of the given ids only; the dashboard uses these two because `snippet()` dominates the cost of a search. No searchable term, or no FTS5, gives `[]`. `child_ids` is not stored: it is derived from `parent_id` within the same project on read, so cross-project children are not listed.
 
 ## 3. Sync engine semantics
 
@@ -48,9 +48,9 @@ Every `SqlDriver` must pass `runSqlDriverConformance` (`packages/core/tests/driv
 - **`syncSingleIssue`.** Fetches one issue with hierarchy and upserts it without moving the cursor, because moving it would skip other issues updated earlier.
 - **Limits.** At most 3 projects in parallel. `429` is retried up to 3 times after `Retry-After` (seconds, capped at 60); live drawer calls do not retry.
 
-## 4. PulseEngine
+## 4. InsightsEngine
 
-`PulseEngine` (`src/engine.ts`) is the facade a host calls. Options: `driver`, `ruleFiles`, optional `templateRules`, `fetch`, `gitlab: {baseUrl, token}`, `projectIds`, `version`, optional `now` and `reconcileIntervalMs`.
+`InsightsEngine` (`src/engine.ts`) is the facade a host calls. Options: `driver`, `ruleFiles`, optional `templateRules`, `fetch`, `gitlab: {baseUrl, token}`, `projectIds`, `version`, optional `now` and `reconcileIntervalMs`.
 
 | Method | Behavior |
 | :---- | :---- |
@@ -58,7 +58,7 @@ Every `SqlDriver` must pass `runSqlDriverConformance` (`packages/core/tests/driv
 | `sync({projectIds?, reconcile?, signal?, onProgress?})` | Single-flight: concurrent callers share one run and its `SyncSummary`. A `reconcile: true` call during a run without reconcile triggers exactly one forced run after it. `projectIds` restricts the run (and never reconciles unless forced). Per-project failures are in the summary; the call rejects only when no project is tracked, no token is set, or the store fails |
 | `subscribe(listener)` | Receives `started`, `progress`, `finished` events |
 | `getDashboard()` | `DashboardPayload`, cached until the rule source, rule file contents, or SQLite `PRAGMA data_version` change; the engine's own writes invalidate explicitly. `invalidate()` and `reprocess()` force a rebuild |
-| `searchIssueText(query, limit?)`, `searchIssueTextIds(query, limit?)`, `issueTextSnippets(query, ids)` | `PulseStore` search over the local database, with snippets, ids only, or snippets of the given ids; no GitLab call |
+| `searchIssueText(query, limit?)`, `searchIssueTextIds(query, limit?)`, `issueTextSnippets(query, ids)` | `InsightsStore` search over the local database, with snippets, ids only, or snippets of the given ids; no GitLab call |
 | `rules`, `previewRule(name, draft, {allowNew?})` | The `RuleStore` and the impact preview |
 | `gitlabClient(userToken?)`, `isTracked(projectId)`, `syncSingleIssue(projectId, iid)` | Back the live issue endpoints |
 | `startScheduler({intervalMs, reconcileIntervalMs})`, `stopScheduler()`, `schedulerStatus()` | In-process scheduler; status has the fields of `SyncSchedulerStatus` (`GET /api/sync/status`) |
@@ -114,5 +114,5 @@ Comparison is on normalized values: sorted keys, UTC ISO timestamps, `NaN` and `
 ## 9. Not ported
 
 - Layer 0 (`data/raw/*.json`): there is no audit copy of API payloads.
-- Parquet and `sync_state.json` readers: data of the earlier Python server is not migrated; the first sync imports into `pulse.db`.
+- Parquet and `sync_state.json` readers: data of the earlier Python server is not migrated; the first sync imports into `insights.db`.
 - Seeded issues carry no activity notes, because the schema stores none.

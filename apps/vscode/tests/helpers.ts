@@ -2,9 +2,9 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { PulseEngine } from "@gitlab-pulse/core";
-import { NodeSqliteDriver } from "@gitlab-pulse/core/drivers/node-sqlite";
-import { NodeRuleFileStore } from "@gitlab-pulse/core/fs/node";
+import { InsightsEngine } from "@insights-for-gitlab/core";
+import { NodeSqliteDriver } from "@insights-for-gitlab/core/drivers/node-sqlite";
+import { NodeRuleFileStore } from "@insights-for-gitlab/core/fs/node";
 
 import { BASE_URL, MockGitLab, restIssue } from "../../../packages/core/tests/gitlab/mockGitLab";
 
@@ -33,7 +33,7 @@ export function tempDir(prefix: string): { path: string; remove: () => void } {
 }
 
 export interface EngineFixture {
-  engine: PulseEngine;
+  engine: InsightsEngine;
   gitlab: MockGitLab;
   rulesDir: string;
 }
@@ -49,7 +49,7 @@ export async function createEngine(
   const template = new NodeRuleFileStore(templateDir);
   await template.write("default.yaml", TEMPLATE_RULE);
   const rulesDir = join(dir, "rules");
-  const engine = new PulseEngine({
+  const engine = new InsightsEngine({
     driver: new NodeSqliteDriver(":memory:"),
     ruleFiles: new NodeRuleFileStore(rulesDir),
     templateRules: template,

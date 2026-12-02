@@ -207,7 +207,7 @@ const OPEN_FORM_SELECTOR = ".issue-edit-panel";
 const secondsOf = (iso: string): number => Math.floor(Date.parse(iso) / 1000);
 // A tab that becomes visible refetches the detail when the last fetch is at least this old.
 const VISIBLE_REFETCH_MS = 60_000;
-const DRAWER_WIDTH_KEY = "pulse_issue_drawer_width";
+const DRAWER_WIDTH_KEY = "insights_issue_drawer_width";
 const DEFAULT_DRAWER_WIDTH = 560;
 /** What `<` and `>` add to or take off the drawer width. */
 const DRAWER_WIDTH_STEP = 80;
@@ -215,7 +215,7 @@ const DRAWER_WIDTH_STEP = 80;
 const DRAWER_LINE_SCROLL = 60;
 const MIN_DRAWER_WIDTH = 360;
 const MAX_DRAWER_WIDTH_CAP = 1280;
-const DRAWER_MAXIMIZED_KEY = "pulse_issue_drawer_maximized";
+const DRAWER_MAXIMIZED_KEY = "insights_issue_drawer_maximized";
 
 function maxDrawerWidth(): number {
   const viewport = typeof window === "undefined" ? 1440 : window.innerWidth || 1440;
@@ -348,7 +348,7 @@ function useGitLabAccount(serverWriteEnabled: boolean): GitLabAccount {
   return { token, user, scopes, canWrite: Boolean(token || serverWriteEnabled), usingDefault, connect, disconnect };
 }
 
-function PulseSection({
+function InsightsSection({
   issue,
   issues,
   labelStyles,
@@ -1073,7 +1073,7 @@ function ImagePreview({ preview, onClose }: { preview: ImagePreviewState; onClos
         <button
           ref={closeRef}
           type="button"
-          className="pulse-icon-btn"
+          className="insights-icon-btn"
           aria-label="Close image preview"
           onClick={onClose}
         >
@@ -1438,7 +1438,7 @@ function NoteView({ note, issueAuthor, baseUrl, projectId, token, issues, render
           <span>Delete this comment?</span>
           <button
             type="button"
-            className="pulse-btn-secondary issue-note-danger"
+            className="insights-btn-secondary issue-note-danger"
             disabled={removing}
             onClick={() => void handleRemove()}
           >
@@ -1447,7 +1447,7 @@ function NoteView({ note, issueAuthor, baseUrl, projectId, token, issues, render
           <button
             ref={cancelRef}
             type="button"
-            className="pulse-btn-secondary"
+            className="insights-btn-secondary"
             disabled={removing}
             onClick={() => setMode("view")}
           >
@@ -1645,7 +1645,7 @@ const ACTIVITY_ORDERS: readonly { value: ActivityOrder; label: string }[] = [
 function ActivityControls({ view, onChange }: { view: ActivityView; onChange: (view: ActivityView) => void }) {
   return (
     <div className="issue-activity-controls">
-      <div className="pulse-segmented compact" role="group" aria-label="Activity filter">
+      <div className="insights-segmented compact" role="group" aria-label="Activity filter">
         {ACTIVITY_FILTERS.map(({ value, label }) => (
           <button
             key={value}
@@ -1657,7 +1657,7 @@ function ActivityControls({ view, onChange }: { view: ActivityView; onChange: (v
           </button>
         ))}
       </div>
-      <div className="pulse-segmented compact" role="group" aria-label="Activity order">
+      <div className="insights-segmented compact" role="group" aria-label="Activity order">
         {ACTIVITY_ORDERS.map(({ value, label }) => (
           <button
             key={value}
@@ -1712,7 +1712,7 @@ function ConnectForm({ account, onCancel }: { account: GitLabAccount; onCancel?:
           value={value}
           onChange={(e) => setValue(e.target.value)}
         />
-        <button type="submit" className="pulse-btn-secondary" disabled={busy || !value.trim()}>
+        <button type="submit" className="insights-btn-secondary" disabled={busy || !value.trim()}>
           {busy ? "Connecting..." : "Connect"}
         </button>
         {onCancel && (
@@ -1829,12 +1829,12 @@ function LabelPicker({ current, projectId, onApply, onCancel }: LabelPickerProps
         </span>
       )}
       <div className="issue-drawer-row">
-        <button type="button" className="pulse-btn-secondary" data-cancel onClick={onCancel} disabled={busy}>
+        <button type="button" className="insights-btn-secondary" data-cancel onClick={onCancel} disabled={busy}>
           Cancel
         </button>
         <button
           type="button"
-          className="pulse-btn-primary"
+          className="insights-btn-primary"
           disabled={busy || unchanged}
           onClick={() => void handleApply()}
         >
@@ -1872,8 +1872,8 @@ function DrawerLayout({
 interface IssueGitLabProps {
   issue: IssueItem;
   issues: IssueItem[];
-  /** The Pulse section, shown in the sidebar above the GitLab attributes. */
-  pulse: ReactNode;
+  /** The Insights section, shown in the sidebar above the GitLab attributes. */
+  insights: ReactNode;
   childItems: (editing: ChildEditing | null) => ReactNode;
   account: GitLabAccount;
   onShowIssue: (issueId: number) => void;
@@ -1907,7 +1907,7 @@ type DetailState =
 function IssueGitLab({
   issue,
   issues,
-  pulse,
+  insights,
   childItems,
   account,
   onShowIssue,
@@ -2386,7 +2386,7 @@ function IssueGitLab({
       <div className="issue-activity-older">
         <button
           type="button"
-          className="pulse-btn-secondary"
+          className="insights-btn-secondary"
           disabled={olderBusy}
           onClick={() => void handleLoadOlder()}
         >
@@ -2436,7 +2436,7 @@ function IssueGitLab({
         <div className="issue-drawer-row">
           <button
             type="submit"
-            className="pulse-btn-primary"
+            className="insights-btn-primary"
             disabled={commenting || stateBusy || !comment.trim()}
           >
             {commenting ? "Posting..." : "Comment"}
@@ -2444,7 +2444,7 @@ function IssueGitLab({
           {edit && (
             <button
               type="button"
-              className="pulse-btn-secondary"
+              className="insights-btn-secondary"
               disabled={commenting || stateBusy}
               onClick={() => void handleToggleState(closed ? "reopen" : "close")}
             >
@@ -2655,7 +2655,7 @@ function IssueGitLab({
     <div className={`issue-drawer-updated${staleNotice ? "" : " is-idle"}`}>
       <span role="status">{staleNotice ? "This issue was updated in GitLab." : ""}</span>
       {staleNotice && (
-        <button type="button" className="pulse-btn-secondary" onClick={() => void reloadQuietly()}>
+        <button type="button" className="insights-btn-secondary" onClick={() => void reloadQuietly()}>
           Reload
         </button>
       )}
@@ -2670,7 +2670,7 @@ function IssueGitLab({
   return (
     <MarkdownHelpContext.Provider value={helpUrl}>
     <AssigneeNamesContext.Provider value={assigneeNames}>
-    <DrawerLayout banner={staleBar} sidebar={<>{pulse}{attributes}</>}>
+    <DrawerLayout banner={staleBar} sidebar={<>{insights}{attributes}</>}>
       {detail && (
         <div className="issue-drawer-section" data-drawer-section="description">
           <h3 className="settings-visually-hidden" tabIndex={-1}>
@@ -2812,7 +2812,7 @@ function IssueGitLab({
 function GitLabSection({
   issue,
   issues,
-  pulse,
+  insights,
   childItems,
   onShowIssue,
   onDataChanged,
@@ -2821,7 +2821,7 @@ function GitLabSection({
   onTitleChange,
   hasOpenForm,
 }: Pick<IssueDrawerProps, "issue" | "issues" | "onShowIssue" | "onDataChanged"> & {
-  pulse: ReactNode;
+  insights: ReactNode;
   childItems: (editing: ChildEditing | null) => ReactNode;
   onLoadedChange: (loaded: boolean) => void;
   onStateChange: (state: string | null) => void;
@@ -2835,7 +2835,7 @@ function GitLabSection({
       key={`${issue.project_id}:${issue.iid}`}
       issue={issue}
       issues={issues}
-      pulse={pulse}
+      insights={insights}
       childItems={childItems}
       account={account}
       onShowIssue={onShowIssue}
@@ -3473,8 +3473,8 @@ export function IssueDrawer({
   };
 
   const host = getHost();
-  const pulse = (
-    <PulseSection
+  const insights = (
+    <InsightsSection
       issue={issue}
       issues={issues}
       labelStyles={labelStyles}
@@ -3584,7 +3584,7 @@ export function IssueDrawer({
           {previous && (
             <button
               type="button"
-              className="pulse-icon-btn"
+              className="insights-icon-btn"
               aria-label={`Back to #${previous.iid}`}
               title={previous.title}
               onClick={onBack}
@@ -3595,7 +3595,7 @@ export function IssueDrawer({
           {next && (
             <button
               type="button"
-              className="pulse-icon-btn"
+              className="insights-icon-btn"
               aria-label={`Forward to #${next.iid}`}
               title={next.title}
               onClick={onForward}
@@ -3605,26 +3605,26 @@ export function IssueDrawer({
           )}
           <button
             type="button"
-            className="pulse-icon-btn issue-drawer-maximize"
+            className="insights-icon-btn issue-drawer-maximize"
             aria-label={maximized ? "Restore drawer width" : "Maximize drawer"}
             aria-pressed={maximized}
             onClick={toggleMaximized}
           >
             {maximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
           </button>
-          <button type="button" className="pulse-icon-btn" aria-label="Close issue details" onClick={onClose}>
+          <button type="button" className="insights-icon-btn" aria-label="Close issue details" onClick={onClose}>
             <X size={15} />
           </button>
         </div>
       </header>
       <div className="issue-drawer-body" onClick={handleBodyClick}>
         {IS_DEMO ? (
-          <DrawerLayout sidebar={pulse}>{childItems(null)}</DrawerLayout>
+          <DrawerLayout sidebar={insights}>{childItems(null)}</DrawerLayout>
         ) : (
           <GitLabSection
             issue={issue}
             issues={issues}
-            pulse={pulse}
+            insights={insights}
             childItems={childItems}
             onShowIssue={onShowIssue}
             onDataChanged={onDataChanged}
@@ -3640,7 +3640,7 @@ export function IssueDrawer({
           <span>Discard your changes?</span>
           <button
             type="button"
-            className="pulse-btn-secondary issue-note-danger"
+            className="insights-btn-secondary issue-note-danger"
             onClick={() => {
               setDiscarding(null);
               if (discarding.isConnected) cancelEditor(discarding);
@@ -3650,7 +3650,7 @@ export function IssueDrawer({
           </button>
           <button
             type="button"
-            className="pulse-btn-secondary"
+            className="insights-btn-secondary"
             autoFocus
             onClick={() => {
               setDiscarding(null);

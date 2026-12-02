@@ -1,13 +1,13 @@
 /** The `host.*` bridge methods: profile management, GitLab onboarding calls, branch creation, file export, opening links. */
 
-import { HostError, checks } from "@gitlab-pulse/core";
+import { HostError, checks } from "@insights-for-gitlab/core";
 
 import { branchName } from "./branch";
 import { discoverProjects, validateGitLab } from "./gitlabHost";
 import type { GitLabFetch } from "./gitlabHost";
 import type { ProfileStore } from "./profiles";
 import type { SessionManager } from "./sessionManager";
-import type { Profile, PulseHostHandlers } from "./shared";
+import type { Profile, InsightsHostHandlers } from "./shared";
 
 export interface HostHandlerDeps {
   store: ProfileStore;
@@ -39,7 +39,7 @@ export function createHostHandlers({
   createBranch,
   saveTextFile,
   openExternal,
-}: HostHandlerDeps): PulseHostHandlers {
+}: HostHandlerDeps): InsightsHostHandlers {
   return {
     listProfiles: async () =>
       Promise.all(

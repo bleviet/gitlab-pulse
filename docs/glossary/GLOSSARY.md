@@ -14,8 +14,8 @@ Insights for GitLab uses the vocabulary of the pattern loosely. It has no data l
 
 | Medallion Layer | Insights for GitLab Layer | Where | Purpose |
 | :--- | :--- | :--- | :--- |
-| **Silver (Cleansed)** | **Layer 1** | `data/pulse.db` (`issues`, `milestones`, `labels`, `projects`) | **Standardized Mirror:** Issues, milestones, and labels as synced from GitLab, one row per issue, with the sync cursor per project. The schema is fixed, but business logic is not yet applied. |
-| **Gold (Curated)** | **Layer 2** | Dashboard payload built by `PulseEngine` | **Analytics Ready:** Business rules, label mappings, and computed metrics (for example cycle time and staleness) are applied on read to the stored issues. The result is cached in memory and consumed by the dashboard (Layer 3). |
+| **Silver (Cleansed)** | **Layer 1** | `data/insights.db` (`issues`, `milestones`, `labels`, `projects`) | **Standardized Mirror:** Issues, milestones, and labels as synced from GitLab, one row per issue, with the sync cursor per project. The schema is fixed, but business logic is not yet applied. |
+| **Gold (Curated)** | **Layer 2** | Dashboard payload built by `InsightsEngine` | **Analytics Ready:** Business rules, label mappings, and computed metrics (for example cycle time and staleness) are applied on read to the stored issues. The result is cached in memory and consumed by the dashboard (Layer 3). |
 
 There is no Bronze layer: the raw JSON audit copy of the GitLab API responses that the earlier Python implementation kept in `data/raw/` was dropped.
 

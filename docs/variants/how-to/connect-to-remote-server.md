@@ -6,7 +6,7 @@ team's Insights server.
 This solves: adding a Remote profile, which shows the server's data without
 storing anything on your computer.
 
-You need the server address, for example `https://pulse.example.com`. Ask the
+You need the server address, for example `https://insights.example.com`. Ask the
 person who runs the server.
 
 ## Steps
@@ -21,7 +21,7 @@ person who runs the server.
 4. Click **Connect to an Insights server**.
 5. **Profile name**: type a name. If you leave it empty, Insights uses the server's
    host name.
-6. **Server URL**: type the address, for example `https://pulse.example.com`.
+6. **Server URL**: type the address, for example `https://insights.example.com`.
 7. Click **Save**.
 
 The profile becomes the active one, and the dashboard shows the server's data.

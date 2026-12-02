@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App";
 import { fetchProjectLabels, getTransport, setTransport } from "../api";
 import { HttpTransport } from "../transport";
-import { setHost, type Profile, type PulseHost } from "../host";
+import { setHost, type Profile, type InsightsHost } from "../host";
 import type { DashboardPayload, RuleSetsResponse } from "../types";
 
 const fetchDashboard = vi.fn();
@@ -84,7 +84,7 @@ const rules = {
 const work: Profile = { id: "w", name: "Work", kind: "local" };
 const lab: Profile = { id: "r", name: "Lab", kind: "remote", serverUrl: "https://lab.example.com" };
 
-function fakeHost(): PulseHost {
+function fakeHost(): InsightsHost {
   let active = "w";
   return {
     kind: "desktop",

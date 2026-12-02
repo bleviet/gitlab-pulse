@@ -37,7 +37,7 @@ export async function renderMermaidSvg(
     flowchart: { htmlLabels: false },
     suppressErrorRendering: true,
   });
-  const id = `pulse-mermaid-${++renderCounter}`;
+  const id = `insights-mermaid-${++renderCounter}`;
   const { svg } = await mermaid.render(id, source);
   return sanitizeSvg(svg);
 }

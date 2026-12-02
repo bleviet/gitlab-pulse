@@ -14,7 +14,7 @@ import { BASE_URL, MockGitLab, restIssue, tempDir } from "./helpers";
 import { McpHttpServerDefinition } from "./vscodeMock";
 
 const LOCAL: Profile = { id: "work", name: "Work", kind: "local", gitlabUrl: BASE_URL, projectIds: [1] };
-const REMOTE: Profile = { id: "srv", name: "Server", kind: "remote", serverUrl: "https://pulse.example.com" };
+const REMOTE: Profile = { id: "srv", name: "Server", kind: "remote", serverUrl: "https://insights.example.com" };
 
 let dir: ReturnType<typeof tempDir>;
 let gitlab: MockGitLab;
@@ -24,7 +24,7 @@ const providers: McpProvider[] = [];
 beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
-  dir = tempDir("pulse-vscode-mcp-");
+  dir = tempDir("insights-vscode-mcp-");
   gitlab = new MockGitLab();
   gitlab.addProject(1, [1, 2].map((iid) => restIssue(1, iid, `2025-01-01T10:0${iid}:00.000Z`)));
 });
@@ -52,7 +52,7 @@ async function localSession(): Promise<LocalSession> {
     profile: LOCAL,
     token: "pat",
     writeToken: null,
-    paths: { dir: root, db: join(root, "pulse.db"), rules: join(root, "rules"), lock: join(root, "scheduler.lock") },
+    paths: { dir: root, db: join(root, "insights.db"), rules: join(root, "rules"), lock: join(root, "scheduler.lock") },
     templateDir: join(dir.path, "template"),
     version: "1.2.3",
     fetch: gitlab.fetch,
@@ -104,7 +104,7 @@ describe("McpProvider", () => {
     source.current = remoteSession();
     const def = await definition(makeProvider(source));
     expect(def.label).toBe("Insights for GitLab");
-    expect(def.uri.toString()).toBe("https://pulse.example.com/mcp");
+    expect(def.uri.toString()).toBe("https://insights.example.com/mcp");
     expect(def.headers).toEqual({});
   });
 

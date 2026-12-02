@@ -33,7 +33,7 @@ const STOP_TIMEOUT_MS = 10_000;
 export function unavailableReason(): string | null {
   return existsSync(TS_ENTRY)
     ? null
-    : `apps/server is not built (${TS_ENTRY} is missing); run \`npm run build -w @gitlab-pulse/server\``;
+    : `apps/server is not built (${TS_ENTRY} is missing); run \`npm run build -w @insights-for-gitlab/server\``;
 }
 
 export interface StartOptions {
@@ -87,9 +87,9 @@ const CONFIG_KEYS = [
   "SYNC_INTERVAL_MINUTES",
   "FULL_SYNC_INTERVAL_HOURS",
   "SEED_LOCAL_DATA",
-  "PULSE_RULES_TEMPLATE",
-  "PULSE_UI_DIST",
-  "PULSE_ALLOW_DEFAULT_ADMIN_PASSWORD",
+  "INSIGHTS_RULES_TEMPLATE",
+  "INSIGHTS_UI_DIST",
+  "INSIGHTS_ALLOW_DEFAULT_ADMIN_PASSWORD",
 ];
 
 const live = new Set<ChildProcess>();
@@ -136,7 +136,7 @@ export class ServerHandle {
     const reason = unavailableReason();
     if (reason) throw new Error(`server unavailable: ${reason}`);
     const ownsRoot = options.rootDir === undefined;
-    const rootDir = options.rootDir ?? (await mkdtemp(join(tmpdir(), "pulse-contract-")));
+    const rootDir = options.rootDir ?? (await mkdtemp(join(tmpdir(), "insights-contract-")));
     const port = await freePort();
     const handle = new ServerHandle(rootDir, `http://127.0.0.1:${port}`, port, options, ownsRoot);
     try {
@@ -169,12 +169,12 @@ export class ServerHandle {
       FULL_SYNC_INTERVAL_HOURS: options.fullSyncIntervalHours ?? "",
       HOST: "127.0.0.1",
       PORT: String(this.port),
-      PULSE_UI_DIST: join(this.rootDir, "ui"),
+      INSIGHTS_UI_DIST: join(this.rootDir, "ui"),
       NO_PROXY: "127.0.0.1,localhost",
       no_proxy: "127.0.0.1,localhost",
       TZ: "UTC",
       DATA_DIR: this.dataDir,
-      PULSE_RULES_TEMPLATE: RULES_TEMPLATE,
+      INSIGHTS_RULES_TEMPLATE: RULES_TEMPLATE,
     });
     return env;
   }
