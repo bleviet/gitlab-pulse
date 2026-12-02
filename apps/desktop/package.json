@@ -1,6 +1,6 @@
 {
   "name": "@insights-for-gitlab/desktop",
-  "version": "2026.4.0",
+  "version": "2026.5.0",
   "description": "Insights for GitLab desktop app (Tauri v2): the shared UI and InsightsEngine in the WebView, Rust commands for SQLite, files, and the OS keychain.",
   "private": true,
   "type": "module",
@@ -16,7 +16,7 @@
     "node": ">=22.5"
   },
   "dependencies": {
-    "@insights-for-gitlab/core": "^2026.4.0",
+    "@insights-for-gitlab/core": "^2026.5.0",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.8.4",
     "@tauri-apps/plugin-http": "^2.9.0",

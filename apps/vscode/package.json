@@ -2,7 +2,7 @@
   "name": "@insights-for-gitlab/vscode",
   "displayName": "Insights for GitLab",
   "description": "GitLab issue analytics in VS Code: local SQLite sync or an Insights for GitLab server, with a status bar freshness indicator and an issue tree.",
-  "version": "2026.4.0",
+  "version": "2026.5.0",
   "publisher": "bahonavi",
   "license": "MIT",
   "private": true,
@@ -111,7 +111,7 @@
     "test:integration": "node test-integration/run.mjs"
   },
   "dependencies": {
-    "@insights-for-gitlab/core": "^2026.4.0"
+    "@insights-for-gitlab/core": "^2026.5.0"
   },
   "devDependencies": {
     "@types/mocha": "10.0.10",

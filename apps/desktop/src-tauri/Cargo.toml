@@ -1,6 +1,6 @@
 [package]
 name = "insights-for-gitlab-desktop"
-version = "2026.4.0"
+version = "2026.5.0"
 description = "Insights for GitLab desktop shell: Rust commands for SQLite, rule files, and the OS keychain"
 edition = "2021"
 license = "MIT"
