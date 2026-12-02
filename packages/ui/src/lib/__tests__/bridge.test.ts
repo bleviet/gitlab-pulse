@@ -44,6 +44,19 @@ describe("VsCodeBridgeTransport", () => {
     expect(saveRuleText).toHaveBeenCalledWith("default", "rev1", "team: x\n");
   });
 
+  it("sends the description search calls without a token", async () => {
+    const searchIssueTextIds = vi.fn().mockResolvedValue({ hits: [{ id: 4 }] });
+    const fetchIssueTextSnippets = vi.fn().mockResolvedValue({ snippets: [] });
+    const bus = loopback((req) => handleRpcRequest({ searchIssueTextIds, fetchIssueTextSnippets }, req));
+    const transport = new VsCodeBridgeTransport(bus.post, bus.onMessage);
+
+    await expect(transport.searchIssueTextIds("gateway")).resolves.toEqual({ hits: [{ id: 4 }] });
+    await transport.fetchIssueTextSnippets("gateway", [4, 5]);
+
+    expect(searchIssueTextIds).toHaveBeenCalledWith("gateway");
+    expect(fetchIssueTextSnippets).toHaveBeenCalledWith("gateway", [4, 5]);
+  });
+
   it("rebuilds host failures as ApiError with status and problems", async () => {
     const problems = [{ path: "team", message: "Required" }];
     const importRuleText = vi

@@ -176,6 +176,18 @@ export function dashboardSearch(ctx: () => Ctx): void {
       expect(hits.find((hit) => hit.id === epic.id)?.snippet).toContain("\u0002checkout\u0003");
     });
 
+    it("answers the ranked ids without snippets for snippets=false", async () => {
+      const { anon } = ctx();
+      const epic = findIssue(dashboardIssues((await anon.get("/api/dashboard")).json), 99, 1);
+      const reply = await anon.get("/api/dashboard/search?q=CHECKOUT&snippets=false");
+      expectReply(reply, 200);
+      expectJson(reply);
+      const hits = asObject(reply.json).hits as { id: number }[];
+      expect(hits.map((hit) => hit.id)).toContain(epic.id);
+      expect(hits.every((hit) => Object.keys(hit).join() === "id")).toBe(true);
+      expect(asObject((await anon.get("/api/dashboard/search?q=ab&snippets=false")).json)).toEqual({ hits: [] });
+    });
+
     it("answers an empty list for terms the index cannot match", async () => {
       for (const q of ["ab", "~checkout", "zzzznotthere"]) {
         const reply = await ctx().anon.get(`/api/dashboard/search?q=${encodeURIComponent(q)}`);
@@ -187,6 +199,37 @@ export function dashboardSearch(ctx: () => Ctx): void {
     it("rejects a missing, blank or oversized q with 422", async () => {
       const { anon } = ctx();
       for (const path of ["/api/dashboard/search", "/api/dashboard/search?q=", `/api/dashboard/search?q=${"x".repeat(501)}`]) {
+        expectReply(await anon.get(path), 422);
+      }
+    });
+  });
+}
+
+export function dashboardSearchSnippets(ctx: () => Ctx): void {
+  describe("GET /api/dashboard/search/snippets", () => {
+    it("answers the marked snippets of the requested ids that match, in request order", async () => {
+      const { anon } = ctx();
+      const epic = findIssue(dashboardIssues((await anon.get("/api/dashboard")).json), 99, 1);
+      const reply = await anon.get(`/api/dashboard/search/snippets?q=CHECKOUT&ids=987654321,${epic.id},${epic.id}`);
+      expectReply(reply, 200);
+      expectJson(reply);
+      const snippets = asObject(reply.json).snippets as { id: number; snippet: string }[];
+      expect(snippets.map((item) => item.id)).toEqual([epic.id]);
+      expect(snippets[0]?.snippet).toContain("\u0002checkout\u0003");
+    });
+
+    it("rejects a missing or blank q and a missing, empty, non-id or oversized ids with 422", async () => {
+      const { anon } = ctx();
+      const tooMany = Array.from({ length: 201 }, (_, i) => i + 1).join(",");
+      for (const path of [
+        "/api/dashboard/search/snippets?ids=1",
+        "/api/dashboard/search/snippets?q=%20&ids=1",
+        "/api/dashboard/search/snippets?q=checkout",
+        "/api/dashboard/search/snippets?q=checkout&ids=",
+        "/api/dashboard/search/snippets?q=checkout&ids=0",
+        "/api/dashboard/search/snippets?q=checkout&ids=1,a",
+        `/api/dashboard/search/snippets?q=checkout&ids=${tooMany}`,
+      ]) {
         expectReply(await anon.get(path), 422);
       }
     });

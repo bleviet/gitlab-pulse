@@ -18,7 +18,9 @@ import type {
   IssueMilestone,
   IssueNotesPage,
   IssueTemplateRef,
+  IssueTextIdsResponse,
   IssueTextSearchResponse,
+  IssueTextSnippetsResponse,
   LinkType,
   MergeRequestSuggestion,
   NewIssueFields,
@@ -485,6 +487,14 @@ export class VsCodeBridgeTransport implements PulseTransport {
 
   searchIssueText(query: string): Promise<IssueTextSearchResponse> {
     return this.rpc.call("searchIssueText", [query]);
+  }
+
+  searchIssueTextIds(query: string): Promise<IssueTextIdsResponse> {
+    return this.rpc.call("searchIssueTextIds", [query]);
+  }
+
+  fetchIssueTextSnippets(query: string, ids: number[]): Promise<IssueTextSnippetsResponse> {
+    return this.rpc.call("fetchIssueTextSnippets", [query, ids]);
   }
 
   fetchAdminStatus(): Promise<AdminStatusResponse> {

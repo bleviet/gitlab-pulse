@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { boundedText, commentBody, discussionId, expectedArg, idList, issueSearchText, issueTitle, linkType, newIssueArg, notesCursor, optionalDate, optionalId, optionalWeight, reactionName, reactionTarget, stateEvent, templateKey, timestamp } from "../../src/host/checks.js";
+import { boundedText, commentBody, discussionId, expectedArg, idList, issueSearchText, issueTitle, linkType, newIssueArg, notesCursor, optionalDate, optionalId, optionalWeight, reactionName, reactionTarget, snippetIds, stateEvent, templateKey, timestamp } from "../../src/host/checks.js";
 import { httpUrl } from "../../src/host/checks.js";
 
 describe("httpUrl", () => {
@@ -30,6 +30,14 @@ describe("httpUrl", () => {
 
 describe("issue editor arguments", () => {
   const rejects = (fn: () => unknown) => expect(fn).toThrow(expect.objectContaining({ status: 422 }));
+
+  it("accepts 1 to 200 positive ids for a snippet request, duplicates included", () => {
+    expect(snippetIds([3, 1, 3], "ids")).toEqual([3, 1, 3]);
+    expect(snippetIds(Array.from({ length: 200 }, (_, i) => i + 1), "ids")).toHaveLength(200);
+    for (const value of [[], "1", null, [0], [1.5], ["1"], Array.from({ length: 201 }, (_, i) => i + 1)]) {
+      rejects(() => snippetIds(value, "ids"));
+    }
+  });
 
   it("accepts a list of distinct positive ids, also an empty one", () => {
     expect(idList([], "ids")).toEqual([]);

@@ -99,6 +99,23 @@ describe("issue text index", () => {
     expect(await store.searchIssueText("common", 2)).toHaveLength(2);
   });
 
+  it("lists the ranked ids without snippets, uncapped unless a limit is given", async () => {
+    await store.upsertIssues([1, 2, 3].map((id) => makeIssue(id, "common text")));
+    expect(ids((await store.searchIssueTextIds("common")).map((id) => ({ id })))).toEqual([1, 2, 3]);
+    expect(await store.searchIssueTextIds("common", 2)).toHaveLength(2);
+    expect(await store.searchIssueTextIds("common", 0)).toEqual([]);
+    expect(await store.searchIssueTextIds("ab")).toEqual([]);
+  });
+
+  it("ranks the ids like the search with snippets", async () => {
+    await store.upsertIssues([
+      makeIssue(1, "retry after a long timeout with many other words around the retry"),
+      makeIssue(2, "timeout retry"),
+    ]);
+    const withSnippets = (await store.searchIssueText("timeout retry")).map((hit) => hit.id);
+    expect(await store.searchIssueTextIds("timeout retry")).toEqual(withSnippets);
+  });
+
   it("follows inserts, ON CONFLICT(id) updates, replaced rows and deletes", async () => {
     await store.upsertIssues([makeIssue(1, "alpha beta")]);
     expect(ids(await store.searchIssueText("alpha"))).toEqual([1]);

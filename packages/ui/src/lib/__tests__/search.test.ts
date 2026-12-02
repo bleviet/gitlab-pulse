@@ -163,10 +163,7 @@ describe("search", () => {
       });
 
       it("keeps the label filter for appended description hits", () => {
-        const hits = new Map([
-          [2, "a"],
-          [1, "b"],
-        ]);
+        const hits = [2, 1];
         expect(filterIssuesBySearch(spaced, "workflow::In Progress", hits).map((i) => i.id)).toEqual([1]);
       });
     });
@@ -180,34 +177,27 @@ describe("search with description hits", () => {
     makeIssue({ id: 3, title: "Other", labels: ["type::feature"] }),
     makeIssue({ id: 4, title: "Gateway notes", labels: [] }),
   ];
-  const ids = (q: string, hits?: ReadonlyMap<number, string>) =>
+  const ids = (q: string, hits?: readonly number[]) =>
     filterIssuesBySearch(items, q, hits).map((i) => i.id);
 
   it("is unchanged without hits", () => {
     expect(ids("gateway")).toEqual([4]);
-    expect(ids("gateway", new Map())).toEqual([4]);
+    expect(ids("gateway", [])).toEqual([4]);
   });
 
   it("puts field matches first and appends the other hits in hit order", () => {
-    const hits = new Map([
-      [3, "a"],
-      [4, "b"],
-      [1, "c"],
-    ]);
+    const hits = [3, 4, 1];
     expect(ids("gateway", hits)).toEqual([4, 3, 1]);
   });
 
   it("keeps label terms for appended hits", () => {
-    const hits = new Map([
-      [3, "a"],
-      [2, "b"],
-    ]);
+    const hits = [3, 2];
     expect(ids("gateway type::bug", hits)).toEqual([2]);
     expect(ids("gateway ~type::feature", hits)).toEqual([3]);
   });
 
   it("ignores hits for issues that are not in the list", () => {
-    expect(ids("gateway", new Map([[99, "x"]]))).toEqual([4]);
+    expect(ids("gateway", [99])).toEqual([4]);
   });
 
   it("tells whether a query has a term the description search can use", () => {

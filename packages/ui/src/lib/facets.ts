@@ -149,7 +149,7 @@ export function applyFacets(
   issues: IssueItem[],
   facets: IssueFacets,
   now: Date = new Date(),
-  textHits?: ReadonlyMap<number, string>,
+  textHits?: readonly number[],
 ): IssueItem[] {
   const effectiveState = facets.state ?? "opened";
 

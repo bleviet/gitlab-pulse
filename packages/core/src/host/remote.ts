@@ -31,6 +31,7 @@ import {
   reactionName,
   reactionTarget,
   ruleBodyArg,
+  snippetIds,
   stateEvent,
   stringList,
   templateKey,
@@ -284,6 +285,14 @@ export function createRemoteHandlers(options: RemoteHandlerOptions): TransportHa
     fetchSyncSchedulerStatus: () => server.json("/api/sync/status"),
     searchIssueText: (query) =>
       server.json(`/api/dashboard/search?q=${encodeURIComponent(issueSearchText(query, "The search text"))}`),
+    searchIssueTextIds: (query) =>
+      server.json(
+        `/api/dashboard/search?q=${encodeURIComponent(issueSearchText(query, "The search text"))}&snippets=false`,
+      ),
+    fetchIssueTextSnippets: (query, ids) =>
+      server.json(
+        `/api/dashboard/search/snippets?q=${encodeURIComponent(issueSearchText(query, "The search text"))}&ids=${snippetIds(ids, "The issue ids").join(",")}`,
+      ),
     fetchAdminStatus: () => server.json("/api/admin/status"),
     adminLogin: (password) =>
       server.json("/api/admin/login", post({ password: text(password, "The password") })),

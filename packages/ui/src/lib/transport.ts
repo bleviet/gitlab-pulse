@@ -12,7 +12,9 @@ import type {
   IssueMilestone,
   IssueNotesPage,
   IssueTemplateRef,
+  IssueTextIdsResponse,
   IssueTextSearchResponse,
+  IssueTextSnippetsResponse,
   LinkType,
   MergeRequestSuggestion,
   NewIssueFields,
@@ -101,6 +103,8 @@ export interface PulseTransport {
   fetchDashboard(): Promise<DashboardPayload>;
   fetchSyncSchedulerStatus(): Promise<SyncSchedulerStatus>;
   searchIssueText(query: string): Promise<IssueTextSearchResponse>;
+  searchIssueTextIds(query: string): Promise<IssueTextIdsResponse>;
+  fetchIssueTextSnippets(query: string, ids: number[]): Promise<IssueTextSnippetsResponse>;
   fetchAdminStatus(): Promise<AdminStatusResponse>;
   adminLogin(password: string): Promise<AdminStatusResponse>;
   adminLogout(): Promise<AdminStatusResponse>;
@@ -302,6 +306,16 @@ export class HttpTransport implements PulseTransport {
 
   searchIssueText(query: string): Promise<IssueTextSearchResponse> {
     return this.request<IssueTextSearchResponse>(`/api/dashboard/search?q=${encodeURIComponent(query)}`);
+  }
+
+  searchIssueTextIds(query: string): Promise<IssueTextIdsResponse> {
+    return this.request<IssueTextIdsResponse>(`/api/dashboard/search?q=${encodeURIComponent(query)}&snippets=false`);
+  }
+
+  fetchIssueTextSnippets(query: string, ids: number[]): Promise<IssueTextSnippetsResponse> {
+    return this.request<IssueTextSnippetsResponse>(
+      `/api/dashboard/search/snippets?q=${encodeURIComponent(query)}&ids=${ids.join(",")}`,
+    );
   }
 
   fetchAdminStatus(): Promise<AdminStatusResponse> {

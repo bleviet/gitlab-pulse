@@ -11,6 +11,7 @@
  * precedence.
  */
 
+import { ISSUE_TEXT_HIT_LIMIT } from "../db/store.js";
 import type { GitLabClient } from "../gitlab/client.js";
 import { ConfigurationConflictError } from "../rules/preview.js";
 import { defaultPalettes } from "../dashboard/palettes.js";
@@ -49,6 +50,7 @@ import {
   reactionName,
   reactionTarget,
   ruleBodyArg,
+  snippetIds,
   stateEvent,
   stringList,
   templateKey,
@@ -206,6 +208,22 @@ export function createLocalHandlers(
     searchIssueText: async (query) => ({
       hits: await engine.searchIssueText(issueSearchText(query, "The search text")),
     }),
+    searchIssueTextIds: async (query) => ({
+      hits: (await engine.searchIssueTextIds(issueSearchText(query, "The search text"), ISSUE_TEXT_HIT_LIMIT)).map(
+        (id) => ({ id }),
+      ),
+    }),
+    fetchIssueTextSnippets: async (query, ids) => {
+      const q = issueSearchText(query, "The search text");
+      const wanted = snippetIds(ids, "The issue ids");
+      const found = await engine.issueTextSnippets(q, wanted);
+      const snippets: { id: number; snippet: string }[] = [];
+      for (const id of new Set(wanted)) {
+        const snippet = found.get(id);
+        if (snippet !== undefined) snippets.push({ id, snippet });
+      }
+      return { snippets };
+    },
 
     fetchAdminStatus: async () => ({ authenticated: true }),
     adminLogin: async () => ({ authenticated: true }),

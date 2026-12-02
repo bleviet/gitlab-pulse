@@ -63,6 +63,8 @@ describe("remote handlers: forwarding", () => {
 
     await handlers.fetchDashboard();
     await handlers.searchIssueText("a b&c");
+    await handlers.searchIssueTextIds("a b&c");
+    await handlers.fetchIssueTextSnippets("a b&c", [3, 1, 3]);
     await handlers.saveRuleSet("my-rules", "rev1", RULE as never);
     await handlers.deleteRuleSet("default", "r 2");
     await handlers.previewRuleImport("new", "team: x");
@@ -72,13 +74,15 @@ describe("remote handlers: forwarding", () => {
     expect(requests.map((c) => `${c.method} ${c.url.slice(SERVER.length)}`)).toEqual([
       "GET /api/dashboard",
       "GET /api/dashboard/search?q=a%20b%26c",
+      "GET /api/dashboard/search?q=a%20b%26c&snippets=false",
+      "GET /api/dashboard/search/snippets?q=a%20b%26c&ids=3,1,3",
       "PUT /api/admin/rules/my-rules",
       "DELETE /api/admin/rules/default?revision=r%202",
       "POST /api/admin/rules/new/import/preview",
       "POST /api/admin/run/collector",
     ]);
-    expect(requests[2]?.body).toMatchObject({ revision: "rev1", rule: { team: "t" } });
-    expect(requests[4]?.body).toEqual({ text: "team: x" });
+    expect(requests[4]?.body).toMatchObject({ revision: "rev1", rule: { team: "t" } });
+    expect(requests[6]?.body).toEqual({ text: "team: x" });
   });
 
   it("forwards the issue editors to the server paths of the HTTP transport with the token", async () => {
@@ -636,6 +640,13 @@ describe("remote handlers: argument validation", () => {
       handlers.searchIssueText(" "),
       handlers.searchIssueText("x".repeat(501)),
       handlers.searchIssueText(5 as never),
+      handlers.searchIssueTextIds(" "),
+      handlers.searchIssueTextIds(5 as never),
+      handlers.fetchIssueTextSnippets(" ", [1]),
+      handlers.fetchIssueTextSnippets("gateway", []),
+      handlers.fetchIssueTextSnippets("gateway", [1, "2"] as never),
+      handlers.fetchIssueTextSnippets("gateway", [1, 0]),
+      handlers.fetchIssueTextSnippets("gateway", Array.from({ length: 201 }, (_, i) => i + 1)),
       handlers.fetchProjectMembers(1, 5 as never),
       handlers.fetchProjectMembers(1, "x".repeat(101)),
       handlers.fetchIssueEditState(1, "x" as never),

@@ -141,21 +141,21 @@ export function hasDescriptionTerm(query: string): boolean {
 
 /**
  * Issues matching the query in their cells, then issues whose description
- * matched (`textHits`, keyed by issue id in hit order) and are not in the
+ * matched (`textHits`, issue ids in hit order) and are not in the
  * first group. Label terms must hold for both groups.
  */
 export function filterIssuesBySearch(
   issues: IssueItem[],
   query: string,
-  textHits?: ReadonlyMap<number, string>,
+  textHits?: readonly number[],
 ): IssueItem[] {
   const matched = filterIssuesByCells(issues, query);
-  if (textHits === undefined || textHits.size === 0) return matched;
+  if (textHits === undefined || textHits.length === 0) return matched;
   const { labelTerms } = splitLabelTerms(query, knownLabelNames(issues));
   const known = new Set(matched.map((issue) => issue.id));
   const byId = new Map(issues.map((issue) => [issue.id, issue]));
   const appended: IssueItem[] = [];
-  for (const id of textHits.keys()) {
+  for (const id of textHits) {
     const issue = byId.get(id);
     if (issue !== undefined && !known.has(id) && hasLabelNames(issue, labelTerms)) appended.push(issue);
   }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   createColumnHelper,
   flexRender,
@@ -32,6 +32,8 @@ interface IssueTableProps {
   onOpenIssue: (issueId: number) => void;
   onShowIssue: (issueId: number) => void;
   onToggleCovered: (issueId: number) => void;
+  /** Called with the issue ids of the rows on the current page, in row order, whenever they change. */
+  onPageIssueIds?: (ids: number[]) => void;
 }
 
 const columnHelper = createColumnHelper<HierarchyRow>();
@@ -51,6 +53,7 @@ export function IssueTable({
   onOpenIssue,
   onShowIssue,
   onToggleCovered,
+  onPageIssueIds,
 }: IssueTableProps) {
   const [sorting, setSorting] = useState<SortingState>([]);
 
@@ -323,6 +326,11 @@ export function IssueTable({
   const allRows = table.getRowModel().rows;
   const pageRows = allRows.slice(pageStart, pageStop);
   const showQualityHints = pageRows.some((row) => row.original.issue.quality_hints.length > 0);
+  const pageIdsKey = pageRows.map((row) => row.original.issue.id).join(",");
+
+  useEffect(() => {
+    onPageIssueIds?.(pageIdsKey === "" ? [] : pageIdsKey.split(",").map(Number));
+  }, [pageIdsKey, onPageIssueIds]);
 
   if (issues.length === 0) {
     return (

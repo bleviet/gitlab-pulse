@@ -72,6 +72,16 @@ export interface IssueTextSearchResponse {
   hits: { id: number; snippet: string }[];
 }
 
+/** The ranked ids of the issues whose description matches a search, best match first. */
+export interface IssueTextIdsResponse {
+  hits: { id: number }[];
+}
+
+/** Snippets for the requested ids, in request order, only for ids whose description matches. */
+export interface IssueTextSnippetsResponse {
+  snippets: { id: number; snippet: string }[];
+}
+
 export interface SyncSchedulerStatus {
   enabled: boolean;
   interval_minutes: number;

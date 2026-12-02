@@ -99,11 +99,25 @@ export interface IssueTextSearchResult {
   hits: { id: number; snippet: string }[];
 }
 
+export interface IssueTextIdsResult {
+  /** Best match first. */
+  hits: { id: number }[];
+}
+
+export interface IssueTextSnippetsResult {
+  /** In the order of the requested ids, only for ids whose description matches; hits are marked with \u0002 and \u0003. */
+  snippets: { id: number; snippet: string }[];
+}
+
 export interface TransportHandlers {
   fetchDashboard(): Promise<DashboardPayload>;
   fetchSyncSchedulerStatus(): Promise<SchedulerStatus>;
   /** Issues whose description matches the search text; reads the local database only. */
   searchIssueText(query: string): Promise<IssueTextSearchResult>;
+  /** The ranked ids of the issues whose description matches, without snippets. */
+  searchIssueTextIds(query: string): Promise<IssueTextIdsResult>;
+  /** The snippets of `query` for the given issue ids (at most MAX_SNIPPET_IDS). */
+  fetchIssueTextSnippets(query: string, ids: number[]): Promise<IssueTextSnippetsResult>;
   fetchAdminStatus(): Promise<AdminStatus>;
   adminLogin(password: string): Promise<AdminStatus>;
   adminLogout(): Promise<AdminStatus>;
@@ -302,6 +316,8 @@ export const TRANSPORT_METHOD_NAMES = [
   "fetchDashboard",
   "fetchSyncSchedulerStatus",
   "searchIssueText",
+  "searchIssueTextIds",
+  "fetchIssueTextSnippets",
   "fetchAdminStatus",
   "adminLogin",
   "adminLogout",

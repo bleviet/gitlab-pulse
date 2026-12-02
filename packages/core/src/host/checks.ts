@@ -47,6 +47,17 @@ export function idList(value: unknown, label: string): number[] {
   return ids;
 }
 
+/** Most issue ids one snippet request may name. */
+export const MAX_SNIPPET_IDS = 200;
+
+/** A non-empty list of positive issue ids, at most {@link MAX_SNIPPET_IDS} long; duplicates are allowed. */
+export function snippetIds(value: unknown, label: string): number[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > MAX_SNIPPET_IDS) {
+    throw invalidArgument(`${label} must be a list of 1 to ${MAX_SNIPPET_IDS} ids.`);
+  }
+  return value.map((item) => positiveId(item, `Each of ${label.toLowerCase()}`));
+}
+
 /** A positive id, or null for "none". */
 export function optionalId(value: unknown, label: string): number | null {
   return value === null ? null : positiveId(value, label);

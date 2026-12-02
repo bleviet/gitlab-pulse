@@ -146,6 +146,51 @@ describe("local handlers: dashboard and admin", () => {
     await expect(handlers.searchIssueText("x".repeat(501))).rejects.toMatchObject({ status: 422 });
   });
 
+  it("lists the ranked description hits without snippets and checks the text", async () => {
+    expect(await handlers.searchIssueTextIds("gateway")).toEqual({ hits: [] });
+    gitlab.addProject(1, [
+      restIssue(1, 1, "2025-01-01T10:01:00.000Z", { description: "The Gateway times out" }),
+      restIssue(1, 2, "2025-01-01T10:02:00.000Z", { description: "unrelated" }),
+    ]);
+    await handlers.runCollector();
+    const full = await handlers.searchIssueText("gateway");
+    const { hits } = await handlers.searchIssueTextIds("gateway");
+    expect(hits).toEqual(full.hits.map((hit) => ({ id: hit.id })));
+    expect(hits).toHaveLength(1);
+    await expect(handlers.searchIssueTextIds(" ")).rejects.toMatchObject({ status: 422 });
+    await expect(handlers.searchIssueTextIds("x".repeat(501))).rejects.toMatchObject({ status: 422 });
+  });
+
+  it("returns the snippets of the requested ids in request order, skipping ids without one", async () => {
+    gitlab.addProject(1, [
+      restIssue(1, 1, "2025-01-01T10:01:00.000Z", { description: "The Gateway times out" }),
+      restIssue(1, 2, "2025-01-01T10:02:00.000Z", { description: "unrelated" }),
+      restIssue(1, 3, "2025-01-01T10:03:00.000Z", { description: "gateway again" }),
+    ]);
+    await handlers.runCollector();
+    const { hits } = await handlers.searchIssueTextIds("gateway");
+    const [a, b] = hits.map((hit) => hit.id);
+    expect(a).toBeDefined();
+    expect(b).toBeDefined();
+    const unrelated = 999_999;
+
+    const { snippets } = await handlers.fetchIssueTextSnippets("gateway", [b ?? 0, unrelated, a ?? 0, b ?? 0]);
+    expect(snippets.map((item) => item.id)).toEqual([b, a]);
+    expect(snippets[0]?.snippet).toContain("\u0002");
+    expect((await handlers.fetchIssueTextSnippets("gateway", [unrelated])).snippets).toEqual([]);
+  });
+
+  it("rejects a bad snippet request", async () => {
+    await expect(handlers.fetchIssueTextSnippets(" ", [1])).rejects.toMatchObject({ status: 422 });
+    await expect(handlers.fetchIssueTextSnippets("gateway", [])).rejects.toMatchObject({ status: 422 });
+    await expect(handlers.fetchIssueTextSnippets("gateway", [1, 0])).rejects.toMatchObject({ status: 422 });
+    await expect(handlers.fetchIssueTextSnippets("gateway", ["1"] as never)).rejects.toMatchObject({ status: 422 });
+    await expect(handlers.fetchIssueTextSnippets("gateway", "1" as never)).rejects.toMatchObject({ status: 422 });
+    const many = Array.from({ length: 201 }, (_, i) => i + 1);
+    await expect(handlers.fetchIssueTextSnippets("gateway", many)).rejects.toMatchObject({ status: 422 });
+    await expect(handlers.fetchIssueTextSnippets("gateway", many.slice(0, 200))).resolves.toEqual({ snippets: [] });
+  });
+
   it("reports the scheduler as off while this host does not run it", async () => {
     expect(await handlers.fetchSyncSchedulerStatus()).toMatchObject({ enabled: false, running: false });
   });

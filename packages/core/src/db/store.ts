@@ -124,6 +124,9 @@ async function upsertProjectOn(
 export const SNIPPET_MARK_START = "\u0002";
 export const SNIPPET_MARK_END = "\u0003";
 
+/** Most hits `searchIssueText` returns by default, and the cap of the dashboard search. */
+export const ISSUE_TEXT_HIT_LIMIT = 200;
+
 /** The shortest term the trigram index can match. */
 const MIN_TEXT_TERM_LENGTH = 3;
 
@@ -209,7 +212,7 @@ export class PulseStore {
    * {@link SNIPPET_MARK_START} and {@link SNIPPET_MARK_END}. Empty when the
    * query has no searchable term or the SQLite build has no FTS5.
    */
-  async searchIssueText(query: string, limit = 200): Promise<{ id: number; snippet: string }[]> {
+  async searchIssueText(query: string, limit = ISSUE_TEXT_HIT_LIMIT): Promise<{ id: number; snippet: string }[]> {
     const match = issueTextMatch(query);
     if (match === null) return [];
     try {
@@ -224,14 +227,14 @@ export class PulseStore {
     }
   }
 
-  /** Ids of every issue whose description matches `query`, best match first; no cap, no snippets. */
-  async searchIssueTextIds(query: string): Promise<number[]> {
+  /** Ids of the issues whose description matches `query`, best match first; no snippets, no cap unless `limit` is given. */
+  async searchIssueTextIds(query: string, limit?: number): Promise<number[]> {
     const match = issueTextMatch(query);
     if (match === null) return [];
     try {
       const rows = await this.driver.query<{ id: number }>(
-        "SELECT rowid AS id FROM issues_fts WHERE issues_fts MATCH ? ORDER BY rank",
-        [match],
+        `SELECT rowid AS id FROM issues_fts WHERE issues_fts MATCH ? ORDER BY rank${limit === undefined ? "" : " LIMIT ?"}`,
+        limit === undefined ? [match] : [match, limit],
       );
       return rows.map((row) => row.id);
     } catch (error) {

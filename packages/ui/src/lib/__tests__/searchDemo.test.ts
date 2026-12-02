@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-describe("searchIssueText in the static demo", () => {
+describe("description search in the static demo", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.resetModules();
@@ -14,7 +14,8 @@ describe("searchIssueText in the static demo", () => {
     try {
       const api = await import("../api");
       expect(api.IS_DEMO).toBe(true);
-      expect(await api.searchIssueText("gateway")).toEqual({ hits: [] });
+      expect(await api.searchIssueTextIds("gateway")).toEqual({ hits: [] });
+      expect(await api.fetchIssueTextSnippets("gateway", [1, 2])).toEqual({ snippets: [] });
       expect(fetchMock).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();

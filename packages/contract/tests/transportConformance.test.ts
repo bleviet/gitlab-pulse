@@ -64,6 +64,8 @@ const METHODS = {
   fetchDashboard: true,
   fetchSyncSchedulerStatus: true,
   searchIssueText: true,
+  searchIssueTextIds: true,
+  fetchIssueTextSnippets: true,
   fetchAdminStatus: true,
   adminLogin: true,
   adminLogout: true,
@@ -425,6 +427,46 @@ const CASES: Case[] = [
     auth: "anon",
     call: (t) => t.searchIssueText("  "),
     expect: { status: 422, message: "The search text must not be empty." },
+  },
+  { method: "searchIssueTextIds", title: "finds the ids of issues by description text", auth: "anon", call: (t) => t.searchIssueTextIds("checkout"), expect: "ok" },
+  { method: "searchIssueTextIds", title: "finds nothing for terms under three characters", auth: "anon", call: (t) => t.searchIssueTextIds("ab"), expect: "ok" },
+  {
+    method: "searchIssueTextIds",
+    title: "rejects blank search text",
+    auth: "anon",
+    call: (t) => t.searchIssueTextIds("  "),
+    expect: { status: 422, message: "The search text must not be empty." },
+  },
+  {
+    method: "fetchIssueTextSnippets",
+    title: "returns the snippets of the found ids",
+    auth: "anon",
+    call: async (t) => {
+      const { hits } = await t.searchIssueTextIds("checkout");
+      return t.fetchIssueTextSnippets("checkout", hits.map((hit) => hit.id));
+    },
+    expect: "ok",
+  },
+  {
+    method: "fetchIssueTextSnippets",
+    title: "skips ids whose description does not match",
+    auth: "anon",
+    call: (t) => t.fetchIssueTextSnippets("checkout", [987654321]),
+    expect: "ok",
+  },
+  {
+    method: "fetchIssueTextSnippets",
+    title: "rejects blank search text",
+    auth: "anon",
+    call: (t) => t.fetchIssueTextSnippets("  ", [1]),
+    expect: { status: 422, message: "The search text must not be empty." },
+  },
+  {
+    method: "fetchIssueTextSnippets",
+    title: "rejects more than 200 ids",
+    auth: "anon",
+    call: (t) => t.fetchIssueTextSnippets("checkout", Array.from({ length: 201 }, (_, i) => i + 1)),
+    expect: { status: 422, message: "The issue ids must be a list of 1 to 200 ids." },
   },
   { method: "fetchRules", title: "lists the template rule set without admin rights", auth: "anon", call: (t) => t.fetchRules(), expect: "ok" },
 

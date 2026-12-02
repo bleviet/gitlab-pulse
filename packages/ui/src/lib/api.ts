@@ -12,7 +12,8 @@ import type {
   IssueMilestone,
   IssueNotesPage,
   IssueTemplateRef,
-  IssueTextSearchResponse,
+  IssueTextIdsResponse,
+  IssueTextSnippetsResponse,
   LinkType,
   MergeRequestSuggestion,
   NewIssueFields,
@@ -89,10 +90,16 @@ export function fetchSyncSchedulerStatus(): Promise<SyncSchedulerStatus> {
   return activeTransport.fetchSyncSchedulerStatus();
 }
 
-/** Description search of the local database; the static demo has no database and finds nothing. */
-export function searchIssueText(query: string): Promise<IssueTextSearchResponse> {
+/** Ranked ids of the issues whose description matches; the static demo has no database and finds nothing. */
+export function searchIssueTextIds(query: string): Promise<IssueTextIdsResponse> {
   if (IS_DEMO) return Promise.resolve({ hits: [] });
-  return activeTransport.searchIssueText(query);
+  return activeTransport.searchIssueTextIds(query);
+}
+
+/** Snippets for the given issue ids; the static demo has no database and finds nothing. */
+export function fetchIssueTextSnippets(query: string, ids: number[]): Promise<IssueTextSnippetsResponse> {
+  if (IS_DEMO) return Promise.resolve({ snippets: [] });
+  return activeTransport.fetchIssueTextSnippets(query, ids);
 }
 
 export function fetchAdminStatus(): Promise<AdminStatusResponse> {

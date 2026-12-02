@@ -433,9 +433,9 @@ export class PulseEngine {
     return this.store.searchIssueText(query, limit);
   }
 
-  /** Ids of all issues whose description matches `query` (`PulseStore.searchIssueTextIds`). */
-  searchIssueTextIds(query: string): Promise<number[]> {
-    return this.store.searchIssueTextIds(query);
+  /** Ids of the issues whose description matches `query`, uncapped without `limit` (`PulseStore.searchIssueTextIds`). */
+  searchIssueTextIds(query: string, limit?: number): Promise<number[]> {
+    return this.store.searchIssueTextIds(query, limit);
   }
 
   /** Snippets of `query` for the given issue ids (`PulseStore.issueTextSnippets`). */

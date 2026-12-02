@@ -41,7 +41,7 @@ function makeIssue(id: number, title: string): IssueItem {
   };
 }
 
-function renderTable(snippets?: ReadonlyMap<number, string>) {
+function renderTable(snippets?: ReadonlyMap<number, string>, onPageIssueIds?: (ids: number[]) => void) {
   return render(
     <IssueTable
       issues={[makeIssue(1, "By title"), makeIssue(2, "By description")]}
@@ -58,6 +58,7 @@ function renderTable(snippets?: ReadonlyMap<number, string>) {
       onOpenIssue={vi.fn()}
       onShowIssue={vi.fn()}
       onToggleCovered={vi.fn()}
+      onPageIssueIds={onPageIssueIds}
     />,
   );
 }
@@ -74,5 +75,32 @@ describe("IssueTable description snippets", () => {
   it("shows no excerpt without snippets", () => {
     const { container } = renderTable();
     expect(container.querySelector(".issue-snippet")).toBeNull();
+  });
+
+  it("reports the issue ids of the rows on the page, in row order", () => {
+    const onPageIssueIds = vi.fn();
+    const { rerender } = renderTable(undefined, onPageIssueIds);
+    expect(onPageIssueIds).toHaveBeenCalledTimes(1);
+    expect(onPageIssueIds).toHaveBeenLastCalledWith([1, 2]);
+
+    rerender(
+      <IssueTable
+        issues={[makeIssue(1, "By title"), makeIssue(2, "By description")]}
+        facets={{}}
+        labelStyles={{}}
+        palette={{}}
+        priorityOrder={[]}
+        theme="dark"
+        pageStart={0}
+        pageStop={10}
+        coveredIds={new Set()}
+        activeIssueId={null}
+        onOpenIssue={vi.fn()}
+        onShowIssue={vi.fn()}
+        onToggleCovered={vi.fn()}
+        onPageIssueIds={onPageIssueIds}
+      />,
+    );
+    expect(onPageIssueIds).toHaveBeenCalledTimes(1);
   });
 });

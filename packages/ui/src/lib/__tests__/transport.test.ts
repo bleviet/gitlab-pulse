@@ -26,8 +26,15 @@ describe("api.ts delegation", () => {
     const fetchRules = vi.fn().mockResolvedValue({ rule_sets: [] });
     const importRuleText = vi.fn().mockResolvedValue({ ok: true });
     const fetchIssueDetail = vi.fn().mockResolvedValue({});
-    const searchIssueText = vi.fn().mockResolvedValue({ hits: [{ id: 1, snippet: "s" }] });
-    const transport = stubTransport({ fetchRules, importRuleText, fetchIssueDetail, searchIssueText });
+    const searchIssueTextIds = vi.fn().mockResolvedValue({ hits: [{ id: 1 }] });
+    const fetchIssueTextSnippets = vi.fn().mockResolvedValue({ snippets: [{ id: 1, snippet: "s" }] });
+    const transport = stubTransport({
+      fetchRules,
+      importRuleText,
+      fetchIssueDetail,
+      searchIssueTextIds,
+      fetchIssueTextSnippets,
+    });
     api.setTransport(transport);
 
     expect(api.getTransport()).toBe(transport);
@@ -39,8 +46,10 @@ describe("api.ts delegation", () => {
     expect(fetchRules).toHaveBeenCalledTimes(1);
     expect(importRuleText).toHaveBeenCalledWith("team", "team: x\n");
     expect(fetchIssueDetail).toHaveBeenCalledWith(3, 7, signal);
-    expect(await api.searchIssueText("abc")).toEqual({ hits: [{ id: 1, snippet: "s" }] });
-    expect(searchIssueText).toHaveBeenCalledWith("abc");
+    expect(await api.searchIssueTextIds("abc")).toEqual({ hits: [{ id: 1 }] });
+    expect(searchIssueTextIds).toHaveBeenCalledWith("abc");
+    expect(await api.fetchIssueTextSnippets("abc", [1, 2])).toEqual({ snippets: [{ id: 1, snippet: "s" }] });
+    expect(fetchIssueTextSnippets).toHaveBeenCalledWith("abc", [1, 2]);
   });
 
   it("re-exports ApiError from the transport module", () => {
@@ -260,6 +269,16 @@ const CALLS: Record<Exclude<keyof PulseTransport, "subscribeHostEvents">, Call> 
   searchIssueText: {
     run: (t) => t.searchIssueText("a b&c"),
     url: "/api/dashboard/search?q=a%20b%26c",
+    init: { credentials: "include", headers: JSON_HEADERS },
+  },
+  searchIssueTextIds: {
+    run: (t) => t.searchIssueTextIds("a b&c"),
+    url: "/api/dashboard/search?q=a%20b%26c&snippets=false",
+    init: { credentials: "include", headers: JSON_HEADERS },
+  },
+  fetchIssueTextSnippets: {
+    run: (t) => t.fetchIssueTextSnippets("a b&c", [3, 1, 3]),
+    url: "/api/dashboard/search/snippets?q=a%20b%26c&ids=3,1,3",
     init: { credentials: "include", headers: JSON_HEADERS },
   },
   fetchAdminStatus: {

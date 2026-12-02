@@ -64,6 +64,16 @@ describe("facets", () => {
     expect(res.map((i) => i.id)).toEqual([1, 2, 3]);
   });
 
+  it("adds the description hits to the query result in hit order", () => {
+    const items = [
+      makeIssue({ id: 1, title: "Gateway notes" }),
+      makeIssue({ id: 2, title: "Other" }),
+      makeIssue({ id: 3, title: "Third" }),
+    ];
+    expect(applyFacets(items, { query: "gateway" }).map((i) => i.id)).toEqual([1]);
+    expect(applyFacets(items, { query: "gateway" }, undefined, [3, 1, 2]).map((i) => i.id)).toEqual([1, 3, 2]);
+  });
+
   it("filters by stage, priority, issue_type, state, signal, and recent", () => {
     const now = new Date("2026-11-18T12:00:00Z");
     expect(applyFacets(sample, { stage: "Review", priority: "P1" }, now).map((i) => i.id)).toEqual([1]);

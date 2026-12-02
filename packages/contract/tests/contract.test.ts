@@ -18,7 +18,7 @@ import { configuration } from "./groups/config.js";
 import { issueEditing } from "./groups/issueEditing.js";
 import { reactionsAndSuggestions } from "./groups/reactions.js";
 import { gitlabUploads, gitlabUserAndDetail, gitlabWrites } from "./groups/gitlabLive.js";
-import { dashboard, dashboardSearch, healthAndStatus, rulesRead, spaAndFallback } from "./groups/public.js";
+import { dashboard, dashboardSearch, dashboardSearchSnippets, healthAndStatus, rulesRead, spaAndFallback } from "./groups/public.js";
 import { rulesWrite } from "./groups/rulesWrite.js";
 
 describe("server contract", () => {
@@ -44,6 +44,7 @@ describe("server contract", () => {
   healthAndStatus(get);
   dashboard(get);
   dashboardSearch(get);
+  dashboardSearchSnippets(get);
   rulesRead(get);
   spaAndFallback(get);
   adminAuth(get);

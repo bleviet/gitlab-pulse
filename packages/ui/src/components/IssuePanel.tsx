@@ -12,6 +12,7 @@ import {
 import { getBoardLanes } from "../lib/board";
 import { applyFacets, buildFacetChips, withoutFacet } from "../lib/facets";
 import { useIssueTextHits } from "../lib/useIssueTextHits";
+import { useIssueTextSnippets } from "../lib/useIssueTextSnippets";
 import {
   createEmptyStandupState,
   filterIssuesByCoverage,
@@ -122,15 +123,21 @@ export function IssuePanel({
 
   const textHits = useIssueTextHits(facets.query ?? "", dataVersion);
   const facetFilteredIssues = useMemo(
-    () => applyFacets(issues, facets, undefined, textHits),
+    () => applyFacets(issues, facets, undefined, textHits.ids),
     [issues, facets, textHits],
   );
 
-  const snippets = useMemo(() => {
-    if (textHits.size === 0) return textHits;
+  const descriptionOnlyIds = useMemo(() => {
+    if (textHits.ids.length === 0) return new Set<number>();
     const byFields = new Set(applyFacets(issues, facets).map((issue) => issue.id));
-    return new Map([...textHits].filter(([id]) => !byFields.has(id)));
+    return new Set(textHits.ids.filter((id) => !byFields.has(id)));
   }, [issues, facets, textHits]);
+  const [pageIssueIds, setPageIssueIds] = useState<number[]>([]);
+  const visibleIds = useMemo(
+    () => (viewMode === "table" ? pageIssueIds.filter((id) => descriptionOnlyIds.has(id)) : []),
+    [viewMode, pageIssueIds, descriptionOnlyIds],
+  );
+  const snippets = useIssueTextSnippets(textHits.query, visibleIds, dataVersion);
 
   const coveredInViewCount = useMemo(
     () => facetFilteredIssues.filter((issue) => coveredSet.has(issue.id)).length,
@@ -162,7 +169,7 @@ export function IssuePanel({
   const laneCountSource = useMemo(
     () =>
       filterIssuesByCoverage(
-        applyFacets(issues, withoutFacet(withoutFacet(facets, "stage"), "priority"), undefined, textHits),
+        applyFacets(issues, withoutFacet(withoutFacet(facets, "stage"), "priority"), undefined, textHits.ids),
         coveredSet,
         effectiveCoveredFilter,
       ),
@@ -451,6 +458,7 @@ export function IssuePanel({
             onOpenIssue={handleOpenIssue}
             onShowIssue={onShowIssue}
             onToggleCovered={handleToggleCovered}
+            onPageIssueIds={setPageIssueIds}
           />
         ) : (
           <IssueBoard

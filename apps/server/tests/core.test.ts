@@ -80,6 +80,64 @@ describe("health, sync status, dashboard", () => {
       expect((await h.request(path)).status).toBe(422);
     }
   });
+
+  it("GET /api/dashboard/search?snippets=false answers the ranked ids only", async () => {
+    h.gitlab.addProject(1, [
+      restIssue(1, 1, "2025-01-01T10:00:00.000Z", { description: "The Gateway times out" }),
+      restIssue(1, 2, "2025-01-01T10:01:00.000Z", { description: "nothing here" }),
+    ]);
+    await h.engine.sync();
+
+    const res = await h.request("/api/dashboard/search?q=gateway&snippets=false");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ hits: [{ id: 1001 }] });
+    expect(await (await h.request("/api/dashboard/search?q=ab&snippets=false")).json()).toEqual({ hits: [] });
+    const other = await (await h.request("/api/dashboard/search?q=gateway&snippets=true")).json();
+    expect(other).toMatchObject({ hits: [{ id: 1001, snippet: expect.any(String) }] });
+    expect((await h.request("/api/dashboard/search?snippets=false")).status).toBe(422);
+  });
+
+  it("GET /api/dashboard/search/snippets answers the snippets of the requested ids in request order", async () => {
+    h.gitlab.addProject(1, [
+      restIssue(1, 1, "2025-01-01T10:00:00.000Z", { description: "The Gateway times out" }),
+      restIssue(1, 2, "2025-01-01T10:01:00.000Z", { description: "nothing here" }),
+      restIssue(1, 3, "2025-01-01T10:02:00.000Z", { description: "gateway again" }),
+    ]);
+    await h.engine.sync();
+
+    const res = await h.request("/api/dashboard/search/snippets?q=gateway&ids=1003,1002,1001,1003,999");
+    expect(res.status).toBe(200);
+    const { snippets } = (await res.json()) as { snippets: { id: number; snippet: string }[] };
+    expect(snippets.map((item) => item.id)).toEqual([1003, 1001]);
+    expect(snippets[1]?.snippet).toContain("\u0002Gateway\u0003");
+    expect(await (await h.request("/api/dashboard/search/snippets?q=gateway&ids=1002")).json()).toEqual({ snippets: [] });
+  });
+
+  it("GET /api/dashboard/search/snippets answers 422 for a bad q or ids", async () => {
+    const base = "/api/dashboard/search/snippets";
+    const missingQ = await h.request(`${base}?ids=1`);
+    expect(missingQ.status).toBe(422);
+    expect(await missingQ.json()).toEqual({
+      detail: [{ type: "missing", loc: ["query", "q"], msg: "Field required", input: null }],
+    });
+    const missingIds = await h.request(`${base}?q=gateway`);
+    expect(missingIds.status).toBe(422);
+    expect(await missingIds.json()).toEqual({
+      detail: [{ type: "missing", loc: ["query", "ids"], msg: "Field required", input: null }],
+    });
+    const blank = await h.request(`${base}?q=%20&ids=1`);
+    expect(blank.status).toBe(422);
+    expect(await blank.json()).toMatchObject({ detail: [{ type: "value_error", loc: ["query", "q"] }] });
+
+    const tooMany = Array.from({ length: 201 }, (_, i) => i + 1).join(",");
+    for (const ids of ["", "0", "-1", "1.5", "a", "1,,2", "1,x", tooMany]) {
+      const res = await h.request(`${base}?q=gateway&ids=${ids}`);
+      expect(res.status, ids).toBe(422);
+      expect(await res.json(), ids).toMatchObject({
+        detail: [{ type: "value_error", loc: ["query", "ids"], input: ids }],
+      });
+    }
+  });
 });
 
 describe("admin session", () => {

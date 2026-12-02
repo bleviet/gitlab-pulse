@@ -3,7 +3,7 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 
-import { checks } from "@gitlab-pulse/core";
+import { ISSUE_TEXT_HIT_LIMIT, checks } from "@gitlab-pulse/core";
 import type { PulseEngine } from "@gitlab-pulse/core";
 
 import { AdminSessions, createAdminRoutes } from "./admin.js";
@@ -129,19 +129,45 @@ export function createApp(engine: PulseEngine, config: AppConfig): Hono {
     ),
   );
   app.get("/api/dashboard", async (c) => c.json(await engine.getDashboard()));
-  app.get("/api/dashboard/search", async (c) => {
-    const raw = c.req.query("q");
+  const searchQuery = (raw: string | undefined): string => {
     if (raw === undefined) {
       return fail([{ type: "missing", loc: ["query", "q"], msg: "Field required", input: null }]);
     }
-    let query: string;
     try {
-      query = checks.issueSearchText(raw, "The search text");
+      return checks.issueSearchText(raw, "The search text");
     } catch (error) {
       const msg = error instanceof Error ? error.message : "Invalid value";
       return fail([{ type: "value_error", loc: ["query", "q"], msg: `Value error, ${msg}`, input: raw, ctx: { error: {} } }]);
     }
+  };
+  app.get("/api/dashboard/search", async (c) => {
+    const query = searchQuery(c.req.query("q"));
+    if (c.req.query("snippets") === "false") {
+      const ids = await engine.searchIssueTextIds(query, ISSUE_TEXT_HIT_LIMIT);
+      return c.json({ hits: ids.map((id) => ({ id })) });
+    }
     return c.json({ hits: await engine.searchIssueText(query) });
+  });
+  app.get("/api/dashboard/search/snippets", async (c) => {
+    const query = searchQuery(c.req.query("q"));
+    const raw = c.req.query("ids");
+    if (raw === undefined) {
+      return fail([{ type: "missing", loc: ["query", "ids"], msg: "Field required", input: null }]);
+    }
+    let ids: number[];
+    try {
+      ids = checks.snippetIds(raw.split(",").map(Number), "The issue ids");
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : "Invalid value";
+      return fail([{ type: "value_error", loc: ["query", "ids"], msg: `Value error, ${msg}`, input: raw, ctx: { error: {} } }]);
+    }
+    const found = await engine.issueTextSnippets(query, ids);
+    const snippets: { id: number; snippet: string }[] = [];
+    for (const id of new Set(ids)) {
+      const snippet = found.get(id);
+      if (snippet !== undefined) snippets.push({ id, snippet });
+    }
+    return c.json({ snippets });
   });
 
   app.route("/api/admin", createAdminRoutes(engine, sessions, jobs, config.adminPassword));
