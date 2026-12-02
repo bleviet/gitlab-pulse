@@ -1,0 +1,184 @@
+import { describe, expect, it } from "vitest";
+import {
+  BINDINGS,
+  cheatSheetRows,
+  continuations,
+  createKeymap,
+  eventToken,
+  parseShortcutsPreference,
+  SEQUENCE_TIMEOUT_MS,
+  type KeyContext,
+} from "../keymap";
+
+const press = (
+  key: string,
+  mods: Partial<{ ctrlKey: boolean; shiftKey: boolean; altKey: boolean; metaKey: boolean }> = {},
+) => eventToken({ key, ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, ...mods });
+
+function run(keys: string[], context: KeyContext = "list", start = 0, gap = 10) {
+  const keymap = createKeymap();
+  return keys.map((key, i) => keymap.feed(key, context, start + i * gap));
+}
+
+describe("eventToken", () => {
+  it("names plain keys, Space and the two Ctrl bindings", () => {
+    expect(press("j")).toBe("j");
+    expect(press("G", { shiftKey: true })).toBe("G");
+    expect(press("?", { shiftKey: true })).toBe("?");
+    expect(press(" ")).toBe("Space");
+    expect(press(" ", { shiftKey: true })).toBe("Shift-Space");
+    expect(press("d", { ctrlKey: true })).toBe("Ctrl-d");
+    expect(press("U", { ctrlKey: true })).toBe("Ctrl-u");
+  });
+
+  it("leaves other Ctrl and every Meta combination to the browser", () => {
+    expect(press("f", { ctrlKey: true })).toBeNull();
+    expect(press("k", { ctrlKey: true })).toBeNull();
+    expect(press("d", { ctrlKey: true, shiftKey: true })).toBeNull();
+    expect(press("j", { metaKey: true })).toBeNull();
+    expect(press("d", { metaKey: true })).toBeNull();
+  });
+
+  it("ignores modifiers on their own and Alt with a letter, but lets Alt type a symbol", () => {
+    expect(press("Shift", { shiftKey: true })).toBeNull();
+    expect(press("Control", { ctrlKey: true })).toBeNull();
+    expect(press("j", { altKey: true })).toBeNull();
+    expect(press("ArrowLeft", { altKey: true })).toBeNull();
+    expect(press("@", { altKey: true })).toBe("@");
+    expect(press("@", { altKey: true, ctrlKey: true })).toBe("@");
+  });
+});
+
+describe("createKeymap", () => {
+  it("runs a single key", () => {
+    expect(run(["j"])).toEqual([{ kind: "command", id: "move.down", count: null, key: "j" }]);
+    expect(run(["ArrowDown"])[0]).toMatchObject({ id: "move.down", key: "ArrowDown" });
+  });
+
+  it("reads a count prefix, including several digits, and passes it on", () => {
+    const [five, j] = run(["5", "j"]);
+    expect(five).toEqual({ kind: "pending", keys: [], count: 5 });
+    expect(j).toMatchObject({ kind: "command", id: "move.down", count: 5 });
+    expect(run(["1", "2", "G"])[2]).toMatchObject({ id: "move.last", count: 12 });
+  });
+
+  it("does not take a leading 0 for a count", () => {
+    expect(run(["0"])).toEqual([{ kind: "none" }]);
+  });
+
+  it("completes multi-key sequences and reports the pending key", () => {
+    const [g, gg] = run(["g", "g"]);
+    expect(g).toEqual({ kind: "pending", keys: ["g"], count: null });
+    expect(gg).toMatchObject({ kind: "command", id: "move.first" });
+    expect(run(["g", "t"])[1]).toMatchObject({ id: "view.table" });
+    expect(run(["g", "b"])[1]).toMatchObject({ id: "view.board" });
+    expect(run(["y", "y"])[1]).toMatchObject({ id: "copy.reference" });
+    expect(run(["y", "u"])[1]).toMatchObject({ id: "copy.url" });
+  });
+
+  it("combines a count with a sequence", () => {
+    expect(run(["3", "g", "g"])[2]).toMatchObject({ id: "move.first", count: 3 });
+  });
+
+  it("drops a sequence whose next key does not come in time", () => {
+    const keymap = createKeymap();
+    expect(keymap.feed("g", "list", 0).kind).toBe("pending");
+    // Past the timeout the second g starts a new sequence instead of completing gg.
+    expect(keymap.feed("g", "list", SEQUENCE_TIMEOUT_MS + 1)).toMatchObject({ kind: "pending" });
+    expect(keymap.feed("g", "list", SEQUENCE_TIMEOUT_MS + 2)).toMatchObject({ id: "move.first" });
+  });
+
+  it("keeps a sequence alive while the keys come within the timeout", () => {
+    const keymap = createKeymap();
+    keymap.feed("g", "list", 0);
+    expect(keymap.feed("t", "list", SEQUENCE_TIMEOUT_MS - 1)).toMatchObject({ id: "view.table" });
+  });
+
+  it("cancels a pending sequence or count with Escape", () => {
+    const keymap = createKeymap();
+    keymap.feed("g", "list", 0);
+    expect(keymap.feed("Escape", "list", 5)).toEqual({ kind: "cancel" });
+    expect(keymap.pending()).toBeNull();
+    expect(keymap.feed("t", "list", 6)).toEqual({ kind: "none" });
+    keymap.feed("4", "list", 7);
+    expect(keymap.feed("Escape", "list", 8)).toEqual({ kind: "cancel" });
+    expect(keymap.feed("j", "list", 9)).toMatchObject({ count: null });
+  });
+
+  it("treats Escape as its own command when nothing is pending", () => {
+    expect(run(["Escape"])[0]).toMatchObject({ id: "cursor.clear" });
+    expect(run(["Escape"], "drawer")[0]).toEqual({ kind: "none" });
+  });
+
+  it("ignores unknown keys and drops the sequence they interrupt", () => {
+    expect(run(["z"])).toEqual([{ kind: "none" }]);
+    const [g, z, g2] = run(["g", "z", "g"]);
+    expect(g.kind).toBe("pending");
+    expect(z).toEqual({ kind: "none" });
+    expect(g2.kind).toBe("pending");
+  });
+
+  it("resolves a key by context", () => {
+    expect(run(["l"], "list")[0]).toMatchObject({ id: "column.next" });
+    expect(run(["l"], "drawer")[0]).toMatchObject({ id: "edit.labels" });
+    expect(run(["a"], "list")).toEqual([{ kind: "none" }]);
+    expect(run(["a"], "drawer")[0]).toMatchObject({ id: "edit.assignees" });
+    expect(run(["G"], "drawer")).toEqual([{ kind: "none" }]);
+    expect(run(["j"], "drawer")[0]).toMatchObject({ id: "move.down" });
+    expect(run(["ArrowDown"], "drawer")).toEqual([{ kind: "none" }]);
+  });
+});
+
+describe("bindings", () => {
+  it("has no key sequence that is both complete and the start of a longer one in a context", () => {
+    for (const context of ["list", "drawer"] as const) {
+      const sequences = BINDINGS.filter((b) => b.when === undefined || b.when === context).flatMap(
+        (b) => b.keys,
+      );
+      for (const a of sequences) {
+        for (const b of sequences) {
+          if (a !== b && a.length < b.length) expect(a.every((key, i) => b[i] === key)).toBe(false);
+        }
+      }
+    }
+  });
+
+  it("has no two commands on one key sequence in a context", () => {
+    for (const context of ["list", "drawer"] as const) {
+      const seen = new Map<string, string>();
+      for (const binding of BINDINGS) {
+        if (binding.when !== undefined && binding.when !== context) continue;
+        for (const sequence of binding.keys) {
+          const key = sequence.join(" ");
+          expect(seen.get(key) ?? binding.id).toBe(binding.id);
+          seen.set(key, binding.id);
+        }
+      }
+    }
+  });
+
+  it("lists the keys after g for the which-key hint", () => {
+    const next = continuations(["g"], "list").map((item) => item.next);
+    expect(next.sort()).toEqual(["b", "c", "g", "s", "t", "x"]);
+    expect(continuations(["g"], "drawer").map((item) => item.next)).not.toContain("g");
+  });
+
+  it("groups the cheat sheet and joins alternatives into one row", () => {
+    const move = cheatSheetRows("Move");
+    expect(move.find((row) => row.label === "Next issue")?.sequences).toEqual([["j"], ["↓"]]);
+    expect(move.find((row) => row.label === "Half a page down")?.sequences).toEqual([
+      ["Ctrl+d"],
+      ["Space"],
+    ]);
+    expect(cheatSheetRows("Views").some((row) => row.label === "Keyboard shortcuts")).toBe(true);
+  });
+});
+
+describe("shortcuts preference", () => {
+  it("is on unless stored as off", () => {
+    expect(parseShortcutsPreference(null)).toBe(true);
+    expect(parseShortcutsPreference("on")).toBe(true);
+    expect(parseShortcutsPreference("off")).toBe(false);
+    expect(parseShortcutsPreference("garbage")).toBe(true);
+  });
+});

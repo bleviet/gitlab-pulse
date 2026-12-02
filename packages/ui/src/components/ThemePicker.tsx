@@ -8,6 +8,9 @@ interface ThemePickerProps {
   colorTheme: UiThemeId;
   onChangeMode: (mode: ThemeMode) => void;
   onChangeColorTheme: (themeId: UiThemeId) => void;
+  shortcutsEnabled?: boolean;
+  onChangeShortcuts?: (enabled: boolean) => void;
+  onShowShortcuts?: () => void;
 }
 
 export function ThemePicker({
@@ -15,9 +18,13 @@ export function ThemePicker({
   colorTheme,
   onChangeMode,
   onChangeColorTheme,
+  shortcutsEnabled = true,
+  onChangeShortcuts,
+  onShowShortcuts,
 }: ThemePickerProps) {
   const [open, setOpen] = useState(false);
   const anchorRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -44,6 +51,7 @@ export function ThemePicker({
   return (
     <div ref={anchorRef} className="theme-picker-anchor">
       <button
+        ref={triggerRef}
         type="button"
         className={`pulse-icon-btn pulse-toggle-btn${open ? " active" : ""}`}
         aria-expanded={open}
@@ -147,6 +155,33 @@ export function ThemePicker({
               );
             })}
           </div>
+
+          {onChangeShortcuts && (
+            <div className="theme-picker-shortcuts">
+              <label className="shortcuts-toggle">
+                <input
+                  type="checkbox"
+                  checked={shortcutsEnabled}
+                  onChange={(e) => onChangeShortcuts(e.target.checked)}
+                />
+                <span>Keyboard shortcuts (vim-style)</span>
+              </label>
+              {onShowShortcuts && (
+                <button
+                  type="button"
+                  className="issue-drawer-link"
+                  onClick={() => {
+                    // The picker closes, so the cheat sheet hands the focus back to its button.
+                    triggerRef.current?.focus();
+                    setOpen(false);
+                    onShowShortcuts();
+                  }}
+                >
+                  Show shortcuts
+                </button>
+              )}
+            </div>
+          )}
 
           <p className="theme-picker-note">
             Saved in your browser only — does not affect other users.

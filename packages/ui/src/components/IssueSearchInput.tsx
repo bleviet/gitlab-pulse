@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
+import { useCommandHandler } from "../lib/vimKeys";
 import {
   buildSuggestions,
   removeToken,
@@ -59,6 +60,25 @@ export function IssueSearchInput({ value, onChange, source, onPickField }: Issue
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, []);
+
+  useCommandHandler((id) => {
+    const input = inputRef.current;
+    if (!input) return false;
+    const prefix =
+      id === "search.assignee" ? "@" : id === "search.label" ? "~" : id === "search.milestone" ? "%" : null;
+    if (id === "search.focus") {
+      input.focus();
+      input.select();
+      return true;
+    }
+    if (prefix === null) return false;
+    const separator = value !== "" && !/\s$/.test(value) ? " " : "";
+    input.focus();
+    setOpen(true);
+    setActive(null);
+    onChange(`${value}${separator}${prefix}`);
+    return true;
+  });
 
   const expanded = focused || value.trim().length > 0;
 

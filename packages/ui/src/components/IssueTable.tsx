@@ -44,6 +44,10 @@ interface IssueTableProps {
   onToggleCovered: (issueId: number) => void;
   /** Called with the issue ids of the rows on the current page, in row order, whenever they change. */
   onPageIssueIds?: (ids: number[]) => void;
+  /** Called with the ids of all rows in the order shown, over every page, whenever that order changes. */
+  onOrderIds?: (ids: number[]) => void;
+  /** The issue under the keyboard cursor, if any. */
+  cursorId?: number | null;
 }
 
 const columnHelper = createColumnHelper<HierarchyRow>();
@@ -69,6 +73,8 @@ export function IssueTable({
   onShowIssue,
   onToggleCovered,
   onPageIssueIds,
+  onOrderIds,
+  cursorId = null,
 }: IssueTableProps) {
   const [sorting, setSorting] = useState<SortingState>([]);
 
@@ -402,6 +408,11 @@ export function IssueTable({
   );
   const pageIdsKey = pageRows.map((row) => row.original.issue.id).join(",");
 
+  const orderKey = allRows.map((row) => row.original.issue.id).join(",");
+  useEffect(() => {
+    onOrderIds?.(orderKey === "" ? [] : orderKey.split(",").map(Number));
+  }, [orderKey, onOrderIds]);
+
   useEffect(() => {
     onPageIssueIds?.(pageIdsKey === "" ? [] : pageIdsKey.split(",").map(Number));
   }, [pageIdsKey, onPageIssueIds]);
@@ -452,9 +463,11 @@ export function IssueTable({
             const issueId = row.original.issue.id;
             const isCovered = coveredIds.has(issueId);
             const isActive = activeIssueId === issueId;
+            const isCursor = cursorId === issueId;
             const rowClass = [
               isCovered ? "issue-row-covered" : "",
               isActive ? "issue-row-active" : "",
+              isCursor ? "issue-row-cursor" : "",
             ]
               .filter(Boolean)
               .join(" ");
@@ -475,7 +488,11 @@ export function IssueTable({
                     </td>
                   </tr>
                 )}
-                <tr className={rowClass || undefined}>
+                <tr
+                  className={rowClass || undefined}
+                  data-issue-id={issueId}
+                  aria-current={isCursor ? "true" : undefined}
+                >
                   {row.getVisibleCells().map((cell) => {
                     if (cell.column.id === "quality_hints" && !showQualityHints) {
                       return null;

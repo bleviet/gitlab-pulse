@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Calendar, Filter, Pencil, Search, X } from "lucide-react";
 import { resolvePresetDates } from "../lib/facets";
+import { useCommandHandler } from "../lib/vimKeys";
 import {
   buildScopeSuggestions,
   type ScopeCombinedMatch,
@@ -81,6 +82,12 @@ export function ScopeBar({
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useCommandHandler((id) => {
+    if (id !== "scope.focus" || !inputRef.current) return false;
+    inputRef.current.focus();
+    return true;
+  });
 
   useEffect(() => {
     if (!menuOpen && !dateOpen) return;

@@ -56,3 +56,9 @@ export function knownProjects(
   }
   return [...known.values()].sort(byName);
 }
+
+/** `group/project#12`, or `#12` when the project path cannot be read from the issue link. */
+export function issueReference(issue: Pick<IssueItem, "iid" | "web_url">): string {
+  const path = nameFromUrl(issue.web_url);
+  return path ? `${path}#${issue.iid}` : `#${issue.iid}`;
+}

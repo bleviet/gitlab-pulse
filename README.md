@@ -69,6 +69,28 @@ Scoped labels (`type::bug`) are shown in two parts, as in GitLab, in the drawer,
 
 To comment or change labels, enter a GitLab personal access token with the `api` scope under **Connect GitLab account** in the drawer. The token is stored in your browser's `localStorage` and sent to the Pulse backend in an `X-GitLab-Token` header on each request; the backend uses it for that request only and never persists or logs it. Writes are made with your own token, so GitLab attributes them to you. Without a token, the drawer is read-only and, for projects Pulse already tracks, uses the server's `GITLAB_TOKEN` (internal notes are hidden, and confidential issues ask you to connect your account). For other projects a token is required. After a write, Pulse checks that your token can read the project and re-syncs that one (tracked) project in the background so the board and the stale flag follow. In the comment box and the description editor, typing `@`, `%`, `~` or `#` suggests users, milestones, labels and issues of the project; Enter or Tab inserts the reference; a `/` at the start of a line suggests quick actions; Ctrl/Cmd+Enter posts the comment; the **Close issue** button next to **Comment** closes or reopens the issue, and posts the typed comment first. Comments are grouped in threads with a **Reply** button; your own comments have edit and delete buttons; **Show older activity** loads the notes before the newest 100. Both fields have a Preview tab, and unsent comments and descriptions are kept in the browser per issue until they are posted, saved or discarded. **Disconnect** removes the token from the browser.
 
+### Keyboard shortcuts
+The dashboard can be driven from the keyboard in the style of Vim. Press `?` for the cheat sheet. A number before a key repeats it (`5j`), a sequence such as `gg` must be finished within one second, and `Esc` cancels it. Keys typed in a text field, and keys while a dialog or menu is open, are never taken. **Keyboard shortcuts (vim-style)** in the cheat sheet and in the Appearance picker turns all single-key shortcuts off (stored in the browser, on by default); `Ctrl/Cmd+K` and `Esc` keep working.
+
+| Keys | Action |
+|---|---|
+| `j` `k` (or `↓` `↑`) | Next and previous issue; with the drawer open, opens the next or previous issue of the list, crossing to the next or previous page at the edge of a page |
+| `gg` `G` | First and last issue of the page (`5G`: the fifth) |
+| `Ctrl+d` `Ctrl+u` (or `Space` `Shift+Space`) | Half a page down and up |
+| `]` `[` | Next and previous page |
+| `h` `l` | Previous and next board column |
+| `Enter` `o` | Open the issue under the cursor in the drawer |
+| `/`, `@`, `~`, `%` | Focus the issue search, or start it with an assignee, label or milestone prefix |
+| `x` `X` | Remove the last filter chip; clear all filters |
+| `a` `l` `m` `d` `e` `r` | In the drawer: edit assignees, labels, milestone, due date, description; write a comment |
+| `yy` `yu` | Copy the issue reference (`group/project#12`) or its link |
+| `gx` | Open the issue in GitLab in a new tab (through a link click, so the desktop app and VS Code open it as they open any link) |
+| `c` | New issue |
+| `gt` `gb` `gc` `gs` | Table view, board view, toggle charts, filter the scope |
+| `?` | Show the cheat sheet |
+
+The cursor appears on the first `j`; `Esc` hides it. The arrow keys and `Space` move it only once it is shown, so they keep scrolling the page before that. The editor keys only open the editor that its Edit button would open, and do nothing where that button is not offered.
+
 ### Personal light & dark themes
 Every user can open the top-bar **Appearance** picker (no admin access needed) to switch between Dark and Light mode and choose among **Bahonavi Pulse**, **Catppuccin** (Mocha/Latte), **Dracula** (Dark/Alucard), **GitHub**, **Nord**, **Tokyo Night** (Night/Day), and **Gruvbox**. Selections stay in each user's browser (`localStorage`).
 

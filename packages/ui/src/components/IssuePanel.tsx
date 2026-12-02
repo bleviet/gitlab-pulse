@@ -9,10 +9,14 @@ import {
   Table2,
   X,
 } from "lucide-react";
-import { getBoardLanes } from "../lib/board";
+import { getBoardLanes, sortIssuesDefault } from "../lib/board";
 import { applyFacets, buildFacetChips, withoutFacet } from "../lib/facets";
 import { buildSuggestionSource, type SuggestionKind } from "../lib/searchSuggestions";
 import { activeSearchQuery } from "../lib/search";
+import { containsId, firstId, halfPage, jumpRow, locate, moveLane, moveRows } from "../lib/listCursor";
+import { openInNewTab } from "../lib/clicks";
+import { issueReference } from "../lib/projectInventory";
+import { useCommandHandler } from "../lib/vimKeys";
 import { useIssueTextHits } from "../lib/useIssueTextHits";
 import { useIssueTextSnippets } from "../lib/useIssueTextSnippets";
 import {
@@ -66,6 +70,11 @@ interface IssuePanelProps {
   editMode?: boolean;
   stagesPopoverOpen?: boolean;
   onEditStages?: (anchor: HTMLElement | null) => void;
+  /** The issue open in the drawer; keyboard commands then act on it and move it along the list. */
+  openIssue?: IssueItem | null;
+  /** The keyboard shortcuts preference; the list cursor is hidden while it is off. */
+  shortcutsEnabled?: boolean;
+  onNotify?: (message: string, tone?: "error") => void;
 }
 
 const NO_IDS: ReadonlySet<number> = new Set();
@@ -98,6 +107,9 @@ export function IssuePanel({
   editMode = false,
   stagesPopoverOpen = false,
   onEditStages,
+  openIssue = null,
+  shortcutsEnabled = true,
+  onNotify,
 }: IssuePanelProps) {
   const [tableSize, setTableSize] = useState<TablePageSize>("fit");
   const [boardSize, setBoardSize] = useState<BoardPageSize>(10);
@@ -138,7 +150,22 @@ export function IssuePanel({
 
   const suggestionSource = useMemo(() => buildSuggestionSource(issues), [issues]);
 
-  const [pageIssueIds, setPageIssueIds] = useState<number[]>([]);
+  // What the table or the board shows right now, in order: one lane for the table's page.
+  const [reported, setReported] = useState<{ mode: IssueViewMode; lanes: number[][] } | null>(null);
+  const handleTableIds = useCallback(
+    (ids: number[]) => setReported({ mode: "table", lanes: [ids] }),
+    [],
+  );
+  const handleBoardLanes = useCallback(
+    (lanes: number[][]) => setReported({ mode: "board", lanes }),
+    [],
+  );
+  // Every table row in the order shown, over all pages: where an issue is when it is off the page.
+  const [tableOrder, setTableOrder] = useState<number[] | null>(null);
+  const pageIssueIds = useMemo(
+    () => (reported?.mode === "table" ? (reported.lanes[0] ?? []) : []),
+    [reported],
+  );
 
   const coveredInViewCount = useMemo(
     () => facetFilteredIssues.filter((issue) => coveredSet.has(issue.id)).length,
@@ -299,6 +326,19 @@ export function IssuePanel({
     setPageIndex(0);
   }, [facets, globalFilters, viewMode, tableSize, boardSize, effectiveCoveredFilter]);
 
+  const removeChip = (chip: (typeof chips)[number]) => {
+    if (chip.kind === "facet") {
+      onChangeFacets(withoutFacet(facets, chip.key as keyof IssueFacets));
+    } else {
+      onRemoveSidebarFilter(chip.key);
+    }
+  };
+
+  const clearAllFilters = () => {
+    setCoveredFilterMode("all");
+    onClearAll();
+  };
+
   const handleToggleLanePill = (stage: string, priority: string) => {
     const isSame =
       facets.stage === stage &&
@@ -367,8 +407,215 @@ export function IssuePanel({
       </div>
     ) : null;
 
+  // The keyboard cursor. It stays null until a key moves it, so the list looks the same for mouse users.
+  const issueById = useMemo(() => new Map(issues.map((issue) => [issue.id, issue])), [issues]);
+  const [cursorId, setCursorId] = useState<number | null>(null);
+  /** The page of the filtered, sorted list that holds the issue; null when the issue is not in the list. */
+  const pageOf = (id: number): number | null => {
+    if (viewMode === "table") {
+      const at = tableOrder?.indexOf(id) ?? -1;
+      return at < 0 ? null : Math.floor(at / pageSize);
+    }
+    const stage = issueById.get(id)?.stage;
+    const lane = sortIssuesDefault(filteredIssues).filter((issue) => issue.stage === stage);
+    const at = lane.findIndex((issue) => issue.id === id);
+    return at < 0 ? null : Math.floor(at / pageSize);
+  };
+  const cursorShown = shortcutsEnabled ? cursorId : null;
+  const cursorIssue = cursorShown === null ? null : (issueById.get(cursorShown) ?? null);
+  // Set by a key that changes the page: where the cursor lands once the new page has reported its issues.
+  const landing = useRef<{ row: "first" | "last"; lane: number | null; open: boolean } | null>(null);
+  // Set when a key moved the cursor, so a reload of the data does not scroll the list.
+  const scrollToCursor = useRef(false);
+  const moveCursor = (id: number) => {
+    if (id !== cursorId) scrollToCursor.current = true;
+    setCursorId(id);
+  };
+  const navLanes = closedMatchCount === 0 && reported?.mode === viewMode ? reported.lanes : null;
+
+  useEffect(() => {
+    if (!shortcutsEnabled) setCursorId(null);
+  }, [shortcutsEnabled]);
+
+  // The cursor follows the issue it is on; when that issue leaves the list (a filter, a page) it goes to the first.
+  useEffect(() => {
+    if (!navLanes) return;
+    const arrival = landing.current;
+    if (arrival) {
+      landing.current = null;
+      const cards = arrival.lane === null ? undefined : (navLanes[arrival.lane] ?? []);
+      const id = cards
+        ? cards[arrival.row === "first" ? 0 : cards.length - 1]
+        : (firstId(navLanes) ?? undefined);
+      if (id !== undefined) {
+        scrollToCursor.current = true;
+        setCursorId(id);
+        if (arrival.open) {
+          handleOpenIssue(id);
+          onShowIssue(id);
+        }
+      }
+    } else {
+      // An issue that is only off the page keeps the cursor; the page follows it (below).
+      setCursorId((current) =>
+        current !== null && !containsId(navLanes, current) && pageOf(current) === null
+          ? firstId(navLanes)
+          : current,
+      );
+    }
+  }, [navLanes]);
+
+  // When the page size or the list changes under the open issue (else the cursor), the page follows
+  // it. A page turned by the user is not undone: this runs only for those changes.
+  useEffect(() => {
+    const target = openIssue?.id ?? cursorShown;
+    if (target === null) return;
+    const page = pageOf(target);
+    if (page !== null && page !== safePageIndex) setPageIndex(page);
+  }, [pageSize, tableOrder, filteredIssues]);
+
+  useEffect(() => {
+    if (cursorShown === null || !scrollToCursor.current) return;
+    scrollToCursor.current = false;
+    bodyRef.current
+      ?.querySelector(`[data-issue-id="${cursorShown}"]`)
+      ?.scrollIntoView?.({ block: "nearest" });
+  }, [cursorShown]);
+
+  // `navigator.clipboard` is missing outside a secure context, so reading it can throw as well.
+  const copyText = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      onNotify?.(`Copied ${text}`);
+    } catch {
+      onNotify?.("Could not copy: the clipboard is not available here", "error");
+    }
+  };
+
+  /** The drawer reached the end of its page: the next or previous page, when there is one, with its first or last issue open. */
+  const crossPage = (from: number, direction: 1 | -1): boolean => {
+    const at = navLanes ? locate(navLanes, from) : null;
+    if (!at) return false;
+    let hasPage = safePageIndex + direction >= 0;
+    if (direction === 1) {
+      const stage = boardLanes[at.lane];
+      const total =
+        viewMode === "table"
+          ? pageTotalItems
+          : filteredIssues.filter((issue) => issue.stage === stage).length;
+      hasPage = total > (safePageIndex + 1) * pageSize;
+    }
+    if (!hasPage) return false;
+    landing.current = {
+      row: direction === 1 ? "first" : "last",
+      lane: viewMode === "table" ? 0 : at.lane,
+      open: true,
+    };
+    setPageIndex(safePageIndex + direction);
+    return true;
+  };
+
+  useCommandHandler((id, count, key) => {
+    const steps = count ?? 1;
+
+    if (id === "copy.reference" || id === "copy.url" || id === "issue.openGitlab") {
+      const target = openIssue ?? cursorIssue;
+      if (!target) return false;
+      if (id === "copy.reference") void copyText(issueReference(target));
+      else if (!target.web_url) onNotify?.("This issue has no link", "error");
+      else if (id === "copy.url") void copyText(target.web_url);
+      else openInNewTab(target.web_url);
+      return true;
+    }
+    if (id === "filter.removeLast") {
+      const last = chips[chips.length - 1];
+      if (!last) return false;
+      removeChip(last);
+      return true;
+    }
+    if (id === "filter.clearAll") {
+      if (chips.length === 0 && effectiveCoveredFilter === "all") return false;
+      clearAllFilters();
+      return true;
+    }
+
+    if (!navLanes) return false;
+    // Arrows and Space scroll the page; they move the cursor only once the keyboard has put it there.
+    const scrolls = key === "ArrowDown" || key === "ArrowUp" || key === "Space" || key === "Shift-Space";
+    if (scrolls && cursorShown === null) return false;
+
+    switch (id) {
+      case "move.down":
+      case "move.up":
+      case "move.halfDown":
+      case "move.halfUp": {
+        const forward = id === "move.down" || id === "move.halfDown";
+        const distance = id === "move.down" || id === "move.up" ? steps : steps * halfPage(navLanes, cursorShown);
+        const delta = forward ? distance : -distance;
+        if (openIssue) {
+          // With the drawer open the list steps through the issues the drawer shows.
+          const from = containsId(navLanes, openIssue.id) ? openIssue.id : cursorShown;
+          const next = moveRows(navLanes, from, delta);
+          if (next !== null && next === from && from !== null) {
+            crossPage(from, forward ? 1 : -1);
+          } else if (next !== null) {
+            moveCursor(next);
+            if (next !== openIssue.id) {
+              handleOpenIssue(next);
+              onShowIssue(next);
+            }
+          }
+          return true;
+        }
+        const next = moveRows(navLanes, cursorShown, delta);
+        if (next !== null) moveCursor(next);
+        return true;
+      }
+      case "move.first":
+      case "move.last": {
+        const row = count !== null ? count - 1 : id === "move.first" ? 0 : "last";
+        const next = jumpRow(navLanes, cursorShown, row);
+        if (next !== null) moveCursor(next);
+        return true;
+      }
+      case "column.prev":
+      case "column.next": {
+        if (viewMode !== "board") return false;
+        const next = moveLane(navLanes, cursorShown, id === "column.prev" ? -1 : 1);
+        if (next !== null) moveCursor(next);
+        return true;
+      }
+      case "page.next":
+      case "page.prev": {
+        const target = Math.min(
+          totalPages - 1,
+          Math.max(0, safePageIndex + (id === "page.next" ? steps : -steps)),
+        );
+        if (target !== safePageIndex) {
+          landing.current = { row: "first", lane: null, open: false };
+          setPageIndex(target);
+        }
+        return true;
+      }
+      case "cursor.clear":
+        if (cursorShown === null) return false;
+        setCursorId(null);
+        return true;
+      case "issue.open":
+        if (cursorShown === null) return false;
+        handleOpenIssue(cursorShown);
+        onShowIssue(cursorShown);
+        return true;
+      default:
+        return false;
+    }
+  });
+
   return (
     <section ref={panelRef} className="issue-panel" aria-label="Issues">
+      <div className="settings-visually-hidden" aria-live="polite" aria-atomic="true">
+        {cursorIssue ? `Issue #${cursorIssue.iid} ${cursorIssue.title}` : ""}
+      </div>
       <div ref={headRef} className="issue-panel-sticky-head">
         {!chartsVisible && summaryBar && <div className="issue-summary-strip">{summaryBar}</div>}
 
@@ -427,13 +674,7 @@ export function IssuePanel({
                 type="button"
                 className="filter-chip"
                 title="Remove filter"
-                onClick={() => {
-                  if (chip.kind === "facet") {
-                    onChangeFacets(withoutFacet(facets, chip.key as keyof IssueFacets));
-                  } else {
-                    onRemoveSidebarFilter(chip.key);
-                  }
-                }}
+                onClick={() => removeChip(chip)}
               >
                 <span>{chip.label}</span>
                 <X size={12} aria-hidden="true" />
@@ -443,10 +684,7 @@ export function IssuePanel({
               <button
                 type="button"
                 className="clear-all-btn"
-                onClick={() => {
-                  setCoveredFilterMode("all");
-                  onClearAll();
-                }}
+                onClick={clearAllFilters}
               >
                 Clear all
               </button>
@@ -588,7 +826,9 @@ export function IssuePanel({
             onOpenIssue={handleOpenIssue}
             onShowIssue={onShowIssue}
             onToggleCovered={handleToggleCovered}
-            onPageIssueIds={setPageIssueIds}
+            onPageIssueIds={handleTableIds}
+            onOrderIds={setTableOrder}
+            cursorId={cursorShown}
           />
         ) : (
           <IssueBoard
@@ -610,6 +850,8 @@ export function IssuePanel({
             onOpenIssue={handleOpenIssue}
             onShowIssue={onShowIssue}
             onToggleCovered={handleToggleCovered}
+            onLaneIds={handleBoardLanes}
+            cursorId={cursorShown}
           />
         )}
       </div>

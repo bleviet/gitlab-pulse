@@ -32,6 +32,9 @@ interface TopBarProps {
   onChangeColorTheme: (themeId: UiThemeId) => void;
   onOpenAdmin: () => void;
   onNewIssue: () => void;
+  shortcutsEnabled?: boolean;
+  onChangeShortcuts?: (enabled: boolean) => void;
+  onShowShortcuts?: () => void;
   onToggleEditMode: () => void;
   onCloseUnlockPopover: () => void;
   onLogin: (password: string) => Promise<void>;
@@ -60,6 +63,9 @@ export function TopBar({
   onChangeColorTheme,
   onOpenAdmin,
   onNewIssue,
+  shortcutsEnabled,
+  onChangeShortcuts,
+  onShowShortcuts,
   onToggleEditMode,
   onCloseUnlockPopover,
   onLogin,
@@ -183,6 +189,9 @@ export function TopBar({
           colorTheme={colorTheme}
           onChangeMode={onChangeTheme}
           onChangeColorTheme={onChangeColorTheme}
+          shortcutsEnabled={shortcutsEnabled}
+          onChangeShortcuts={onChangeShortcuts}
+          onShowShortcuts={onShowShortcuts}
         />
 
         {!IS_DEMO && (

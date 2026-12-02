@@ -3,6 +3,8 @@ import { Info, X } from "lucide-react";
 import { AdminModal } from "./components/AdminModal";
 import { IssueDrawer } from "./components/IssueDrawer";
 import { NewIssueDialog } from "./components/NewIssueDialog";
+import { ShortcutsDialog } from "./components/ShortcutsDialog";
+import { WhichKey } from "./components/WhichKey";
 import { IssuePanel } from "./components/IssuePanel";
 import { OverviewWorkspace } from "./components/OverviewWorkspace";
 import { ScopeBar } from "./components/ScopeBar";
@@ -39,6 +41,8 @@ import {
   resolvePresetDates,
 } from "./lib/facets";
 import { getHost } from "./lib/host";
+import { parseShortcutsPreference, SHORTCUTS_STORAGE_KEY } from "./lib/keymap";
+import { useCommandHandler, useVimKeys } from "./lib/vimKeys";
 import { buildSummaryGroups, type SummaryItem } from "./lib/summary";
 import {
   parseUiTheme,
@@ -59,6 +63,9 @@ import type {
 
 /** How many issues Back can return through. */
 const MAX_ISSUE_TRAIL = 20;
+
+/** How long a status message of a keyboard command stays on screen. */
+const TOAST_MS = 2500;
 
 function getInitialTheme(): ThemeMode {
   try {
@@ -85,6 +92,14 @@ function getInitialColorTheme(): UiThemeId {
     return parseUiTheme(localStorage.getItem(UI_THEME_STORAGE_KEY));
   } catch {
     return "bahonavi";
+  }
+}
+
+function getInitialShortcuts(): boolean {
+  try {
+    return parseShortcutsPreference(localStorage.getItem(SHORTCUTS_STORAGE_KEY));
+  } catch {
+    return true;
   }
 }
 
@@ -118,6 +133,10 @@ export function App() {
   const [createdIssue, setCreatedIssue] = useState<(CreatedIssue & { syncFailed: boolean }) | null>(null);
   const [createdNotice, setCreatedNotice] = useState<(CreatedIssue & { syncFailed: boolean }) | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [shortcutsEnabled, setShortcutsEnabled] = useState(getInitialShortcuts);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [toast, setToast] = useState<{ text: string; tone?: "error" } | null>(null);
+  const toastTimer = useRef<number | undefined>(undefined);
 
   const [globalFilters, setGlobalFilters] = useState<GlobalFilters>(() => ({
     team: initialGlobal.team ?? "All",
@@ -218,6 +237,22 @@ export function App() {
       // ignore
     }
   }, [colorTheme]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(SHORTCUTS_STORAGE_KEY, shortcutsEnabled ? "on" : "off");
+    } catch {
+      // ignore
+    }
+  }, [shortcutsEnabled]);
+
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+
+  const notify = useCallback((text: string, tone?: "error") => {
+    window.clearTimeout(toastTimer.current);
+    setToast({ text, tone });
+    toastTimer.current = window.setTimeout(() => setToast(null), TOAST_MS);
+  }, []);
 
   useEffect(() => {
     try {
@@ -508,6 +543,34 @@ export function App() {
     setOpenIssueId(previousIssue.id);
   };
 
+  const pendingKeys = useVimKeys({
+    enabled: shortcutsEnabled,
+    context: openIssue ? "drawer" : "list",
+  });
+
+  useCommandHandler((id) => {
+    switch (id) {
+      case "view.table":
+        setViewMode("table");
+        return true;
+      case "view.board":
+        setViewMode("board");
+        return true;
+      case "charts.toggle":
+        setChartsVisible((visible) => !visible);
+        return true;
+      case "issue.new":
+        if (IS_DEMO || !payload) return false;
+        setNewIssueOpen(true);
+        return true;
+      case "help.toggle":
+        setShortcutsOpen((open) => !open);
+        return true;
+      default:
+        return false;
+    }
+  });
+
   const activeMilestone = globalFilters.milestone !== "All" ? globalFilters.milestone : null;
   const hasCockpit =
     !loading &&
@@ -537,6 +600,9 @@ export function App() {
         onChangeColorTheme={setColorTheme}
         onOpenAdmin={() => setAdminModalOpen(true)}
         onNewIssue={() => setNewIssueOpen(true)}
+        shortcutsEnabled={shortcutsEnabled}
+        onChangeShortcuts={setShortcutsEnabled}
+        onShowShortcuts={() => setShortcutsOpen(true)}
         onToggleEditMode={ruleEditor.toggleEditMode}
         onCloseUnlockPopover={() => ruleEditor.setUnlockPopoverOpen(false)}
         onLogin={handleAdminLogin}
@@ -832,6 +898,9 @@ export function App() {
                 onSetMilestone={handleSetMilestone}
                 onClearAll={handleClearAll}
                 onShowIssue={handleShowIssue}
+                openIssue={openIssue}
+                shortcutsEnabled={shortcutsEnabled}
+                onNotify={notify}
                 editMode={ruleEditor.editMode}
                 stagesPopoverOpen={ruleEditor.activePopover?.id === "stages"}
                 onEditStages={(anchor) => ruleEditor.openPopover("stages", anchor, "bottom")}
@@ -854,6 +923,22 @@ export function App() {
           onBack={handleBackIssue}
         />
       )}
+
+      {shortcutsOpen && (
+        <ShortcutsDialog
+          enabled={shortcutsEnabled}
+          onChangeEnabled={setShortcutsEnabled}
+          onClose={() => setShortcutsOpen(false)}
+        />
+      )}
+
+      <WhichKey pending={pendingKeys} context={openIssue ? "drawer" : "list"} />
+
+      <div className="pulse-toast-region" role="status">
+        {toast && (
+          <div className={`pulse-toast${toast.tone === "error" ? " is-error" : ""}`}>{toast.text}</div>
+        )}
+      </div>
     </div>
   );
 }

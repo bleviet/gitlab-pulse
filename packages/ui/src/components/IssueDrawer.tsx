@@ -89,6 +89,8 @@ import { toggledReactions } from "../lib/reactions";
 import { hexWithAlpha } from "../lib/colors";
 import { clearDraft, loadDraft, saveDraft } from "../lib/drafts";
 import { getHost } from "../lib/host";
+import type { CommandId } from "../lib/keymap";
+import { useCommandHandler } from "../lib/vimKeys";
 import { clearGitLabToken, getGitLabToken, setGitLabToken } from "../lib/gitlabToken";
 import { sanitizeGitLabHtml, sanitizeSvg } from "../lib/gitlabHtml";
 import { buildMermaidPreviewSvg, findMermaidBlocks, renderMermaidSvg } from "../lib/mermaidRender";
@@ -139,7 +141,16 @@ interface IssueDrawerProps {
 
 const TEXT_ENTRY_SELECTOR = 'input:not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable]:not([contenteditable="false"])';
 // Other popovers, dialogs and menus close on Escape themselves without calling preventDefault.
-const OVERLAY_SELECTOR = '[role="dialog"], [role="menu"], [role="listbox"]';
+// The issue search keeps its suggestion list in the page, hidden, while it is closed.
+const OVERLAY_SELECTOR = '[role="dialog"], [role="menu"], [role="listbox"]:not([hidden])';
+/** The editor each keyboard command opens, by the `data-edit` of its Edit button. */
+const EDITOR_COMMANDS: Partial<Record<CommandId, string>> = {
+  "edit.assignees": "assignees",
+  "edit.labels": "labels",
+  "edit.milestone": "milestone",
+  "edit.dueDate": "dueDate",
+  "edit.description": "description",
+};
 // The description editor, the reply and edit forms and the comment form, with their previews.
 const UNSAVED_TEXT_SELECTOR = ".issue-edit-panel, .issue-drawer-comment";
 // The editors and forms; the comment form is always present and is judged by its text instead.
@@ -2305,6 +2316,7 @@ function IssueGitLab({
                 <button
                   type="button"
                   className="issue-drawer-link issue-drawer-edit"
+                  data-edit="assignees"
                   onClick={() => openEditor("assignees")}
                 >
                   <Pencil size={12} aria-hidden="true" /> Edit assignees
@@ -2328,6 +2340,7 @@ function IssueGitLab({
                 <button
                   type="button"
                   className="issue-drawer-link issue-drawer-edit"
+                  data-edit="labels"
                   onClick={() => openEditor("labels")}
                 >
                   <Tag size={12} aria-hidden="true" /> Edit labels
@@ -2349,6 +2362,7 @@ function IssueGitLab({
                     <button
                       type="button"
                       className="issue-drawer-link issue-drawer-edit"
+                      data-edit="milestone"
                       onClick={() => openEditor("milestone")}
                     >
                       <Pencil size={12} aria-hidden="true" /> Edit milestone
@@ -2366,6 +2380,7 @@ function IssueGitLab({
                     <button
                       type="button"
                       className="issue-drawer-link issue-drawer-edit"
+                      data-edit="dueDate"
                       onClick={() => openEditor("dueDate")}
                     >
                       <Pencil size={12} aria-hidden="true" /> Edit due date
@@ -2495,6 +2510,7 @@ function IssueGitLab({
                   <button
                     type="button"
                     className="issue-drawer-link"
+                    data-edit="description"
                     onClick={() => openEditor("description")}
                   >
                     <Pencil size={12} aria-hidden="true" /> Edit description
@@ -2842,6 +2858,8 @@ export function IssueDrawer({
         e.preventDefault();
         onBack?.();
       } else {
+        // Handled: the keyboard map must not take this Escape for its own, now that the drawer is gone.
+        e.preventDefault();
         onClose();
       }
     };
@@ -2849,6 +2867,21 @@ export function IssueDrawer({
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [onClose, onBack, previous]);
+
+  // Keyboard commands press the same Edit buttons as the mouse, so an editor that is not offered is not opened.
+  useCommandHandler((id) => {
+    const root = drawerRef.current;
+    if (!root) return false;
+    if (id === "comment.focus") {
+      const field = root.querySelector<HTMLTextAreaElement>(".issue-drawer-comment textarea");
+      field?.focus();
+      return field !== null;
+    }
+    const editor = EDITOR_COMMANDS[id];
+    const button = editor ? root.querySelector<HTMLButtonElement>(`[data-edit="${editor}"]`) : null;
+    button?.click();
+    return button !== null;
+  });
 
   // GitLab issue links, in rendered GitLab HTML or elsewhere, open in the drawer when the
   // dashboard has the issue; a modified or non-primary click keeps the browser's behaviour.

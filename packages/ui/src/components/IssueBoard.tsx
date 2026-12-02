@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Check, ListTree } from "lucide-react";
 import {
   computeLanePriorityCounts,
@@ -10,6 +10,7 @@ import { isPlainLeftClick } from "../lib/clicks";
 import { getPriorityColor, hexWithAlpha } from "../lib/colors";
 import { formatShare } from "../lib/analytics";
 import { assigneeName } from "../lib/facets";
+import { useHeightVar } from "../lib/useHeightVar";
 import type { IssueFacets, IssueItem, ThemeMode, ValueMode } from "../lib/types";
 
 interface IssueBoardProps {
@@ -31,6 +32,10 @@ interface IssueBoardProps {
   onOpenIssue: (issueId: number) => void;
   onShowIssue: (issueId: number) => void;
   onToggleCovered: (issueId: number) => void;
+  /** Called with the issue ids of the cards on the current page, lane by lane, whenever they change. */
+  onLaneIds?: (lanes: number[][]) => void;
+  /** The issue under the keyboard cursor, if any. */
+  cursorId?: number | null;
 }
 
 export function IssueBoard({
@@ -52,9 +57,12 @@ export function IssueBoard({
   onOpenIssue,
   onShowIssue,
   onToggleCovered,
+  onLaneIds,
+  cursorId = null,
 }: IssueBoardProps) {
   const headScrollRef = useRef<HTMLDivElement | null>(null);
   const bodyScrollRef = useRef<HTMLDivElement | null>(null);
+  useHeightVar(headScrollRef, "--board-head-h");
 
   const lanes = useMemo(
     () => getBoardLanes(overviewStages, issues),
@@ -80,6 +88,23 @@ export function IssueBoard({
     }
     return map;
   }, [issues, lanes]);
+
+  const laneIdsKey = useMemo(
+    () =>
+      lanes
+        .map((lane) =>
+          (cardsByStage.get(lane) ?? [])
+            .slice(pageStart, pageStart + pageSize)
+            .map((card) => card.id)
+            .join(","),
+        )
+        .join(";"),
+    [lanes, cardsByStage, pageStart, pageSize],
+  );
+
+  useEffect(() => {
+    onLaneIds?.(laneIdsKey === "" ? [] : laneIdsKey.split(";").map((ids) => (ids === "" ? [] : ids.split(",").map(Number))));
+  }, [laneIdsKey, onLaneIds]);
 
   if (lanes.length === 0) {
     return (
@@ -195,10 +220,12 @@ export function IssueBoard({
                     const prioColor = getPriorityColor(prio, palette, priorityOrder, theme);
                     const isCovered = coveredIds.has(card.id);
                     const isActive = activeIssueId === card.id;
+                    const isCursor = cursorId === card.id;
                     const cardClass = [
                       "board-card",
                       isCovered ? "board-card-covered" : "",
                       isActive ? "board-card-active" : "",
+                      isCursor ? "board-card-cursor" : "",
                     ]
                       .filter(Boolean)
                       .join(" ");
@@ -206,6 +233,8 @@ export function IssueBoard({
                       <article
                         key={card.id}
                         className={cardClass}
+                        data-issue-id={card.id}
+                        aria-current={isCursor ? "true" : undefined}
                         style={{ ["--card-prio-color" as string]: prioColor }}
                       >
                         <div className="board-card-head">

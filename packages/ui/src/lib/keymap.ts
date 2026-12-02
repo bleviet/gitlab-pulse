@@ -1,0 +1,282 @@
+/**
+ * The keyboard map of the dashboard: the bindings and the parser that turns key
+ * presses into command ids. Pure: no DOM, no timers. `vimKeys.ts` wires it to the window.
+ */
+
+export type CommandId =
+  | "move.down"
+  | "move.up"
+  | "move.first"
+  | "move.last"
+  | "move.halfDown"
+  | "move.halfUp"
+  | "page.next"
+  | "page.prev"
+  | "column.prev"
+  | "column.next"
+  | "cursor.clear"
+  | "issue.open"
+  | "issue.new"
+  | "issue.openGitlab"
+  | "copy.reference"
+  | "copy.url"
+  | "edit.assignees"
+  | "edit.labels"
+  | "edit.milestone"
+  | "edit.dueDate"
+  | "edit.description"
+  | "comment.focus"
+  | "search.focus"
+  | "search.assignee"
+  | "search.label"
+  | "search.milestone"
+  | "filter.removeLast"
+  | "filter.clearAll"
+  | "view.table"
+  | "view.board"
+  | "charts.toggle"
+  | "scope.focus"
+  | "help.toggle";
+
+/** `drawer` while an issue is open in the drawer, `list` otherwise. */
+export type KeyContext = "list" | "drawer";
+
+export type BindingGroup = "Move" | "Search & filters" | "Issue" | "Views";
+
+export interface Binding {
+  id: CommandId;
+  /** Alternative key sequences; a sequence is a list of key tokens (see `eventToken`). */
+  keys: readonly (readonly string[])[];
+  /** The context the binding is active in; absent means both. */
+  when?: KeyContext;
+  group: BindingGroup;
+  /** Shown in the cheat sheet and the which-key hint; bindings with the same id and label share a row. */
+  label: string;
+}
+
+export const GROUPS: readonly BindingGroup[] = ["Move", "Search & filters", "Issue", "Views"];
+
+/** A sequence is dropped when its next key does not come within this time. */
+export const SEQUENCE_TIMEOUT_MS = 1000;
+
+export const BINDINGS: readonly Binding[] = [
+  { id: "move.down", keys: [["j"]], group: "Move", label: "Next issue" },
+  { id: "move.down", keys: [["ArrowDown"]], when: "list", group: "Move", label: "Next issue" },
+  { id: "move.up", keys: [["k"]], group: "Move", label: "Previous issue" },
+  { id: "move.up", keys: [["ArrowUp"]], when: "list", group: "Move", label: "Previous issue" },
+  { id: "move.first", keys: [["g", "g"]], when: "list", group: "Move", label: "First issue" },
+  { id: "move.last", keys: [["G"]], when: "list", group: "Move", label: "Last issue (5G: the fifth)" },
+  { id: "move.halfDown", keys: [["Ctrl-d"], ["Space"]], when: "list", group: "Move", label: "Half a page down" },
+  { id: "move.halfUp", keys: [["Ctrl-u"], ["Shift-Space"]], when: "list", group: "Move", label: "Half a page up" },
+  { id: "page.next", keys: [["]"]], when: "list", group: "Move", label: "Next page" },
+  { id: "page.prev", keys: [["["]], when: "list", group: "Move", label: "Previous page" },
+  { id: "column.prev", keys: [["h"]], when: "list", group: "Move", label: "Previous column (board)" },
+  { id: "column.next", keys: [["l"]], when: "list", group: "Move", label: "Next column (board)" },
+  { id: "cursor.clear", keys: [["Escape"]], when: "list", group: "Move", label: "Hide the cursor" },
+
+  { id: "search.focus", keys: [["/"]], group: "Search & filters", label: "Search issues" },
+  { id: "search.assignee", keys: [["@"]], group: "Search & filters", label: "Search by assignee" },
+  { id: "search.label", keys: [["~"]], group: "Search & filters", label: "Search by label" },
+  { id: "search.milestone", keys: [["%"]], group: "Search & filters", label: "Search by milestone" },
+  { id: "filter.removeLast", keys: [["x"]], group: "Search & filters", label: "Remove the last filter" },
+  { id: "filter.clearAll", keys: [["X"]], group: "Search & filters", label: "Clear all filters" },
+
+  { id: "issue.open", keys: [["Enter"], ["o"]], when: "list", group: "Issue", label: "Open the issue" },
+  { id: "edit.assignees", keys: [["a"]], when: "drawer", group: "Issue", label: "Edit assignees" },
+  { id: "edit.labels", keys: [["l"]], when: "drawer", group: "Issue", label: "Edit labels" },
+  { id: "edit.milestone", keys: [["m"]], when: "drawer", group: "Issue", label: "Edit milestone" },
+  { id: "edit.dueDate", keys: [["d"]], when: "drawer", group: "Issue", label: "Edit due date" },
+  { id: "edit.description", keys: [["e"]], when: "drawer", group: "Issue", label: "Edit description" },
+  { id: "comment.focus", keys: [["r"]], when: "drawer", group: "Issue", label: "Write a comment" },
+  { id: "copy.reference", keys: [["y", "y"]], group: "Issue", label: "Copy the issue reference" },
+  { id: "copy.url", keys: [["y", "u"]], group: "Issue", label: "Copy the issue link" },
+  { id: "issue.openGitlab", keys: [["g", "x"]], group: "Issue", label: "Open in GitLab" },
+  { id: "issue.new", keys: [["c"]], group: "Issue", label: "New issue" },
+
+  { id: "view.table", keys: [["g", "t"]], group: "Views", label: "Table view" },
+  { id: "view.board", keys: [["g", "b"]], group: "Views", label: "Board view" },
+  { id: "charts.toggle", keys: [["g", "c"]], group: "Views", label: "Show or hide the charts" },
+  { id: "scope.focus", keys: [["g", "s"]], group: "Views", label: "Filter the scope" },
+  { id: "help.toggle", keys: [["?"]], group: "Views", label: "Keyboard shortcuts" },
+];
+
+/** The parts of a `KeyboardEvent` the parser reads. */
+export interface KeyEventLike {
+  key: string;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+  metaKey: boolean;
+}
+
+const MODIFIER_KEYS = new Set([
+  "Shift",
+  "Control",
+  "Alt",
+  "AltGraph",
+  "Meta",
+  "CapsLock",
+  "Dead",
+  "Process",
+  "Unidentified",
+]);
+
+/**
+ * The token of a key press, or null when the press is not for the keymap: a modifier on its
+ * own, Meta, Alt with a letter or digit, or Ctrl with anything but d and u. Alt with a symbol
+ * passes, because AltGr layouts type `@` and `~` that way.
+ */
+export function eventToken(event: KeyEventLike): string | null {
+  const { key } = event;
+  if (MODIFIER_KEYS.has(key) || event.metaKey) return null;
+  if (event.altKey && (key.length !== 1 || /[\p{L}\p{N}]/u.test(key))) return null;
+  if (event.ctrlKey && !event.altKey) {
+    const letter = key.toLowerCase();
+    return !event.shiftKey && (letter === "d" || letter === "u") ? `Ctrl-${letter}` : null;
+  }
+  if (key === " ") return event.shiftKey ? "Shift-Space" : "Space";
+  return key;
+}
+
+export type FeedResult =
+  | { kind: "command"; id: CommandId; count: number | null; key: string }
+  | { kind: "pending"; keys: string[]; count: number | null }
+  /** Escape dropped a pending sequence. */
+  | { kind: "cancel" }
+  | { kind: "none" };
+
+export interface PendingState {
+  keys: string[];
+  count: number | null;
+}
+
+export interface Keymap {
+  feed: (token: string, context: KeyContext, now?: number) => FeedResult;
+  pending: () => PendingState | null;
+  reset: () => void;
+}
+
+const MAX_COUNT_DIGITS = 4;
+
+/**
+ * A parser with an optional count prefix (`5j`) and multi-key sequences (`gg`). A sequence
+ * that does not continue within `timeoutMs`, or whose next key matches nothing, is dropped.
+ * No binding is both a complete sequence and the start of a longer one.
+ */
+export function createKeymap(
+  bindings: readonly Binding[] = BINDINGS,
+  timeoutMs: number = SEQUENCE_TIMEOUT_MS,
+): Keymap {
+  let digits = "";
+  let keys: string[] = [];
+  let lastAt = 0;
+
+  const reset = () => {
+    digits = "";
+    keys = [];
+  };
+  const count = () => (digits === "" ? null : Number(digits));
+  const isPending = () => digits !== "" || keys.length > 0;
+
+  const feed = (token: string, context: KeyContext, now: number = Date.now()): FeedResult => {
+    if (isPending() && now - lastAt > timeoutMs) reset();
+    if (token === "Escape" && isPending()) {
+      reset();
+      return { kind: "cancel" };
+    }
+    lastAt = now;
+
+    if (keys.length === 0 && /^[0-9]$/.test(token) && (digits !== "" || token !== "0")) {
+      if (digits.length < MAX_COUNT_DIGITS) digits += token;
+      return { kind: "pending", keys: [], count: count() };
+    }
+
+    const candidate = [...keys, token];
+    let exact: Binding | null = null;
+    let longer = false;
+    for (const binding of bindings) {
+      if (binding.when !== undefined && binding.when !== context) continue;
+      for (const sequence of binding.keys) {
+        if (sequence.length < candidate.length) continue;
+        if (!candidate.every((key, i) => sequence[i] === key)) continue;
+        if (sequence.length === candidate.length) exact ??= binding;
+        else longer = true;
+      }
+    }
+
+    if (longer) {
+      keys = candidate;
+      return { kind: "pending", keys: [...keys], count: count() };
+    }
+    if (exact) {
+      const result: FeedResult = { kind: "command", id: exact.id, count: count(), key: token };
+      reset();
+      return result;
+    }
+    reset();
+    return { kind: "none" };
+  };
+
+  const pending = (): PendingState | null =>
+    isPending() ? { keys: [...keys], count: count() } : null;
+
+  return { feed, pending, reset };
+}
+
+/** The bindings that continue the pending `keys` in `context`, with the key that comes next. */
+export function continuations(
+  keys: readonly string[],
+  context: KeyContext,
+  bindings: readonly Binding[] = BINDINGS,
+): { next: string; binding: Binding }[] {
+  const found: { next: string; binding: Binding }[] = [];
+  for (const binding of bindings) {
+    if (binding.when !== undefined && binding.when !== context) continue;
+    for (const sequence of binding.keys) {
+      if (sequence.length <= keys.length || !keys.every((key, i) => sequence[i] === key)) continue;
+      found.push({ next: sequence[keys.length] ?? "", binding });
+    }
+  }
+  return found;
+}
+
+const KEY_NAMES: Record<string, string> = {
+  ArrowDown: "↓",
+  ArrowUp: "↑",
+  Escape: "Esc",
+  "Shift-Space": "Shift+Space",
+};
+
+/** How a key token reads in the cheat sheet. */
+export function displayKey(token: string): string {
+  return KEY_NAMES[token] ?? token.replace(/^Ctrl-/, "Ctrl+");
+}
+
+export interface CheatSheetRow {
+  label: string;
+  /** Each entry is one way to press it, as display strings of its keys. */
+  sequences: string[][];
+}
+
+/** The bindings of a group as cheat sheet rows; bindings with the same id and label share one. */
+export function cheatSheetRows(
+  group: BindingGroup,
+  bindings: readonly Binding[] = BINDINGS,
+): CheatSheetRow[] {
+  const rows = new Map<string, CheatSheetRow>();
+  for (const binding of bindings) {
+    if (binding.group !== group) continue;
+    const key = `${binding.id}:${binding.label}`;
+    const row = rows.get(key) ?? { label: binding.label, sequences: [] };
+    for (const sequence of binding.keys) row.sequences.push(sequence.map(displayKey));
+    rows.set(key, row);
+  }
+  return [...rows.values()];
+}
+
+export const SHORTCUTS_STORAGE_KEY = "pulse_keyboard_shortcuts";
+
+/** The stored preference; on unless the user turned it off. */
+export function parseShortcutsPreference(raw: string | null): boolean {
+  return raw !== "off";
+}

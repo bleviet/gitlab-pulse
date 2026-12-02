@@ -111,7 +111,7 @@ describe("creating an issue from the top bar", () => {
     expect(await screen.findByTestId("issue-drawer")).toHaveTextContent("900");
     expect(syncProject).toHaveBeenCalledWith(3);
     expect(order).toEqual(["load", "sync", "load"]);
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByText(/was created in GitLab/)).toBeNull();
   });
 
   it("links to the issue in GitLab when the reloaded dashboard leaves it out, and the notice can be dismissed", async () => {
@@ -120,12 +120,14 @@ describe("creating an issue from the top bar", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Create (stub)" }));
 
-    const notice = await screen.findByRole("status");
+    // The app also keeps empty status regions for its keyboard messages.
+    const notice = (await screen.findByText(/was created in GitLab/)).closest<HTMLElement>('[role="status"]');
+    expect(notice).not.toBeNull();
     expect(notice).toHaveTextContent("Issue #15 was created in GitLab but is not shown here");
     expect(screen.getByRole("link", { name: "Open in GitLab" })).toHaveAttribute("href", created.web_url);
     expect(screen.queryByTestId("issue-drawer")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
-    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByText(/was created in GitLab/)).toBeNull();
   });
 
   it.each([
@@ -138,7 +140,9 @@ describe("creating an issue from the top bar", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Create (stub)" }));
 
-    const notice = await screen.findByRole("status");
+    // The app also keeps empty status regions for its keyboard messages.
+    const notice = (await screen.findByText(/was created in GitLab/)).closest<HTMLElement>('[role="status"]');
+    expect(notice).not.toBeNull();
     expect(notice).toHaveTextContent(
       "Issue #15 was created in GitLab but is not shown here yet: the dashboard could not sync the project. It appears after the next sync.",
     );
