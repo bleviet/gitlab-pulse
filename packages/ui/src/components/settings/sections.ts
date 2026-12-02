@@ -73,7 +73,7 @@ export const SECTIONS: SectionInfo[] = [
     title: "View as text",
     group: "This rule set",
     intro:
-      "This is the rule set as it is stored, for people who maintain GitLab Pulse. It cannot be edited here.",
+      "This is the rule set as it is stored, for people who maintain Insights for GitLab. It cannot be edited here.",
   },
 ];
 

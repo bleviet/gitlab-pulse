@@ -39,7 +39,7 @@ export interface PulseTestApi {
 }
 
 export function activate(context: vscode.ExtensionContext): PulseTestApi | undefined {
-  const output = vscode.window.createOutputChannel("GitLab Pulse");
+  const output = vscode.window.createOutputChannel("Insights for GitLab");
   const log = (message: string): void => output.appendLine(message);
   const fetcher = (url: string, init?: RequestInit): Promise<Response> => fetch(url, init);
   const version = (context.extension.packageJSON as { version: string }).version;
@@ -133,21 +133,21 @@ export function activate(context: vscode.ExtensionContext): PulseTestApi | undef
   const runSync = async (reconcile: boolean): Promise<void> => {
     const session = sessions.current;
     if (session === null) {
-      void vscode.window.showWarningMessage(`GitLab Pulse: ${NO_PROFILE_MESSAGE}`);
+      void vscode.window.showWarningMessage(`Insights for GitLab: ${NO_PROFILE_MESSAGE}`);
       return;
     }
     try {
       const result = await vscode.window.withProgress(
         {
           location: vscode.ProgressLocation.Notification,
-          title: reconcile ? "GitLab Pulse: full check" : "GitLab Pulse: syncing",
+          title: reconcile ? "Insights for GitLab: full check" : "Insights for GitLab: syncing",
         },
         () => session.sync({ reconcile }),
       );
-      void vscode.window.showInformationMessage(`GitLab Pulse: ${result}.`);
+      void vscode.window.showInformationMessage(`Insights for GitLab: ${result}.`);
     } catch (error) {
       void vscode.window.showErrorMessage(
-        `GitLab Pulse: ${error instanceof Error ? error.message : String(error)}`,
+        `Insights for GitLab: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
   };
@@ -165,7 +165,7 @@ export function activate(context: vscode.ExtensionContext): PulseTestApi | undef
         })),
         add,
       ],
-      { title: "GitLab Pulse: Switch Profile" },
+      { title: "Insights for GitLab: Switch Profile" },
     );
     if (picked === undefined) return;
     if (picked.id === null) await panel.show();

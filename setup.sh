@@ -138,7 +138,7 @@ print_success_manual() {
 # MAIN EXECUTION
 # ----------------------------------------------------
 echo -e "${CYAN}=======================================${NC}"
-echo -e "${CYAN}       GitLab Pulse Setup Script      ${NC}"
+echo -e "${CYAN}   Insights for GitLab Setup Script   ${NC}"
 echo -e "${CYAN}=======================================${NC}"
 
 check_prerequisites

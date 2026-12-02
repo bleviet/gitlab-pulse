@@ -1,6 +1,6 @@
 # How the variants fit together
 
-For: anyone who wants to understand why Pulse comes in three forms and what they
+For: anyone who wants to understand why Insights comes in three forms and what they
 share.
 
 This page explains the design. It does not give steps. For steps, see the
@@ -8,7 +8,7 @@ This page explains the design. It does not give steps. For steps, see the
 
 ## One core, three shells
 
-Pulse has one piece of code that does the real work. It is called the core
+Insights has one piece of code that does the real work. It is called the core
 (`packages/core`). The core does these things:
 
 - It talks to GitLab and downloads issues.
@@ -18,7 +18,7 @@ Pulse has one piece of code that does the real work. It is called the core
   priorities, and which check their quality.
 - It builds the data the dashboard shows.
 
-Pulse also has one web page, the dashboard (`packages/ui`). It draws the charts,
+Insights also has one web page, the dashboard (`packages/ui`). It draws the charts,
 the board and the table.
 
 A shell is a thin layer that puts the core and the dashboard into one kind of
@@ -42,7 +42,7 @@ sorting and counting, two people could see different results for the same
 issue. With one core, the rules mean the same thing in the browser, in VS Code
 and on the desktop.
 
-We also wanted people without a server to use Pulse. The core therefore has to
+We also wanted people without a server to use Insights. The core therefore has to
 run on a user's computer, not only on a server. The server, the VS Code
 extension host and the desktop web view all run JavaScript, so one code base in
 TypeScript fits all three. The earlier Python version would have needed a
@@ -86,7 +86,7 @@ The full table is in [Variants at a glance](../reference/variants-at-a-glance.md
 
 ## The earlier Python version
 
-Pulse started as a Python pipeline with a FastAPI server. That code has been
+Insights for GitLab (then called GitLab Pulse) started as a Python pipeline with a FastAPI server. That code has been
 removed from the repository; it remains in git history. A data folder from that
 deployment can be reused: see [Deploy, update and roll
 back](../how-to/deploy-update-rollback.md).

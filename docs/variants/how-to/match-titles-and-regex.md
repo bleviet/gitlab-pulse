@@ -1,10 +1,10 @@
 # How to match titles and use regex
 
-For: people who run Pulse and want a rule to match words in an issue title, or
+For: people who run Insights and want a rule to match words in an issue title, or
 labels that follow a pattern, such as `iteration-1`, `iteration-2` and so on.
 
 This solves: writing label and title matchers with `exact:`, `contains:` and
-`regex:`, and knowing which regex forms Pulse accepts.
+`regex:`, and knowing which regex forms Insights accepts.
 
 A **label matcher** is one entry in a rule that says which labels match. A
 **title matcher** does the same for the issue title. Matchers are plain text
@@ -56,14 +56,14 @@ Rules for all three:
 1. Open the editor of the list, for example **Open Mix** with **Types**.
 2. Under a row, click **+ Match title words**. A field `Add title word, press
    Enter…` appears.
-3. Type a word and press **Enter**, or click **Add**. Pulse adds it as
+3. Type a word and press **Enter**, or click **Add**. Insights adds it as
    `contains:<word>`.
 4. To add a pattern instead, type it between slashes, such as `/(?i)\bcrash\b/`,
-   or start it with `regex:`. Pulse adds `regex:(?i)\bcrash\b`.
+   or start it with `regex:`. Insights adds `regex:(?i)\bcrash\b`.
 
 In a **label** field you can type the same: `/^iteration-\d+$/` shows the choice
 `Regex pattern ^iteration-\d+$`. Press **Enter** to add it. You type a single
-backslash. Pulse writes the YAML for you.
+backslash. Insights writes the YAML for you.
 
 A title word written in YAML without a prefix must equal the whole title. Write
 `contains:` in front, or the matcher almost never matches.
@@ -71,10 +71,10 @@ A title word written in YAML without a prefix must equal the whole title. Write
 If you point at a chip and see `No issue matches this right now`, the matcher
 matches no issue at the moment. Check the spelling and the case.
 
-## What regex Pulse accepts
+## What regex Insights accepts
 
-Write patterns in Python style. Pulse translates them and rejects what it cannot
-translate for sure. A rejected pattern never matches, and Pulse stops you from
+Write patterns in Python style. Insights translates them and rejects what it cannot
+translate for sure. A rejected pattern never matches, and Insights stops you from
 saving it. In the editor the message appears under the chip as `This advanced
 pattern is not valid: <reason>.`, and **Save & apply** stays grey until you fix
 it.
@@ -85,7 +85,7 @@ groups, possessive quantifiers, flags in the middle or scoped flags, `(?x)`,
 `\N{...}` and unknown escapes do not. The complete lists, with the message for
 each, are in the [Rules YAML reference](../reference/rules-yaml.md#regex-support).
 
-If you edit a rule file on disk and write a pattern Pulse rejects, Pulse still
+If you edit a rule file on disk and write a pattern Insights rejects, Insights still
 loads the file. Only that one pattern never matches.
 
 ## Write patterns in YAML
@@ -99,7 +99,7 @@ labels: ["regex:^iteration-\\d+$"]     # double quotes: double every backslash
 ```
 
 If you write `"regex:^iteration-\d+$"` with double quotes and one backslash, the
-file does not load, and Pulse reports `Invalid escape sequence \d`. The
+file does not load, and Insights reports `Invalid escape sequence \d`. The
 shipped template has a commented example with one backslash in double quotes.
 Do not copy it as it is.
 

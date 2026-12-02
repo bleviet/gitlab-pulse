@@ -2,24 +2,24 @@
 
 For: people who want an AI assistant (Claude Code, GitHub Copilot in VS Code,
 and other tools that speak MCP) to search and answer questions about the issues
-Pulse has synced.
+Insights has synced.
 
-This solves: letting an assistant read your Pulse data without giving it access
+This solves: letting an assistant read your Insights data without giving it access
 to GitLab.
 
 ## What it is
 
-Pulse can act as an MCP server (Model Context Protocol). The assistant calls five
+Insights can act as an MCP server (Model Context Protocol). The assistant calls five
 tools: `search_issues`, `get_issue`, `list_attention`, `summarize` and
 `list_values`.
 
 - **Read-only.** There is no tool that changes anything.
-- **GitLab-free by design.** The tools answer only from Pulse's own data (the
+- **GitLab-free by design.** The tools answer only from Insights' own data (the
   dashboard and the local SQLite database). They never call GitLab and need no
-  GitLab token, so the assistant can only see what Pulse already stored.
+  GitLab token, so the assistant can only see what Insights already stored.
 - **As fresh as the last sync.** Every answer includes `synced_at`. If you need
   newer data, sync first (see [Sync and run a full check](sync-and-full-check.md)).
-- **No comments.** Pulse does not sync comments, so the assistant cannot read
+- **No comments.** Insights does not sync comments, so the assistant cannot read
   them. Descriptions are included.
 
 The desktop app does not offer this. Use the server or the VS Code extension.
@@ -29,7 +29,7 @@ The desktop app does not offer this. Use the server or the VS Code extension.
 1. Install the extension and make a profile active (see
    [Manage profiles](manage-profiles.md)).
 2. Open the Command Palette and run **MCP: List Servers**, or open the
-   **MCP SERVERS** section of the Extensions view. **GitLab Pulse** is listed.
+   **MCP SERVERS** section of the Extensions view. **Insights for GitLab** is listed.
 3. Start it and, if asked, trust it. Then use agent mode in Chat.
 
 What the server points at depends on the active profile:

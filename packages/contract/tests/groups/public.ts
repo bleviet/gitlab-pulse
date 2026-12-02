@@ -308,14 +308,14 @@ export function spaAndFallback(ctx: () => Ctx): void {
       expect(reply.status).toBe(200);
       expect(reply.headers.get("content-type")).toMatch(/^text\/html/);
       expect(reply.headers.get("cache-control")).toBe("no-cache");
-      expect(reply.text).toContain("GitLab Pulse contract UI");
+      expect(reply.text).toContain("Insights for GitLab contract UI");
     });
 
     it("falls back to index.html for client-side routes", async () => {
       const reply = await ctx().anon.get("/some/deep/route?view=issues&f_team=a");
       expect(reply.status).toBe(200);
       expect(reply.headers.get("content-type")).toMatch(/^text\/html/);
-      expect(reply.text).toContain("GitLab Pulse contract UI");
+      expect(reply.text).toContain("Insights for GitLab contract UI");
     });
 
     it("serves static assets with their content types", async () => {

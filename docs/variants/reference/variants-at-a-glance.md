@@ -18,7 +18,7 @@ has run it on that system yet.
 | Several profiles | No | Yes | Yes |
 | Start with stored data when GitLab or the network is down | The server needs to be reachable | Yes, with a Local profile | Yes, with a Local profile |
 | Sidebar issue list | No | Yes: Assigned to Me, Priority 1 / Urgent, Stale Issues | No |
-| Status bar item | No | Yes: `Pulse · 4m ago` | No |
+| Status bar item | No | Yes: `Insights · 4m ago` | No |
 | Tray icon, and close-to-tray | No | No | In the code, not tested on any system |
 | Create branch from an issue | No | Yes | No |
 | Copy `#iid` button | No | Yes | Yes |

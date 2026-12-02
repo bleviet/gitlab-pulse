@@ -22,7 +22,7 @@ export const SUPPORTED_PROTOCOL_VERSIONS: readonly string[] = ["2025-06-18", "20
 
 const SERVER_NAME = "gitlab-pulse";
 const INSTRUCTIONS =
-  "Read-only access to the issues GitLab Pulse last synced. Answers reflect that sync (see synced_at), " +
+  "Read-only access to the issues Insights for GitLab last synced. Answers reflect that sync (see synced_at), " +
   "not live GitLab, and comments are not included.";
 
 export interface McpHandlerOptions {

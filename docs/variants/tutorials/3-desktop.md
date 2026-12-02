@@ -1,6 +1,6 @@
 # Tutorial: install the desktop app
 
-For: developers and team leads who want Pulse as its own program on Windows,
+For: developers and team leads who want Insights as its own program on Windows,
 macOS or Linux.
 
 At the end you will have: the desktop app installed, a Local profile that syncs
@@ -27,15 +27,15 @@ You need:
 
 Open the releases page of the repository
 (<https://github.com/bleviet/gitlab-pulse/releases>) and find
-the latest release, for example `GitLab Pulse v2026.03`. Download the file for your system (or use the file you built yourself). In the file names below, `2026.3.0` is the version of release `v2026.03`; another release has a different version:
+the latest release, for example `Insights for GitLab v2026.03`. Download the file for your system (or use the file you built yourself). In the file names below, `2026.3.0` is the version of release `v2026.03`; another release has a different version:
 
 | System | File |
 |---|---|
-| Windows (installer) | `GitLab.Pulse_2026.3.0_x64-setup.exe` |
-| Windows (MSI package) | `GitLab.Pulse_2026.3.0_x64_en-US.msi` |
-| macOS (Apple silicon, M1 or later; no Intel build) | `GitLab.Pulse_2026.3.0_aarch64.dmg` |
-| Linux (portable) | `GitLab.Pulse_2026.3.0_amd64.AppImage` |
-| Linux (Debian and Ubuntu) | `GitLab.Pulse_2026.3.0_amd64.deb` |
+| Windows (installer) | `Insights.for.GitLab_2026.3.0_x64-setup.exe` |
+| Windows (MSI package) | `Insights.for.GitLab_2026.3.0_x64_en-US.msi` |
+| macOS (Apple silicon, M1 or later; no Intel build) | `Insights.for.GitLab_2026.3.0_aarch64.dmg` |
+| Linux (portable) | `Insights.for.GitLab_2026.3.0_amd64.AppImage` |
+| Linux (Debian and Ubuntu) | `Insights.for.GitLab_2026.3.0_amd64.deb` |
 
 The release does not set up code signing. Your system may warn you that the
 program is from an unknown publisher. This is expected for now. Only continue
@@ -44,26 +44,26 @@ if the file comes from the repository release or from your own build.
 ## 2. Install it
 
 - **Windows:** run the `.exe` (or the `.msi`) and follow the dialog.
-- **macOS:** open the `.dmg` and drag GitLab Pulse into Applications.
+- **macOS:** open the `.dmg` and drag Insights for GitLab into Applications.
 - **Linux, Debian or Ubuntu:**
 
   ```bash
-  sudo apt install ./GitLab.Pulse_2026.3.0_amd64.deb
+  sudo apt install ./Insights.for.GitLab_2026.3.0_amd64.deb
   ```
 
 - **Linux, AppImage:**
 
   ```bash
-  chmod +x GitLab.Pulse_2026.3.0_amd64.AppImage
-  ./GitLab.Pulse_2026.3.0_amd64.AppImage
+  chmod +x Insights.for.GitLab_2026.3.0_amd64.AppImage
+  ./Insights.for.GitLab_2026.3.0_amd64.AppImage
   ```
 
-Start **GitLab Pulse** from your application menu.
+Start **Insights for GitLab** from your application menu.
 
 ## 3. Add a Local profile
 
-On the first start there is no profile, so the app shows the **Connect GitLab
-Pulse** dialog. You cannot close it until you save a profile.
+On the first start there is no profile, so the app shows the **Connect Insights for
+GitLab** dialog. You cannot close it until you save a profile.
 
 1. Keep **Connect directly to GitLab** selected. This makes a Local profile: the
    app reads issues from GitLab with your own token and stores them on your
@@ -100,11 +100,11 @@ keeps running in the system tray (the icon area of your taskbar or menu bar).
 This is meant to keep your data fresh in the background. This behaviour is not
 tested on any system yet.
 
-Find the Pulse icon in the tray. Left-click it to show the window again. Right-click
+Find the Insights icon in the tray. Left-click it to show the window again. Right-click
 or open its menu to see:
 
-- a grey status line such as `Pulse · Updated 4m ago`,
-- **Show GitLab Pulse**,
+- a grey status line such as `Insights · Updated 4m ago`,
+- **Show Insights for GitLab**,
 - **Sync Now**,
 - **Quit**.
 
@@ -123,5 +123,5 @@ to show tray icons.
 - Look at a team server: [Connect to a remote
   server](../how-to/connect-to-remote-server.md).
 - Where your data is stored: [Data locations](../reference/data-locations.md).
-- Customize your view, so it matches your labels: [Make Pulse fit your
+- Customize your view, so it matches your labels: [Make Insights fit your
   labels](4-make-pulse-fit-your-labels.md).

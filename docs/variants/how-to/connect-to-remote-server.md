@@ -1,7 +1,7 @@
 # How to connect to a remote server
 
 For: people who use the VS Code extension or the desktop app and want to see a
-team's Pulse server.
+team's Insights server.
 
 This solves: adding a Remote profile, which shows the server's data without
 storing anything on your computer.
@@ -11,15 +11,15 @@ person who runs the server.
 
 ## Steps
 
-1. Open the dashboard in VS Code (**GitLab Pulse: Open Dashboard**) or start the
+1. Open the dashboard in VS Code (**Insights for GitLab: Open Dashboard**) or start the
    desktop app.
 2. In the top bar, click the profile badge. It reads `Local · <name>`,
    `Remote · <host>`, or `No profile` if you have none. If you have no profile
-   yet, the **Connect GitLab Pulse** dialog opens by itself, and you can skip to
+   yet, the **Connect Insights for GitLab** dialog opens by itself, and you can skip to
    step 4.
 3. In the **Profiles** panel, click **Add profile**.
-4. Click **Connect to a Pulse server**.
-5. **Profile name**: type a name. If you leave it empty, Pulse uses the server's
+4. Click **Connect to an Insights server**.
+5. **Profile name**: type a name. If you leave it empty, Insights uses the server's
    host name.
 6. **Server URL**: type the address, for example `https://pulse.example.com`.
 7. Click **Save**.

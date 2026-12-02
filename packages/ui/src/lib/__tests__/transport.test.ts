@@ -211,11 +211,11 @@ describe("HttpTransport", () => {
 
   it("reads the error body of a failed upload", async () => {
     fetchMock.mockResolvedValue(
-      jsonResponse({ detail: "Only image uploads can be shown in GitLab Pulse." }, 415),
+      jsonResponse({ detail: "Only image uploads can be shown in Insights for GitLab." }, 415),
     );
     await expect(new HttpTransport().fetchIssueUpload(3, "abc", "x.png")).rejects.toMatchObject({
       status: 415,
-      message: "Only image uploads can be shown in GitLab Pulse.",
+      message: "Only image uploads can be shown in Insights for GitLab.",
     });
   });
 

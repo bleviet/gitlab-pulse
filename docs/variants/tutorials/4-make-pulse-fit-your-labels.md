@@ -1,6 +1,6 @@
-# Tutorial: make Pulse fit your labels
+# Tutorial: make Insights fit your labels
 
-For: people who already run Pulse against their own GitLab (any variant) and
+For: people who already run Insights against their own GitLab (any variant) and
 see a view that does not match their labels. Most issues show `Unset` as
 priority and `Backlog` as stage.
 
@@ -12,7 +12,7 @@ Time: about 15 minutes.
 
 You need:
 
-- Pulse running with your own GitLab and your own token, and one finished
+- Insights running with your own GitLab and your own token, and one finished
   sync. If you are not there yet, start with one of the other tutorials:
   [Docker](1-server-docker.md), [VS Code](2-vscode.md) or
   [desktop app](3-desktop.md). To point a server at your GitLab, see
@@ -42,7 +42,7 @@ steps with your own labels.
   The text before `::` is the scope. The whole text is the label.
 - **Stage.** One step of your workflow, for example `In Progress`. Stages are
   the columns of the board.
-- **First match wins.** Pulse checks the rows of a list from top to bottom. An
+- **First match wins.** Insights checks the rows of a list from top to bottom. An
   issue gets the first row that matches it. Later rows are not checked for
   that list. So the order of the rows matters.
 
@@ -64,12 +64,12 @@ Open the dashboard and look at three things:
 Write down the numbers you see now. You will compare them in step 6.
 
 Why does this happen? A new rule set starts from the template that ships with
-Pulse. The template looks for labels such as `type::bug`, `priority::1` and
+Insights. The template looks for labels such as `type::bug`, `priority::1` and
 `workflow::review` (scoped labels, see the words above). Your labels have other names, so nothing matches. Types can
 still match in part, because the template also looks for words such as `bug`
 and `fix` in the issue title.
 
-The banner shows only when at least one label is unused and Pulse can either
+The banner shows only when at least one label is unused and Insights can either
 suggest a row for one of your labels, or most open issues have no type, no
 priority and no stage. The labels `To Do`, `todo`, `Backlog` and `open` are not
 counted: an issue without a stage is in `Backlog` already. If you do not see it, you can still follow this
@@ -81,7 +81,7 @@ you dismissed the banner earlier, see [Troubleshooting](../how-to/troubleshootin
 Click **Set up your view** in the banner. It unlocks editing and then opens the
 type suggestions for you. What you do depends on the variant:
 
-| Where you look at Pulse | What happens |
+| Where you look at Insights | What happens |
 |---|---|
 | A server, in a browser | A box titled **Unlock Editing** opens. Enter the admin password of the server in **Admin Password** and click **Authenticate**. The server admin sets this password with `ADMIN_PASSWORD`. |
 | A Remote profile (VS Code or desktop app) | The same box opens. Enter the admin password of the server. |
@@ -112,18 +112,18 @@ Bug ← bug · 14 issues · added to the existing row
 Feature ← feature · 10 issues · added to the existing row
 ```
 
-Pulse recognises plain labels from a list of common words. For types the words
+Insights recognises plain labels from a list of common words. For types the words
 are, among others, `bug`, `defect`, `feature`, `enhancement`, `story`, `task`,
 `chore` and `epic`. The full list is in [Label
 suggestions](../reference/label-suggestions.md). The template already has rows
 named `Bug` and `Feature`, so each line ends with `added to the existing row`.
-Pulse only adds your label to the row. If a row of that name did not exist,
-Pulse would make a new one.
+Insights only adds your label to the row. If a row of that name did not exist,
+Insights would make a new one.
 
 All lines are ticked. Untick what you do not want. Click **Add selected**.
 
 Now the **Bug** row shows a chip `bug` and the **Feature** row shows a chip
-`feature`. A chip is one label matcher. Pulse matches the label text exactly,
+`feature`. A chip is one label matcher. Insights matches the label text exactly,
 including upper and lower case. The label `Bug` is not the same as `bug`.
 
 Next to each row you may see a small count such as `3→14`. It means: before your
@@ -155,7 +155,7 @@ P1 ← P1 · 6 issues · added to the existing row
 P2 ← P2 · 9 issues · added to the existing row
 ```
 
-Pulse reads `P1` to `P4`, `prio 1`, `priority 2` and similar names as
+Insights reads `P1` to `P4`, `prio 1`, `priority 2` and similar names as
 priorities. The template already has the rows `P1`, `P2` and `P3`, so the lines
 end with `added to the existing row`. Click **Add selected**.
 
@@ -180,7 +180,7 @@ order. Unmatched open issues land in Backlog.`
    note `active stage`, and `Review ← Review` with the notes `waiting stage` and
    `added to the existing row`.
 2. Do not click **Add selected** yet. Look below the list, at **Other labels on
-   your issues not used by any rule.** It shows `Triage`, because Pulse has no
+   your issues not used by any rule.** It shows `Triage`, because Insights has no
    suggestion for it. Open the list **Add to…** next to `Triage` and choose
    **New row**. A stage named `Triage` appears.
 
@@ -206,7 +206,7 @@ order. Unmatched open issues land in Backlog.`
    only when it has issues.
 
 Issues with none of these labels stay in `Backlog`. You do not add `Backlog`
-yourself. Pulse adds it for you.
+yourself. Insights adds it for you.
 
 ## 6. Check the effect before you save
 
@@ -227,9 +227,9 @@ notice says:
 Saved. The dashboard has been recalculated.
 ```
 
-On the first save, Pulse copies the template into your own rules folder and
+On the first save, Insights copies the template into your own rules folder and
 applies your change there. Where that folder is depends on the variant. See
-[Data locations](../reference/data-locations.md). Pulse also keeps the version
+[Data locations](../reference/data-locations.md). Insights also keeps the version
 before the save. You find it later under **More**, then **Earlier versions**.
 
 ## 8. Confirm the charts changed

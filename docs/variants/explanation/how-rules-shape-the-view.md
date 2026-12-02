@@ -15,7 +15,7 @@ This page explains the reasoning. It gives few steps. For steps, start with the
 - **Stage.** One step of the workflow. Stages are the board columns.
 - **Context.** A group of issues, such as a product area, used by the Context
   filter.
-- **First match wins.** Pulse checks the rows of a list from top to bottom. The
+- **First match wins.** Insights checks the rows of a list from top to bottom. The
   issue gets the first row that matches. The other rows are not used for that
   list.
 
@@ -23,13 +23,13 @@ This page explains the reasoning. It gives few steps. For steps, start with the
 
 GitLab itself has no idea what a "bug" or "priority 1" is. It only has labels
 (some of them scoped labels, which have `::` in their name, such as `type::bug`)
-and a title. Pulse needs the meaning, and you give it with rules. The path is:
+and a title. Insights needs the meaning, and you give it with rules. The path is:
 
-1. **Sync** copies the issues from GitLab into Pulse, with their labels and
+1. **Sync** copies the issues from GitLab into Insights, with their labels and
    titles. It knows nothing about your rules. See [How sync
    works](how-sync-works.md).
 2. **Classification** gives each issue a type, an impact and a priority. For
-   each of the three lists, Pulse looks for the first row whose labels or title
+   each of the three lists, Insights looks for the first row whose labels or title
    words match the issue.
 3. **Stage** puts each issue in a workflow stage, from its labels.
 4. **Contexts** add the groups the issue belongs to.
@@ -39,7 +39,7 @@ and a title. Pulse needs the meaning, and you give it with rules. The path is:
 6. **Charts, board and table** show these values. A chart never reads a label
    itself. It reads the values from steps 2 to 5.
 
-Pulse does not store the result of steps 2 to 5. It calculates them from the
+Insights does not store the result of steps 2 to 5. It calculates them from the
 stored issues and the current rules each time it builds the dashboard. That has
 two effects. A change in the rules applies to all issues, old and new, at once,
 and you do not need a new sync. Besides the issues and the rules, the only other
@@ -66,7 +66,7 @@ number of issues only if each issue has one type. If an issue could have two
 types, the slices would add up to more than the issues.
 
 For the priority list, the order has a second meaning. The row at the top is
-the most urgent. Pulse uses that rank, for example, to find the top priority
+the most urgent. Insights uses that rank, for example, to find the top priority
 group in the VS Code sidebar, and to colour a priority that has no colour of its
 own.
 
@@ -83,7 +83,7 @@ A plain label matcher means "equal to". `bug` does not match `Bug` or `bugfix`.
 Exact, case-sensitive matching is the default. A rule that matches too much is
 hard to see, because a wrong match changes a number without any message. With
 exact matching, the usual failure is one you can see: a label that no row uses.
-Pulse can count those labels and show them in the **Set up your view** banner.
+Insights can count those labels and show them in the **Set up your view** banner.
 
 When you want more, you say so in the matcher. `contains:` matches part of a
 text, and `regex:` matches a regex. A **regex** (regular expression) is a short
@@ -109,10 +109,10 @@ banner `N of your labels aren't used by any rule yet.` is for.
 The banner counts the different labels that no rule uses. It does not count `To
 Do`, `todo`, `Backlog` and `open`, because an issue without a stage is in
 `Backlog` already. It appears when at
-least one label is unused and either Pulse can suggest a row for one of the
+least one label is unused and either Insights can suggest a row for one of the
 unused labels, or more than half of the open issues have no type, no priority
 and no stage. The second test catches the case where your labels are unusual
-and Pulse cannot guess a name, but the view is clearly empty. The banner is a
+and Insights cannot guess a name, but the view is clearly empty. The banner is a
 nudge. You can dismiss it. It comes back after any change to a rule file, if the
 conditions still hold. It never shows in the demo build.
 
@@ -123,7 +123,7 @@ steps, and they put them in labels, such as `In Progress` or `Review`. Stages
 turn those labels into steps. The order of the stages is the order of the board
 columns.
 
-Pulse adds two things you do not define.
+Insights adds two things you do not define.
 
 - An open issue that matches no stage is in `Backlog`. "No stage label" counts as
   "not started". A missing label never hides an issue. It shows up in the first
@@ -136,12 +136,12 @@ Pulse adds two things you do not define.
 
 Each stage has a kind: **active**, **waiting** or **completed** (**Done** on the
 button). The kind says what the step means, apart from its name. Two teams can
-name their steps differently, and Pulse can still tell which steps are work in
+name their steps differently, and Insights can still tell which steps are work in
 progress and which are queues. The kind is stored with every issue and has its
 own colour setting.
 
 **Stale issues.** An open issue is stale when nobody has changed it for more
-than the stale limit, 30 days unless you set another. Pulse uses the date that
+than the stale limit, 30 days unless you set another. Insights uses the date that
 GitLab gives as "last updated". It is a simple sign that work stopped. The days
 on a board card use the same date, so they count the days since the last update,
 not since the issue entered the stage.
@@ -151,12 +151,12 @@ not since the issue entered the stage.
 A rule set may name the projects it applies to. A project uses one rule set, and
 one rule set, the default, covers every project that no other rule set names.
 
-What if several rule sets could apply to one project and Pulse merged them? The
+What if several rule sets could apply to one project and Insights merged them? The
 answer to "why is this issue `Unset`?" would then need several files and a merge
 order. With one rule set per project, you open one file and read it from top to
-bottom. Pulse prevents conflicts. It refuses to save a rule set that names a
+bottom. Insights prevents conflicts. It refuses to save a rule set that names a
 project that another one has, and it refuses a second default. A file that you
-edit on disk can still break these rules. Pulse then uses the file that comes
+edit on disk can still break these rules. Insights then uses the file that comes
 first by name, and the edit bar lists the other file with the reason, so a rule
 set that does nothing does not stay hidden.
 
@@ -169,9 +169,9 @@ set sets them, so the same value has the same colour for every team.
 
 ## Why rules belong to an instance
 
-Each Pulse server and each Local profile has its own rule sets. A Remote profile
+Each Insights server and each Local profile has its own rule sets. A Remote profile
 shows the rules of its server. Rules are not shared between instances. If they
-were, Pulse would have to merge two edited versions and decide which one wins,
+were, Insights would have to merge two edited versions and decide which one wins,
 and the numbers on a screen could change because of an edit on another machine.
 With separate rules, every number comes from one rule set in one place.
 
@@ -182,7 +182,7 @@ data](instances-and-data.md).
 ## Why a change is a draft first
 
 When you edit rules in the app, nothing is saved until you click **Save &
-apply**. Pulse shows the effect beside each row as `before→after`, computed on
+apply**. Insights shows the effect beside each row as `before→after`, computed on
 your real issues. A rule change moves numbers on a dashboard that others may
 read. A draft with a preview lets you see "this moves 12 issues from `Unset` to
 `P1`" before anyone else does. Every save keeps the previous file under
@@ -190,6 +190,6 @@ read. A draft with a preview lets you see "this moves 12 issues from `Unset` to
 
 ## Related pages
 
-- [Tutorial: make Pulse fit your labels](../tutorials/4-make-pulse-fit-your-labels.md)
+- [Tutorial: make Insights fit your labels](../tutorials/4-make-pulse-fit-your-labels.md)
 - [Rules YAML reference](../reference/rules-yaml.md)
 - [Instances and data](instances-and-data.md)

@@ -208,7 +208,7 @@ export function OnboardingModal({
     }
   };
 
-  const title = required ? "Connect GitLab Pulse" : editing ? "Edit profile" : "Add profile";
+  const title = required ? "Connect Insights for GitLab" : editing ? "Edit profile" : "Add profile";
 
   // Portalled: the top bar's backdrop-filter would otherwise become the containing block of the fixed backdrop.
   return createPortal(
@@ -232,7 +232,7 @@ export function OnboardingModal({
         </h3>
         {required && (
           <p className="settings-hint">
-            Choose where GitLab Pulse reads its data. Each profile keeps its own data and rules.
+            Choose where Insights for GitLab reads its data. Each profile keeps its own data and rules.
           </p>
         )}
 
@@ -250,7 +250,7 @@ export function OnboardingModal({
               aria-pressed={kind === "remote"}
               onClick={() => setKind("remote")}
             >
-              Connect to a Pulse server
+              Connect to an Insights server
             </button>
           </div>
         )}

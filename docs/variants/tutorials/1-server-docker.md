@@ -1,9 +1,9 @@
-# Tutorial: run Pulse in Docker with demo data
+# Tutorial: run Insights in Docker with demo data
 
-For: anyone who wants to see GitLab Pulse working in about ten minutes. You do
+For: anyone who wants to see Insights for GitLab working in about ten minutes. You do
 not need a GitLab account.
 
-At the end you will have: a Pulse server running on your computer with 1000
+At the end you will have: an Insights server running on your computer with 1000
 made-up issues, open in your browser, installed as an app, and then stopped
 again.
 
@@ -49,7 +49,7 @@ In the terminal you should see lines like these:
 ```text
 SEED_LOCAL_DATA is enabled. Checking if local data is needed...
 No data found. Seeding synthetic test data...
-GitLab Pulse 2026.1.0 listening on http://0.0.0.0:8501
+Insights for GitLab 2026.1.0 listening on http://0.0.0.0:8501
 ```
 
 The version number may differ.
@@ -72,7 +72,7 @@ data is made up, so nothing here is real.
 - **Issue drawer.** Click the title of an issue in the table. A panel slides
   in from the right. It shows the stage, the age and quality hints for the
   issue. The demo issues do not exist in GitLab, so the drawer says that live
-  details are unavailable and shows the Pulse facts instead.
+  details are unavailable and shows the Insights facts instead.
 - **Charts.** Click a slice of a donut chart or a bar in the workflow chart.
   The table filters to match. Click it again to clear the filter.
 - **Charts toggle and themes.** The **Charts** button hides or shows the
@@ -80,14 +80,14 @@ data is made up, so nothing here is real.
 
 ## 5. Install it as an app (optional)
 
-Pulse can be installed from the browser as a PWA (progressive web app). It then
+Insights can be installed from the browser as a PWA (progressive web app). It then
 opens in its own window, without the browser bars.
 
 1. In Chrome or Edge, look for the install icon at the right end of the
    address bar. It looks like a small screen with a down arrow. You can also
    open the browser menu and look for an install entry for the site.
 2. Click it and confirm.
-3. Pulse opens in its own window.
+3. Insights opens in its own window.
 
 The browser only allows this on a secure address: `https://`, or `localhost`.
 `http://localhost:8501` works. A plain `http://` address on another machine, for
@@ -95,7 +95,7 @@ example `http://192.168.1.20:8501`, does not. For a shared server, put it behind
 an HTTPS reverse proxy.
 
 The app remembers only its own page files. Issue data is always loaded from the
-server, so an installed Pulse with the server switched off shows no data.
+server, so an installed Insights with the server switched off shows no data.
 
 ## 6. Stop the server
 
@@ -117,5 +117,5 @@ docker volume rm pulse-demo-data
   GitLab](../how-to/connect-server-to-gitlab.md).
 - Run it for a team: [Deploy, update and roll back](../how-to/deploy-update-rollback.md).
 - Compare with the other variants: [Which variant should I use?](../README.md).
-- Customize your view, once you use your own GitLab: [Make Pulse fit your
+- Customize your view, once you use your own GitLab: [Make Insights fit your
   labels](4-make-pulse-fit-your-labels.md).

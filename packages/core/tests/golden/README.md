@@ -3,7 +3,7 @@
 The JSON files under this directory are frozen expectations for the rule
 engine, the dashboard payload builder, the rule preview, and the rule store.
 They were generated once from the Python implementation (the collector,
-processor, and FastAPI dashboard that GitLab Pulse used before the TypeScript
+processor, and FastAPI dashboard that GitLab Pulse (now Insights for GitLab) used before the TypeScript
 rewrite) on small synthetic datasets with a frozen clock, and committed. The
 Python implementation and its generator scripts have been removed from the
 repository, so the fixtures are not regenerated.

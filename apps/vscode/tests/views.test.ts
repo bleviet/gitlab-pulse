@@ -55,23 +55,23 @@ function payload(issues: IssueItem[]): DashboardPayload {
 
 describe("status bar text", () => {
   it("shows the age of the last sync", () => {
-    expect(formatStatus({ kind: "idle", lastSyncAt: minutesAgo(4) }, NOW).text).toBe("$(pulse) Pulse · 4m ago");
-    expect(formatStatus({ kind: "idle", lastSyncAt: minutesAgo(0) }, NOW).text).toBe("$(pulse) Pulse · just now");
-    expect(formatStatus({ kind: "idle", lastSyncAt: minutesAgo(60 * 5) }, NOW).text).toBe("$(pulse) Pulse · 5h ago");
-    expect(formatStatus({ kind: "idle", lastSyncAt: null }, NOW).text).toBe("$(pulse) Pulse · Not synced");
+    expect(formatStatus({ kind: "idle", lastSyncAt: minutesAgo(4) }, NOW).text).toBe("$(pulse) Insights · 4m ago");
+    expect(formatStatus({ kind: "idle", lastSyncAt: minutesAgo(0) }, NOW).text).toBe("$(pulse) Insights · just now");
+    expect(formatStatus({ kind: "idle", lastSyncAt: minutesAgo(60 * 5) }, NOW).text).toBe("$(pulse) Insights · 5h ago");
+    expect(formatStatus({ kind: "idle", lastSyncAt: null }, NOW).text).toBe("$(pulse) Insights · Not synced");
   });
 
   it("shows sync progress with a spinner", () => {
-    expect(formatStatus({ kind: "syncing", done: 2, total: 3 }, NOW).text).toBe("$(sync~spin) Pulse · Syncing 2/3");
-    expect(formatStatus({ kind: "syncing" }, NOW).text).toBe("$(sync~spin) Pulse · Syncing…");
+    expect(formatStatus({ kind: "syncing", done: 2, total: 3 }, NOW).text).toBe("$(sync~spin) Insights · Syncing 2/3");
+    expect(formatStatus({ kind: "syncing" }, NOW).text).toBe("$(sync~spin) Insights · Syncing…");
   });
 
   it("labels remote, error, and unconfigured states", () => {
-    expect(formatStatus({ kind: "remote" }, NOW).text).toBe("$(pulse) Pulse · Remote");
+    expect(formatStatus({ kind: "remote" }, NOW).text).toBe("$(pulse) Insights · Remote");
     expect(formatStatus({ kind: "error", lastSyncAt: minutesAgo(30) }, NOW).text).toBe(
-      "$(warning) Pulse · Sync error · 30m ago",
+      "$(warning) Insights · Sync error · 30m ago",
     );
-    expect(formatStatus({ kind: "none" }, NOW).text).toBe("$(pulse) Pulse · Set up");
+    expect(formatStatus({ kind: "none" }, NOW).text).toBe("$(pulse) Insights · Set up");
     const unavailable = formatStatus({ kind: "unavailable", reason: "node:sqlite is missing" }, NOW);
     expect(unavailable.text).toContain("Unavailable");
     expect(unavailable.tooltip).toBe("node:sqlite is missing");

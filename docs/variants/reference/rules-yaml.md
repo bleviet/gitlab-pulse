@@ -4,7 +4,7 @@ For: admins and advanced users who write or review rule files, and anyone who
 needs to look up a key, a default or an error message.
 
 This page lists every key of a rule file, its type and default, how matchers
-work, in which order Pulse checks things, and the messages you can see. For
+work, in which order Insights checks things, and the messages you can see. For
 steps, see [Edit the YAML directly](../how-to/edit-the-yaml-directly.md). For the
 reasoning, see [How rules shape the view](../explanation/how-rules-shape-the-view.md).
 
@@ -21,7 +21,7 @@ matcher** is one text entry that says which labels or titles match.
   booleans, and unknown tags are errors. Tabs cannot indent.
 - The top level must be a mapping (`key: value` lines). An empty file means "all
   defaults".
-- Every key is optional. A key that Pulse does not know is ignored.
+- Every key is optional. A key that Insights does not know is ignored.
 - Strings are strings. A number or boolean where a string is expected is an
   error, so quote labels such as `"2024"` or `"No"`.
 - Where the files live: [Data locations](data-locations.md).
@@ -64,7 +64,7 @@ backslash in double quotes (`"regex:\\d+"`).
 ## Regex support
 
 A **regex** (regular expression) is a short pattern that describes text. Write
-patterns in Python style. Pulse reads them with its own translation and rejects
+patterns in Python style. Insights reads them with its own translation and rejects
 what it cannot translate for sure. A pattern is matched as a search: it matches
 when it is found anywhere in the text.
 
@@ -83,9 +83,9 @@ when it is found anywhere in the text.
   line mode, `(?s)` so that `.` matches a new line, `(?u)` (accepted, no
   effect). You can combine them: `(?im)`.
 
-**Rejected** (the pattern never matches, and Pulse stops you from saving it):
+**Rejected** (the pattern never matches, and Insights stops you from saving it):
 
-| You wrote | Pulse says |
+| You wrote | Insights says |
 |---|---|
 | `(?>...)` | `atomic groups (?>...) are not supported` |
 | `a*+`, `a++` | `possessive quantifiers are not supported` |
@@ -102,7 +102,7 @@ when it is found anywhere in the text.
 
 In the editor the message appears under the chip as `This advanced pattern is
 not valid: <reason>.` and **Save & apply** stays grey until you fix it. If you
-edit a rule file on disk and write a pattern Pulse rejects, Pulse still loads the
+edit a rule file on disk and write a pattern Insights rejects, Insights still loads the
 file. Only that one pattern never matches.
 
 ## `project_ids` and `team`
@@ -145,7 +145,7 @@ classification:
   lists of matchers with default `[]`.
 - The dashboard uses the categories `type`, `impact` and `priority`. An old
   category `severity` is renamed to `impact` when there is no `impact`.
-- **Order is meaning.** For each category, Pulse checks the values from top to
+- **Order is meaning.** For each category, Insights checks the values from top to
   bottom, and an issue gets the first value for which any label matcher or any
   title matcher matches. An issue that matches no value has no value in that
   category and shows as `Unset`.
@@ -155,7 +155,7 @@ classification:
   `title` in every value, and the engine honours it.
 - A value name must not be empty. In the form, names in one list must be unique.
   In a YAML file, a name that appears twice under one category is a duplicate
-  key: Pulse keeps the last one.
+  key: Insights keeps the last one.
 
 ## `contexts`
 
@@ -227,7 +227,7 @@ validation:
 The type names in `required_labels` and `required_fields` are the value names of
 `classification.type`. Both keys need a `type` category in the same rule set. If
 the rule set has `required_labels` or `required_fields` but no `type` category,
-and the project has at least one open issue, Pulse cannot apply the rules. The
+and the project has at least one open issue, Insights cannot apply the rules. The
 whole project is left out of the dashboard, closed issues included. A banner
 below the top bar names the team and the reason, and the freshness popover shows
 `Not shown: <reason>` on the row of the project. The reason reads `The rules of
@@ -235,7 +235,7 @@ team '<team>' could not be applied: required_labels needs a type classification,
 but the rule set defines none.` (`required_fields` for the other key). Add a
 `type` category or remove the two keys.
 
-Other findings Pulse makes for open issues, without a key to set:
+Other findings Insights makes for open issues, without a key to set:
 `CONFLICTING_LABELS` (more than one label that starts with `type::bug`,
 `type::feature` or `type::task`), `ORPHAN_TASK` (a task whose parent does not
 exist in the data), and `MISSING_CONTEXT` (see `require_assignment`).
@@ -278,7 +278,7 @@ the hint `Mixed type labels` already covers it.
 
 If `required_fields` asks for `milestone` or `assignee` and an open issue has
 none, the issue gets `Missing milestone (required for Bug)` or `Missing assignee
-(required for Bug)`. This replaces the hint that Pulse otherwise shows for an
+(required for Bug)`. This replaces the hint that Insights otherwise shows for an
 open issue without a milestone (`Missing milestone`) or without an assignee
 (`Unassigned owner`), so the issue shows one hint and the chart has one bar for
 the cause. An open issue of a type that the rule does not cover keeps the
@@ -322,7 +322,7 @@ colors:
 
 ## Old keys
 
-Pulse still reads these and turns them into the new form. When the form editors
+Insights still reads these and turns them into the new form. When the form editors
 save the file, they are written in the new form and the old keys are gone. **Save
 YAML** keeps your text as you wrote it.
 
@@ -352,7 +352,7 @@ effect preview refuses to run with `Two rule files claim the same project, so th
 calculated. Ask the person who maintains the rule files to fix this.` Both cases
 are shown in the edit bar. See [Files with no effect](#files-with-no-effect).
 
-Until the rules folder has a `*.yaml` file, Pulse uses the template
+Until the rules folder has a `*.yaml` file, Insights uses the template
 `packages/core/templates/rules/default.yaml`.
 
 ## What the shipped template sets
@@ -385,13 +385,13 @@ matchers, which are case sensitive and match inside other words. They also had
 the words `add`, `update` and `clean`. These verbs appear in titles of every
 type, so they are removed.
 
-The order still decides. Pulse checks the types from top to bottom, and a row
+The order still decides. Insights checks the types from top to bottom, and a row
 matches by label or by title word. An issue with the label `type::feature` and the
 title `Fix login` is a `Bug`, because the `Bug` row comes first and `fix` matches
 its title word. Remove the title words of a row if you want its labels alone to
 decide.
 
-A rule set that you saved earlier keeps its own matchers. Pulse does not change
+A rule set that you saved earlier keeps its own matchers. Insights does not change
 saved files. To use the words of the template in a saved rule set, load the
 template entry under **More**, then **Earlier versions**. See [Edit the rules YAML
 directly](../how-to/edit-the-yaml-directly.md#earlier-versions).

@@ -1,13 +1,13 @@
 ---
 name: frontend-design
-description: Create distinctive, production-grade frontend interfaces with high design quality anchored to bahonavi's brand. Use this skill when the user asks to build web components, pages, artifacts, posters, or applications (examples include websites, landing pages, dashboards, React components, HTML/CSS layouts, or when styling/beautifying any web UI). Generates creative, polished code and UI design that avoids generic AI aesthetics and stays on-brand for bahonavi. In GitLab Pulse this applies to the React/TypeScript SPA (packages/ui/src/), custom SVG charts (packages/ui/src/components/charts/), and standalone pages like docs/index.html.
+description: Create distinctive, production-grade frontend interfaces with high design quality anchored to bahonavi's brand. Use this skill when the user asks to build web components, pages, artifacts, posters, or applications (examples include websites, landing pages, dashboards, React components, HTML/CSS layouts, or when styling/beautifying any web UI). Generates creative, polished code and UI design that avoids generic AI aesthetics and stays on-brand for bahonavi. In Insights for GitLab this applies to the React/TypeScript SPA (packages/ui/src/), custom SVG charts (packages/ui/src/components/charts/), and standalone pages like docs/index.html.
 ---
 
 This skill guides creation of distinctive, production-grade frontend interfaces for bahonavi that avoid generic "AI slop" aesthetics. Implement real working code with exceptional attention to aesthetic details and creative choices, always grounded in the bahonavi brand identity.
 
 > **Brand reference**: Always consult `.agents/skills/brand-guidelines/SKILL.md` for the full bahonavi color system, typography, gradients, and design tokens before generating any UI.
 
-## GitLab Pulse: React/TypeScript dashboard constraints
+## Insights for GitLab: React/TypeScript dashboard constraints
 
 When editing the dashboard (`packages/ui/src/`), follow these repository rules:
 

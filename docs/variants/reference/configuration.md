@@ -72,13 +72,13 @@ A profile never contains a token. Tokens are in the secret storage of the host.
 | `gitlabUrl` | Local | Address of GitLab. Must be an `http://` or `https://` address without a query, fragment or login. Default in the dialog: `https://gitlab.com`. Changing it deletes the profile's issues and rules. |
 | `projectIds` | Local | Positive whole numbers. The dialog needs at least one. |
 | `syncIntervalMinutes` | Local | Minutes between syncs. Default 5. The dialog accepts whole numbers of 1 or more. The VS Code extension and the desktop app accept 0, which turns off the timer (the sync at start still runs when the data is older than 2 minutes). |
-| `serverUrl` | Remote | Address of a Pulse server, for example `https://pulse.example.com`. Same rules as `gitlabUrl`. |
+| `serverUrl` | Remote | Address of an Insights server, for example `https://pulse.example.com`. Same rules as `gitlabUrl`. |
 
 ## Sync timings
 
 This section is the one place that lists the timings.
 
-A **full check** compares every issue of a project with GitLab. Pulse fetches
+A **full check** compares every issue of a project with GitLab. Insights fetches
 issues that are missing or changed, and removes issues that were deleted in
 GitLab. See [How sync works](../explanation/how-sync-works.md).
 

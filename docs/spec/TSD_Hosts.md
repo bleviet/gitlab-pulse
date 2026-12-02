@@ -16,7 +16,7 @@ Both hosts run the shared UI (`packages/ui`) and answer its requests through the
 | HTTP | Node `fetch` in the extension host | `@tauri-apps/plugin-http` (no CORS, cookie jar) |
 | Extras | Activity Bar tree, status bar, `Create branch` (Git API), `Copy #iid`, MCP server definition (below) | Tray, window state, single instance, updater, rule export dialog |
 
-**MCP (VS Code only).** The extension contributes `mcpServerDefinitionProviders` (`gitlabPulse.mcp`, label "GitLab Pulse") and registers `McpProvider` (`apps/vscode/src/mcp.ts`) with `vscode.lm.registerMcpServerDefinitionProvider`. For a Remote profile it returns `<serverUrl>/mcp` without headers. For a Local profile it starts, on first use, an HTTP server on `127.0.0.1` with a random port and path `/mcp`; every request must carry `Authorization: Bearer <secret>`, a random value created per activation and compared in constant time. Requests go to the active Local session's core MCP handler (`LocalSession.mcp`); with no Local profile active the server answers `503`. The provider fires `onDidChangeMcpServerDefinitions` when the active profile changes, and closes the server on dispose. With no profile, no server is offered. The tools are read-only and never call GitLab. The desktop app has no MCP server.
+**MCP (VS Code only).** The extension contributes `mcpServerDefinitionProviders` (`gitlabPulse.mcp`, label "Insights for GitLab") and registers `McpProvider` (`apps/vscode/src/mcp.ts`) with `vscode.lm.registerMcpServerDefinitionProvider`. For a Remote profile it returns `<serverUrl>/mcp` without headers. For a Local profile it starts, on first use, an HTTP server on `127.0.0.1` with a random port and path `/mcp`; every request must carry `Authorization: Bearer <secret>`, a random value created per activation and compared in constant time. Requests go to the active Local session's core MCP handler (`LocalSession.mcp`); with no Local profile active the server answers `503`. The provider fires `onDidChangeMcpServerDefinitions` when the active profile changes, and closes the server on dispose. With no profile, no server is offered. The tools are read-only and never call GitLab. The desktop app has no MCP server.
 
 The UI interface for a host is `PulseHost` (`packages/ui/src/lib/host.ts`): `listProfiles`, `saveProfile`, `deleteProfile`, `activeProfileId`, `switchProfile`, `validateGitLab`, `discoverProjects`, and optional capabilities (`createBranch`, `saveTextFile`, `openExternal`: opens a checked http(s) URL in the system browser). Desktop offers no `createBranch`, so the UI hides it.
 
@@ -93,7 +93,7 @@ The HTTP scope is deliberately wide because the GitLab and server URLs are user-
 
 ## 7. Failure behavior
 
-- VS Code without `node:sqlite` (editors on an older Electron): the extension activates; opening a Local profile shows an error naming `node:sqlite`, the status bar shows `Pulse · Unavailable`, and Remote profiles keep working.
+- VS Code without `node:sqlite` (editors on an older Electron): the extension activates; opening a Local profile shows an error naming `node:sqlite`, the status bar shows `Insights · Unavailable`, and Remote profiles keep working.
 - Desktop keychain unavailable (for example no Secret Service on headless Linux): reported to the UI as an error.
 - Disposing a Local session lets a running sync stop after its current page and waits up to 10 s before closing the database; a run started by the engine's own scheduler cannot be aborted and is waited for.
 

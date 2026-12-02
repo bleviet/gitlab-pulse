@@ -1,6 +1,6 @@
 # Troubleshooting
 
-For: anyone who uses or runs Pulse and sees an error or odd data.
+For: anyone who uses or runs Insights and sees an error or odd data.
 
 This solves: the problems we know about, with the message you see and what to
 do. Find your message in the list.
@@ -8,7 +8,7 @@ do. Find your message in the list.
 Where to look for logs first:
 
 - Server: the container log, for example `docker logs gitlab-pulse`.
-- VS Code: open **View**, then **Output**, and pick **GitLab Pulse** in the
+- VS Code: open **View**, then **Output**, and pick **Insights for GitLab** in the
   list.
 - Desktop: the app writes to its console only. It has no log file. Start it from
   a terminal to see the output.
@@ -18,13 +18,13 @@ Where to look for logs first:
 You see:
 
 ```text
-https://pulse.example.com does not report an API version at /api/health. Update the server to a GitLab Pulse release that does, or check the URL.
+https://pulse.example.com does not report an API version at /api/health. Update the server to an Insights for GitLab release that does, or check the URL.
 ```
 
 The address does not answer `/api/health` with an `api_version`. Check:
 
 1. Open `<server URL>/api/health` in a browser. You should see `"api_version":"1"`.
-2. Is the URL the Pulse server itself, not a login page or another site? If the
+2. Is the URL the Insights server itself, not a login page or another site? If the
    server sits behind a reverse proxy under a sub-path, the URL must include
    that path.
 3. Is the server older than the TypeScript server? Those servers do not report
@@ -34,8 +34,8 @@ The address does not answer `/api/health` with an `api_version`. Check:
 Two other messages come from the same check:
 
 ```text
-The GitLab Pulse server at <server URL> uses API version <n>, but this client supports version 1. Update the client or the server.
-Cannot reach the GitLab Pulse server at <server URL>: <reason>
+The Insights for GitLab server at <server URL> uses API version <n>, but this client supports version 1. Update the client or the server.
+Cannot reach the Insights for GitLab server at <server URL>: <reason>
 ```
 
 For the first, update the client or the server so both use version 1. For the
@@ -44,7 +44,7 @@ second, check the address, your network and any VPN.
 ## VS Code: Local profiles say node:sqlite is not available
 
 You see an error like this in the dashboard, and the status bar shows
-`Pulse · Unavailable`:
+`Insights · Unavailable`:
 
 ```text
 Local profiles need node:sqlite, which this editor's Node.js does not provide (Node 22.13 or later is required; VS Code 1.101 or later has it). Remote profiles still work.
@@ -82,9 +82,9 @@ This issue was changed in GitLab since you opened it. Reload to see the latest v
 ```
 
 Someone, or something such as a bot, changed the issue after you started
-editing, so Pulse did not save your text. Nothing was overwritten. Copy your
+editing, so Insights did not save your text. Nothing was overwritten. Copy your
 draft if it is long, click **Reload** next to the message, and open the editor
-again. See [Edit an issue from Pulse](edit-an-issue-from-pulse.md#when-someone-else-changed-the-issue).
+again. See [Edit an issue from Insights](edit-an-issue-from-pulse.md#when-someone-else-changed-the-issue).
 
 ## The panel has no Edit assignees, Edit milestone or Edit description
 
@@ -92,13 +92,13 @@ These buttons need a token and a server that supports editing. Connect your
 token in the drawer. If the buttons stay hidden, the server is an older one
 that is read-only for these fields. Update it as described in
 [Deploy, update and roll back](deploy-update-rollback.md). See [Edit an issue
-from Pulse](edit-an-issue-from-pulse.md#what-you-need).
+from Insights](edit-an-issue-from-pulse.md#what-you-need).
 
 ## Saving two assignees keeps only one
 
 `GitLab kept 1 of 2 assignees.` GitLab Free allows one assignee per issue and
 saves the first. The panel shows what GitLab kept. This is the GitLab plan, not
-a Pulse setting.
+an Insights setting.
 
 ## Data looks stale
 
@@ -110,7 +110,7 @@ a Pulse setting.
      `GITLAB_TOKEN` on the server and restart it.
    - Status `404`: GitLab does not know the project ID, or the token cannot see
      it. Check the project ID.
-   - Status `502`: Pulse could not reach GitLab, or GitLab sent an answer Pulse
+   - Status `502`: Insights could not reach GitLab, or GitLab sent an answer Insights
      could not read. Check the address, your network and any VPN.
 
    The messages `GitLab rejected the access token.` and `Cannot reach GitLab
@@ -173,7 +173,7 @@ The banner reads `N of your labels aren't used by any rule yet.` and has the
 buttons **Set up your view** and a dismiss button.
 
 It **keeps showing** when there is still at least one label that no rule uses,
-and Pulse can suggest a row for some unused label or most open issues have no
+and Insights can suggest a row for some unused label or most open issues have no
 type, no priority and no stage. Check these:
 
 1. Click **Set up your view** and look at the lists **Other labels on your issues
@@ -188,14 +188,14 @@ type, no priority and no stage. Check these:
 4. Each issue is judged by the rule set of its own project, or by the default
    rule set. You may have saved another rule set. See [Set up rules per
    team](set-up-rules-per-team.md).
-5. Click the dismiss button (its name is `Dismiss`) to hide it. Pulse remembers
+5. Click the dismiss button (its name is `Dismiss`) to hide it. Insights remembers
    this in the browser or app. The banner can come back after any change to a
    rule file, because the dismissal belongs to the exact version of the rule
    files. This includes a change you make on disk.
 
 It **does not show** when editing is unlocked, when every label is used, when no
 unused label can be suggested and most open issues already have a value, when
-you dismissed it, or in the demo build of Pulse. You can still change rules:
+you dismissed it, or in the demo build of Insights. You can still change rules:
 click **Edit** in the top bar.
 
 ## A label is not matched
@@ -207,7 +207,7 @@ A label that you mapped still gives `Unset`, or the wrong value.
    matches this right now`, no issue has that label.
 2. **Scoped labels.** GitLab shows `type::bug` as `type` and `bug`. The label is
    the whole text `type::bug`.
-3. **A row higher up wins.** Pulse stops at the first row that matches. Move
+3. **A row higher up wins.** Insights stops at the first row that matches. Move
    the row you want up. A row matches by labels or by title words, so a title
    word of a higher row can win over the label of a lower row. In the shipped
    template, an issue with the label `type::feature` and the title `Fix login` is
@@ -245,7 +245,7 @@ issues are still stored. Nothing is lost.
 
 The most common cause is in the message: the rule set has `required_labels` or
 `required_fields`, but no `type` category in `classification`. Those two keys
-name issue types, so Pulse needs the types. Add a type, or remove the two keys.
+name issue types, so Insights needs the types. Add a type, or remove the two keys.
 See [Set the stale limit and quality
 checks](set-quality-checks.md#required-fields-and-labels-per-type). Then click
 **Save & apply** and look again. The banner goes away when the dashboard is
@@ -359,7 +359,7 @@ sequence \d`, you used `\d` inside double quotes. Use single quotes, or write
 
 1. You changed a rule set that is not the default one. Only the default rule set
    sets colours.
-2. You chose another colour theme than `Bahonavi Pulse` in **Appearance**. Such a
+2. You chose another colour theme than `Bahonavi Insights` in **Appearance**. Such a
    theme puts its own colours on top for you. Switch back to see the rule
    colours.
 3. You changed the colour for the light theme and look at the dark theme, or the

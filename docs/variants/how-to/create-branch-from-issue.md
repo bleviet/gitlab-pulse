@@ -17,7 +17,7 @@ You need:
 1. Open an issue. Click it in the **Issues** view of the sidebar, or click its
    title in the dashboard. The issue drawer opens on the right.
 2. Click **Create branch**.
-3. Pulse creates the branch and checks it out. The drawer shows
+3. Insights creates the branch and checks it out. The drawer shows
    `Branch <name>`.
 
 ## What the branch is called
@@ -36,7 +36,7 @@ nothing usable, the name is just the number.
 The branch starts from the commit you are on now (HEAD). It does not start from
 the default branch. Switch to the branch you want first if that matters.
 
-If the repository has more than one folder open, Pulse uses the first Git
+If the repository has more than one folder open, Insights uses the first Git
 repository of the window.
 
 ## Other drawer buttons

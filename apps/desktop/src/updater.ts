@@ -29,7 +29,7 @@ export async function checkForUpdates({ info, check, ask, relaunch, log }: Updat
     const update = await check();
     if (update === null) return;
     const agreed = await ask(
-      `GitLab Pulse ${update.version} is available (you have ${info.version}). Install it and restart now?`,
+      `Insights for GitLab ${update.version} is available (you have ${info.version}). Install it and restart now?`,
     );
     if (!agreed) return;
     await update.downloadAndInstall();

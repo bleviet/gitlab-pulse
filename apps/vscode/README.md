@@ -1,13 +1,13 @@
-# GitLab Pulse for VS Code
+# Insights for GitLab in VS Code
 
-GitLab issue analytics inside the editor. The extension hosts the GitLab Pulse
+GitLab issue analytics inside the editor. The extension hosts the Insights for GitLab
 dashboard in a webview and keeps your data in one of two ways, chosen per
 profile:
 
 - **Local profile**: the extension syncs issues from your GitLab with your own
   personal access token (PAT) into a SQLite database on your machine. No server
   is needed.
-- **Remote profile**: the extension shows a hosted GitLab Pulse server (for
+- **Remote profile**: the extension shows a hosted Insights for GitLab server (for
   example a team instance). Nothing is stored locally; requests go through the
   extension host, so the server needs no CORS setup.
 
@@ -19,9 +19,9 @@ contains the editor glue: profiles, the lock, the webview, the views, and Git.
 
 ## What you get
 
-- `GitLab Pulse: Open Dashboard`, `Sync Now`, `Full Check`, `Switch Profile`,
+- `Insights for GitLab: Open Dashboard`, `Sync Now`, `Full Check`, `Switch Profile`,
   `Configure Connection` in the Command Palette.
-- A status bar item: `Pulse · 4m ago`, `Pulse · Syncing 2/3`, or `Pulse · Remote`.
+- A status bar item: `Insights · 4m ago`, `Insights · Syncing 2/3`, or `Insights · Remote`.
   Clicking it opens the dashboard.
 - An Activity Bar view with the open issues grouped as *Assigned to Me*,
   *Priority 1 / Urgent* (the top priority of the active rules), and *Stale
@@ -38,20 +38,20 @@ contains the editor glue: profiles, the lock, the webview, the views, and Git.
 - The dashboard keyboard shortcuts work as in the browser (press `?`). VS Code
   can reserve `Ctrl+H` and `Ctrl+L` in some setups; the pane keys then do not
   reach the dashboard.
-- A read-only MCP server named *GitLab Pulse* (VS Code 1.101 or later) that lets
+- A read-only MCP server named *Insights for GitLab* (VS Code 1.101 or later) that lets
   chat agents search and summarise the synced issues. See
   [Ask an AI assistant about your issues](../../docs/variants/how-to/ask-an-ai-assistant.md).
 
 ## Setting up a connection
 
-Open the dashboard (`GitLab Pulse: Open Dashboard`). With no profile yet, the
+Open the dashboard (`Insights for GitLab: Open Dashboard`). With no profile yet, the
 onboarding dialog asks for either a GitLab URL and PAT (Local) or a server URL
 (Remote). The PAT is validated with `GET /api/v4/user`, projects are picked from
 `GET /api/v4/projects?membership=true`, and the first sync starts at once.
 A Local profile takes two tokens. The read token (`read_api` scope) is used for
 sync and reading. The optional write token (`api` scope) is used for creating
 and editing issues; without it the read token is used for changes too, and
-GitLab refuses them when that token only has `read_api`. Pulse reads each token's
+GitLab refuses them when that token only has `read_api`. Insights reads each token's
 scopes from `GET /api/v4/personal_access_tokens/self` when you validate it, and
 shows them in the dialog.
 
@@ -87,7 +87,7 @@ its stored issues and rules, because they belong to the previous GitLab instance
   logged, and never written to the profile.
 - Sync runs on activation when the data is older than 2 minutes, every
   `syncIntervalMinutes` (default 5, 0 turns it off), and when the window gains
-  focus while the data is older than 10 minutes. A full check (Pulse compares every issue
+  focus while the data is older than 10 minutes. A full check (Insights compares every issue
   with GitLab, fetches issues that are missing or changed, and removes issues
   deleted in GitLab) runs about once a day, or on `Full Check`.
 - `Run collector` in the admin menu is a sync, `Run processor` re-derives the
@@ -140,7 +140,7 @@ host. `engines.vscode` is `^1.101.0`, the first VS Code release on Electron 35
   builds) can install the extension but not run Local profiles. The extension
   still activates: `node:sqlite` is imported only when a Local profile opens. In
   that case the dashboard shows an error that names `node:sqlite`, the status bar
-  shows `Pulse · Unavailable`, and **Remote profiles keep working**.
+  shows `Insights · Unavailable`, and **Remote profiles keep working**.
 
 ## Build and package
 
@@ -183,5 +183,5 @@ variants. Details are in `docs/variants/how-to/build-from-source.md`.
   (see the plan's *VS Code Extension End-to-End*).
 - A window that does not own the scheduler lock shows the scheduler as off in the
   sync popover; it does not say which window is syncing.
-- The bundle is minified, so stack traces in the "GitLab Pulse" output channel
+- The bundle is minified, so stack traces in the "Insights for GitLab" output channel
   are not readable.

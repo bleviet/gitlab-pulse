@@ -48,7 +48,7 @@ const COLOUR_GROUPS = ["light", "dark", "global"];
 const STAGE_TYPES = ["active", "waiting", "completed"];
 const PATTERN_PREFIXES = ["regex:", "contains:", "exact:"];
 const FILE_HEADER =
-  "# Managed by the GitLab Pulse settings UI. " +
+  "# Managed by the Insights for GitLab settings UI. " +
   "Comments in this file are not preserved.\n";
 const CONFLICT_MESSAGE = (name: string): string =>
   `Rule set '${name}' changed since it was loaded.`;

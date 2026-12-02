@@ -1,4 +1,4 @@
-//! System tray: a disabled status line (`Pulse · Updated 4m ago`), Show, Sync
+//! System tray: a disabled status line (`Insights · Updated 4m ago`), Show, Sync
 //! Now, and Quit. With the tray, closing the window hides it, so the engine in
 //! the WebView keeps syncing; Quit exits. The status text comes from the
 //! WebView (`tray_set_status`), which owns the sync state.
@@ -15,8 +15,8 @@ pub struct TrayStatus(MenuItem<Wry>);
 
 pub fn init(app: &App) -> tauri::Result<()> {
     let handle = app.handle();
-    let status = MenuItem::with_id(handle, "status", "Pulse · Set up", false, None::<&str>)?;
-    let show = MenuItem::with_id(handle, "show", "Show GitLab Pulse", true, None::<&str>)?;
+    let status = MenuItem::with_id(handle, "status", "Insights · Set up", false, None::<&str>)?;
+    let show = MenuItem::with_id(handle, "show", "Show Insights for GitLab", true, None::<&str>)?;
     let sync = MenuItem::with_id(handle, "sync", "Sync Now", true, None::<&str>)?;
     let quit = MenuItem::with_id(handle, "quit", "Quit", true, None::<&str>)?;
     let top = PredefinedMenuItem::separator(handle)?;
@@ -24,7 +24,7 @@ pub fn init(app: &App) -> tauri::Result<()> {
     let menu = Menu::with_items(handle, &[&status, &top, &show, &sync, &bottom, &quit])?;
 
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
-        .tooltip("GitLab Pulse")
+        .tooltip("Insights for GitLab")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {

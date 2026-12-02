@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: Plan -> implement -> audit workflow for non-trivial GitLab Pulse production changes (multi-file edits, new behavior, bug fixes touching logic). Use when the user invokes /orchestrate or asks for a change to be planned, implemented, and independently audited.
+description: Plan -> implement -> audit workflow for non-trivial Insights for GitLab production changes (multi-file edits, new behavior, bug fixes touching logic). Use when the user invokes /orchestrate or asks for a change to be planned, implemented, and independently audited.
 ---
 
 # Orchestrate: plan, implement, audit

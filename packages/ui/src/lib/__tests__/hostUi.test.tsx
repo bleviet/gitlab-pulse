@@ -144,7 +144,7 @@ describe("ProfileSwitcher", () => {
   it("opens onboarding when the host has no profiles", async () => {
     const host = fakeHost([]);
     render(<ProfileSwitcher host={host} onSwitched={vi.fn()} />);
-    expect(await screen.findByRole("dialog", { name: "Connect GitLab Pulse" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Connect Insights for GitLab" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
   });
 });
@@ -370,7 +370,7 @@ describe("OnboardingModal", () => {
     it("offers the write token field for Local profiles only", () => {
       render(<OnboardingModal host={fakeHost()} required activate onSaved={vi.fn()} />);
       expect(screen.getByLabelText("Write token (optional)")).toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: "Connect to a Pulse server" }));
+      fireEvent.click(screen.getByRole("button", { name: "Connect to an Insights server" }));
       expect(screen.queryByLabelText("Write token (optional)")).not.toBeInTheDocument();
     });
   });
@@ -380,7 +380,7 @@ describe("OnboardingModal", () => {
     const onSaved = vi.fn();
     render(<OnboardingModal host={host} required activate onSaved={onSaved} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Connect to a Pulse server" }));
+    fireEvent.click(screen.getByRole("button", { name: "Connect to an Insights server" }));
     fireEvent.change(screen.getByLabelText("Server URL"), {
       target: { value: "https://pulse.example.com" },
     });

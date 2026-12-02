@@ -382,7 +382,7 @@ export function createLocalHandlers(
       const { content, contentType } = await mapped(() => gitlab.downloadUpload(pid, key, name));
       const mediaType = resolveImageMediaType(content, contentType, name);
       if (mediaType === null) {
-        throw new HostError(415, "Only image uploads can be shown in GitLab Pulse.");
+        throw new HostError(415, "Only image uploads can be shown in Insights for GitLab.");
       }
       return { base64: toBase64(content), contentType: mediaType };
     },
@@ -663,7 +663,7 @@ export function createLocalHandlers(
       const pid = positiveId(projectId, "The project id");
       const gitlab = client(userToken);
       if (!(await engine.isTracked(pid))) {
-        throw new HostError(404, "Project is not tracked by GitLab Pulse.");
+        throw new HostError(404, "Project is not tracked by Insights for GitLab.");
       }
       await mapped(() => gitlab.checkProjectAccess(pid));
       return { success: (await runCollector([pid])).success };

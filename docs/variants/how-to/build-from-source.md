@@ -1,6 +1,6 @@
 # How to build from source
 
-For: developers and admins who want to build Pulse themselves, for example to
+For: developers and admins who want to build Insights themselves, for example to
 get the VS Code `.vsix` file, to test the desktop app, or to build the Docker
 image.
 

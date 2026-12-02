@@ -160,7 +160,7 @@ export function TopBar({
             style={{ borderRadius: "7px", display: "block" }}
           />
           <span className="pulse-brand-title">
-            <span className="pulse-brand-accent">GitLab</span>Pulse
+            Insights <span className="pulse-brand-accent">for GitLab</span>
           </span>
         </div>
         {host && <ProfileSwitcher host={host} onSwitched={() => onProfileSwitched?.()} />}
@@ -175,7 +175,7 @@ export function TopBar({
             href="https://github.com/bleviet/gitlab-pulse#quick-start-synthetic-demo"
             target="_blank"
             rel="noopener noreferrer"
-            title="Run GitLab Pulse locally with synthetic data"
+            title="Run Insights for GitLab locally with synthetic data"
           >
             Demo · synthetic data
           </a>

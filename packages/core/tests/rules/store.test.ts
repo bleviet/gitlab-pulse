@@ -167,7 +167,7 @@ contexts:
       alias: "R&D"
 `);
     const text = dumpRule(legacy);
-    expect(text.startsWith("# Managed by the GitLab Pulse settings UI.")).toBe(true);
+    expect(text.startsWith("# Managed by the Insights for GitLab settings UI.")).toBe(true);
     for (const key of ["label_mappings", "title_patterns", "method:", "patterns:"]) {
       expect(text).not.toContain(key);
     }

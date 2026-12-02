@@ -4,7 +4,7 @@ Canonical instructions for every coding agent working in this repository
 (Codex, Gemini CLI, Claude Code, Antigravity, Copilot, OpenCode, ...). Tool
 entry points only point here; see [Agent configuration layout](#agent-configuration-layout).
 
-GitLab Pulse is a local-first analytics application for GitLab issue data. A
+Insights for GitLab is a local-first analytics application for GitLab issue data. A
 TypeScript monorepo (npm workspaces) syncs issues from the GitLab REST/GraphQL
 APIs (or a seeder generates synthetic data) into SQLite, applies YAML rules to
 classify and validate them, and renders the result in a React/TypeScript

@@ -1,6 +1,6 @@
 # How to group work into contexts
 
-For: people who run Pulse and want to narrow the dashboard to one product area,
+For: people who run Insights and want to narrow the dashboard to one product area,
 customer or sub-project.
 
 This solves: creating context rules, so that the **Context** filter of the
@@ -71,7 +71,7 @@ If the box is not ticked, an issue with no context just has no context.
 
 ## The sample rules in the template
 
-The template that ships with Pulse has two sample context rules, `ProjectA`
+The template that ships with Insights has two sample context rules, `ProjectA`
 (`contains:project::A`) and `ProjectB` (`contains:project::B`). If you do not use
 labels like that, remove them with the bin icon.
 

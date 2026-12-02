@@ -1,6 +1,6 @@
 ---
 name: brand-guidelines
-description: Applies bahonavi's official brand colors, gradients, and typography to any artifact that may benefit from having bahonavi's look-and-feel. Use it when brand colors or style guidelines, visual formatting, or company design standards apply, including the GitLab Pulse React dashboard theme (packages/ui/src/styles/tokens.css, app/dashboard/palettes.py), SVG charts, docs diagrams, and screenshots.
+description: Applies bahonavi's official brand colors, gradients, and typography to any artifact that may benefit from having bahonavi's look-and-feel. Use it when brand colors or style guidelines, visual formatting, or company design standards apply, including the Insights for GitLab React dashboard theme (packages/ui/src/styles/tokens.css, app/dashboard/palettes.py), SVG charts, docs diagrams, and screenshots.
 ---
 
 # bahonavi Brand Styling
@@ -13,11 +13,11 @@ bahonavi (*Back Home Navigation*) builds intelligent software, web applications,
 
 ---
 
-## Where the brand lives in GitLab Pulse
+## Where the brand lives in Insights for GitLab
 
 UI chrome colors and fonts are CSS variables in the React frontend; semantic data colors are resolved in `packages/core` from YAML rule overrides and served to SVG charts:
 
-| Brand token | GitLab Pulse location |
+| Brand token | Insights for GitLab location |
 |---|---|
 | `--bg`, `--bg-card`, `--bg-raise`, `--surface`, `--text`, `--heading`, `--muted`, `--accent`, `--brand`, `--grad` | `packages/ui/src/styles/tokens.css` under `:root` (dark default) and `[data-theme="light"]` |
 | `--chart-1` ... `--chart-8` | `packages/ui/src/styles/tokens.css` (`:root` / `[data-theme="light"]`) |
@@ -25,7 +25,7 @@ UI chrome colors and fonts are CSS variables in the React frontend; semantic dat
 | Fonts | Self-hosted in `packages/ui/public/static/` (`Manrope`, `Space Grotesk`, `Space Mono`) and declared in `packages/ui/src/styles/fonts.css` |
 | Logo, favicon | `packages/ui/public/static/logo.svg`, `packages/ui/public/static/favicon.png`, `docs/images/logo.svg` |
 
-The dashboard defaults to dark mode in `packages/ui/src/App.tsx`; both modes must stay usable via the TopBar theme switcher. GitLab Pulse also uses **Space Mono** as the monospace font (`--font-mono`) for tabular counts, dates, and issue IDs.
+The dashboard defaults to dark mode in `packages/ui/src/App.tsx`; both modes must stay usable via the TopBar theme switcher. Insights for GitLab also uses **Space Mono** as the monospace font (`--font-mono`) for tabular counts, dates, and issue IDs.
 
 ---
 

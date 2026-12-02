@@ -406,7 +406,7 @@ export function gitlabUploads(ctx: () => Ctx): void {
       const { anon, mock } = ctx();
       const reply = await anon.get(`/api/gitlab/projects/99/uploads/${secret}/${file}`);
       if (status === 415) {
-        expectDetail(reply, 415, "Only image uploads can be shown in GitLab Pulse.");
+        expectDetail(reply, 415, "Only image uploads can be shown in Insights for GitLab.");
         return;
       }
       expect(reply.status, reply.text.slice(0, 200)).toBe(200);
@@ -553,7 +553,7 @@ export function gitlabWrites(ctx: () => Ctx): void {
       expectDetail(
         await ctx().anon.post("/api/gitlab/projects/103/sync", undefined, { headers: user }),
         404,
-        "Project is not tracked by GitLab Pulse.",
+        "Project is not tracked by Insights for GitLab.",
       );
     });
 

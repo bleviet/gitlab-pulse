@@ -1,6 +1,6 @@
 # **Glossary**
 
-Definitions of key architectural patterns and terms used in GitLab Pulse.
+Definitions of key architectural patterns and terms used in Insights for GitLab.
 
 ## **Medallion Architecture**
 
@@ -8,11 +8,11 @@ Definitions of key architectural patterns and terms used in GitLab Pulse.
 
 The **Medallion Architecture** is a data design pattern used to logically organize data in a lakehouse, with the goal of incrementally and progressively improving the structure and quality of data as it flows through each layer of the architecture (from Bronze ⇒ Silver ⇒ Gold).
 
-### **Implementation in GitLab Pulse**
+### **Implementation in Insights for GitLab**
 
-GitLab Pulse uses the vocabulary of the pattern loosely. It has no data lake: each instance keeps one SQLite file, and the analytics layer is computed when the dashboard is built.
+Insights for GitLab uses the vocabulary of the pattern loosely. It has no data lake: each instance keeps one SQLite file, and the analytics layer is computed when the dashboard is built.
 
-| Medallion Layer | GitLab Pulse Layer | Where | Purpose |
+| Medallion Layer | Insights for GitLab Layer | Where | Purpose |
 | :--- | :--- | :--- | :--- |
 | **Silver (Cleansed)** | **Layer 1** | `data/pulse.db` (`issues`, `milestones`, `labels`, `projects`) | **Standardized Mirror:** Issues, milestones, and labels as synced from GitLab, one row per issue, with the sync cursor per project. The schema is fixed, but business logic is not yet applied. |
 | **Gold (Curated)** | **Layer 2** | Dashboard payload built by `PulseEngine` | **Analytics Ready:** Business rules, label mappings, and computed metrics (for example cycle time and staleness) are applied on read to the stored issues. The result is cached in memory and consumed by the dashboard (Layer 3). |

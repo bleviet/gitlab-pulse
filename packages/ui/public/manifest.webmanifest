@@ -1,6 +1,6 @@
 {
-  "name": "GitLab Pulse",
-  "short_name": "Pulse",
+  "name": "Insights for GitLab",
+  "short_name": "Insights",
   "description": "Local-first analytics for GitLab issue data.",
   "id": "./",
   "start_url": "./",

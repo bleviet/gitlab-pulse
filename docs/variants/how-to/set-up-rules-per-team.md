@@ -44,10 +44,10 @@ If there is only one rule set, the list is not shown.
 4. Click **Create**. The button stays grey until you have a team name and at
    least one project.
 
-Pulse saves the new rule set at once, without **Save & apply**, and the notice
+Insights saves the new rule set at once, without **Save & apply**, and the notice
 says `Created. The dashboard has been recalculated.` The file name is made from
 the team name: lowercase, with other characters turned into `-`. `Platform
-Team` becomes `platform-team`. If the name is taken, Pulse adds `-2`, `-3` and
+Team` becomes `platform-team`. If the name is taken, Insights adds `-2`, `-3` and
 so on.
 
 Now change the new rule set as in [Map labels to types, priorities and
@@ -75,7 +75,7 @@ and `platform` is the default now:
    keep. Use projects that `web` does not list. Save with **Save YAML**.
 2. Open `web` and set `project_ids: []`. Save.
 
-The order matters. Pulse allows only one rule set with an empty project list at
+The order matters. Insights allows only one rule set with an empty project list at
 any time, and a project may be listed in only one rule set. See [Edit the YAML
 directly](edit-the-yaml-directly.md).
 
@@ -91,10 +91,10 @@ without types and stages.`
 3. Confirm the question `Delete the rules of "<team>"? Its projects will use
    the default rules. This is applied immediately.`
 
-Before Pulse deletes the file, it keeps a copy in the `.history` folder next to
+Before Insights deletes the file, it keeps a copy in the `.history` folder next to
 the rules. The editor has no button to restore a deleted rule set. To bring it
 back, import that copy with **More**, then **Import YAML**. See [Share rules
-between instances](share-rules.md) for the import steps. Pulse refuses to
+between instances](share-rules.md) for the import steps. Insights refuses to
 delete the default rule set (`The rule set that applies to all other projects
 cannot be deleted.`) and the last rule set (`The last rule set cannot be
 deleted.`).

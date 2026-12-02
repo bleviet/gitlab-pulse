@@ -226,7 +226,7 @@ describe.sequential("desktop app (real Tauri window)", () => {
     );
     await waitFor(
       async () => (await fetch(`${remoteUrl}/api/health`, { signal: AbortSignal.timeout(2_000) })).ok,
-      { description: `the Pulse server at ${remoteUrl}`, timeoutMs: 60_000 },
+      { description: `the Insights server at ${remoteUrl}`, timeoutMs: 60_000 },
     ).catch((error: unknown) => {
       throw new Error(`${String(error)}\n${remote?.output() ?? ""}`);
     });
@@ -284,10 +284,10 @@ describe.sequential("desktop app (real Tauri window)", () => {
   it("loads the UI and asks for a profile because there are none", async () => {
     try {
       await waitForElement(".pulse-brand-title");
-      expect(await session.text(await waitForElement(".pulse-brand-title"))).toBe("GitLabPulse");
-      expect(await session.execute<string>("return document.title")).toContain("GitLab Pulse");
+      expect(await session.text(await waitForElement(".pulse-brand-title"))).toBe("Insights for GitLab");
+      expect(await session.execute<string>("return document.title")).toContain("Insights for GitLab");
       const title = await session.text(await waitForElement("#onboarding-title"));
-      expect(title).toBe("Connect GitLab Pulse");
+      expect(title).toBe("Connect Insights for GitLab");
       expect(await session.execute<string>("return window.location.protocol")).toBe("tauri:");
     } catch (error) {
       await saveScreenshot("01-start").catch(() => undefined);
@@ -487,7 +487,7 @@ describe.sequential("desktop app (real Tauri window)", () => {
       await clickElement("button.profile-badge");
       await clickButton("Add profile");
       await waitForText("Add profile", "the add-profile dialog");
-      await clickButton("Connect to a Pulse server");
+      await clickButton("Connect to an Insights server");
       await typeInto("#onboarding-server-url", remoteUrl);
       await typeInto("#onboarding-name", "e2e server");
       await clickButton("Save");

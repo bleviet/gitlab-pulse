@@ -337,7 +337,7 @@ pub fn run() {
             tray_set_status,
         ])
         .build(tauri::generate_context!())
-        .expect("error while building GitLab Pulse")
+        .expect("error while building Insights for GitLab")
         .run(|app, event| {
             // Clicking the Dock icon of a hidden (tray-only) window brings it back.
             #[cfg(target_os = "macos")]

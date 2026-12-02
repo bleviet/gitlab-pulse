@@ -1,6 +1,6 @@
 # @gitlab-pulse/server
 
-Node 22 + [Hono](https://hono.dev) HTTP server that exposes the GitLab Pulse
+Node 22 + [Hono](https://hono.dev) HTTP server that exposes the Insights for GitLab
 API from `@gitlab-pulse/core`'s `PulseEngine`. The paths, request bodies,
 response shapes, status codes, and error messages are pinned by the contract
 suite in `packages/contract`. It replaced an earlier FastAPI server, whose

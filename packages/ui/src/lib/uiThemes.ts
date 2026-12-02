@@ -32,7 +32,7 @@ export interface UiThemeDefinition {
 export const UI_THEMES: readonly UiThemeDefinition[] = [
   {
     id: "bahonavi",
-    name: "Bahonavi Pulse",
+    name: "Bahonavi Insights",
     darkLabel: "Dark",
     lightLabel: "Light",
     preview: {

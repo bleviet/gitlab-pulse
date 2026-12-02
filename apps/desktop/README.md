@@ -1,13 +1,13 @@
 # @gitlab-pulse/desktop
 
-The GitLab Pulse desktop app: a Tauri v2 shell around the shared dashboard UI
+The Insights for GitLab desktop app: a Tauri v2 shell around the shared dashboard UI
 (`packages/ui`) with `PulseEngine` (`packages/core`) running inside the
 WebView. See `docs/plan/unified-multi-variant.md` for where this fits.
 
 The app supports the same two kinds of profile as the VS Code extension. A
 **Local** profile syncs directly from GitLab with the user's own token into a
 SQLite database of its own. A **Remote** profile is a window onto a hosted
-GitLab Pulse server. Profiles share nothing (Instance Model in the plan).
+Insights for GitLab server. Profiles share nothing (Instance Model in the plan).
 
 ## How it works
 
@@ -271,7 +271,7 @@ and links inside the sanitized GitLab issue HTML all hit this.
 
 The window position and size are remembered (`tauri-plugin-window-state`). With
 the default `tray` cargo feature there is a tray icon with a status line
-(`Pulse · Updated 4m ago`, refreshed every minute and after each sync), Show,
+(`Insights · Updated 4m ago`, refreshed every minute and after each sync), Show,
 Sync Now, and Quit. Closing the window hides it, so the engine keeps syncing;
 Quit exits. A second launch focuses the running instance
 (`tauri-plugin-single-instance`), because two processes would share one

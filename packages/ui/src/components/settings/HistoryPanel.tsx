@@ -5,7 +5,7 @@ import type { RuleSetBody, RuleVersionEntry } from "../../lib/types";
 const formatter = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 function describe(entry: RuleVersionEntry): string {
-  if (entry.kind === "template" || !entry.saved_at) return "Version shipped with GitLab Pulse";
+  if (entry.kind === "template" || !entry.saved_at) return "Version shipped with Insights for GitLab";
   return `Version used until ${formatter.format(new Date(entry.saved_at))}`;
 }
 
@@ -50,7 +50,7 @@ export function HistoryPanel({ name, refreshKey, canEdit, dirty, onLoadVersion }
         const res = await fetchRuleVersion(name, entry.id);
         const text =
           entry.kind === "template" || !entry.saved_at
-            ? "Loaded the version shipped with GitLab Pulse."
+            ? "Loaded the version shipped with Insights for GitLab."
             : `Loaded the version used until ${formatter.format(new Date(entry.saved_at))}.`;
         onLoadVersion(res.rule, `${text} Check the effect, then choose Save & apply to make it current.`);
       } catch (err) {

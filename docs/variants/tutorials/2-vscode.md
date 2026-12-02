@@ -1,4 +1,4 @@
-# Tutorial: use Pulse in VS Code
+# Tutorial: use Insights in VS Code
 
 For: developers who use VS Code and have a GitLab account.
 
@@ -22,12 +22,12 @@ file.
 
 1. In GitLab, open your user settings and find **Access tokens**.
 2. Create a new token. Give it a name such as `pulse`.
-3. Tick the scope `read_api`. This lets Pulse read issues. It cannot change
+3. Tick the scope `read_api`. This lets Insights read issues. It cannot change
    anything.
 4. Create the token and copy it. It starts with `glpat-`. GitLab shows it only
    once.
 
-This is the read token. Pulse uses it to sync and to read issues.
+This is the read token. Insights uses it to sync and to read issues.
 
 If you also want to comment on issues or change them from the issue drawer, create
 a second token with the `api` scope and enter it as the optional write token when
@@ -69,9 +69,9 @@ Reload the window if VS Code asks you to.
 ## 4. Open the dashboard
 
 1. Open the Command Palette.
-2. Run **GitLab Pulse: Open Dashboard**.
+2. Run **Insights for GitLab: Open Dashboard**.
 
-A tab opens with a dialog called **Connect GitLab Pulse**. This is the
+A tab opens with a dialog called **Connect Insights for GitLab**. This is the
 onboarding dialog. It appears because you have no profile yet. You cannot close
 it before you save one.
 
@@ -80,38 +80,38 @@ it before you save one.
 The dialog starts on **Connect directly to GitLab**. That is a Local profile.
 
 1. **Profile name**: type a name, for example `Work`. If you leave it empty,
-   Pulse uses the GitLab host name.
+   Insights uses the GitLab host name.
 2. **GitLab URL**: keep `https://gitlab.com`, or type the address of your own
    GitLab.
 3. **Read token**: paste your `glpat-` token (scope `read_api`).
-4. Click **Validate**. Pulse checks the address and the token together. When it
+4. Click **Validate**. Insights checks the address and the token together. When it
    works, you see `Signed in as <your name> (@<username>)` and the token's scopes.
-   If the token has the `api` scope, Pulse warns that it can change GitLab. You can
+   If the token has the `api` scope, Insights warns that it can change GitLab. You can
    still save it.
 5. **Write token (optional)**: paste a token with the `api` scope and click
-   **Validate write token**. Pulse refuses a write token that does not have the
+   **Validate write token**. Insights refuses a write token that does not have the
    `api` scope. Leave it empty to use the read token for changes too.
 6. **Projects**: type part of a project name and click **Search** (or press
-   Enter). Pulse lists projects where you are a member. Tick one or two.
+   Enter). Insights lists projects where you are a member. Tick one or two.
 7. **Sync every (minutes)**: keep `5`, or change it. It must be a whole number
    of 1 or more.
 8. Click **Save**.
 
-Pulse stores the tokens in VS Code's secret storage, not in a file. See
+Insights stores the tokens in VS Code's secret storage, not in a file. See
 [Security in plain words](../explanation/security-in-plain-words.md).
 
 ## 6. Wait for the first sync
 
 The first sync starts as soon as you save. The status bar at the bottom left
-shows `Pulse · Syncing 1/2`, then `Pulse · just now`. A first sync of a big
-project can take a while, because Pulse downloads every issue once. Later syncs
+shows `Insights · Syncing 1/2`, then `Insights · just now`. A first sync of a big
+project can take a while, because Insights downloads every issue once. Later syncs
 only fetch what changed.
 
 When the sync ends, the dashboard shows your issues.
 
 ## 7. Look at the sidebar and the status bar
 
-- **Sidebar.** Click the GitLab Pulse icon in the Activity Bar (the bar at the
+- **Sidebar.** Click the Insights for GitLab icon in the Activity Bar (the bar at the
   far left). The **Issues** view lists open issues in groups:
   - **Assigned to Me**: issues assigned to the GitLab user of your token.
   - **Priority 1 / Urgent**: issues with the top priority of your rules.
@@ -120,9 +120,9 @@ When the sync ends, the dashboard shows your issues.
 
   An issue can be in more than one group. Each group shows its count. The two
   buttons at the top of the view start a sync and open the dashboard.
-- **Status bar.** The item at the bottom left reads `Pulse · 4m ago`, which is
+- **Status bar.** The item at the bottom left reads `Insights · 4m ago`, which is
   the age of your data. Click it to open the dashboard. It also shows
-  `Pulse · Syncing 2/3` during a sync, and `Pulse · Sync error` if the last sync
+  `Insights · Syncing 2/3` during a sync, and `Insights · Sync error` if the last sync
   failed.
 
 ## 8. Open an issue
@@ -144,5 +144,5 @@ The dashboard text follows your editor font size (`editor.fontSize`), and
 - Look at your team's server too: [Connect to a remote
   server](../how-to/connect-to-remote-server.md).
 - Understand the timing: [How sync works](../explanation/how-sync-works.md).
-- Customize your view, so it matches your labels: [Make Pulse fit your
+- Customize your view, so it matches your labels: [Make Insights fit your
   labels](4-make-pulse-fit-your-labels.md).

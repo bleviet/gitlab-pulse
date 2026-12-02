@@ -1,11 +1,11 @@
 # How to connect the server to GitLab
 
-For: admins who run the Pulse server in Docker.
+For: admins who run the Insights server in Docker.
 
 This solves: the server shows demo data or nothing, and you want it to show
 the issues of your real GitLab projects.
 
-You need a Pulse server image (see [Run Pulse in Docker with demo
+You need an Insights server image (see [Run Insights in Docker with demo
 data](../tutorials/1-server-docker.md)) and a GitLab account that can read the
 projects.
 
@@ -13,7 +13,7 @@ projects.
 
 1. **Create a token in GitLab.** Create a personal access token (PAT) with the
    scope `read_api`. The server uses it for every sync, so it sees what the
-   token's user sees. A dedicated user for Pulse is a good choice. The server
+   token's user sees. A dedicated user for Insights is a good choice. The server
    never writes to GitLab with this token.
 
 2. **Find the project IDs.** In each GitLab project, open **Settings** and then
@@ -80,4 +80,4 @@ projects.
   own token. Use it only on a private, single-user server. On a shared dashboard everyone would write as that user.
 - Each person can connect their own token under **Connect GitLab account** in
   the drawer (scope `api`). Then comments and edits are made as that
-  person. See [Edit an issue from Pulse](edit-an-issue-from-pulse.md).
+  person. See [Edit an issue from Insights](edit-an-issue-from-pulse.md).

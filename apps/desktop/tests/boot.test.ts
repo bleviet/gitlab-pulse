@@ -111,7 +111,7 @@ describe("first run", () => {
     expect(desktop.host.kind).toBe("desktop");
     expect(desktop.host.capabilities.createBranch).toBeUndefined();
     expect(desktop.host.capabilities.saveTextFile).toBeTypeOf("function");
-    await until(() => rust.trayTexts.includes("Pulse · Set up"));
+    await until(() => rust.trayTexts.includes("Insights · Set up"));
   });
 
   it("waits for the start to finish before it answers a call that arrives first", async () => {
@@ -136,7 +136,7 @@ describe("a Local profile", () => {
     expect(gitlab.requests.every((r) => r.headers.Authorization === "Bearer pat")).toBe(true);
     expect(events.map((e) => (e.type === "sync" ? e.state : e.type))).toContain("started");
     await until(() => events.some((e) => e.type === "sync" && e.state === "completed"));
-    await until(() => rust.trayTexts.at(-1) === "Pulse · Updated just now");
+    await until(() => rust.trayTexts.at(-1) === "Insights · Updated just now");
 
     const rules = await desktop.transport.fetchRules();
     expect(rules.source).toBe("template");

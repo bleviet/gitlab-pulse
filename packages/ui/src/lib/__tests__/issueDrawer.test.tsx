@@ -146,12 +146,12 @@ describe("IssueDrawer", () => {
     const props = renderDrawer({ issue: withLinks, issues: [withLinks, parent, child] });
 
     expect(await screen.findByText("Steps to reproduce")).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Pulse" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Insights" })).not.toBeInTheDocument();
     expect(screen.queryByText("Assignee")).not.toBeInTheDocument();
     expect(screen.queryByText("Team")).not.toBeInTheDocument();
     expect(screen.queryByText("Core")).not.toBeInTheDocument();
 
-    const strip = screen.getByRole("region", { name: "Pulse summary" });
+    const strip = screen.getByRole("region", { name: "Insights summary" });
     expect(strip).toHaveTextContent("In Review");
     expect(strip).toHaveTextContent("4d in stage");
     expect(strip).toHaveTextContent("12d old");
@@ -445,9 +445,9 @@ describe("IssueDrawer", () => {
     renderDrawer();
 
     expect(await screen.findByText("nope")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Pulse" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Insights" })).toBeInTheDocument();
     expect(screen.getByText("Assignee")).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Pulse summary" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Insights summary" })).not.toBeInTheDocument();
   });
 
   it("shows the unavailable note when the detail request fails", async () => {

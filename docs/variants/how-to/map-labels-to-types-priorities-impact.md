@@ -1,6 +1,6 @@
 # How to map labels to types, priorities and impact
 
-For: people who run Pulse and want issue types, priorities or impact levels to
+For: people who run Insights and want issue types, priorities or impact levels to
 follow their own GitLab labels.
 
 This solves: adding, changing and ordering the rows for types, priorities and
@@ -8,7 +8,7 @@ impact, and saying which labels belong to each row.
 
 Words used here. A **row** is one named entry, such as the type `Bug`. A **label
 matcher** is one entry in a row that says which labels belong to it. **First
-match wins** means Pulse checks the rows from top to bottom and an issue gets
+match wins** means Insights checks the rows from top to bottom and an issue gets
 the first row that matches. If you have not done this before, the
 [tutorial](../tutorials/4-make-pulse-fit-your-labels.md) walks through it once.
 
@@ -57,13 +57,13 @@ no issue at the moment.
 Matching is exact and case sensitive. The label `Bug` does not match the matcher
 `bug`.
 
-## Let Pulse suggest rows
+## Let Insights suggest rows
 
 Click **Suggest (n)** next to **Add type**, **Add priority** or **Add impact**.
-Pulse looks at the labels no rule uses and proposes rows for the ones it
+Insights looks at the labels no rule uses and proposes rows for the ones it
 recognises. Tick the ones you want and click **Add selected**.
 
-Pulse recognises scoped labels such as `type::incident` or `priority::2`, and
+Insights recognises scoped labels such as `type::incident` or `priority::2`, and
 plain words such as `bug`, `P1` or `blocker`. A **scoped label** is a GitLab
 label with `::` in its name. The full lists are in [Label
 suggestions](../reference/label-suggestions.md).
@@ -76,8 +76,8 @@ Suggestions and their counts use only the issues that this rule set governs: the
 issues of its own projects, or for the default rule set, the projects no other
 rule set lists. The same holds for the list of other labels below.
 
-The **Suggest** button shows only when the list is empty or when Pulse still has
-something to suggest. For a label Pulse does not recognise, use the label field
+The **Suggest** button shows only when the list is empty or when Insights still has
+something to suggest. For a label Insights does not recognise, use the label field
 of the row.
 
 At the bottom of an open suggestion panel, **Other labels on your issues not

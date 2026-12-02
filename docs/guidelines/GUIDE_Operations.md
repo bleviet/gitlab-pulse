@@ -1,4 +1,4 @@
-# **Operations Guide: GitLab Pulse**
+# **Operations Guide: Insights for GitLab**
 
 Version: 2.0  
 Scope: Routine maintenance, data updates, and configuration management.
@@ -40,13 +40,13 @@ The server keeps one SQLite file (`data/pulse.db`). A sync writes GitLab changes
 **A:** Unlock editing via **Edit** in the top bar, open **More -> New team rule set**, enter the team name, and tick the team's projects. The new rule set starts as a copy of the active rule set. Projects that are not ticked in any rule set use the default rule set. A project can belong to only one rule set; move it under **Projects**.
 
 ### **Q: I saved a mistake. How do I go back?**
-**A:** While unlocked, open **More -> Earlier versions**, pick the version that was in use before the mistake, and click **Load into editor**. Nothing changes yet: the version appears as unsaved changes, row counts show what it would change, and **Save & apply** makes it current. The list also offers the version shipped with GitLab Pulse. Team name and project assignment are not taken from the old version; everything else, including colours, is.
+**A:** While unlocked, open **More -> Earlier versions**, pick the version that was in use before the mistake, and click **Load into editor**. Nothing changes yet: the version appears as unsaved changes, row counts show what it would change, and **Save & apply** makes it current. The list also offers the version shipped with Insights for GitLab. Team name and project assignment are not taken from the old version; everything else, including colours, is.
 
 ### **Q: A project is missing from the dashboard, or a rule file does nothing. Why?**
 **A:** If the rule engine cannot apply a project's rules, it leaves that project out and reports it in `processing_errors`. The dashboard shows a banner below the top bar with the team and the reason, and the freshness popover shows `Not shown: <reason>` on the project row. A common cause is `required_labels` or `required_fields` in a rule set that has no `classification.type`. A rule file that cannot be read, or that has no effect (a project claimed by an earlier file, or a second file for all other projects), is listed in the edit bar with the reason. **Edit YAML** next to an unreadable file opens it for repair.
 
 ### **Q: How do I change the visual theme or rule colours?**
-**A:** For your own visual theme (no admin required), click the **Appearance** palette button in the top bar to switch between **Dark / Light** and personal themes (*Bahonavi Pulse*, *Catppuccin*, *Dracula*, *GitHub*, *Nord*, *Tokyo Night*, *Gruvbox*) — saved locally in your browser only. For shared default rule colours (visible under the default *Bahonavi Pulse* theme), unlock editing and click the inline colour dot on any Type, Priority, or Impact row, or open **More -> Rule colours**.
+**A:** For your own visual theme (no admin required), click the **Appearance** palette button in the top bar to switch between **Dark / Light** and personal themes (*Bahonavi Insights*, *Catppuccin*, *Dracula*, *GitHub*, *Nord*, *Tokyo Night*, *Gruvbox*) — saved locally in your browser only. For shared default rule colours (visible under the default *Bahonavi Insights* theme), unlock editing and click the inline colour dot on any Type, Priority, or Impact row, or open **More -> Rule colours**.
 
 ### **Q: We already use labels like `type::bug` and `workflow::review`. Do I have to enter them one by one?**
 **A:** No. In the **Open Mix** (Priority / Types), **Impact**, and **Workflow Stages** popovers, click **Suggest**. It lists scoped labels found on your issues (including both `impact::` and `severity::` for Impact), proposes a row for each, and adds the ones you leave ticked to your unsaved changes.

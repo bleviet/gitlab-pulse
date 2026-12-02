@@ -52,7 +52,7 @@ export function registerActivationTests(ctx: Context): void {
   });
 
   it("shows the status bar item", () => {
-    assert.match(ctx.api.statusText(), /Pulse · /);
+    assert.match(ctx.api.statusText(), /Insights · /);
   });
 
   it("has node:sqlite in this extension host", async () => {

@@ -14,10 +14,10 @@ you in GitLab. It has a scope, which limits what it can do:
 - `read_api` lets a program read. It cannot change anything.
 - `api` lets a program read and write, for example post a comment.
 
-Pulse uses the two for different jobs:
+Insights uses the two for different jobs:
 
 - **Syncing** needs only `read_api`. The server's `GITLAB_TOKEN`, and the read
-  token of a Local profile, are only used to read when they sync. Pulse's sync
+  token of a Local profile, are only used to read when they sync. Insights' sync
   code never writes to GitLab.
 - **Comments and changes to labels, assignees, milestone and description** from
   the issue drawer need `api`.
@@ -30,9 +30,9 @@ Pulse uses the two for different jobs:
     them when it only has `read_api`.
   - The recommended setup for a Local profile is a `read_api` read token and a
     separate `api` write token. Then syncing and reading never run with a token
-    that can change GitLab. Pulse reads each token's scopes when you enter it,
+    that can change GitLab. Insights reads each token's scopes when you enter it,
     warns when the read token has `api`, and refuses a write token without `api`.
-    Some GitLab versions and token types do not report their scopes. Pulse then
+    Some GitLab versions and token types do not report their scopes. Insights then
     says so and accepts the token.
 
 ## Where tokens are kept
@@ -56,13 +56,13 @@ written as that one user. Use it only on a private, single-user server.
 
 - A Local profile talks to the GitLab address you gave it, with your token. It
   does not talk to anyone else.
-- A Remote profile talks to the Pulse server you gave it. The server talks to
+- A Remote profile talks to the Insights server you gave it. The server talks to
   GitLab.
-- The browser talks to the Pulse server. A token typed into the drawer travels
+- The browser talks to the Insights server. A token typed into the drawer travels
   in a request header, so use HTTPS or a trusted network. Without HTTPS, anyone
   on the network path could read it.
 - The code we checked does not call other services. The fonts are included in
-  the app. We have not audited the third-party packages that Pulse uses.
+  the app. We have not audited the third-party packages that Insights uses.
 
 ## The admin password
 

@@ -3,7 +3,7 @@
 For: admins and team leads who want the same rules in more than one place, for
 example on a server and in a Local profile.
 
-This solves: copying a rule set from one Pulse instance to another with export
+This solves: copying a rule set from one Insights instance to another with export
 and import. Import makes a copy. It does not keep the two in sync.
 
 An instance is one server, or one Local profile. You can also export from a
@@ -32,9 +32,9 @@ Remote profile, because it shows the server's rules.
 2. Click **More**, then **Import YAML**. The **Import rules (YAML)** dialog
    opens.
 3. Under **YAML file**, choose the file.
-4. Check **Rule set name**. Pulse fills it from the file name. Use lowercase
+4. Check **Rule set name**. Insights fills it from the file name. Use lowercase
    letters, digits, `-` and `_`. The name must start with a letter or digit.
-5. Read the preview. Pulse checks the file like a saved rule set and shows how
+5. Read the preview. Insights checks the file like a saved rule set and shows how
    many issues it affects and which counts change, for example
    `Open: 12 -> 9 (-3)`. If the file has problems, they are listed and the
    button stays off.
@@ -43,7 +43,7 @@ Remote profile, because it shows the server's rules.
 After the import, the dashboard is recalculated with the new rules. If you
 replaced a rule set, the old version stays available under **More**, then
 **Earlier versions**. The list shows the versions you saved and the version that
-ships with Pulse. A saved copy that is the same as the shipped version is not
+ships with Insights. A saved copy that is the same as the shipped version is not
 listed twice.
 
 ## Things to know

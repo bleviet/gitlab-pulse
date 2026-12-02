@@ -70,7 +70,7 @@ async function main(): Promise<void> {
 
   const server = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, (info) => {
     const host = info.family === "IPv6" ? `[${info.address}]` : info.address;
-    console.log(`GitLab Pulse ${version} listening on http://${host}:${info.port}`);
+    console.log(`Insights for GitLab ${version} listening on http://${host}:${info.port}`);
   });
 
   let stopping = false;

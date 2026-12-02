@@ -70,7 +70,7 @@ export function registerLocalTests(ctx: Context): void {
     ]);
   });
 
-  it("runs GitLab Pulse: Sync Now and picks up a GitLab change", async () => {
+  it("runs Insights for GitLab: Sync Now and picks up a GitLab change", async () => {
     const mock = ctx.mock as MockGitLab;
     mock.updateIssue(99, 3, { title: "Dark mode, renamed in GitLab" });
     mock.clearRequests();
@@ -81,7 +81,7 @@ export function registerLocalTests(ctx: Context): void {
   });
 
   it("shows the sync age in the status bar", async () => {
-    await waitFor("the idle status", () => /Pulse · (just now|\d+[smh] ago)/.test(ctx.api.statusText()));
+    await waitFor("the idle status", () => /Insights · (just now|\d+[smh] ago)/.test(ctx.api.statusText()));
   });
 
   it("fills the Activity Bar tree with the three groups", async () => {

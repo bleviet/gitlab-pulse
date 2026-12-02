@@ -4,7 +4,7 @@ For: people who use the VS Code extension or the desktop app.
 
 This solves: adding, switching, editing and deleting profiles. A profile is one
 saved connection. It is either Local (your own token, data on your computer) or
-Remote (a Pulse server run by someone else). The web server variant has no
+Remote (an Insights server run by someone else). The web server variant has no
 profiles.
 
 ## Open the profile list
@@ -16,7 +16,7 @@ lists every profile and has an **Add profile** button.
 ## Add a profile
 
 1. Open the profile list and click **Add profile**.
-2. Choose **Connect directly to GitLab** (Local) or **Connect to a Pulse server**
+2. Choose **Connect directly to GitLab** (Local) or **Connect to an Insights server**
    (Remote).
 3. Fill in the fields and click **Save**. The new profile becomes the active
    one.
@@ -30,7 +30,7 @@ see [Connect to a remote server](connect-to-remote-server.md).
 ## Switch profiles
 
 Click the name of another profile in the list. The dashboard reloads with that
-profile's data. In VS Code you can also run **GitLab Pulse: Switch Profile** in
+profile's data. In VS Code you can also run **Insights for GitLab: Switch Profile** in
 the Command Palette, which shows a list with the kind (`Local` or `Remote`)
 and marks the active one.
 
@@ -57,7 +57,7 @@ A Local profile has two token fields:
 The recommended setup is a `read_api` read token and a separate `api` write
 token. Then syncing and reading never use a token that can change GitLab.
 
-When you validate a token, Pulse shows its scopes:
+When you validate a token, Insights shows its scopes:
 
 - A read token with the `api` scope gets the warning `This token can change
   GitLab. For a read-only setup, use a read_api token here and enter this one as
@@ -65,7 +65,7 @@ When you validate a token, Pulse shows its scopes:
 - A write token without the `api` scope is refused: `The write token needs the
   api scope.`
 - If GitLab does not report the scopes (older versions, tokens that are not
-  personal access tokens), Pulse shows `GitLab did not report this token's
+  personal access tokens), Insights shows `GitLab did not report this token's
   scopes.` and accepts the token.
 
 In the edit dialog, a saved write token is shown as saved, with **Replace** and
@@ -73,7 +73,7 @@ In the edit dialog, a saved write token is shown as saved, with **Replace** and
 can only read; editing needs a token with the api scope.` when the token it uses
 for changes has no `api` scope.
 
-**Warning:** if you change the GitLab URL of a Local profile, Pulse deletes
+**Warning:** if you change the GitLab URL of a Local profile, Insights deletes
 that profile's stored issues and rules, because they belong to the old GitLab.
 The dialog tells you this and asks you to confirm. The next sync downloads
 everything again. To keep both, add a second profile instead.

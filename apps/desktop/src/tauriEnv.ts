@@ -61,7 +61,7 @@ export function bootDesktop(): Desktop {
     checkForUpdates({
       info,
       check,
-      ask: (message) => ask(message, { title: "GitLab Pulse", kind: "info" }),
+      ask: (message) => ask(message, { title: "Insights for GitLab", kind: "info" }),
       relaunch,
       log: env.log,
     }),

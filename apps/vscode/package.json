@@ -1,7 +1,7 @@
 {
   "name": "@gitlab-pulse/vscode",
   "displayName": "Insights for GitLab",
-  "description": "GitLab issue analytics in VS Code: local SQLite sync or a GitLab Pulse server, with a status bar freshness indicator and an issue tree.",
+  "description": "GitLab issue analytics in VS Code: local SQLite sync or an Insights for GitLab server, with a status bar freshness indicator and an issue tree.",
   "version": "2026.4.0",
   "publisher": "bahonavi",
   "license": "MIT",
@@ -33,42 +33,42 @@
       {
         "command": "gitlabPulse.openDashboard",
         "title": "Open Dashboard",
-        "category": "GitLab Pulse",
+        "category": "Insights for GitLab",
         "icon": "$(graph)"
       },
       {
         "command": "gitlabPulse.syncNow",
         "title": "Sync Now",
-        "category": "GitLab Pulse",
+        "category": "Insights for GitLab",
         "icon": "$(sync)"
       },
       {
         "command": "gitlabPulse.fullReconcile",
         "title": "Full Check",
-        "category": "GitLab Pulse"
+        "category": "Insights for GitLab"
       },
       {
         "command": "gitlabPulse.switchProfile",
         "title": "Switch Profile",
-        "category": "GitLab Pulse"
+        "category": "Insights for GitLab"
       },
       {
         "command": "gitlabPulse.configureConnection",
         "title": "Configure Connection",
-        "category": "GitLab Pulse"
+        "category": "Insights for GitLab"
       }
     ],
     "mcpServerDefinitionProviders": [
       {
         "id": "gitlabPulse.mcp",
-        "label": "GitLab Pulse"
+        "label": "Insights for GitLab"
       }
     ],
     "viewsContainers": {
       "activitybar": [
         {
           "id": "gitlabPulse",
-          "title": "GitLab Pulse",
+          "title": "Insights for GitLab",
           "icon": "media/pulse.svg"
         }
       ]
@@ -84,7 +84,7 @@
     "viewsWelcome": [
       {
         "view": "gitlabPulse.issuesView",
-        "contents": "No GitLab Pulse connection yet.\n[Configure Connection](command:gitlabPulse.configureConnection)"
+        "contents": "No Insights for GitLab connection yet.\n[Configure Connection](command:gitlabPulse.configureConnection)"
       }
     ],
     "menus": {

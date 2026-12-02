@@ -10,7 +10,7 @@ rules between instances](../how-to/share-rules.md).
 
 An instance is one set of issues plus one set of rules. These are instances:
 
-- The Pulse server. It has its own database and its own rules.
+- The Insights server. It has its own database and its own rules.
 - Each Local profile in VS Code or the desktop app. Each has its own database
   and its own rules.
 
@@ -21,7 +21,7 @@ Instances share nothing. Not the issues, not the rules, not the token.
 ## Why nothing is shared
 
 Sharing sounds helpful. Two people on one team could use the same rules. But to
-keep rules in step across instances, Pulse would need a way to merge two edited
+keep rules in step across instances, Insights would need a way to merge two edited
 versions of one rule file, to track which version each side started from, and to
 handle clashes when both sides change the same line. That is a lot of machinery,
 and a wrong merge would change numbers without anyone noticing.
@@ -42,12 +42,12 @@ Other things follow from this:
 - **A new Local profile starts from the shipped template** (`default.yaml`), not
   from another profile.
 - **Changing the GitLab address of a Local profile removes its issues and
-  rules.** They belong to the old GitLab, so Pulse does not keep them.
+  rules.** They belong to the old GitLab, so Insights does not keep them.
 - **Everyone on one server sees the server's rules and data.** What differs per
   person is only display state in the browser: filters in the address, the
   theme, and the `#` or `%` choice.
 - **Each Local profile asks GitLab on its own.** With many users, GitLab gets
-  many small requests. Pulse keeps each one cheap, and each profile has its own
+  many small requests. Insights keeps each one cheap, and each profile has its own
   sync interval.
 
 ## Rules move by copy

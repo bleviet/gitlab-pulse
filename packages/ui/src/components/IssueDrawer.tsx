@@ -366,7 +366,7 @@ function PulseSection({
 
   if (compact) {
     return (
-      <section className="issue-drawer-strip" aria-label="Pulse summary">
+      <section className="issue-drawer-strip" aria-label="Insights summary">
         <p className="issue-drawer-strip-line">
           <strong>{issue.stage}</strong>
           <span>{issue.days_in_stage}d in stage</span>
@@ -397,8 +397,8 @@ function PulseSection({
   }
 
   return (
-    <section className="issue-drawer-section" aria-label="Pulse">
-      <h3 className="issue-drawer-label">Pulse</h3>
+    <section className="issue-drawer-section" aria-label="Insights">
+      <h3 className="issue-drawer-label">Insights</h3>
       <dl className="issue-drawer-facts">
         <dt>Stage</dt>
         <dd>
@@ -2475,7 +2475,7 @@ function IssueGitLab({
         <div className="issue-drawer-unavailable" role="alert">
           <span>{state.message}</span>
           <span className="issue-drawer-dim">
-            Live GitLab details are unavailable for this issue. The Pulse data is still
+            Live GitLab details are unavailable for this issue. The Insights data is still
             current.
           </span>
         </div>

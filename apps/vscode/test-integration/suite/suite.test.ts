@@ -9,7 +9,7 @@ import { registerRemoteTests } from "./remote";
 import { registerScreenshotTests } from "./screenshots";
 import { registerWebviewTests } from "./webview";
 
-describe("GitLab Pulse in a real VS Code", function () {
+describe("Insights for GitLab in a real VS Code", function () {
   const ctx = {} as Context;
 
   before(async () => {

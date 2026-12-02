@@ -15,12 +15,12 @@ format with `key: value` lines and indentation. Every key is listed in the
 | Way | Keeps your comments | Checks your text before it saves | Needs |
 |---|---|---|---|
 | **Edit YAML** in the app | Yes | Yes | Unlock editing |
-| **Save & apply** in the form editors | No. Pulse writes the file again. | Yes | Unlock editing |
+| **Save & apply** in the form editors | No. Insights writes the file again. | Yes | Unlock editing |
 | Edit the file on disk | Yes | No. Problems show up later. | Access to the folder |
 
 The form editors write the whole file new each time. The file then starts with
-the line `# Managed by the GitLab Pulse settings UI. Comments in this file are not
-preserved.`, and Pulse drops every key that it does not use, including old keys and keys it
+the line `# Managed by the Insights for GitLab settings UI. Comments in this file are not
+preserved.`, and Insights drops every key that it does not use, including old keys and keys it
 does not know. If you keep comments
 in a rule file, change it in the YAML editor and not in the forms.
 
@@ -43,13 +43,13 @@ recalculated.`
 Other buttons: **Copy** puts the text on the clipboard. **Reset** brings back
 the text of the last save.
 
-If you have unsaved changes in the form editors, Pulse asks before it saves:
+If you have unsaved changes in the form editors, Insights asks before it saves:
 `You have unsaved changes in the UI editor. Saving YAML will replace them.
 Continue?`
 
 ### When saving fails
 
-Pulse checks the text like it checks the forms. It shows the message and a list
+Insights checks the text like it checks the forms. It shows the message and a list
 of problems with the place of each in the file:
 
 ```text
@@ -88,33 +88,33 @@ Rules for files on disk:
   lowercase letters, digits, `-` and `_`, and start with a letter or a digit,
   such as `platform-team.yaml`. The file name without `.yaml` is the name of the
   rule set.
-- Pulse reads only the files directly in the folder. The folder `.history` is
+- Insights reads only the files directly in the folder. The folder `.history` is
   ignored.
-- Until the folder has a `*.yaml` file, Pulse uses the shipped template
+- Until the folder has a `*.yaml` file, Insights uses the shipped template
   (`packages/core/templates/rules/default.yaml`). As soon as it has one, the template is not
   used at all. To start from the template, copy it into the folder as
-  `default.yaml`. The first time you save in the app, Pulse does this copy for
+  `default.yaml`. The first time you save in the app, Insights does this copy for
   you.
 - On a server in Docker, the files must be readable by the user in the
   container (user ID 1000), and writable if you want to save from the app.
-- Pulse reads the files again each time it builds the dashboard and notices a
+- Insights reads the files again each time it builds the dashboard and notices a
   change in the text. You need no restart. Click the refresh button in the top
   bar to see the change.
 
-What Pulse does with a file that has a problem:
+What Insights does with a file that has a problem:
 
 | Problem | What happens |
 |---|---|
 | The YAML cannot be read, or a key has the wrong kind of value | The file is ignored. In edit mode, the edit bar says `<file> could not be read and is ignored: <reason>` and has the button **Edit YAML**, which opens the file so you can fix it. |
 | Two files list the same project in `project_ids`, or one file lists a project twice | The whole file that comes later in the alphabet (or has the repeated project) is ignored. In edit mode, the edit bar names the project and both files. |
 | Two files have an empty `project_ids` | Only the first by file name is the default rule set. The other has no effect, and in edit mode the edit bar says so. |
-| A regex that Pulse cannot translate | The file loads. Only that pattern never matches. |
+| A regex that Insights cannot translate | The file loads. Only that pattern never matches. |
 | A stage `type` that is not `active`, `waiting` or `completed`, or an empty matcher | The file loads. The app refuses to save such a file until you fix it. |
 | `required_labels` or `required_fields` without a `type` category | The file loads, but its projects cannot be processed. They are missing from the dashboard, and a banner says why. |
 
 The reasons are listed in [Rules YAML
 reference](../reference/rules-yaml.md#messages). To fix a file that cannot be read
-without leaving Pulse, click **Edit YAML** in the edit bar next to its line, change
+without leaving Insights, click **Edit YAML** in the edit bar next to its line, change
 the text and click **Save YAML**.
 
 If every file in the folder is ignored, the shipped template does not come back.
@@ -125,9 +125,9 @@ a file by hand, or use **Export YAML** first.
 
 ## Earlier versions
 
-Every time you save in the app, Pulse first copies the old file into the folder
+Every time you save in the app, Insights first copies the old file into the folder
 `.history`, next to the rules. The copy is named
-`<rule set>-<date and time>.yaml`. Pulse keeps the 20 newest copies per rule
+`<rule set>-<date and time>.yaml`. Insights keeps the 20 newest copies per rule
 set. Saving in a form, saving YAML, importing over an existing rule set and
 deleting a rule set all make a copy.
 
@@ -136,9 +136,9 @@ To go back:
 1. Click **More**, then **Earlier versions**. The window is titled **Earlier
    Versions**.
 2. Find the entry. It reads `Version used until <date and time>`. An entry that
-   reads `Version shipped with GitLab Pulse` is the template. A saved
+   reads `Version shipped with Insights for GitLab` is the template. A saved
    copy that is the same as the template is not listed, because the template
-   entry already stands for it. This happens after your first save: Pulse copies
+   entry already stands for it. This happens after your first save: Insights copies
    the template into your rules folder and keeps that copy as the first version.
 3. Click **Load into editor**.
 4. Look at the effect. The version is loaded as an unsaved change. The team name

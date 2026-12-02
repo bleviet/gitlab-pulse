@@ -439,7 +439,7 @@ describe("local handlers: live GitLab", () => {
     expect(sync).toHaveBeenCalledWith({ projectIds: [1] });
     await expect(handlers.syncProject(99)).rejects.toMatchObject({
       status: 404,
-      message: "Project is not tracked by GitLab Pulse.",
+      message: "Project is not tracked by Insights for GitLab.",
     });
   });
 });

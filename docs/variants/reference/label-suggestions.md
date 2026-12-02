@@ -3,7 +3,7 @@
 For: people who want to know which of their labels the **Suggest** button
 recognises, and what row it proposes.
 
-This page lists the scopes and words that Pulse knows for types, impact,
+This page lists the scopes and words that Insights knows for types, impact,
 priorities and stages. For the steps, see [Map labels to types, priorities and
 impact](../how-to/map-labels-to-types-priorities-impact.md) and [Define workflow
 stages](../how-to/define-workflow-stages.md).
@@ -13,7 +13,7 @@ A **scoped label** is a GitLab label with `::` in its name, such as
 
 ## How a label is read
 
-Pulse looks at each label on your issues that no rule uses yet. It does not
+Insights looks at each label on your issues that no rule uses yet. It does not
 suggest a label when a row already covers it with an exact or `contains:`
 matcher.
 
@@ -26,7 +26,7 @@ your unsaved choice.
 
 1. **A scoped label** (`scope::value`). If the scope belongs to the list, the
    value becomes the row name. Other scoped labels are not suggested.
-2. **A plain label** (no `::`). Pulse changes the label to lower case, treats
+2. **A plain label** (no `::`). Insights changes the label to lower case, treats
    `-`, `_`, `:` and spaces as the same thing, and looks the result up in the
    word lists below.
 
@@ -37,7 +37,7 @@ Story`. For priorities, a number becomes `P` and the number: `priority::2` gives
 
 If a row with the same name exists (upper and lower case do not matter), the
 label is added to that row, and the suggestion line ends with `added to the
-existing row`. Otherwise Pulse makes a new row at the end of the list. The label
+existing row`. Otherwise Insights makes a new row at the end of the list. The label
 is stored as an exact matcher.
 
 ## Scopes per list
@@ -105,7 +105,7 @@ In the suggestion lines, the kind is written as the buttons of the stage editor
 read: `active stage`, `waiting stage` and `done stage`. The value in the YAML file
 for the last one is `completed`.
 
-For a scoped stage label, Pulse takes the kind from the value. The words `done`,
+For a scoped stage label, Insights takes the kind from the value. The words `done`,
 `closed`, `released`, `complete` and `completed` give a done stage. The words
 `review`, `test`, `testing`, `qa`, `verify`, `validation`, `blocked`, `waiting`
 and `ready` give a waiting stage. Every other value gives an active stage.

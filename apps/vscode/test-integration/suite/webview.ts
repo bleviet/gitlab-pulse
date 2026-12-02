@@ -11,7 +11,7 @@ export function registerWebviewTests(ctx: Context): void {
     const before = ctx.api.rpcLog.length;
     await vscode.commands.executeCommand("gitlabPulse.openDashboard");
     const tab = await waitFor("the dashboard tab", dashboardTab);
-    assert.equal(tab.label, "GitLab Pulse");
+    assert.equal(tab.label, "Insights for GitLab");
 
     // The page only reaches the host when its CSP admits the script and the bundle loads and runs.
     const fetched = await waitFor("the webview's fetchDashboard call", () =>

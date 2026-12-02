@@ -6,7 +6,7 @@ This solves: knowing when each variant syncs by itself, how to start a sync
 yourself, and how to run a full check.
 
 A **sync** fetches the issues that changed since the last sync. A **full check**
-is slower. Pulse compares every issue with GitLab, fetches issues that are
+is slower. Insights compares every issue with GitLab, fetches issues that are
 missing or changed, and removes issues that were deleted in GitLab.
 [How sync works](../explanation/how-sync-works.md) explains both.
 
@@ -31,7 +31,7 @@ sync. The others read the same database.
 
 ## Start a sync now
 
-**VS Code.** Open the Command Palette and run **GitLab Pulse: Sync Now**. You can
+**VS Code.** Open the Command Palette and run **Insights for GitLab: Sync Now**. You can
 also click the sync button at the top of the **Issues** view. A notification
 tells you the result, for example `Updated 12 issues in 2 projects`.
 
@@ -52,7 +52,7 @@ dialog.
 
 ## Run a full check
 
-**VS Code.** Run **GitLab Pulse: Full Check** in the Command Palette. It
+**VS Code.** Run **Insights for GitLab: Full Check** in the Command Palette. It
 checks every issue of your projects against GitLab, so it takes longer than
 a normal sync.
 
@@ -66,7 +66,7 @@ fixed. See [Configuration](../reference/configuration.md#sync-timings).
 ## Check the result
 
 Look at the freshness pill in the top bar (in VS Code also the status bar item
-`Pulse · 4m ago`). Click the pill to see each project and any error. See
+`Insights · 4m ago`). Click the pill to see each project and any error. See
 [Freshness indicator](../reference/freshness-indicator.md).
 
 If a sync fails for one project, the others still finish. The failed project

@@ -103,7 +103,7 @@ describe("McpProvider", () => {
     const source = new FakeSource();
     source.current = remoteSession();
     const def = await definition(makeProvider(source));
-    expect(def.label).toBe("GitLab Pulse");
+    expect(def.label).toBe("Insights for GitLab");
     expect(def.uri.toString()).toBe("https://pulse.example.com/mcp");
     expect(def.headers).toEqual({});
   });

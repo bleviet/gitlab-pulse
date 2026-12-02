@@ -200,13 +200,13 @@ class RemoteServer {
       throw new HostError(
         502,
         `${this.baseUrl} does not report an API version at /api/health. ` +
-          "Update the server to a GitLab Pulse release that does, or check the URL.",
+          "Update the server to an Insights for GitLab release that does, or check the URL.",
       );
     }
     if (String(apiVersion) !== SUPPORTED_API_VERSION) {
       throw new HostError(
         502,
-        `The GitLab Pulse server at ${this.baseUrl} uses API version ${String(apiVersion)}, ` +
+        `The Insights for GitLab server at ${this.baseUrl} uses API version ${String(apiVersion)}, ` +
           `but this client supports version ${SUPPORTED_API_VERSION}. Update the client or the server.`,
       );
     }
@@ -217,7 +217,7 @@ class RemoteServer {
       return await this.fetcher(url, init);
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
-      throw new HostError(502, `Cannot reach the GitLab Pulse server at ${this.baseUrl}: ${reason}`);
+      throw new HostError(502, `Cannot reach the Insights for GitLab server at ${this.baseUrl}: ${reason}`);
     }
   }
 

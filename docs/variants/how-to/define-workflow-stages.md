@@ -1,6 +1,6 @@
 # How to define workflow stages
 
-For: people who run Pulse and want the board and the Workflow State chart to
+For: people who run Insights and want the board and the Workflow State chart to
 follow their own GitLab labels.
 
 This solves: adding stages, giving each one a kind, and putting them in order.
@@ -8,7 +8,7 @@ This solves: adding stages, giving each one a kind, and putting them in order.
 A **stage** is one step of your workflow, such as `In Progress`. Stages are the
 columns of the board. A stage has a name, a kind, and label matchers. A **label
 matcher** says which labels put an issue in the stage. **First match wins**
-means Pulse checks the stages from top to bottom, and an issue lands in the
+means Insights checks the stages from top to bottom, and an issue lands in the
 first stage that matches it.
 
 Unlock editing first. Click **Edit** in the top bar. A server and a Remote
@@ -36,8 +36,8 @@ Use any of these. All open the window **Workflow Stages**:
    field works.
 5. Optional: click **+ Description** and write a short note about the stage.
 
-You can also click **Suggest (n)** to let Pulse propose stages from your labels.
-Pulse recognises scoped labels with the scope `workflow`, `status`, `stage` or
+You can also click **Suggest (n)** to let Insights propose stages from your labels.
+Insights recognises scoped labels with the scope `workflow`, `status`, `stage` or
 `state`, and a list of plain words. A **scoped label** is a GitLab label with
 `::` in its name, such as `status::in-progress`. The full lists are in [Label
 suggestions](../reference/label-suggestions.md). Labels it does not recognise,
@@ -50,7 +50,7 @@ The suggestions and the counts use only the issues that this rule set governs, s
 the list does not show labels of projects that another rule set handles.
 
 Labels that only mean "not started" need no stage: `To Do`, `todo`, `to-do`,
-`Backlog` and `open`. Pulse does not suggest them and does not list them as other
+`Backlog` and `open`. Insights does not suggest them and does not list them as other
 labels. If your issues carry them, the panel says `Backlog is automatic: To Do
 needs no stage.` with the names of your labels, so you know why they are missing. An open issue without a stage is in
 `Backlog` already.
@@ -74,7 +74,7 @@ board and in the Workflow State chart. It is also the order of the check: an
 issue that has the labels of two stages lands in the one that is higher in the
 list.
 
-## What Pulse adds by itself
+## What Insights adds by itself
 
 - **Backlog.** An open issue that matches no stage lands in `Backlog`. You do
   not define it. It comes first, when it has issues.
@@ -110,6 +110,6 @@ the stage first. Typical messages:
 
 ## Related pages
 
-- [Tutorial: make Pulse fit your labels](../tutorials/4-make-pulse-fit-your-labels.md)
+- [Tutorial: make Insights fit your labels](../tutorials/4-make-pulse-fit-your-labels.md)
 - [Rules YAML reference](../reference/rules-yaml.md#workflow)
 - [How rules shape the view](../explanation/how-rules-shape-the-view.md#stages-closed-issues-and-stale-issues)

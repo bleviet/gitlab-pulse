@@ -1,9 +1,9 @@
 # Which variant should I use?
 
-For: people who want to start using GitLab Pulse, and admins who run it.
+For: people who want to start using Insights for GitLab, and admins who run it.
 You will have: a choice of variant, and a map of every page in this folder.
 
-GitLab Pulse shows the issues of your GitLab projects as charts, a board and a
+Insights for GitLab shows the issues of your GitLab projects as charts, a board and a
 table. It comes in three forms. All three show the same dashboard.
 
 ## The three variants
@@ -31,7 +31,7 @@ saved connection.
 
 - A **Local profile** reads issues straight from GitLab with your own personal
   access token (PAT) and stores them on your computer. No server is needed.
-- A **Remote profile** shows a Pulse server that someone else runs. It stores
+- A **Remote profile** shows an Insights server that someone else runs. It stores
   nothing on your computer.
 
 The web server variant has no profiles. The server is the one data source.
@@ -41,9 +41,9 @@ The web server variant has no profiles. The server is the one data source.
 | If you... | Use |
 |---|---|
 | are an admin and want one dashboard for a team | Web server (Docker) |
-| want to try Pulse in five minutes without GitLab | Web server, with demo data |
+| want to try Insights in five minutes without GitLab | Web server, with demo data |
 | work in VS Code all day and want issues next to your code | VS Code extension |
-| want Pulse as its own app, with a tray icon meant to keep data fresh | Desktop app |
+| want Insights as its own app, with a tray icon meant to keep data fresh | Desktop app |
 | want your own view of GitLab and have no server | A Local profile (VS Code or desktop) |
 | want to see what your team sees | A Remote profile (VS Code or desktop) |
 
@@ -57,8 +57,8 @@ even rules. See [Instances and data](explanation/instances-and-data.md).
 ## Customize your view
 
 The view follows rules that map your GitLab labels to issue types, priorities and
-workflow stages. If you run Pulse on your own GitLab and most issues show `Unset`
-or `Backlog`, start with the tutorial [Make Pulse fit your
+workflow stages. If you run Insights on your own GitLab and most issues show `Unset`
+or `Backlog`, start with the tutorial [Make Insights fit your
 labels](tutorials/4-make-pulse-fit-your-labels.md). The how-to guides next to it
 cover single tasks, such as [Set up rules per team](how-to/set-up-rules-per-team.md).
 
@@ -83,10 +83,10 @@ the background.
 
 ### Tutorials (learn by doing)
 
-1. [Run Pulse in Docker with demo data](tutorials/1-server-docker.md)
-2. [Use Pulse in VS Code](tutorials/2-vscode.md)
+1. [Run Insights in Docker with demo data](tutorials/1-server-docker.md)
+2. [Use Insights in VS Code](tutorials/2-vscode.md)
 3. [Install the desktop app](tutorials/3-desktop.md)
-4. [Make Pulse fit your labels](tutorials/4-make-pulse-fit-your-labels.md)
+4. [Make Insights fit your labels](tutorials/4-make-pulse-fit-your-labels.md)
 
 ### How-to guides (solve one task)
 
@@ -107,7 +107,7 @@ the background.
 - [Find issues with search and filters](how-to/find-issues.md)
 - [Work from the keyboard](how-to/work-from-the-keyboard.md)
 - [Walk through issues in a standup](how-to/run-a-standup.md)
-- [Edit an issue from Pulse](how-to/edit-an-issue-from-pulse.md)
+- [Edit an issue from Insights](how-to/edit-an-issue-from-pulse.md)
 - [Create a branch from an issue](how-to/create-branch-from-issue.md)
 - [Ask an AI assistant about your issues](how-to/ask-an-ai-assistant.md)
 - [Build from source](how-to/build-from-source.md)

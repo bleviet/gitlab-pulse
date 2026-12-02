@@ -337,7 +337,7 @@ const CONFLICT = "These rules were changed by someone else. Reload to see the la
 const NOT_FOUND_GITLAB = "Not found in GitLab.";
 const STALE_ISSUE = "This issue was changed in GitLab since you opened it. Reload to see the latest version.";
 const FIELD_CHANGED = "This field was changed in GitLab since you opened it.";
-const NOT_AN_IMAGE = "Only image uploads can be shown in GitLab Pulse.";
+const NOT_AN_IMAGE = "Only image uploads can be shown in Insights for GitLab.";
 const LOCAL_IS_ADMIN = "A Local profile is always admin authenticated: there is no login and no 401 on admin calls.";
 const LOCAL_NO_SERVER_TOKEN = "A Local profile has no server token to fall back to; GitLab calls need the user's token.";
 
@@ -1902,7 +1902,7 @@ const CASES: Case[] = [
     method: "syncProject",
     title: "answers 404 for a project Pulse does not track",
     call: (t) => t.syncProject(103),
-    expect: { status: 404, message: "Project is not tracked by GitLab Pulse." },
+    expect: { status: 404, message: "Project is not tracked by Insights for GitLab." },
   },
   {
     method: "syncProject",

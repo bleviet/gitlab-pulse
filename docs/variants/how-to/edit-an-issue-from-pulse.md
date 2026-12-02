@@ -1,7 +1,7 @@
-# How to edit an issue from Pulse
+# How to edit an issue from Insights
 
 For: people who use the issue panel (the drawer) and want to change an issue
-without leaving Pulse.
+without leaving Insights.
 
 This solves: creating an issue, changing the title, labels, assignees, milestone, due date, weight, state,
 description, linked items or child items of an issue, replying to, editing and deleting comments,
@@ -15,35 +15,35 @@ loading older activity, and understanding why a change is refused or shortened.
   profile's write token (see [Manage profiles](manage-profiles.md#read-token-and-write-token)).
   See [Security in plain words](../explanation/security-in-plain-words.md).
 - Edit rights in the project. GitLab decides what your token may change. If it
-  refuses, Pulse shows `GitLab denied this action for your account.`
-- A Pulse server that supports editing. The Node server does. A server from
+  refuses, Insights shows `GitLab denied this action for your account.`
+- An Insights server that supports editing. The Node server does. A server from
   before the TypeScript server does not, and the drawer then shows only
   **Edit labels**. A Local profile in VS Code or the desktop app always
   supports it. A Remote profile supports it when the server it points to does.
 
-No admin login is needed. Pulse never uses the server's read-only token for an
+No admin login is needed. Insights never uses the server's read-only token for an
 edit, only your token (or the server's `GITLAB_DEFAULT_USER_TOKEN` on a private
 single-user server).
 
-Every edit is made in GitLab as you. After a successful edit Pulse updates that
+Every edit is made in GitLab as you. After a successful edit Insights updates that
 one project, so the table and the board follow within moments.
 
 Only one editor is open at a time. Opening another closes the first.
 
 ## Open linked issues without leaving the drawer
 
-A link to another issue or work item that Pulse has in its data, in the
+A link to another issue or work item that Insights has in its data, in the
 description, a comment or the activity, opens that issue in the drawer. A
 **Back** button (also Alt+Left) in the drawer header returns to the issue you
 came from. Ctrl, Cmd, Shift or middle click still opens the link in GitLab, and
-so does a link to an issue Pulse does not track.
+so does a link to an issue Insights does not track.
 
 ## Create an issue
 
 **New issue** in the top bar opens GitLab's form in a dialog. It needs the same
 token as an edit (a personal access token with the `api` scope) and the right
-to create issues in the project. Where the Pulse server or your profile cannot
-write, GitLab's or Pulse's message appears in the form.
+to create issues in the project. Where the Insights server or your profile cannot
+write, GitLab's or Insights' message appears in the form.
 
 1. Choose the **Project**. The list holds the projects that have issues in the
    dashboard; with one project it is chosen for you. Changing the project
@@ -53,7 +53,7 @@ write, GitLab's or Pulse's message appears in the form.
    `.gitlab/issue_templates`), or **No template**. A template named `Default`,
    in any case, is chosen for you and fills the description, as in GitLab. A
    template replaces the description. If you have already typed a description
-   that is not the last template, Pulse asks before it replaces it.
+   that is not the last template, Insights asks before it replaces it.
 3. Type the **Title**: 1 to 255 characters, trimmed. **Create issue** stays off
    until there is a title and a project.
 4. Write the **Description** in Markdown, with the same toolbar, Preview tab and
@@ -61,13 +61,13 @@ write, GitLab's or Pulse's message appears in the form.
    cannot be uploaded from this form yet.
 5. Optionally tick **Labels** and **Assignees** (search the project's members),
    and choose the **Milestone**, **Due date** and **Weight**. Weight is a GitLab
-   Premium field; GitLab Free ignores it. Pulse cannot tell before the issue
+   Premium field; GitLab Free ignores it. Insights cannot tell before the issue
    exists whether your GitLab has weights, so the field is always shown.
 6. Click **Create issue**.
 
 If GitLab refuses the issue (for example a milestone it does not accept), the
 message appears in the form and everything you typed stays. When it succeeds the
-dialog closes, Pulse updates that project, and the new issue opens in the drawer.
+dialog closes, Insights updates that project, and the new issue opens in the drawer.
 If your rules or the project's tracking leave the issue out of the dashboard, a
 notice with a link to the issue in GitLab appears under the top bar instead.
 
@@ -82,7 +82,7 @@ empty. A description that is still the unchanged template does not count.
 2. Type the new title, then press Enter or click **Save**. Press Escape or
    click **Cancel** to close the editor without a change.
 
-**Save** stays off while the field is empty or equals the current title. Pulse
+**Save** stays off while the field is empty or equals the current title. Insights
 trims the text, and GitLab titles are 1 to 255 characters. If GitLab refuses
 the change, the message appears under the field and the editor stays open. The
 header shows the new title as soon as GitLab has saved it.
@@ -92,22 +92,22 @@ header shows the new title as soon as GitLab has saved it.
 1. Open an issue and click **Edit labels**.
 2. Tick the labels you want and untick the ones you do not. Use the filter box
    to find a label.
-3. Click **Apply**. Pulse sends only what changed.
+3. Click **Apply**. Insights sends only what changed.
 
 ### Scoped labels
 
 A label like `type::bug` is a scoped label. The part before the last `::` is
 the scope (`type`), the part after it is the value (`bug`). For `a::b::c` the
-scope is `a::b` and the value is `c`. Pulse shows a scoped label in two parts,
+scope is `a::b` and the value is `c`. Insights shows a scoped label in two parts,
 as GitLab does: the scope on the label's colour, the value next to it with the
 label's colour as the frame. A screen reader reads it as `type: bug`.
 
-Pulse sends the labels as you chose them. Ticking `type::bug` does not untick
-`type::feature`, and Pulse does not remove any label you did not untick. GitLab
+Insights sends the labels as you chose them. Ticking `type::bug` does not untick
+`type::feature`, and Insights does not remove any label you did not untick. GitLab
 decides what happens to several labels of one scope: GitLab Free keeps them
 all, while the paid plans keep one label per scope.
 
-Pulse treats a name with an empty part (`::bug` or `type::`) as an ordinary
+Insights treats a name with an empty part (`::bug` or `type::`) as an ordinary
 label. GitLab's own pattern treats `type::` as scoped, so such a label can look
 different in GitLab.
 
@@ -120,9 +120,9 @@ different in GitLab.
 4. Click **Save**.
 
 How many assignees an issue can have depends on your GitLab plan. GitLab Free
-allows one and keeps the first one it is sent. Pulse sends the people you newly
+allows one and keeps the first one it is sent. Insights sends the people you newly
 ticked first, so on Free a change of assignee keeps the new person. If you pick
-two, GitLab saves only one, and Pulse says `GitLab kept 1 of 2 assignees
+two, GitLab saves only one, and Insights says `GitLab kept 1 of 2 assignees
 (@name). Your GitLab plan may allow only one assignee per issue.` The panel
 always shows what GitLab saved. Premium and Ultimate keep all
 of them.
@@ -158,10 +158,10 @@ Weight is a paid-plan feature, so on GitLab Free the row is not shown.
 Next to **Comment** in the comment box there is a **Close issue** button, or
 **Reopen issue** when the issue is closed. Click it. The change is made at
 once, without a confirmation, and the state badge in the drawer header changes
-with it; the board updates when Pulse has synced the project.
+with it; the board updates when Insights has synced the project.
 
 If you have typed a comment, the button reads **Comment & close issue** (or
-**Comment & reopen issue**). Pulse posts the comment first and then changes
+**Comment & reopen issue**). Insights posts the comment first and then changes
 the state. If GitLab refuses the state change, the comment stays posted and
 the message says so.
 
@@ -176,7 +176,7 @@ notes. Labels changed in one edit appear as one line, for example `added ~ui
 **Author** badge when the author opened the issue.
 
 Choose **All activity**, **Comments only** or **History only**, and **Oldest
-first** or **Newest first**. Pulse remembers both choices in this browser. With
+first** or **Newest first**. Insights remembers both choices in this browser. With
 **Newest first** the comment box moves to the top of the section.
 
 If GitLab could not return the change history, the timeline shows the comments
@@ -193,7 +193,7 @@ box. If GitLab refuses the reply, the box stays open with GitLab's message.
 ### Edit or delete your own comment
 
 Your own comments have a pencil (`Edit comment`) and a trash (`Delete comment`)
-button. Pulse shows them on the comments GitLab says your token may change:
+button. Insights shows them on the comments GitLab says your token may change:
 your own, and others' too when your role allows it.
 
 - **Edit**: the box holds the comment's Markdown. Change it and click **Save**,
@@ -222,8 +222,8 @@ With an account:
 
 The buttons are off while the change is sent. If GitLab refuses it, the message
 shows next to the pills. GitLab has more emoji than the grid offers; to give
-one of them, use it in GitLab, and Pulse shows it as a pill like the others.
-Reactions are not part of the dashboard data, so Pulse does not sync the
+one of them, use it in GitLab, and Insights shows it as a pill like the others.
+Reactions are not part of the dashboard data, so Insights does not sync the
 project after you react. A system note (for example `added ~bug label`) has no
 reactions.
 
@@ -245,7 +245,7 @@ Escape to close the list.
 
 A number after `!` also finds the merge request with that number. Epics are a
 paid GitLab feature. On GitLab Free, or when the project is in a personal
-namespace instead of a group, GitLab refuses the epic list; Pulse then shows no
+namespace instead of a group, GitLab refuses the epic list; Insights then shows no
 suggestions and does not ask again until you reload the page or connect your
 own token.
 
@@ -281,12 +281,12 @@ documentation when none has one).
 
 ### Older activity
 
-Pulse loads the newest 100 comments and system notes. When there are earlier
+Insights loads the newest 100 comments and system notes. When there are earlier
 ones, **Show older activity** appears at the oldest end of the timeline: above
 the list with **Oldest first**, below it with **Newest first**. Click it to load
 the 100 before the ones shown; repeat until the button is gone. If loading
 fails, the message shows beside the button and you can click it again. Label,
-milestone and state changes are not loaded this way: Pulse reads them once, up
+milestone and state changes are not loaded this way: Insights reads them once, up
 to 300 of each kind, when it opens the issue. If you edit a comment that is
 older than the newest 100, the older comments you loaded stay. The edit box then
 holds your new text, but the comment keeps showing the old rendering until you
@@ -297,7 +297,7 @@ reopen the issue.
 1. In the **Linked items** card, click **Add**.
 2. Choose the link type: **Relates to**, **Blocks** or **Is blocked by**.
 3. Search for the other issue by number (`#12` or `12`) or by words of its
-   title. The list shows at most eight issues from the data Pulse has, across
+   title. The list shows at most eight issues from the data Insights has, across
    all projects, without the issue itself and issues already linked. Use the
    arrow keys and Enter, or click one. An issue from another project is marked
    with its project id.
@@ -306,10 +306,10 @@ reopen the issue.
 Each linked item has a **x** button (`Remove link to #12`) that removes the link
 in GitLab. Both issues lose it.
 
-**Blocks** and **Is blocked by** are a paid GitLab feature. Pulse does not hide
+**Blocks** and **Is blocked by** are a paid GitLab feature. Insights does not hide
 them on GitLab Free: GitLab refuses the link and the form shows why. Some
 versions say `Blocked issues not available for current license`; others answer
-`link_type does not have a valid value`, which Pulse replaces with `Blocks and
+`link_type does not have a valid value`, which Insights replaces with `Blocks and
 Is blocked by links need GitLab Premium or Ultimate.`
 
 ## Development and participants
@@ -345,7 +345,7 @@ under a task; its Linked items stay.
 Each child has a **x** button (`Remove #12 from child items`) that detaches it
 from this issue. The child issue itself stays.
 
-The child list comes from the synced data, so it updates when Pulse has synced
+The child list comes from the synced data, so it updates when Insights has synced
 the project, a moment after the change. If GitLab refuses a change, the form
 shows GitLab's message. Creating a task
 needs a GitLab version recent enough to create work items in a namespace
@@ -356,29 +356,29 @@ needs a GitLab version recent enough to create work items in a namespace
 1. Click **Edit description**. The box holds the description as Markdown, the
    text you would type in GitLab.
 2. Change it. Click **Preview** to see it as GitLab will render it, including
-   issue references and task lists. Pulse asks GitLab to render it, so the
+   issue references and task lists. Insights asks GitLab to render it, so the
    preview matches what you will see in GitLab. Click **Edit** to go back.
 3. Click **Save**, or **Cancel** to throw the draft away.
 
 ### When someone else changed the issue
 
-Pulse remembers when the issue last changed in GitLab at the moment you start
-editing. When you save, it checks that time again. If it moved and Pulse has not
+Insights remembers when the issue last changed in GitLab at the moment you start
+editing. When you save, it checks that time again. If it moved and Insights has not
 loaded the new state since, nothing is saved and you see:
 
 ```text
 This issue was changed in GitLab since you opened it. Reload to see the latest version.
 ```
 
-Your draft stays in the box. Copy it if it is long, then click **Reload**. Pulse
+Your draft stays in the box. Copy it if it is long, then click **Reload**. Insights
 loads the issue again and closes the editor. Open the editor again and redo the
 edit on top of the new text.
 
-If you add a comment or change a label in Pulse while the editor is open, Pulse
+If you add a comment or change a label in Insights while the editor is open, Insights
 loads the issue again. As long as the description in GitLab is still the text
 you started from, it follows the new time and your save goes through. If the
 description itself was changed by someone else, you get the message above. A
-change in GitLab that Pulse has not loaded yet, even a label added by someone
+change in GitLab that Insights has not loaded yet, even a label added by someone
 else, also gives the message.
 
 The check cannot see an edit made in the very moment between the check and the
@@ -386,7 +386,7 @@ save. GitLab offers no way to make that part atomic.
 
 ## When someone else changes the issue
 
-Pulse keeps the open issue up to date. Each time it syncs the project, it
+Insights keeps the open issue up to date. Each time it syncs the project, it
 compares the issue's last change in GitLab with the one the drawer loaded. If
 the issue is newer and you are not in the middle of anything, the drawer loads
 it again quietly: no spinner, and the page keeps its scroll position. The drawer
@@ -399,7 +399,7 @@ at the top says `This issue was updated in GitLab.` with a **Reload** button.
 typed in place.
 
 Assignees, milestone, due date, weight and title are checked when you save.
-Pulse remembers the value each editor started from and asks GitLab for the
+Insights remembers the value each editor started from and asks GitLab for the
 current one before it writes. If someone changed that field in the meantime,
 nothing is saved and the editor shows:
 
@@ -408,7 +408,7 @@ Changed in GitLab to <value> since you opened this.
 ```
 
 - **Use theirs** closes the editor and loads what is in GitLab now.
-- **Apply mine anyway** saves your value over theirs. Pulse checks again against
+- **Apply mine anyway** saves your value over theirs. Insights checks again against
   the value it just showed you, so a third change in between gives you the
   message again.
 
@@ -416,9 +416,9 @@ Closing or reopening an issue is not checked, because it does nothing harmful
 when someone else already did it. Labels are sent as additions and removals, so
 they do not overwrite each other. The check cannot see a change made in the
 fraction of a second between the check and the save, because GitLab has no
-conditional update. A client that calls the Pulse API directly can leave out the
+conditional update. A client that calls the Insights API directly can leave out the
 `expected_*` fields and gets the old behaviour, the last write wins. The same
-happens when you use a Remote profile against a Pulse server that is older than
+happens when you use a Remote profile against an Insights server that is older than
 this check: the server ignores what it does not know, so the check is skipped
 without a message. Update the server to get it.
 

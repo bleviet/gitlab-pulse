@@ -388,7 +388,7 @@ export function createIssuesRoutes(
     );
     const mediaType = resolveImageMediaType(content, contentType, filename);
     if (mediaType === null) {
-      throw new HttpError(415, "Only image uploads can be shown in GitLab Pulse.");
+      throw new HttpError(415, "Only image uploads can be shown in Insights for GitLab.");
     }
     const headers: Record<string, string> = {
       "Content-Type": mediaType,
@@ -796,7 +796,7 @@ export function createIssuesRoutes(
     const projectId = intParam("project_id", c.req.param("projectId"));
     const client = writeClient(c.req.header(TOKEN_HEADER));
     if (!(await engine.isTracked(projectId))) {
-      throw new HttpError(404, "Project is not tracked by GitLab Pulse.");
+      throw new HttpError(404, "Project is not tracked by Insights for GitLab.");
     }
     await mapped(() => client.checkProjectAccess(projectId));
     const job = await jobs.runCollector([projectId]);

@@ -321,7 +321,7 @@ describe("POST /api/gitlab/projects/{id}/sync", () => {
     h = await makeHarness();
     const missing = await h.request("/api/gitlab/projects/1/sync", { method: "POST", headers: { [TOKEN]: "pat" } });
     expect(missing.status).toBe(404);
-    expect(await missing.json()).toEqual({ detail: "Project is not tracked by GitLab Pulse." });
+    expect(await missing.json()).toEqual({ detail: "Project is not tracked by Insights for GitLab." });
 
     await h.syncProject();
     const ok = await h.request("/api/gitlab/projects/1/sync", { method: "POST", headers: { [TOKEN]: "pat" } });
@@ -413,7 +413,7 @@ describe("upload proxy", () => {
     h.upload = { body: Buffer.from("<html>not an image</html>"), contentType: "text/html" };
     const res = await h.request(png("page.png"), { headers: { [TOKEN]: "pat" } });
     expect(res.status).toBe(415);
-    expect(await res.json()).toEqual({ detail: "Only image uploads can be shown in GitLab Pulse." });
+    expect(await res.json()).toEqual({ detail: "Only image uploads can be shown in Insights for GitLab." });
     h.upload = { body: Buffer.from("<svg onload='x'>"), contentType: "application/octet-stream" };
     expect((await h.request(png("x.png"), { headers: { [TOKEN]: "pat" } })).status).toBe(415);
   });

@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "GitLab Pulse",
+  "productName": "Insights for GitLab",
   "version": "2026.4.0",
   "identifier": "io.github.bleviet.gitlab-pulse",
   "build": {
@@ -15,7 +15,7 @@
       {
         "label": "main",
         "create": false,
-        "title": "GitLab Pulse",
+        "title": "Insights for GitLab",
         "width": 1360,
         "height": 860,
         "minWidth": 960,
@@ -41,7 +41,8 @@
     "resources": ["resources/rules/*"],
     "windows": {
       "wix": {
-        "version": "26.4.0"
+        "version": "26.4.0",
+        "upgradeCode": "940af2e3-118a-53e0-b713-fb590c04732d"
       }
     }
   }

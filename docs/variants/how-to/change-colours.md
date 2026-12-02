@@ -1,6 +1,6 @@
 # How to change colours
 
-For: people who run Pulse and want other colours for issue types, priorities,
+For: people who run Insights and want other colours for issue types, priorities,
 impact levels, stage kinds or milestones.
 
 This solves: setting a colour for each value in the rules, for the light and for
@@ -8,20 +8,20 @@ the dark theme.
 
 ## Two kinds of colour
 
-Pulse has two separate places for colour. Pick the right one.
+Insights has two separate places for colour. Pick the right one.
 
 | What you want to change | Where | Who sees it |
 |---|---|---|
 | Background, text, borders, fonts, the look of the whole page | The palette button in the top bar, window **Appearance** | Only you. It is a personal setting in your browser or in the app. |
 | The colour of data: a type such as `Bug`, a priority such as `P1`, an impact level, a stage kind, a milestone state | The rules, described on this page | Everyone who looks at the same server or profile. |
 
-In plain words: the **Appearance** window changes how Pulse looks to you. The
+In plain words: the **Appearance** window changes how Insights looks to you. The
 rule colours change what a value means in the charts, for everybody.
 
 A catch: if you choose a colour theme other than the default in **Appearance**,
 that theme brings its own colours for types, priorities and impact. They go on
 top of the rule colours for you. Your changes in the rules may then seem to
-have no effect. Switch back to the theme `Bahonavi Pulse` to see the rule
+have no effect. Switch back to the theme `Bahonavi Insights` to see the rule
 colours.
 
 ## Only the default rule set sets colours
@@ -76,7 +76,7 @@ colour` or `Colours are shared across teams (edit in the default rule set)`.
 5. Click **Save & apply**.
 
 A value that has no built-in colour, such as a priority you named `Urgent`,
-shows `Automatic` and a **Choose** button. Until you choose a colour, Pulse picks
+shows `Automatic` and a **Choose** button. Until you choose a colour, Insights picks
 one for it. For priorities the pick depends on the position of the row: the top
 row gets the first colour of a fixed list.
 

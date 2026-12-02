@@ -13,21 +13,21 @@ the title.
 
 | Title in the palette | Command id | What it does |
 |---|---|---|
-| **GitLab Pulse: Open Dashboard** | `gitlabPulse.openDashboard` | Opens the dashboard in a tab. With no profile, it shows the **Connect GitLab Pulse** dialog. |
-| **GitLab Pulse: Sync Now** | `gitlabPulse.syncNow` | Syncs the active profile now. Shows a notification with the result. A Remote profile answers that its server does the syncing. |
-| **GitLab Pulse: Full Check** | `gitlabPulse.fullReconcile` | Syncs, and also runs a full check on every project: Pulse compares every issue with GitLab, fetches issues that are missing or changed, and removes issues deleted in GitLab. |
-| **GitLab Pulse: Switch Profile** | `gitlabPulse.switchProfile` | Shows a list of profiles and an **Add connection…** entry. |
-| **GitLab Pulse: Configure Connection** | `gitlabPulse.configureConnection` | Opens the dashboard so you can add or edit a profile. It opens the same view as **Open Dashboard**. |
+| **Insights for GitLab: Open Dashboard** | `gitlabPulse.openDashboard` | Opens the dashboard in a tab. With no profile, it shows the **Connect Insights for GitLab** dialog. |
+| **Insights for GitLab: Sync Now** | `gitlabPulse.syncNow` | Syncs the active profile now. Shows a notification with the result. A Remote profile answers that its server does the syncing. |
+| **Insights for GitLab: Full Check** | `gitlabPulse.fullReconcile` | Syncs, and also runs a full check on every project: Insights compares every issue with GitLab, fetches issues that are missing or changed, and removes issues deleted in GitLab. |
+| **Insights for GitLab: Switch Profile** | `gitlabPulse.switchProfile` | Shows a list of profiles and an **Add connection…** entry. |
+| **Insights for GitLab: Configure Connection** | `gitlabPulse.configureConnection` | Opens the dashboard so you can add or edit a profile. It opens the same view as **Open Dashboard**. |
 
 The extension also adds:
 
-- An Activity Bar icon **GitLab Pulse** with a view called **Issues**. The view
+- An Activity Bar icon **Insights for GitLab** with a view called **Issues**. The view
   has two buttons: sync and open the dashboard. With no profile, it shows
-  `No GitLab Pulse connection yet.` and a **Configure Connection** link.
-- A status bar item on the left. Its text is one of `Pulse · Set up`,
-  `Pulse · 4m ago`, `Pulse · Not synced`, `Pulse · Syncing 2/3`,
-  `Pulse · Syncing…`, `Pulse · Remote`, `Pulse · Sync error · 4h ago` and
-  `Pulse · Unavailable`. Clicking it opens the dashboard.
+  `No Insights for GitLab connection yet.` and a **Configure Connection** link.
+- A status bar item on the left. Its text is one of `Insights · Set up`,
+  `Insights · 4m ago`, `Insights · Not synced`, `Insights · Syncing 2/3`,
+  `Insights · Syncing…`, `Insights · Remote`, `Insights · Sync error · 4h ago` and
+  `Insights · Unavailable`. Clicking it opens the dashboard.
 
 VS Code also has its own command **Extensions: Install from VSIX...** to install
 the `.vsix` file.

@@ -1,6 +1,6 @@
 # How to deploy, update and roll back the server
 
-For: admins who run the Pulse server for a team.
+For: admins who run the Insights server for a team.
 
 This solves: starting the server safely, moving to a new version, moving from
 a data folder from the older Python deployment, and going back to an earlier

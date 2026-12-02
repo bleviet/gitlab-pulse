@@ -1,4 +1,4 @@
-# **Developer Guidelines: GitLab Pulse**
+# **Developer Guidelines: Insights for GitLab**
 
 Version: 2.0  
 Scope: Coding standards, design patterns, and architectural principles for maintainable implementation. The binding rules are in `AGENTS.md`; this guide gives the reasons and longer examples.

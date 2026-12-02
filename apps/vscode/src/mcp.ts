@@ -18,7 +18,7 @@ import { LocalSession } from "./localSession";
 import type { Session } from "./session";
 
 export const MCP_PROVIDER_ID = "gitlabPulse.mcp";
-export const MCP_LABEL = "GitLab Pulse";
+export const MCP_LABEL = "Insights for GitLab";
 const MCP_PATH = "/mcp";
 const MAX_BODY_BYTES = 1024 * 1024;
 
@@ -103,7 +103,7 @@ class LoopbackMcpServer {
     if (req.method !== "POST") return send(res, 405, undefined, { Allow: "POST" });
     const session = this.source.current;
     if (!(session instanceof LocalSession)) {
-      return send(res, 503, { detail: "No Local GitLab Pulse profile is active." });
+      return send(res, 503, { detail: "No Local Insights for GitLab profile is active." });
     }
     const text = await readBody(req);
     if (text === null) return send(res, 413, { detail: "The body is too large." });

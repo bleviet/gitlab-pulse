@@ -1,6 +1,6 @@
 # @gitlab-pulse/core
 
-Host-agnostic core of GitLab Pulse: domain types, the SQLite schema and
+Host-agnostic core of Insights for GitLab: domain types, the SQLite schema and
 `PulseStore`, the GitLab client and tiered sync, the rule engine, the dashboard
 payload builder, the `PulseEngine` facade, and the adapter interfaces
 (`HttpFetcher`, `SqlDriver`, `SecretStore`, `RuleFileStore`) that each host

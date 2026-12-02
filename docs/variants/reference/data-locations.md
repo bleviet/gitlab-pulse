@@ -1,6 +1,6 @@
 # Data locations
 
-For: admins and developers who need to find, back up or delete Pulse data.
+For: admins and developers who need to find, back up or delete Insights data.
 
 This page lists where each variant keeps its database, rules, history, tokens
 and logs.
@@ -57,7 +57,7 @@ on that machine.
 | Profile list and active profile | VS Code's `globalState`, keys `gitlabPulse.profiles` and `gitlabPulse.activeProfile`. No tokens. |
 | GitLab read token | VS Code secret storage, key `gitlabPulse.token.<profile id>` |
 | GitLab write token (optional) | VS Code secret storage, key `gitlabPulse.writeToken.<profile id>` |
-| Logs | The **GitLab Pulse** channel in the **Output** panel |
+| Logs | The **Insights for GitLab** channel in the **Output** panel |
 
 A Remote profile stores no issues and no rules. Deleting a profile deletes its
 folder and its secret.

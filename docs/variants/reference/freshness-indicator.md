@@ -38,7 +38,7 @@ The popover is titled **Data Freshness**.
 | Field | Meaning |
 |---|---|
 | Last sync | Age and local date and time of the last sync, or `Never`. |
-| Last full check | Age and date of the last full check (Pulse compares every issue with GitLab). With several projects, it is the oldest one. `Never` if a project never had one. |
+| Last full check | Age and date of the last full check (Insights compares every issue with GitLab). With several projects, it is the oldest one. `Never` if a project never had one. |
 | Scheduler | `Auto-sync off`, `Auto-sync every 5 min`, or `Auto-sync every 5 min · next in 3m`. `Auto-sync status unavailable` if the status cannot be read. |
 
 The table under the facts has one row per project:
@@ -68,13 +68,13 @@ At the bottom, the version appears as `v<version>`.
 
 | Text | When |
 |---|---|
-| `Pulse · Set up` | No profile yet. |
-| `Pulse · 4m ago` | Local profile, with the age of the last sync. |
-| `Pulse · Not synced` | Local profile with no sync yet. |
-| `Pulse · Syncing 2/3` or `Pulse · Syncing…` | A sync is running, with the number of finished projects. |
-| `Pulse · Remote` | A Remote profile is active. |
-| `Pulse · Sync error · 4h ago` | The last sync failed. |
-| `Pulse · Unavailable` | The profile could not be opened, for example because `node:sqlite` is missing. The tooltip says why. |
+| `Insights · Set up` | No profile yet. |
+| `Insights · 4m ago` | Local profile, with the age of the last sync. |
+| `Insights · Not synced` | Local profile with no sync yet. |
+| `Insights · Syncing 2/3` or `Insights · Syncing…` | A sync is running, with the number of finished projects. |
+| `Insights · Remote` | A Remote profile is active. |
+| `Insights · Sync error · 4h ago` | The last sync failed. |
+| `Insights · Unavailable` | The profile could not be opened, for example because `node:sqlite` is missing. The tooltip says why. |
 
 The text is recalculated every 30 seconds.
 
@@ -84,9 +84,9 @@ The first, greyed-out line of the tray menu and the tray tooltip show:
 
 | Text | When |
 |---|---|
-| `Pulse · Set up` | No profile. |
-| `Pulse · Syncing 2/3` or `Pulse · Syncing…` | A sync is running. |
-| `Pulse · Updated 4m ago` | The time since the last sync. |
-| `Pulse · Not synced` | No sync yet. |
+| `Insights · Set up` | No profile. |
+| `Insights · Syncing 2/3` or `Insights · Syncing…` | A sync is running. |
+| `Insights · Updated 4m ago` | The time since the last sync. |
+| `Insights · Not synced` | No sync yet. |
 
 The text is refreshed every minute and after each sync.

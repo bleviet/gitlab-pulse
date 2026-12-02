@@ -67,7 +67,7 @@ async function writeUiDist(dir: string): Promise<void> {
   await mkdir(join(dir, "static"), { recursive: true });
   await writeFile(
     join(dir, "index.html"),
-    '<!doctype html><html><head><title>GitLab Pulse contract UI</title></head><body><div id="root"></div><script type="module" src="/assets/app.js"></script></body></html>\n',
+    '<!doctype html><html><head><title>Insights for GitLab contract UI</title></head><body><div id="root"></div><script type="module" src="/assets/app.js"></script></body></html>\n',
   );
   await writeFile(join(dir, "assets", "app.js"), `${"console.log('contract ui bundle');\n".repeat(200)}`);
   await writeFile(join(dir, "assets", "app.css"), "body { margin: 0; }\n");
