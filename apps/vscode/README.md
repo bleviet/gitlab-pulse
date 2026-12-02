@@ -149,8 +149,8 @@ From the repository root, with Node 22 (`.nvmrc`):
 ```bash
 npm ci
 npm run build -w @gitlab-pulse/vscode      # core, ui dist-vscode, esbuild bundle, asset copy
-npm run package -w @gitlab-pulse/vscode    # apps/vscode/gitlab-pulse-<version>.vsix
-code --install-extension apps/vscode/gitlab-pulse-2026.1.0.vsix
+npm run package -w @gitlab-pulse/vscode    # apps/vscode/insights-for-gitlab-<version>.vsix
+code --install-extension apps/vscode/insights-for-gitlab-2026.1.0.vsix
 ```
 
 The build produces `dist/extension.cjs` (esbuild; `vscode` and `node:sqlite`

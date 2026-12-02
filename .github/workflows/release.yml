@@ -265,13 +265,13 @@ jobs:
         with:
           name: vscode-vsix
           if-no-files-found: error
-          path: apps/vscode/gitlab-pulse-*.vsix
+          path: apps/vscode/insights-for-gitlab-*.vsix
 
       # `gh release upload <tag>` does not find draft releases, so the upload goes by release id.
       - name: Attach the .vsix to the draft release
         if: env.DRY_RUN != 'true'
         run: |
-          for file in apps/vscode/gitlab-pulse-*.vsix; do
+          for file in apps/vscode/insights-for-gitlab-*.vsix; do
             name="$(basename "${file}")"
             old="$(gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}/assets" --paginate \
               --jq ".[] | select(.name == \"${name}\") | .id")"
@@ -284,8 +284,8 @@ jobs:
 
       - name: Publish to the Visual Studio Marketplace
         if: env.DRY_RUN != 'true' && env.VSCE_PAT != ''
-        run: npx --no-install vsce publish --packagePath apps/vscode/gitlab-pulse-*.vsix
+        run: npx --no-install vsce publish --packagePath apps/vscode/insights-for-gitlab-*.vsix
 
       - name: Publish to Open VSX
         if: env.DRY_RUN != 'true' && env.OVSX_PAT != ''
-        run: npx --no-install ovsx publish apps/vscode/gitlab-pulse-*.vsix
+        run: npx --no-install ovsx publish apps/vscode/insights-for-gitlab-*.vsix

@@ -55,7 +55,7 @@ Run these from the repository root. They need Node.js 22 and `npm ci` first.
 | Command | What it does |
 |---|---|
 | `npm run build -w @gitlab-pulse/vscode` | Builds the extension. |
-| `npm run package -w @gitlab-pulse/vscode` | Writes `apps/vscode/gitlab-pulse-<version>.vsix`. |
+| `npm run package -w @gitlab-pulse/vscode` | Writes `apps/vscode/insights-for-gitlab-<version>.vsix`. |
 | `npm run test:integration -w @gitlab-pulse/vscode` | Runs the tests inside a real VS Code. |
 | `npm run build -w @gitlab-pulse/desktop` | Type-checks and builds the desktop web part. |
 | `cd apps/desktop && npm run tauri dev` | Runs the desktop app in development mode. |

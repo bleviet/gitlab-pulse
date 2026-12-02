@@ -29,7 +29,7 @@ import { build } from "esbuild";
 
 /** The oldest VS Code the extension supports (`engines.vscode` in package.json). */
 const PINNED_VSCODE_VERSION = "1.101.2";
-const EXTENSION_ID = "bahonavi.gitlab-pulse";
+const EXTENSION_ID = "bahonavi.insights-for-gitlab";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
@@ -157,7 +157,7 @@ async function run(executable) {
   const isolation = [`--user-data-dir=${userDataDir}`, `--extensions-dir=${extensionsDir}`];
 
   const { version: extensionVersion } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
-  const vsix = join(root, `gitlab-pulse-${extensionVersion}.vsix`);
+  const vsix = join(root, `insights-for-gitlab-${extensionVersion}.vsix`);
   const install = spawnSync(cliCommand(executable), [...cliArguments(executable), ...isolation, "--install-extension", vsix, "--force"], {
     encoding: "utf8",
     env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },

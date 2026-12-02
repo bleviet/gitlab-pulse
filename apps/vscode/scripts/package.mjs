@@ -1,4 +1,4 @@
-// Packages the built extension into apps/vscode/gitlab-pulse-<version>.vsix.
+// Packages the built extension into apps/vscode/insights-for-gitlab-<version>.vsix.
 //
 // vsce requires `name` to be a plain extension id, but the workspace is named
 // `@gitlab-pulse/vscode`. So the files that go into the .vsix are staged in
@@ -15,7 +15,7 @@ const stage = join(root, "stage");
 
 const manifest = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
 const { scripts, dependencies, devDependencies, private: _private, type, ...publishable } = manifest;
-const staged = { ...publishable, name: "gitlab-pulse", main: "./dist/extension.cjs" };
+const staged = { ...publishable, name: "insights-for-gitlab", main: "./dist/extension.cjs" };
 
 await rm(stage, { recursive: true, force: true });
 await mkdir(join(stage, "dist"), { recursive: true });
@@ -30,7 +30,7 @@ await writeFile(join(stage, "package.json"), `${JSON.stringify(staged, null, 2)}
 
 const require = createRequire(import.meta.url);
 const vsce = join(dirname(require.resolve("@vscode/vsce/package.json")), "vsce");
-const out = join(root, `gitlab-pulse-${manifest.version}.vsix`);
+const out = join(root, `insights-for-gitlab-${manifest.version}.vsix`);
 execFileSync(process.execPath, [vsce, "package", "--no-dependencies", "--out", out], {
   cwd: stage,
   stdio: "inherit",

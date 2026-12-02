@@ -110,7 +110,7 @@ Set `GITLAB_URL`, `GITLAB_TOKEN`, and `PROJECT_IDS` in `.env`, run `npm run star
 
 ```bash
 npm run build -w @gitlab-pulse/vscode && npm run package -w @gitlab-pulse/vscode
-code --install-extension apps/vscode/gitlab-pulse-2026.1.0.vsix
+code --install-extension apps/vscode/insights-for-gitlab-2026.1.0.vsix
 cd apps/desktop && npm run tauri dev      # needs Rust and the OS WebView libraries
 ```
 

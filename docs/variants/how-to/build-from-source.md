@@ -62,8 +62,8 @@ This is the `Dockerfile`: a multi-stage build on `node:22-alpine`.
 ```bash
 npm ci
 npm run build -w @gitlab-pulse/vscode      # core, web page, bundle, assets
-npm run package -w @gitlab-pulse/vscode    # writes apps/vscode/gitlab-pulse-<version>.vsix
-code --install-extension apps/vscode/gitlab-pulse-2026.1.0.vsix
+npm run package -w @gitlab-pulse/vscode    # writes apps/vscode/insights-for-gitlab-<version>.vsix
+code --install-extension apps/vscode/insights-for-gitlab-2026.1.0.vsix
 ```
 
 The version in the file name comes from `apps/vscode/package.json`. Replace
