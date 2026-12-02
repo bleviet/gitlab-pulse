@@ -25,14 +25,18 @@ has run it on that system yet.
 | Issue panel: comment and change labels | Yes | Yes | Yes |
 | Issue panel: scoped labels (`type::bug`) shown in two parts; labels are sent as chosen and GitLab paid plans keep one per scope | Yes | Yes | Yes |
 | Issue panel: edit assignees, milestone, due date, weight, state, linked items, child items and description, with a Markdown preview | Yes | Yes with a Local profile. With a Remote profile only if the server supports it. | Same as the VS Code extension |
+| Create an issue (**New issue** in the top bar) | Yes, with a user token (`api` scope) | Yes with a Local profile and a write token. With a Remote profile only if the server supports it. | Same as the VS Code extension |
+| Search descriptions, assignee and label filters from the search box | Yes | Yes | Yes |
+| Keyboard shortcuts (vim-style), panes and the standup "covered today" marks | Yes | Yes. `Ctrl+H` and `Ctrl+L` can be taken by VS Code in some setups | Yes |
+| Read-only MCP server for AI assistants | Yes (`/mcp`) | Yes (VS Code 1.101 or later) | No |
 | Install as an app (PWA) | Yes, on `https://` or `localhost` | No | Not applicable |
-| Automatic updates | You rebuild the image | Through the editor, once published | Only in builds with the updater; the draft release has none. Not tested. |
+| Automatic updates | You rebuild the image | Through the editor, once published | Only in builds with the updater; the published releases have none. Not tested. |
 | Rule export | Browser download | Save dialog | Save dialog |
 | Admin login for rules and jobs | Yes (`ADMIN_PASSWORD`) | Local: none. Remote: server password. | Local: none. Remote: server password. |
 | Who syncs | The server, with `GITLAB_TOKEN` | Your Local profile, with your own token | Your Local profile, with your own token |
 | Where GitLab tokens live | `GITLAB_TOKEN` in the server's environment. A user's drawer token is in the browser's `localStorage`. | VS Code secret storage | The operating system keychain |
 | Where data lives | `data/pulse.db` and `data/rules/` | Extension global storage, per profile | App data folder, per profile |
-| How you get it | Build the Docker image | Install a `.vsix` file. Not on the Marketplace. | Installers in the draft release `v2026.01` |
+| How you get it | Build the Docker image | Install a `.vsix` file. Not on the Marketplace. | Installers in the GitHub releases (latest `v2026.03`) |
 
 ## Requirements
 

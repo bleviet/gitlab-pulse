@@ -6,9 +6,14 @@ GitLab Pulse is a local-first analytics application for GitLab issue data. It sy
 
 - **Analytics Dashboards**: Visualizes workflow state, issue velocity, priority/type mix, unscheduled milestones, and quality hints.
 - **Interactive Data Filtering**: Charts support drill-down filtering to inspect the underlying issue data in a table or Kanban board.
+- **Search and Filters**: Typo-tolerant issue search, exact label terms (`~bug`, `sprint::XYZ`), assignee and label filters suggested while you type, opt-in matches in issue descriptions, and an Open / Closed / All switch. See [Find issues with search and filters](docs/variants/how-to/find-issues.md).
+- **Work on Issues in GitLab**: Open an issue in a side drawer with its live GitLab details, comment, edit the title, labels, assignees, milestone, due date, weight, state, description, child and linked items, and create new issues with **New issue**. Writes use your own GitLab token. See [Edit an issue from Pulse](docs/variants/how-to/edit-an-issue-from-pulse.md).
+- **Keyboard Navigation**: Vim-style keys for the list, the chart panels and the issue drawer, with `Ctrl+h` / `Ctrl+l` to move between them. See [Work from the keyboard](docs/variants/how-to/work-from-the-keyboard.md).
+- **Standup Walk-Through**: Issues you open are marked as covered for the day, with a Remaining / Covered filter and a reset with undo. See [Walk through issues in a standup](docs/variants/how-to/run-a-standup.md).
 - **In-Dashboard Rule Editing**: Unlock edit mode directly on the dashboard to map labels to workflow stages, issue types, impact levels, priorities, contexts, and quality checks—or edit YAML directly while preserving comments.
 - **Ask an AI Assistant**: The server and the VS Code extension can act as a read-only MCP server, so an AI assistant can search and summarise the synced issues without access to GitLab. See [Ask an AI assistant about your issues](docs/variants/how-to/ask-an-ai-assistant.md).
 - **Personal Light & Dark Themes**: Every user can pick from Bahonavi Pulse, Catppuccin (Mocha/Latte), Dracula (Dark/Alucard), GitHub, Nord, Tokyo Night (Night/Day), and Gruvbox in the top bar without admin access.
+- **Three Variants**: A Docker server for the team, a VS Code extension and a desktop app (Windows, macOS, Linux). Installers and the `.vsix` are in the [GitHub releases](https://github.com/bleviet/gitlab-pulse/releases); see [Variants](#variants).
 
 **Live demo:** <https://bleviet.github.io/gitlab-pulse/demo/> (read-only, synthetic data, rebuilt weekly). To build it locally, run `npm run build:demo -w @gitlab-pulse/ui` and then `npm run export-demo` from the repository root (it seeds synthetic data into a temporary database and writes `packages/ui/dist-demo/demo-data/dashboard.json`), and serve `packages/ui/dist-demo/` under the path `/gitlab-pulse/demo/` (for example, copy it to `site/gitlab-pulse/demo/` and serve `site/` with any static file server).
 
@@ -30,7 +35,7 @@ GitLab Pulse renders a single-viewport Overview workspace with a persistent Rele
 </picture>
 
 ### Board and table
-Each board lane shows its stage's priority mix; pick a priority there, or a pill in the summary line above the board, to filter the board. The toolbar, the page bar and the lane headers stay pinned while you scroll. The issue list opens as a table with as many rows as fit in the window (Fit, or 10, 20 or 30 per page); the board shows 10, 20 or 30 cards per lane. Clicking a card's or a row's title opens the issue in a side drawer (see below); Ctrl/Cmd+click or middle-click still opens it in GitLab in a new tab.
+Each board lane shows its stage's priority mix; pick a priority there, or a pill in the summary line above the board, to filter the board. The toolbar, the page bar and the lane headers stay pinned while you scroll. The issue list opens as a table with as many rows as fit in the window (Fit, or 10, 20 or 30 per page); the board shows 10, 20 or 30 cards per lane. The list shows open issues; the **Open / Closed / All** switch next to the issue count shows closed issues or both. Clicking a card's or a row's title opens the issue in a side drawer (see below); Ctrl/Cmd+click or middle-click still opens it in GitLab in a new tab.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshots/hp_board_dark.png">
@@ -74,13 +79,14 @@ The dashboard can be driven from the keyboard in the style of Vim. Press `?` for
 
 | Keys | Action |
 |---|---|
-| `j` `k` (or `↓` `↑`) | Next and previous issue. With the keys in the drawer (see `Ctrl+l`), they open the next or previous issue of the list in the drawer, crossing to the next or previous page at the edge of a page |
+| `j` `k` (or `↓` `↑`) | Next and previous issue. With the keys in the drawer (see `Ctrl+l`), `j` `k` scroll the open issue instead (the arrows are left to the browser) |
+| `J` `K` | With the keys in the drawer: open the next or previous issue of the list in the drawer, crossing to the next or previous page at the edge of a page |
 | `gg` `G` | First and last issue of the whole list, across pages; on the board, of the column of the cursor. With the drawer open: scroll the issue to the top or bottom |
 | `Ctrl+d` `Ctrl+u` (or `PgDn` `PgUp`) | Half a page down and up; with the drawer open, scroll the issue by half its height |
 | `]` `[` | Next and previous page |
 | `h` `l` | Previous and next board column |
 | `Ctrl+h` `Ctrl+l` | Move the keys between the panes, as vim windows: charts, list, drawer. `Ctrl+h` goes from the drawer to the list (the cursor stays where it was) and from the list to the charts (the last panel used, else panel 1; hidden charts are shown first); `Ctrl+l` goes from the charts to the list and from the list to the open drawer. At the ends nothing happens. They are not taken in a text field. Once you have used a key, a thin accent line marks the pane the keys work in. Clicking into the drawer moves the keys to it, clicking into the table or a chart moves them to the list. VS Code can reserve `Ctrl+H` (Replace) and `Ctrl+L` (Select line) in some setups; check them in your VS Code before relying on them there |
-| `Enter` `o` | Open the issue under the cursor in the drawer and mark it as covered today. The keys stay in the list: `j` `k` move the cursor and the drawer keeps showing the opened issue until another one is opened. `Enter` on the row that is open closes the drawer. In the drawer pane `Enter` `o` mark the issue it shows as covered (after `j` `k`) |
+| `Enter` `o` | Open the issue under the cursor in the drawer and mark it as covered today. The keys stay in the list: `j` `k` move the cursor and the drawer keeps showing the opened issue until another one is opened. `Enter` on the row that is open closes the drawer. In the drawer pane `Enter` `o` mark the issue it shows as covered (after `J` `K`) |
 | `v` `V` `R` `u` | Standup: toggle "covered today" for the cursor issue (the issue the drawer shows, with the keys in the drawer pane); cycle the covered filter (All, Remaining, Covered today); reset today's covered issues; undo the reset within 8 seconds (also the Undo button in the toast) |
 | `Space` | In the list: the same as `Enter` (a second `Space` on the open row closes the drawer). In the drawer pane: close the drawer and go back to the list, the cursor stays on the issue. `Esc` in the list closes an open drawer before it hides the cursor |
 | `1`-`6` | In the list: focus a chart panel, numbered in screen order as the badges in the panel titles show: 1 Releases, 2 Open mix (both donuts), 3 Workflow state, 4 Daily new vs. closed, 5 Issue quality signals, 6 Unscheduled milestones (only where it is a panel next to the list, not in the board view). Hidden charts are shown first |
@@ -103,7 +109,7 @@ The dashboard can be driven from the keyboard in the style of Vim. Press `?` for
 | `1`-`5` | Enter the section: it scrolls to the top of the drawer, its heading takes focus and an item cursor appears. In a section, another number or `{` `}` enters that section instead, with the cursor on its first item |
 | `}` `{` | In the drawer: next and previous section that is on screen, scrolled to the top, without entering it. Inside a section they enter the next or previous section, cursor on its first item, so `j` works at once |
 | `j` `k` (or `↓` `↑`), `gg` `G` | In a section: next, previous, first and last item (they stop at the ends). Items: the child, linked and development rows; the comments of the activity (system notes are skipped; a thread is one item); the headings of the description (its paragraphs when it has none). The cursor is announced, for example "Comment by Ada, 2 replies" |
-| `Esc` | Leave the section: `j` `k` go back to the next and previous issue. In a thread's replies `Esc` returns to the thread first |
+| `Esc` | Leave the section: `j` `k` go back to scrolling the issue. In a thread's replies `Esc` returns to the thread first |
 | `Enter` | Child and linked items: open the issue in the drawer (in GitLab when it is not in the dataset). Development: open the merge request or branch in GitLab. Activity: step into the replies of the thread (`j` `k` then walk them). Description: nothing |
 | `Space` | In the activity: hide or show the replies of the thread. Elsewhere in a section it does nothing (it closes the drawer only outside a section) |
 | `yy` `yu` `gx` | Copy the item's reference (`group/project#12`) or, for development, the source branch of a merge request or the branch name; copy its link; open it in GitLab. For a comment `yy`, `yu` and `gx` use the comment's link (`<issue link>#note_<id>`); in the description they act on the issue |

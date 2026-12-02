@@ -17,12 +17,12 @@ server, the project list and the rules. Everyone else only needs the address.
 **VS Code extension.** The dashboard opens inside VS Code, with a list of
 issues in the sidebar and the data age in the status bar. In an issue, you can
 create a Git branch with one click. The extension is not on the Marketplace
-yet. You install it from a `.vsix` file.
+yet. You install it from a `.vsix` file from the GitHub releases.
 
 **Desktop app.** A normal program for Windows, macOS and Linux. It lives in
 the system tray, so it keeps the data fresh after you close the window. The
-installers are only in a draft GitHub release (tag `v2026.01`) for now, so
-treat the app as a first test version.
+installers are in the GitHub releases (the latest is `v2026.03`). They are not
+tested on real systems yet, so treat the app as a first test version.
 
 ## Local and Remote profiles
 
@@ -73,7 +73,7 @@ cover single tasks, such as [Set up rules per team](how-to/set-up-rules-per-team
   build on Linux. The tray, close-to-tray, and background sync while the window
   is hidden are not tested on any system. The released installers themselves
   are untested too, and so are the keychain, the updater and links in the
-  system browser on Windows and macOS. The draft release has no in-app updates.
+  system browser on Windows and macOS. The releases have no in-app updates.
 
 ## Map of the pages
 
@@ -104,6 +104,9 @@ the background.
 - [Change colours](how-to/change-colours.md)
 - [Edit the rules YAML directly](how-to/edit-the-yaml-directly.md)
 - [Sync and run a full check](how-to/sync-and-full-check.md)
+- [Find issues with search and filters](how-to/find-issues.md)
+- [Work from the keyboard](how-to/work-from-the-keyboard.md)
+- [Walk through issues in a standup](how-to/run-a-standup.md)
 - [Edit an issue from Pulse](how-to/edit-an-issue-from-pulse.md)
 - [Create a branch from an issue](how-to/create-branch-from-issue.md)
 - [Ask an AI assistant about your issues](how-to/ask-an-ai-assistant.md)

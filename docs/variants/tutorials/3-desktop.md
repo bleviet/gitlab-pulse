@@ -7,7 +7,7 @@ At the end you will have: the desktop app installed, a Local profile that syncs
 your GitLab projects, a first sync done, and a feel for how the app behaves
 when you close the window.
 
-Status: the installers exist only in a draft GitHub release, `v2026.01`,
+Status: the installers are in the GitHub releases (the latest is `v2026.03`),
 and the released installers themselves are untested. An automated test runs a
 debug build on Linux. The tray, close-to-tray, and background sync while the
 window is hidden are not tested on any system. The keychain and the updater are
@@ -20,23 +20,22 @@ You need:
   scope. Steps to create one are in step 1 of the
   [VS Code tutorial](2-vscode.md#1-create-a-gitlab-token). To edit issues from
   the app you also need a second token with the `api` scope (optional).
-- Access to the release. A draft release is visible only to people who can
-  write to the repository. If you cannot see it, build the installer yourself
-  and use that file in step 1. See [Build from source](../how-to/build-from-source.md#desktop-app).
+- The installer from the releases page, or one you build yourself. See
+  [Build from source](../how-to/build-from-source.md#desktop-app).
 
 ## 1. Download the installer
 
 Open the releases page of the repository
 (<https://github.com/bleviet/gitlab-pulse/releases>) and find
-`GitLab Pulse v2026.01`. Download the file for your system (or use the file you built yourself). In the file names below, `2026.1.0` is the version of release `v2026.01`; a later release has a different version:
+the latest release, for example `GitLab Pulse v2026.03`. Download the file for your system (or use the file you built yourself). In the file names below, `2026.3.0` is the version of release `v2026.03`; another release has a different version:
 
 | System | File |
 |---|---|
-| Windows (installer) | `GitLab.Pulse_2026.1.0_x64-setup.exe` |
-| Windows (MSI package) | `GitLab.Pulse_2026.1.0_x64_en-US.msi` |
-| macOS (Apple silicon, M1 or later; no Intel build) | `GitLab.Pulse_2026.1.0_aarch64.dmg` |
-| Linux (portable) | `GitLab.Pulse_2026.1.0_amd64.AppImage` |
-| Linux (Debian and Ubuntu) | `GitLab.Pulse_2026.1.0_amd64.deb` |
+| Windows (installer) | `GitLab.Pulse_2026.3.0_x64-setup.exe` |
+| Windows (MSI package) | `GitLab.Pulse_2026.3.0_x64_en-US.msi` |
+| macOS (Apple silicon, M1 or later; no Intel build) | `GitLab.Pulse_2026.3.0_aarch64.dmg` |
+| Linux (portable) | `GitLab.Pulse_2026.3.0_amd64.AppImage` |
+| Linux (Debian and Ubuntu) | `GitLab.Pulse_2026.3.0_amd64.deb` |
 
 The release does not set up code signing. Your system may warn you that the
 program is from an unknown publisher. This is expected for now. Only continue
@@ -49,14 +48,14 @@ if the file comes from the repository release or from your own build.
 - **Linux, Debian or Ubuntu:**
 
   ```bash
-  sudo apt install ./GitLab.Pulse_2026.1.0_amd64.deb
+  sudo apt install ./GitLab.Pulse_2026.3.0_amd64.deb
   ```
 
 - **Linux, AppImage:**
 
   ```bash
-  chmod +x GitLab.Pulse_2026.1.0_amd64.AppImage
-  ./GitLab.Pulse_2026.1.0_amd64.AppImage
+  chmod +x GitLab.Pulse_2026.3.0_amd64.AppImage
+  ./GitLab.Pulse_2026.3.0_amd64.AppImage
   ```
 
 Start **GitLab Pulse** from your application menu.

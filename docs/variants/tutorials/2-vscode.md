@@ -37,8 +37,10 @@ that can change GitLab. You can add the write token later. See
 
 ## 2. Get the extension file
 
-You need `gitlab-pulse-2026.1.0.vsix`. Build it from this repository (you need
-Node.js 22):
+You need the `.vsix` file, for example `gitlab-pulse-2026.3.0.vsix`. Download
+it from the latest release on the releases page
+(<https://github.com/bleviet/gitlab-pulse/releases>), or build it from this
+repository (you need Node.js 22):
 
 ```bash
 npm ci
@@ -46,7 +48,7 @@ npm run build -w @gitlab-pulse/vscode
 npm run package -w @gitlab-pulse/vscode
 ```
 
-The file is created at `apps/vscode/gitlab-pulse-2026.1.0.vsix`. The
+The file is created at `apps/vscode/gitlab-pulse-2026.3.0.vsix`. The
 [Build from source](../how-to/build-from-source.md) page has more detail.
 
 ## 3. Install it
@@ -56,7 +58,7 @@ Pick one way.
 - From a terminal:
 
   ```bash
-  code --install-extension apps/vscode/gitlab-pulse-2026.1.0.vsix
+  code --install-extension apps/vscode/gitlab-pulse-2026.3.0.vsix
   ```
 
 - In VS Code: open the Command Palette (`Ctrl+Shift+P`, or `Cmd+Shift+P` on
@@ -132,6 +134,9 @@ The drawer shows live details from GitLab: the description, the activity (commen
 changes), labels and milestone. At the top you find **Open in GitLab**, **Copy #iid** and
 **Create branch**. The branch button is described in [Create a branch from an
 issue](../how-to/create-branch-from-issue.md).
+
+The dashboard text follows your editor font size (`editor.fontSize`), and
+`Ctrl+F` (`Cmd+F` on macOS) finds text in the dashboard as in an editor tab.
 
 ## What next
 

@@ -615,6 +615,10 @@
       color: var(--text-soft);
     }
 
+    .split-side p + p:not(.keys) {
+      margin-top: 1rem;
+    }
+
     .keys {
       display: flex;
       flex-wrap: wrap;
@@ -1391,10 +1395,10 @@
           <div class="marquee-track">
             <ul>
               <li>GitLab.com</li><li>Self-managed GitLab</li><li>REST API</li><li>GraphQL</li><li>YAML rules</li>
-              <li>In-UI rule editor</li><li>7 light/dark themes</li><li>SQLite</li><li>Node.js</li><li>React</li><li>TypeScript</li><li>Docker</li>
+              <li>In-UI rule editor</li><li>7 light/dark themes</li><li>Vim keys</li><li>VS Code</li><li>Desktop app</li><li>MCP</li><li>SQLite</li><li>Node.js</li><li>React</li><li>TypeScript</li><li>Docker</li>
               <li aria-hidden="true">GitLab.com</li><li aria-hidden="true">Self-managed GitLab</li>
               <li aria-hidden="true">REST API</li><li aria-hidden="true">GraphQL</li><li aria-hidden="true">YAML rules</li>
-              <li aria-hidden="true">In-UI rule editor</li><li aria-hidden="true">7 light/dark themes</li><li aria-hidden="true">SQLite</li><li aria-hidden="true">Node.js</li><li aria-hidden="true">React</li><li aria-hidden="true">TypeScript</li>
+              <li aria-hidden="true">In-UI rule editor</li><li aria-hidden="true">7 light/dark themes</li><li aria-hidden="true">Vim keys</li><li aria-hidden="true">VS Code</li><li aria-hidden="true">Desktop app</li><li aria-hidden="true">MCP</li><li aria-hidden="true">SQLite</li><li aria-hidden="true">Node.js</li><li aria-hidden="true">React</li><li aria-hidden="true">TypeScript</li>
               <li aria-hidden="true">Docker</li>
             </ul>
           </div>
@@ -1463,7 +1467,7 @@
       <div class="split reveal">
         <h2>Fuzzy scope &amp; <span class="mono">&#8984;K</span> issue search.</h2>
         <div class="split-side">
-          <p>Type multi-term queries like <span class="mono">proj v14</span> in the top scope input to quick-apply Context and Milestone tokens together, or press <span class="mono">&#8984;K</span> to filter the table instantly across title, assignee, context, milestone, priority, and stage with typo-tolerant matching.</p>
+          <p>Type multi-term queries like <span class="mono">proj v14</span> in the top scope input to quick-apply Context and Milestone tokens together, or press <span class="mono">&#8984;K</span> to filter the table instantly across title, assignee, context, milestone, priority, and stage with typo-tolerant matching. Labels such as <span class="mono">~bug</span> or <span class="mono">sprint::XYZ</span> match exactly, <span class="mono">@</span>, <span class="mono">~</span> and <span class="mono">%</span> suggest assignees, labels and milestones as filter chips, and words found only in issue descriptions are offered on request, with an excerpt, so they never crowd the list. An Open&nbsp;/&nbsp;Closed&nbsp;/&nbsp;All switch shows closed issues too.</p>
           <p class="keys">Press <kbd>Ctrl</kbd><kbd>K</kbd> or <kbd>&#8984;</kbd><kbd>K</kbd> for issue search</p>
         </div>
       </div>
@@ -1473,6 +1477,51 @@
           data-dark="images/screenshots/hp_search_dark.png" data-light="images/screenshots/hp_search.png"
           width="2880" height="1520" alt="Unified scope search showing Quick apply combinations for proj v14 alongside issue search results for crash" />
       </figure>
+    </section>
+
+    <!-- Issue drawer -->
+    <section class="block wrap" id="drawer">
+      <p class="marker reveal" style="--c: var(--node-purple)"><span>Issues</span></p>
+      <div class="split reveal">
+        <h2>Work on the issue without leaving the board.</h2>
+        <div class="split-side">
+          <p>Click an issue, or press <kbd>Enter</kbd>, and a drawer shows its live GitLab details: the description, the
+            activity timeline with threads and reactions, merge requests and branches, child and linked items with their
+            assignees. With your own GitLab token you can comment, reply, and edit the title, labels, assignees,
+            milestone, due date, weight, state and description. <b>New issue</b> in the top bar creates an issue with
+            the project's description templates. Writes are made with your token, so GitLab attributes them to you.</p>
+          <p>Each issue you open is marked as covered for today, so a standup can walk the list and see what is
+            left: the <b>covered</b> pill filters to the remaining issues and resets with one click.</p>
+        </div>
+      </div>
+      <figure class="window wide-shot reveal">
+        <figcaption><b>localhost:8501</b><span>Issue drawer &middot; 2/22 covered today</span></figcaption>
+        <img class="theme-image" loading="lazy" src="images/screenshots/hp_drawer_dark.png"
+          data-dark="images/screenshots/hp_drawer_dark.png" data-light="images/screenshots/hp_drawer.png"
+          width="2880" height="1800" alt="The issue table with two issues marked as covered and the issue drawer showing the GitLab details, labels, milestone, participants and description of the open issue" />
+      </figure>
+    </section>
+
+    <!-- Keyboard -->
+    <section class="block wrap" id="keyboard">
+      <p class="marker reveal" style="--c: var(--chart-5)"><span>Keyboard</span></p>
+      <h2 class="reveal">Vim keys for the whole dashboard.</h2>
+
+      <div class="editor-row reveal">
+        <div class="editor-copy">
+          <span class="tag mono">02 &middot; Keys</span>
+          <h3>Charts, list and drawer as panes.</h3>
+          <p><kbd>j</kbd> <kbd>k</kbd> move through the issues, <kbd>Enter</kbd> or <kbd>Space</kbd> shows one in the
+            drawer while the keys stay in the list. <kbd>Ctrl</kbd><kbd>h</kbd> and <kbd>Ctrl</kbd><kbd>l</kbd> move
+            between the charts, the list and the drawer; <kbd>1</kbd>&ndash;<kbd>6</kbd> jump to a chart panel and
+            filter from it. In the drawer, numbers enter its sections, <kbd>/</kbd> searches the issue text, and
+            <kbd>a</kbd> <kbd>l</kbd> <kbd>m</kbd> <kbd>e</kbd> <kbd>r</kbd> edit and comment. Press <kbd>?</kbd> for
+            the cheat sheet; one switch turns the keys off.</p>
+        </div>
+        <img class="theme-image editor-shot" loading="lazy" src="images/screenshots/hp_keys_dark.png"
+          data-dark="images/screenshots/hp_keys_dark.png" data-light="images/screenshots/hp_keys.png"
+          width="2880" height="1800" alt="The keyboard shortcuts cheat sheet with the move, panes, panels and search groups" />
+      </div>
     </section>
 
     <!-- Analytics -->
@@ -1720,6 +1769,19 @@
           <span class="addr mono">0x14</span>
           <h3>Synthetic demo data</h3>
           <p>Seed realistic local projects to try the dashboard without access to a GitLab instance.</p>
+        </div>
+        <div class="sheet-row reveal">
+          <span class="addr mono">0x18</span>
+          <h3>Server, VS Code and desktop</h3>
+          <p>The same dashboard runs as a Docker server for the team, as a VS Code extension next to your code, and as
+            a desktop app for Windows, macOS and Linux. The extension and the app sync with your own token, keep a
+            read token and a write token apart, and can also show a team server.</p>
+        </div>
+        <div class="sheet-row reveal">
+          <span class="addr mono">0x1C</span>
+          <h3>Ask an AI assistant</h3>
+          <p>The server and the VS Code extension are a read-only MCP server: an assistant such as Claude Code or
+            GitHub Copilot can search and summarise the synced issues without access to GitLab.</p>
         </div>
       </div>
     </section>
