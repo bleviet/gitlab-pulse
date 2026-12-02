@@ -147,7 +147,7 @@ interface EditorButtonsProps {
 function EditorButtons({ busy, unchanged, onCancel, onApply }: EditorButtonsProps) {
   return (
     <div className="issue-drawer-row">
-      <button type="button" className="pulse-btn-secondary" onClick={onCancel} disabled={busy}>
+      <button type="button" className="pulse-btn-secondary" data-cancel onClick={onCancel} disabled={busy}>
         Cancel
       </button>
       <button
@@ -237,7 +237,7 @@ export function AssigneePicker({ projectId, current, onApply, onUseTheirs, onCan
   };
 
   return (
-    <div className="issue-edit-panel" role="group" aria-label="Edit assignees">
+    <div className="issue-edit-panel" role="group" aria-label="Edit assignees" data-editor="assignees">
       <input
         type="text"
         className="issue-drawer-input"
@@ -353,7 +353,7 @@ export function MilestonePicker({
     currentId !== null && milestones !== null && !milestones.some((m) => m.id === currentId);
 
   return (
-    <div className="issue-edit-panel" role="group" aria-label="Edit milestone">
+    <div className="issue-edit-panel" role="group" aria-label="Edit milestone" data-editor="milestone">
       {loadError && (
         <span className="issue-drawer-error" role="alert">
           {loadError}
@@ -408,6 +408,8 @@ export function MilestonePicker({
 }
 
 interface ValueEditorProps<E> {
+  /** The `data-edit` key of the Edit button that opens this editor. */
+  editor: string;
   label: string;
   inputProps: InputHTMLAttributes<HTMLInputElement>;
   /** The saved value as the input shows it; "" when none. */
@@ -425,6 +427,7 @@ interface ValueEditorProps<E> {
 
 /** One input with Apply, Clear (sends null) and Cancel, for a single optional field. */
 function ValueEditor<E>({
+  editor,
   label,
   inputProps,
   current,
@@ -446,7 +449,7 @@ function ValueEditor<E>({
   const parsed = parse(text);
 
   return (
-    <div className="issue-edit-panel" role="group" aria-label={`Edit ${label.toLowerCase()}`}>
+    <div className="issue-edit-panel" role="group" aria-label={`Edit ${label.toLowerCase()}`} data-editor={editor} data-dirty={text !== current || undefined}>
       <input
         {...inputProps}
         className="issue-drawer-input"
@@ -461,7 +464,7 @@ function ValueEditor<E>({
         <ConflictNotice conflict={conflict} busy={busy} onUseTheirs={onUseTheirs} onApplyAnyway={applyAnyway} />
       )}
       <div className="issue-drawer-row">
-        <button type="button" className="pulse-btn-secondary" onClick={onCancel} disabled={busy}>
+        <button type="button" className="pulse-btn-secondary" data-cancel onClick={onCancel} disabled={busy}>
           Cancel
         </button>
         <button
@@ -497,6 +500,7 @@ export function DueDateEditor({ current, onApply, onUseTheirs, onCancel }: DueDa
   const [started] = useState(current);
   return (
     <ValueEditor
+      editor="dueDate"
       label="Due date"
       inputProps={{ type: "date" }}
       current={current ?? ""}
@@ -523,6 +527,7 @@ export function WeightEditor({ current, onApply, onUseTheirs, onCancel }: Weight
   const [started] = useState(current);
   return (
     <ValueEditor
+      editor="weight"
       label="Weight"
       inputProps={{ type: "number", min: 0, step: 1 }}
       current={current === null ? "" : String(current)}
@@ -545,7 +550,7 @@ interface TitleEditorProps {
   onCancel: () => void;
 }
 
-/** The issue title in an input: Enter saves, Escape cancels. GitLab titles run 1 to 255 characters. */
+/** The issue title in an input: Enter saves; the drawer cancels it on Escape. GitLab titles run 1 to 255 characters. */
 export function TitleEditor({ current, onApply, onUseTheirs, onCancel }: TitleEditorProps) {
   const [text, setText] = useState(current);
   const [started] = useState(current);
@@ -574,14 +579,17 @@ export function TitleEditor({ current, onApply, onUseTheirs, onCancel }: TitleEd
       if (e.nativeEvent.isComposing || e.keyCode === 229) return;
       e.preventDefault();
       void submit();
-    } else if (e.key === "Escape" && !busy) {
-      e.preventDefault();
-      onCancel();
     }
   };
 
   return (
-    <div className="issue-edit-panel" role="group" aria-label="Edit title">
+    <div
+      className="issue-edit-panel"
+      role="group"
+      aria-label="Edit title"
+      data-editor="title"
+      data-dirty={text.trim() !== current || undefined}
+    >
       <input
         ref={inputRef}
         className="issue-drawer-input"
@@ -619,11 +627,13 @@ interface IssuePickerProps {
   projectId: number;
   selected: IssueItem | null;
   onSelect: (issue: IssueItem | null) => void;
+  /** Called with the text typed in the box, for a form that asks before it drops it. */
+  onTyped?: (text: string) => void;
   disabled: boolean;
 }
 
 /** A search box over the dashboard's issues with a keyboard-navigable list of at most eight matches. */
-function IssuePicker({ label, candidates, projectId, selected, onSelect, disabled }: IssuePickerProps) {
+function IssuePicker({ label, candidates, projectId, selected, onSelect, onTyped, disabled }: IssuePickerProps) {
   const listId = useId();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -677,6 +687,7 @@ function IssuePicker({ label, candidates, projectId, selected, onSelect, disable
         disabled={disabled}
         onChange={(e) => {
           onSelect(null);
+          onTyped?.(e.target.value);
           setQuery(e.target.value);
           setOpen(true);
           setActive(0);
@@ -765,6 +776,7 @@ interface AddLinkFormProps {
 export function AddLinkForm({ projectId, candidates, onAdd, onClose }: AddLinkFormProps) {
   const [linkType, setLinkType] = useState<LinkType>("relates_to");
   const [target, setTarget] = useState<IssueItem | null>(null);
+  const [typed, setTyped] = useState("");
   const { busy, error, run } = useFormAction("Could not add the link", onClose);
 
   const add = async (issue: IssueItem) => {
@@ -780,7 +792,7 @@ export function AddLinkForm({ projectId, candidates, onAdd, onClose }: AddLinkFo
   };
 
   return (
-    <div className="issue-edit-panel" role="group" aria-label="Add linked item">
+    <div className="issue-edit-panel" role="group" aria-label="Add linked item" data-editor="addLink" data-dirty={typed.trim() !== "" || undefined}>
       <select
         className="issue-drawer-input"
         aria-label="Link type"
@@ -800,11 +812,12 @@ export function AddLinkForm({ projectId, candidates, onAdd, onClose }: AddLinkFo
         projectId={projectId}
         selected={target}
         onSelect={setTarget}
+        onTyped={setTyped}
         disabled={busy}
       />
       <FormError message={error} />
       <div className="issue-drawer-row">
-        <button type="button" className="pulse-btn-secondary" onClick={onClose} disabled={busy}>
+        <button type="button" className="pulse-btn-secondary" data-cancel onClick={onClose} disabled={busy}>
           Cancel
         </button>
         <button
@@ -839,7 +852,13 @@ export function AddChildForm({ projectId, candidates, onAdd, onCreate, onClose }
   const trimmed = title.trim();
 
   return (
-    <div className="issue-edit-panel" role="group" aria-label="Add child item">
+    <div
+      className="issue-edit-panel"
+      role="group"
+      aria-label="Add child item"
+      data-editor="addChild"
+      data-dirty={(mode === "new" && trimmed !== "") || undefined}
+    >
       <div className="pulse-segmented compact" role="group" aria-label="Child item source">
         {(["new", "existing"] as const).map((choice) => (
           <button
@@ -883,7 +902,7 @@ export function AddChildForm({ projectId, candidates, onAdd, onCreate, onClose }
       )}
       <FormError message={error} />
       <div className="issue-drawer-row">
-        <button type="button" className="pulse-btn-secondary" onClick={onClose} disabled={busy}>
+        <button type="button" className="pulse-btn-secondary" data-cancel onClick={onClose} disabled={busy}>
           Cancel
         </button>
         {mode === "new" ? (
@@ -1063,7 +1082,7 @@ export function NoteForm({
   };
 
   return (
-    <div className="issue-edit-panel issue-note-form">
+    <div className="issue-edit-panel issue-note-form" data-editor="note" data-dirty={value !== initial || undefined}>
       <MarkdownField
         autoFocus
         label={label}
@@ -1079,7 +1098,7 @@ export function NoteForm({
       />
       <FormError message={error} />
       <div className="issue-drawer-row">
-        <button type="button" className="pulse-btn-secondary" disabled={busy} onClick={onClose}>
+        <button type="button" className="pulse-btn-secondary" data-cancel disabled={busy} onClick={onClose}>
           Cancel
         </button>
         <button type="button" className="pulse-btn-primary" disabled={busy || !ready} onClick={submit}>
@@ -1177,7 +1196,13 @@ export function DescriptionEditor({
   };
 
   return (
-    <div className="issue-edit-panel" role="group" aria-label="Edit description">
+    <div
+      className="issue-edit-panel"
+      role="group"
+      aria-label="Edit description"
+      data-editor="description"
+      data-dirty={lineFeeds(draft) !== lineFeeds(base.description) || undefined}
+    >
       {showRestored && (
         <span className="issue-drawer-dim">
           Restored unsaved draft.{" "}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { boundedText, commentBody, discussionId, expectedArg, idList, issueSearchText, issueTitle, linkType, newIssueArg, notesCursor, optionalDate, optionalId, optionalWeight, reactionName, reactionTarget, snippetIds, stateEvent, templateKey, timestamp } from "../../src/host/checks.js";
-import { httpUrl } from "../../src/host/checks.js";
+import { externalUrl, httpUrl } from "../../src/host/checks.js";
 
 describe("httpUrl", () => {
   it("accepts http(s) URLs and trims trailing slashes", () => {
@@ -24,6 +24,20 @@ describe("httpUrl", () => {
       "https://user:pw@host/",
     ]) {
       expect(() => httpUrl(value, "URL"), value).toThrow(expect.objectContaining({ status: 422 }));
+    }
+  });
+});
+
+describe("externalUrl", () => {
+  it("accepts http(s) links with a path, query and fragment", () => {
+    expect(externalUrl(" https://gitlab.example.com/g/p/-/issues/5?a=1#note_2 ", "Link")).toBe(
+      "https://gitlab.example.com/g/p/-/issues/5?a=1#note_2",
+    );
+  });
+
+  it("rejects other schemes, credentials and non-strings", () => {
+    for (const value of ["file:///etc/passwd", "javascript:alert(1)", "vscode://x", "https://u:p@host/", "nope", 5, null]) {
+      expect(() => externalUrl(value, "Link"), String(value)).toThrow(expect.objectContaining({ status: 422 }));
     }
   });
 });

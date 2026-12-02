@@ -44,7 +44,7 @@ export function bootHost(target: HostWindow = window): boolean {
     },
   );
   setTransport(transport);
-  setHost(createBridgeHost(transport.rpc, { kind: "vscode", createBranch: true, saveTextFile: true }));
+  setHost(createBridgeHost(transport.rpc, { kind: "vscode", createBranch: true, saveTextFile: true, openExternal: true }));
 
   const { document, history, location } = target;
   try {

@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { App } from "../../App";
+import { setHost, type PulseHost } from "../host";
 import type { DashboardPayload, IssueItem, RuleSetsResponse } from "../types";
 
 const fetchDashboard = vi.fn();
@@ -130,6 +131,7 @@ afterEach(() => {
 describe("list cursor in the table", () => {
   it("starts hidden and moves with j and k, with a count, gg and G", async () => {
     await renderApp();
+    fireEvent.click(screen.getByRole("button", { name: "30" }));
     const ids = rowIds();
     expect(cursor()).toBeNull();
 
@@ -181,6 +183,7 @@ describe("list cursor in the table", () => {
 
   it("follows the sorted order of the table, not the data order", async () => {
     await renderApp();
+    fireEvent.click(screen.getByRole("button", { name: "30" }));
     const defaultFirst = rowIds()[0];
     fireEvent.click(screen.getByRole("button", { name: /^Title/ }));
     await act(async () => {});
@@ -208,7 +211,8 @@ describe("list cursor in the table", () => {
     const first = rowIds();
     expect(first).toHaveLength(10);
 
-    press("G", { shiftKey: true });
+    press("j");
+    type("9j");
     expect(cursor()).toBe(first[9]);
     press("j");
     expect(cursor()).toBe(first[9]);
@@ -230,6 +234,46 @@ describe("list cursor in the table", () => {
     expect(screen.getByText(/21–25 of 25/)).toBeInTheDocument();
   });
 
+  it("goes to the first and last issue of the whole list across pages, and to the Nth with a count", async () => {
+    await renderApp();
+    fireEvent.click(screen.getByRole("button", { name: "10" }));
+    const first = rowIds();
+    press("]");
+    await waitFor(() => expect(rowIds()).not.toEqual(first));
+    const second = rowIds();
+    press("]");
+    await waitFor(() => expect(rowIds()).not.toEqual(second));
+    const third = rowIds();
+    expect(third).toHaveLength(5);
+    press("[");
+    press("[");
+    await waitFor(() => expect(rowIds()).toEqual(first));
+
+    press("j");
+    press("G", { shiftKey: true });
+    await waitFor(() => expect(rowIds()).toEqual(third));
+    await waitFor(() => expect(cursor()).toBe(third[4]));
+    expect(screen.getByText(/21–25 of 25/)).toBeInTheDocument();
+
+    type("gg");
+    await waitFor(() => expect(rowIds()).toEqual(first));
+    await waitFor(() => expect(cursor()).toBe(first[0]));
+
+    type("13");
+    press("G", { shiftKey: true });
+    await waitFor(() => expect(rowIds()).toEqual(second));
+    await waitFor(() => expect(cursor()).toBe(second[2]));
+
+    type("4");
+    press("G", { shiftKey: true });
+    await waitFor(() => expect(rowIds()).toEqual(first));
+    await waitFor(() => expect(cursor()).toBe(first[3]));
+
+    type("99");
+    press("G", { shiftKey: true });
+    await waitFor(() => expect(cursor()).toBe(third[4]));
+  });
+
   it("follows the cursor issue to its page when the page size shrinks under it", async () => {
     await renderApp();
     fireEvent.click(screen.getByRole("button", { name: "30" }));
@@ -237,7 +281,7 @@ describe("list cursor in the table", () => {
     expect(all).toHaveLength(25);
     fireEvent.click(screen.getByRole("button", { name: "20" }));
     press("j");
-    press("G", { shiftKey: true });
+    type("19j");
     expect(cursor()).toBe(all[19]);
 
     fireEvent.click(screen.getByRole("button", { name: "10" }));
@@ -354,6 +398,7 @@ describe("list cursor on the board", () => {
 
   it("moves between columns with h and l and within a column with j and k", async () => {
     await boardApp();
+    fireEvent.click(screen.getByRole("button", { name: "30" }));
     const todo = lane("Todo");
     const doing = lane("Doing");
     expect(todo.length).toBeGreaterThan(0);
@@ -379,13 +424,31 @@ describe("list cursor on the board", () => {
     expect(cursor()).toBe(todo[0]);
   });
 
+  it("goes to the first and last card of the column across board pages", async () => {
+    await boardApp();
+    fireEvent.click(screen.getByRole("button", { name: "10" }));
+    const firstPage = lane("Todo");
+    expect(firstPage).toHaveLength(10);
+    press("j");
+    press("G", { shiftKey: true });
+    await waitFor(() => expect(lane("Todo")).toHaveLength(2));
+    const secondPage = lane("Todo");
+    await waitFor(() => expect(cursor()).toBe(secondPage[1]));
+    type("gg");
+    await waitFor(() => expect(lane("Todo")).toEqual(firstPage));
+    await waitFor(() => expect(cursor()).toBe(firstPage[0]));
+    type("11");
+    press("G", { shiftKey: true });
+    await waitFor(() => expect(cursor()).toBe(secondPage[0]));
+  });
+
   it("follows the cursor card to its page when the cards per lane shrink", async () => {
     await boardApp();
     fireEvent.click(screen.getByRole("button", { name: "20" }));
     const todo = lane("Todo");
     expect(todo).toHaveLength(12);
     press("j");
-    press("G", { shiftKey: true });
+    type("11j");
     expect(cursor()).toBe(todo[11]);
 
     fireEvent.click(screen.getByRole("button", { name: "10" }));
@@ -435,7 +498,7 @@ describe("drawer navigation", () => {
     fireEvent.click(screen.getByRole("button", { name: "10" }));
     const first = rowIds();
     press("j");
-    press("G", { shiftKey: true });
+    type("9j");
     press("Enter");
     expect(drawerTitle()).toBe(`Issue ${first[9]}`);
 
@@ -484,7 +547,7 @@ describe("drawer navigation", () => {
     expect(todoIds).toHaveLength(10);
 
     press("j");
-    press("G", { shiftKey: true });
+    type("9j");
     press("Enter");
     expect(drawerTitle()).toBe(`Issue ${todoIds[9]}`);
     press("j");
@@ -511,7 +574,7 @@ describe("drawer navigation", () => {
     const all = rowIds();
     fireEvent.click(screen.getByRole("button", { name: "20" }));
     press("j");
-    press("G", { shiftKey: true });
+    type("19j");
     press("Enter");
     expect(drawerTitle()).toBe(`Issue ${all[19]}`);
 
@@ -608,42 +671,68 @@ describe("g prefix and views", () => {
     );
   });
 
-  /** Records the links clicked, as the desktop shell and the VS Code webview do, and keeps jsdom from navigating. */
-  const clickedLinks = () => {
-    const links: HTMLAnchorElement[] = [];
-    const onClick = (event: Event) => {
-      const anchor = (event.target as Element).closest("a[href]");
-      if (anchor instanceof HTMLAnchorElement) links.push(anchor);
-      event.preventDefault();
-    };
-    document.addEventListener("click", onClick);
-    onTestFinished(() => document.removeEventListener("click", onClick));
-    return links;
+  /** A host that offers `openExternal`, as the VS Code and desktop shells do. */
+  const hostWith = (openExternal: (url: string) => Promise<void>) => {
+    const unused = vi.fn(async () => undefined);
+    setHost({
+      kind: "vscode",
+      listProfiles: vi.fn(async () => [{ id: "p", name: "P", kind: "local" }]),
+      saveProfile: unused,
+      deleteProfile: unused,
+      activeProfileId: vi.fn(async () => "p"),
+      switchProfile: unused,
+      validateGitLab: vi.fn(),
+      discoverProjects: vi.fn(async () => []),
+      capabilities: { openExternal },
+    } as unknown as PulseHost);
+    onTestFinished(() => setHost(null));
   };
 
-  it("opens the cursor issue in GitLab through a link click with gx", async () => {
-    const open = vi.spyOn(window, "open");
-    const links = clickedLinks();
+  it("opens the cursor issue in GitLab through the host with gx", async () => {
+    const openExternal = vi.fn(async () => undefined);
+    hostWith(openExternal);
     await renderApp();
-    type("gx");
-    expect(links).toHaveLength(0);
     press("j");
     const n = cursor() ?? 0;
     type("gx");
-    expect(links).toHaveLength(1);
-    expect(links[0]?.href).toBe(`https://gitlab.example.com/g/p/-/issues/${n - 100}`);
-    expect(links[0]).toHaveAttribute("target", "_blank");
-    expect(links[0]).toHaveAttribute("rel", "noopener noreferrer");
-    expect(open).not.toHaveBeenCalled();
-    expect(document.querySelectorAll('a[target="_blank"][hidden]')).toHaveLength(0);
+    expect(openExternal).toHaveBeenCalledExactlyOnceWith(`https://gitlab.example.com/g/p/-/issues/${n - 100}`);
   });
 
   it("opens the issue of the drawer in GitLab with gx", async () => {
-    const links = clickedLinks();
+    const openExternal = vi.fn(async () => undefined);
+    hostWith(openExternal);
     await renderApp("/?issue=105");
     await screen.findByLabelText("drawer");
     type("gx");
-    expect(links.map((link) => link.href)).toEqual(["https://gitlab.example.com/g/p/-/issues/5"]);
+    expect(openExternal).toHaveBeenCalledExactlyOnceWith("https://gitlab.example.com/g/p/-/issues/5");
+  });
+
+  it("opens a new tab in the browser, where there is no host", async () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    await renderApp();
+    press("j");
+    const n = cursor() ?? 0;
+    type("gx");
+    expect(open).toHaveBeenCalledWith(`https://gitlab.example.com/g/p/-/issues/${n - 100}`, "_blank", "noopener,noreferrer");
+  });
+
+  it("says to select an issue first when there is none for gx", async () => {
+    const openExternal = vi.fn(async () => undefined);
+    hostWith(openExternal);
+    await renderApp();
+    type("gx");
+    expect(await screen.findByText("Select an issue first (j/k)")).toBeInTheDocument();
+    expect(openExternal).not.toHaveBeenCalled();
+  });
+
+  it("shows the error when the host cannot open the link", async () => {
+    hostWith(async () => {
+      throw new Error("The link is refused");
+    });
+    await renderApp();
+    press("j");
+    type("gx");
+    expect(await screen.findByText("The link is refused")).toBeInTheDocument();
   });
 });
 
@@ -688,7 +777,7 @@ describe("search prefixes", () => {
 });
 
 describe("filters", () => {
-  it("removes the last chip with x and clears everything with X", async () => {
+  it("removes the last facet chip with x and clears the facets with X", async () => {
     await renderApp("/?f_priority=High&f_issue_type=Bug");
     expect(screen.getByRole("button", { name: /Priority: High/ })).toBeInTheDocument();
     press("x");
@@ -699,10 +788,44 @@ describe("filters", () => {
     await waitFor(() => expect(window.location.search).not.toContain("f_priority"));
   });
 
-  it("does nothing without a filter", async () => {
+  it("leaves the scope chips alone: x skips them and X keeps them", async () => {
+    await renderApp("/?f_priority=High&f_issue_type=Bug&g_team=Core&g_milestone=M1");
+    await screen.findByRole("button", { name: /Domain \/ Team: Core/ });
+    press("x");
+    await waitFor(() => expect(window.location.search).not.toContain("f_issue_type"));
+    expect(window.location.search).toContain("g_team=Core");
+    expect(window.location.search).toContain("g_milestone=M1");
+
+    press("X", { shiftKey: true });
+    await waitFor(() => expect(window.location.search).not.toContain("f_priority"));
+    expect(window.location.search).toContain("g_team=Core");
+    expect(window.location.search).toContain("g_milestone=M1");
+    expect(screen.getByRole("button", { name: /Milestone: M1/ })).toBeInTheDocument();
+  });
+
+  it("does nothing but say so when only scope chips are left", async () => {
+    await renderApp("/?g_team=Core&g_milestone=M1");
+    await screen.findByRole("button", { name: /Domain \/ Team: Core/ });
+    press("x");
+    expect(await screen.findByText("No filter to remove")).toBeInTheDocument();
+    press("X", { shiftKey: true });
+    expect(window.location.search).toContain("g_team=Core");
+    expect(window.location.search).toContain("g_milestone=M1");
+    expect(screen.getByRole("button", { name: /Milestone: M1/ })).toBeInTheDocument();
+  });
+
+  it("says so without any filter", async () => {
     await renderApp();
-    expect(press("x")).toBe(true);
-    expect(press("X")).toBe(true);
+    press("x");
+    expect(await screen.findByText("No filter to remove")).toBeInTheDocument();
+    press("X", { shiftKey: true });
+  });
+
+  it("keeps the Clear all button clearing the scope too", async () => {
+    await renderApp("/?f_priority=High&g_team=Core");
+    fireEvent.click(await screen.findByRole("button", { name: "Clear all" }));
+    await waitFor(() => expect(window.location.search).not.toContain("g_team"));
+    expect(window.location.search).not.toContain("f_priority");
   });
 });
 

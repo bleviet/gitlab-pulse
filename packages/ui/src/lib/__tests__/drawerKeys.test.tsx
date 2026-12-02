@@ -255,3 +255,118 @@ describe("existing drawer shortcuts", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("the discard question", () => {
+  it("ends with its editor and gives the keys back", async () => {
+    mockApi({ editable: true });
+    renderDrawer();
+    await screen.findByRole("button", { name: /edit description/i });
+    await act(async () => {
+      press("e");
+    });
+    const field = await screen.findByRole("textbox", { name: "Description" });
+    fireEvent.change(field, { target: { value: "Changed" } });
+    fireEvent.keyDown(field, { key: "Escape" });
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await act(async () => {});
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await act(async () => {
+      press("a");
+    });
+    expect(screen.getByRole("group", { name: "Edit assignees" })).toBeInTheDocument();
+  });
+});
+
+describe("scrolling and resizing the drawer", () => {
+  const scroller = () => {
+    const body = document.querySelector<HTMLElement>(".issue-drawer-body");
+    if (!body) throw new Error("no drawer body");
+    let top = 0;
+    Object.defineProperty(body, "scrollTop", { get: () => top, set: (value: number) => void (top = Math.max(0, value)), configurable: true });
+    Object.defineProperty(body, "clientHeight", { value: 400, configurable: true });
+    Object.defineProperty(body, "scrollHeight", { value: 2000, configurable: true });
+    return body;
+  };
+  const width = () => Number(screen.getByRole("separator", { name: "Resize issue panel" }).getAttribute("aria-valuenow"));
+
+  it("scrolls the content with gg, G, Ctrl-d, Ctrl-u, Space and Shift-Space", async () => {
+    mockApi({ editable: false });
+    renderDrawer();
+    await screen.findByText("Steps to reproduce");
+    const body = scroller();
+
+    expect(press("G", { shiftKey: true })).toBe(false);
+    expect(body.scrollTop).toBe(2000);
+    press("g");
+    press("g");
+    expect(body.scrollTop).toBe(0);
+    press("d", { ctrlKey: true });
+    expect(body.scrollTop).toBe(200);
+    press(" ");
+    expect(body.scrollTop).toBe(400);
+    press("u", { ctrlKey: true });
+    expect(body.scrollTop).toBe(200);
+    press(" ", { shiftKey: true });
+    expect(body.scrollTop).toBe(0);
+  });
+
+  it("makes the drawer narrower with <, wider with > and default with =, and remembers the width", async () => {
+    mockApi({ editable: false });
+    renderDrawer();
+    await screen.findByText("Steps to reproduce");
+    expect(width()).toBe(560);
+
+    press(">", { shiftKey: true });
+    expect(width()).toBe(640);
+    expect(localStorage.getItem("pulse_issue_drawer_width")).toBe("640");
+    press("<", { shiftKey: true });
+    press("<");
+    expect(width()).toBe(480);
+    press("=");
+    expect(width()).toBe(560);
+    expect(localStorage.getItem("pulse_issue_drawer_width")).toBe("560");
+  });
+
+  it("stops at the minimum and the maximum width", async () => {
+    mockApi({ editable: false });
+    renderDrawer();
+    await screen.findByText("Steps to reproduce");
+    for (let i = 0; i < 6; i += 1) press("<", { shiftKey: true });
+    expect(width()).toBe(360);
+    for (let i = 0; i < 20; i += 1) press(">", { shiftKey: true });
+    expect(width()).toBe(Math.floor(window.innerWidth * 0.85));
+  });
+
+  it("leaves the maximized mode with < and >, and with =", async () => {
+    localStorage.setItem("pulse_issue_drawer_maximized", "true");
+    mockApi({ editable: false });
+    renderDrawer();
+    await screen.findByText("Steps to reproduce");
+    const maximize = () => screen.getByRole("button", { name: /Restore drawer width|Maximize drawer/ });
+    expect(maximize()).toHaveAttribute("aria-pressed", "true");
+
+    press(">", { shiftKey: true });
+    expect(maximize()).toHaveAttribute("aria-pressed", "true");
+
+    press("<", { shiftKey: true });
+    expect(maximize()).toHaveAttribute("aria-pressed", "false");
+    expect(width()).toBe(Math.floor(window.innerWidth * 0.85));
+    expect(localStorage.getItem("pulse_issue_drawer_maximized")).toBe("false");
+
+    fireEvent.click(maximize());
+    press("=");
+    expect(maximize()).toHaveAttribute("aria-pressed", "false");
+    expect(width()).toBe(560);
+  });
+
+  it("ignores the keys typed in a text field", async () => {
+    mockApi({ editable: true });
+    renderDrawer();
+    const box = await screen.findByLabelText("Comment");
+    press("<", { shiftKey: true }, box);
+    press("=", {}, box);
+    expect(localStorage.getItem("pulse_issue_drawer_width")).toBeNull();
+  });
+});

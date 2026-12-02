@@ -25,6 +25,7 @@ export function tauriEnv(): DesktopEnv {
   return {
     invoke,
     fetch: (url, init) => fetch(url, init),
+    openExternal: (url) => openUrl(url),
     onWake: (callback) => {
       const onVisible = (): void => {
         if (document.visibilityState === "visible") callback();

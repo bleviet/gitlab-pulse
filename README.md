@@ -75,21 +75,22 @@ The dashboard can be driven from the keyboard in the style of Vim. Press `?` for
 | Keys | Action |
 |---|---|
 | `j` `k` (or `↓` `↑`) | Next and previous issue; with the drawer open, opens the next or previous issue of the list, crossing to the next or previous page at the edge of a page |
-| `gg` `G` | First and last issue of the page (`5G`: the fifth) |
-| `Ctrl+d` `Ctrl+u` (or `Space` `Shift+Space`) | Half a page down and up |
+| `gg` `G` | First and last issue of the whole list, across pages (`5G`: the fifth); on the board, of the column of the cursor. With the drawer open: scroll the issue to the top or bottom |
+| `Ctrl+d` `Ctrl+u` (or `Space` `Shift+Space`) | Half a page down and up; with the drawer open, scroll the issue by half its height |
 | `]` `[` | Next and previous page |
 | `h` `l` | Previous and next board column |
 | `Enter` `o` | Open the issue under the cursor in the drawer |
 | `/`, `@`, `~`, `%` | Focus the issue search, or start it with an assignee, label or milestone prefix |
-| `x` `X` | Remove the last filter chip; clear all filters |
+| `x` `X` | Remove the last filter chip; clear all filters. Both leave the scope alone (team, context, milestone, date range; a milestone picked in the search is a scope filter too): remove those with their chip or **Clear all** |
 | `a` `l` `m` `d` `e` `r` | In the drawer: edit assignees, labels, milestone, due date, description; write a comment |
 | `yy` `yu` | Copy the issue reference (`group/project#12`) or its link |
-| `gx` | Open the issue in GitLab in a new tab (through a link click, so the desktop app and VS Code open it as they open any link) |
+| `<` `>` `=` | In the drawer: narrower and wider by 80 px, and the default width (also leave the maximized mode). Not `Ctrl+h` and `Ctrl+l`: browsers take them (history, address bar) and so does VS Code (replace, select line) |
+| `gx` | Open the issue in GitLab: in a new tab in the browser, in the system browser in the desktop app and VS Code (through the host, not a link click) |
 | `c` | New issue |
 | `gt` `gb` `gc` `gs` | Table view, board view, toggle charts, filter the scope |
 | `?` | Show the cheat sheet |
 
-The cursor appears on the first `j`; `Esc` hides it. The arrow keys and `Space` move it only once it is shown, so they keep scrolling the page before that. The editor keys only open the editor that its Edit button would open, and do nothing where that button is not offered.
+The cursor appears on the first `j`; `Esc` hides it. The arrow keys and `Space` move it only once it is shown, so they keep scrolling the page before that. `Esc` in an open drawer editor cancels it (like its Cancel button) and keeps the drawer open; a second `Esc` closes the drawer. An open suggestion list closes first, an editor with changed text asks before it discards them, and an editor that is saving ignores `Esc`. Focus returns to the Edit button. The editor keys only open the editor that its Edit button would open, and do nothing where that button is not offered.
 
 ### Personal light & dark themes
 Every user can open the top-bar **Appearance** picker (no admin access needed) to switch between Dark and Light mode and choose among **Bahonavi Pulse**, **Catppuccin** (Mocha/Latte), **Dracula** (Dark/Alucard), **GitHub**, **Nord**, **Tokyo Night** (Night/Day), and **Gruvbox**. Selections stay in each user's browser (`localStorage`).

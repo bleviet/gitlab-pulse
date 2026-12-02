@@ -749,8 +749,9 @@ describe("title editor", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Edit title" }));
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Changed" } });
     fireEvent.keyDown(screen.getByLabelText("Title"), { key: "Escape" });
+    fireEvent.click(await screen.findByRole("button", { name: "Discard" }));
 
-    expect(screen.queryByLabelText("Title")).toBeNull();
+    await waitFor(() => expect(screen.queryByLabelText("Title")).toBeNull());
     expect(heading()).toHaveTextContent("Login fails on Safari");
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Edit title" })).toHaveFocus();
@@ -1568,5 +1569,215 @@ describe("editor focus", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: button }));
     await waitFor(() => expect(screen.getByLabelText(field)).toHaveFocus());
+  });
+});
+
+describe("Escape in the editors", () => {
+  const ESC = { key: "Escape" };
+  const routes = (extra: Record<string, Handler> = {}) => ({
+    [USER]: () => json(ME),
+    [DETAIL]: () => json(makeDetail()),
+    [EDIT_ROUTE]: () => json(EDIT),
+    [`GET ${P}/labels`]: () => json([{ name: "bug", color: "#d9534f", text_color: "#ffffff" }]),
+    [`GET ${P}/members?query=`]: () => json([ADA, GRACE]),
+    [`GET ${P}/milestones`]: () => json([]),
+    [SYNC]: () => json({ success: true }),
+    ...extra,
+  });
+  const writes = (fetchMock: ReturnType<typeof mockFetch>) =>
+    fetchMock.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method !== undefined && (init as RequestInit).method !== "GET");
+
+  it.each([
+    [/edit assignees/i, "Search project members"],
+    [/edit labels/i, "Filter labels"],
+    [/edit milestone/i, "Milestone"],
+    [/edit due date/i, "Due date"],
+  ])("cancels the %s editor, returns focus to its Edit button and keeps the drawer open", async (name, field) => {
+    const fetchMock = mockFetch(routes());
+    const { onClose } = renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name }));
+    await waitFor(() => expect(screen.getByLabelText(field)).toHaveFocus());
+    fireEvent.keyDown(screen.getByLabelText(field), ESC);
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull());
+    await waitFor(() => expect(screen.getByRole("button", { name })).toHaveFocus());
+    expect(onClose).not.toHaveBeenCalled();
+    expect(writes(fetchMock)).toEqual([]);
+
+    fireEvent.keyDown(screen.getByRole("button", { name }), ESC);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels when the focus sits on an option button inside the editor", async () => {
+    mockFetch(routes());
+    const { onClose } = renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: /edit labels/i }));
+    const option = await screen.findByRole("checkbox", { name: /bug/ });
+    fireEvent.click(option);
+    option.focus();
+    fireEvent.keyDown(option, ESC);
+
+    await waitFor(() => expect(screen.queryByRole("checkbox", { name: /bug/ })).toBeNull());
+    expect(onClose).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByRole("button", { name: /edit labels/i })).toHaveFocus());
+  });
+
+  it("cancels the description at once when it is unchanged", async () => {
+    mockFetch(routes());
+    const { onClose } = renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: /edit description/i }));
+    fireEvent.keyDown(await screen.findByRole("textbox", { name: "Description" }), ESC);
+
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "Description" })).toBeNull());
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await waitFor(() => expect(screen.getByRole("button", { name: /edit description/i })).toHaveFocus());
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("asks before it drops a changed description, and Escape on the question keeps editing", async () => {
+    const fetchMock = mockFetch(routes());
+    const { onClose } = renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: /edit description/i }));
+    const field = await screen.findByRole("textbox", { name: "Description" });
+    fireEvent.change(field, { target: { value: "Changed" } });
+    fireEvent.keyDown(field, ESC);
+
+    expect(screen.getByRole("alertdialog", { name: "Discard changes" })).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole("button", { name: "Keep editing" }), ESC);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Description" })).toHaveValue("Changed");
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Description" }), ESC);
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "Description" })).toBeNull());
+    await waitFor(() => expect(screen.getByRole("button", { name: /edit description/i })).toHaveFocus());
+    expect(writes(fetchMock)).toEqual([]);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("ignores Escape while the editor is saving", async () => {
+    let finish: () => void = () => undefined;
+    const saved = new Promise<Response>((resolve) => {
+      finish = () => resolve(json(makeDetail()));
+    });
+    mockFetch(routes({ [`PUT ${P}/issues/7/description`]: () => saved }));
+    const { onClose } = renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: /edit description/i }));
+    const field = await screen.findByRole("textbox", { name: "Description" });
+    fireEvent.change(field, { target: { value: "Changed" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByRole("button", { name: "Saving..." });
+
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Description" }), ESC);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "Saving..." })).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    finish();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Saving..." })).toBeNull());
+  });
+
+  it("closes an open suggestion list first, then cancels the form", async () => {
+    mockFetch(routes());
+    const other = { ...issue, id: 1020, iid: 20, title: "Other issue 20" } as IssueItem;
+    const { onClose } = renderDrawer(issue, [issue, other]);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Add linked item" }));
+    const picker = await screen.findByRole("combobox", { name: "Issue to link" });
+    fireEvent.change(picker, { target: { value: "Other" } });
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+
+    fireEvent.keyDown(picker, ESC);
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.getByRole("group", { name: "Add linked item" })).toBeInTheDocument();
+
+    fireEvent.keyDown(picker, ESC);
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(screen.queryByRole("group", { name: "Add linked item" })).toBeNull());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add linked item" })).toHaveFocus());
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("asks before it drops a typed child task title", async () => {
+    mockFetch(routes());
+    renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Add child item" }));
+    const title = await screen.findByLabelText("Task title");
+    fireEvent.keyDown(title, ESC);
+    await waitFor(() => expect(screen.queryByLabelText("Task title")).toBeNull());
+
+    fireEvent.click(screen.getByRole("button", { name: "Add child item" }));
+    const typed = await screen.findByLabelText("Task title");
+    fireEvent.change(typed, { target: { value: "Write tests" } });
+    fireEvent.keyDown(typed, ESC);
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(screen.queryByLabelText("Task title")).toBeNull());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add child item" })).toHaveFocus());
+  });
+
+  it("drops the question when its editor is saved in the meantime", async () => {
+    mockFetch(routes({ [`PUT ${P}/issues/7/description`]: () => json(makeDetail({ description_html: "<p>Changed</p>" })) }));
+    renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: /edit description/i }));
+    const field = await screen.findByRole("textbox", { name: "Description" });
+    fireEvent.change(field, { target: { value: "Changed" } });
+    fireEvent.keyDown(field, ESC);
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "Description" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  });
+
+  it("leaves an Escape inside another dialog to that dialog while the question is open", async () => {
+    mockFetch(routes());
+    const { onClose } = renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: /edit description/i }));
+    const field = await screen.findByRole("textbox", { name: "Description" });
+    fireEvent.change(field, { target: { value: "Changed" } });
+    fireEvent.keyDown(field, ESC);
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+
+    const other = document.createElement("div");
+    other.setAttribute("role", "dialog");
+    other.innerHTML = "<button>inner</button>";
+    document.body.appendChild(other);
+    fireEvent.keyDown(other.querySelector("button") as HTMLElement, ESC);
+    other.remove();
+
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Description" })).toHaveValue("Changed");
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("asks before it drops typed link or value text, and returns to the active tab on Keep editing", async () => {
+    mockFetch(routes());
+    renderDrawer();
+
+    fireEvent.click(await screen.findByRole("button", { name: /edit due date/i }));
+    const date = await screen.findByLabelText("Due date");
+    fireEvent.change(date, { target: { value: "2026-05-05" } });
+    fireEvent.keyDown(date, ESC);
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(screen.getByLabelText("Due date")).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    fireEvent.click(await screen.findByRole("button", { name: /edit description/i }));
+    const field = await screen.findByRole("textbox", { name: "Description" });
+    fireEvent.change(field, { target: { value: "Changed" } });
+    fireEvent.click(viewButton("Description", "Preview"));
+    fireEvent.keyDown(viewButton("Description", "Preview"), ESC);
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(viewButton("Description", "Preview")).toHaveFocus();
   });
 });

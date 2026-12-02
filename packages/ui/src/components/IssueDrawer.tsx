@@ -161,6 +161,8 @@ const secondsOf = (iso: string): number => Math.floor(Date.parse(iso) / 1000);
 const VISIBLE_REFETCH_MS = 60_000;
 const DRAWER_WIDTH_KEY = "pulse_issue_drawer_width";
 const DEFAULT_DRAWER_WIDTH = 560;
+/** What `<` and `>` add to or take off the drawer width. */
+const DRAWER_WIDTH_STEP = 80;
 const MIN_DRAWER_WIDTH = 360;
 const MAX_DRAWER_WIDTH_CAP = 1280;
 const DRAWER_MAXIMIZED_KEY = "pulse_issue_drawer_maximized";
@@ -511,9 +513,9 @@ interface LinkEditing {
   remove: (issueLinkId: number) => Promise<void>;
 }
 
-function AddItemButton({ label, onClick }: { label: string; onClick: () => void }) {
+function AddItemButton({ label, edit, onClick }: { label: string; edit: string; onClick: () => void }) {
   return (
-    <button type="button" className="issue-drawer-link" aria-label={label} onClick={onClick}>
+    <button type="button" className="issue-drawer-link" aria-label={label} data-edit={edit} onClick={onClick}>
       <Plus size={12} aria-hidden="true" /> Add
     </button>
   );
@@ -585,7 +587,7 @@ function ChildItemsSection({
     <ItemsCard
       title="Child items"
       count={childIds.length}
-      action={editing && !adding && <AddItemButton label="Add child item" onClick={() => setAdding(true)} />}
+      action={editing && !adding && <AddItemButton label="Add child item" edit="addChild" onClick={() => setAdding(true)} />}
       form={
         editing &&
         adding && (
@@ -729,7 +731,7 @@ function LinkedItemsSection({
     <ItemsCard
       title="Linked items"
       count={listed}
-      action={editing && !adding && <AddItemButton label="Add linked item" onClick={() => setAdding(true)} />}
+      action={editing && !adding && <AddItemButton label="Add linked item" edit="addLink" onClick={() => setAdding(true)} />}
       form={
         editing &&
         adding && (
@@ -1334,6 +1336,13 @@ function ThreadReply({
   noteActions: NoteActions;
 }) {
   const [open, setOpen] = useState(false);
+  const replyRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  // Leaving the form returns focus to the button that opened it.
+  useEffect(() => {
+    if (wasOpen.current && !open) replyRef.current?.focus();
+    wasOpen.current = open;
+  }, [open]);
   return open ? (
     <NoteForm
       label="Reply"
@@ -1350,6 +1359,7 @@ function ThreadReply({
     />
   ) : (
     <button
+      ref={replyRef}
       type="button"
       className="issue-drawer-link issue-thread-reply-button"
       aria-label="Reply to thread"
@@ -1617,7 +1627,7 @@ function LabelPicker({ current, projectId, onApply, onCancel }: LabelPickerProps
   };
 
   return (
-    <div className="issue-label-picker">
+    <div className="issue-label-picker" data-editor="labels">
       <input
         type="text"
         className="issue-drawer-input"
@@ -1653,7 +1663,7 @@ function LabelPicker({ current, projectId, onApply, onCancel }: LabelPickerProps
         </span>
       )}
       <div className="issue-drawer-row">
-        <button type="button" className="pulse-btn-secondary" onClick={onCancel} disabled={busy}>
+        <button type="button" className="pulse-btn-secondary" data-cancel onClick={onCancel} disabled={busy}>
           Cancel
         </button>
         <button
@@ -2398,6 +2408,7 @@ function IssueGitLab({
                     <button
                       type="button"
                       className="issue-drawer-link issue-drawer-edit"
+                      data-edit="weight"
                       onClick={() => openEditor("weight")}
                     >
                       <Pencil size={12} aria-hidden="true" /> Edit weight
@@ -2847,13 +2858,74 @@ export function IssueDrawer({
     [shownWidth, updateWidth],
   );
 
+  // The editor whose changed text waits for the answer to "Discard your changes?".
+  const [discarding, setDiscarding] = useState<HTMLElement | null>(null);
+  const discardingRef = useRef(discarding);
+  discardingRef.current = discarding;
+
+  /** Presses the Cancel button of an editor, then returns focus to the Edit button that opened it. */
+  /** Puts focus back in an editor: its text field, else its active Edit/Preview tab, else the editor itself. */
+  const focusEditor = useCallback((editor: HTMLElement) => {
+    const target =
+      editor.querySelector<HTMLElement>('textarea, input:not([type="checkbox"]):not([type="radio"])') ??
+      editor.querySelector<HTMLElement>('button[aria-pressed="true"]');
+    if (target) target.focus();
+    else {
+      editor.tabIndex = -1;
+      editor.focus();
+    }
+  }, []);
+
+  const cancelEditor = useCallback((editor: HTMLElement) => {
+    const key = editor.dataset.editor;
+    editor.querySelector<HTMLButtonElement>("[data-cancel]")?.click();
+    setTimeout(() => {
+      drawerRef.current?.querySelector<HTMLElement>(`[data-edit="${key}"]`)?.focus();
+    }, 0);
+  }, []);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const back = e.altKey && e.key === "ArrowLeft" && previous !== null;
-      if ((e.key !== "Escape" && !back) || e.defaultPrevented) return;
+      if ((e.key !== "Escape" && !back) || e.defaultPrevented || e.isComposing) return;
       const target = e.target;
-      if (target instanceof HTMLElement && target.closest(TEXT_ENTRY_SELECTOR)) return;
+      let asking = discardingRef.current;
+      if (asking && (!asking.isConnected || !asking.hasAttribute("data-dirty"))) {
+        setDiscarding(null);
+        asking = null;
+      }
+      // The question belongs to the drawer: another dialog or the image preview keeps its own Escape.
+      if (
+        e.key === "Escape" &&
+        asking &&
+        target instanceof Node &&
+        drawerRef.current?.contains(target) &&
+        !document.querySelector(OVERLAY_SELECTOR)
+      ) {
+        e.preventDefault();
+        setDiscarding(null);
+        focusEditor(asking);
+        return;
+      }
+      if (asking) return;
+      const inEditor = target instanceof HTMLElement && target.closest("[data-editor]") !== null;
+      const typing = target instanceof HTMLElement && target.closest(TEXT_ENTRY_SELECTOR) !== null;
+      if (typing && (back || !inEditor)) return;
       if (document.querySelector(OVERLAY_SELECTOR)) return;
+      const editor =
+        e.key === "Escape"
+          ? ((target instanceof HTMLElement ? target.closest<HTMLElement>("[data-editor]") : null) ??
+            drawerRef.current?.querySelector<HTMLElement>("[data-editor]") ??
+            null)
+          : null;
+      if (editor) {
+        // One Escape cancels the open editor and keeps the drawer; a saving editor ignores it.
+        e.preventDefault();
+        if (editor.querySelector<HTMLButtonElement>("[data-cancel]")?.disabled) return;
+        if (editor.hasAttribute("data-dirty")) setDiscarding(editor);
+        else cancelEditor(editor);
+        return;
+      }
       if (back) {
         e.preventDefault();
         onBack?.();
@@ -2866,12 +2938,51 @@ export function IssueDrawer({
     // Capture phase: run before other Escape handlers unmount their overlay.
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [onClose, onBack, previous]);
+  }, [onClose, onBack, previous, cancelEditor, focusEditor]);
+
+  useEffect(() => setDiscarding(null), [issue.id]);
+
+  // The question ends with its editor: saved, cancelled or unmounted, or no longer holding changes.
+  useEffect(() => {
+    const root = drawerRef.current;
+    if (!discarding || !root) return;
+    const check = () => {
+      if (!discarding.isConnected || !discarding.hasAttribute("data-dirty")) setDiscarding(null);
+    };
+    const observer = new MutationObserver(check);
+    observer.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-dirty"] });
+    check();
+    return () => observer.disconnect();
+  }, [discarding]);
 
   // Keyboard commands press the same Edit buttons as the mouse, so an editor that is not offered is not opened.
   useCommandHandler((id) => {
     const root = drawerRef.current;
     if (!root) return false;
+    const body = root.querySelector<HTMLElement>(".issue-drawer-body");
+    switch (id) {
+      case "drawer.top":
+      case "drawer.bottom":
+      case "drawer.halfDown":
+      case "drawer.halfUp":
+        if (!body) return false;
+        if (id === "drawer.top") body.scrollTop = 0;
+        else if (id === "drawer.bottom") body.scrollTop = body.scrollHeight;
+        else body.scrollTop += (id === "drawer.halfDown" ? 1 : -1) * Math.round(body.clientHeight / 2);
+        return true;
+      // From the width on screen, as the resize handle does; a maximized drawer is already as wide as it gets.
+      case "drawer.narrower":
+        updateWidth(shownWidth - DRAWER_WIDTH_STEP);
+        return true;
+      case "drawer.wider":
+        if (!maximized) updateWidth(shownWidth + DRAWER_WIDTH_STEP);
+        return true;
+      case "drawer.defaultWidth":
+        handleResetWidth();
+        return true;
+      default:
+        break;
+    }
     if (id === "comment.focus") {
       const field = root.querySelector<HTMLTextAreaElement>(".issue-drawer-comment textarea");
       field?.focus();
@@ -3010,6 +3121,32 @@ export function IssueDrawer({
           />
         )}
       </div>
+      {discarding && (
+        <div className="issue-note-confirm issue-drawer-discard" role="alertdialog" aria-label="Discard changes">
+          <span>Discard your changes?</span>
+          <button
+            type="button"
+            className="pulse-btn-secondary issue-note-danger"
+            onClick={() => {
+              setDiscarding(null);
+              if (discarding.isConnected) cancelEditor(discarding);
+            }}
+          >
+            Discard
+          </button>
+          <button
+            type="button"
+            className="pulse-btn-secondary"
+            autoFocus
+            onClick={() => {
+              setDiscarding(null);
+              focusEditor(discarding);
+            }}
+          >
+            Keep editing
+          </button>
+        </div>
+      )}
     </aside>
   );
 }

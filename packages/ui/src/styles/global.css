@@ -4644,6 +4644,11 @@ textarea.issue-drawer-input {
   font-size: 0.82rem;
 }
 
+.issue-drawer-discard {
+  padding: 0.6rem 1.1rem;
+  border-top: 1px solid var(--line);
+}
+
 .pulse-btn-secondary.issue-note-danger {
   border-color: var(--node-pink);
   color: var(--node-pink);

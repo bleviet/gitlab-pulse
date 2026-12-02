@@ -70,6 +70,9 @@ export function activate(context: vscode.ExtensionContext): PulseTestApi | undef
     fetch: fetcher,
     createBranch: createBranchInFirstRepository,
     saveTextFile: saveTextFileWithDialog,
+    openExternal: async (url) => {
+      await vscode.env.openExternal(vscode.Uri.parse(url));
+    },
   });
   const hostMap = withApiErrors(hostHandlers);
 

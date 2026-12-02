@@ -149,6 +149,7 @@ describe("session manager and host handlers", () => {
       fetch: gitlab.fetch,
       createBranch: async () => {},
       saveTextFile: async () => true,
+      openExternal: async () => {},
     });
     return { store, manager, host };
   }
@@ -295,6 +296,7 @@ describe("host handlers: validation and instance changes", () => {
     const manager = new SessionManager(store, async (profile) => new UnavailableSession(profile, "stub"));
     const saved: { name: string; text: string }[] = [];
     const branches: string[] = [];
+    const opened: string[] = [];
     const host = createHostHandlers({
       store,
       manager,
@@ -304,8 +306,9 @@ describe("host handlers: validation and instance changes", () => {
         saved.push({ name, text });
         return true;
       },
+      openExternal: async (url) => void opened.push(url),
     });
-    return { store, manager, host, saved, branches };
+    return { store, manager, host, saved, branches, opened };
   }
 
   it("rejects bad arguments with 422 before anything runs", async () => {
@@ -331,6 +334,15 @@ describe("host handlers: validation and instance changes", () => {
     expect(gitlab.requests).toEqual([]);
     expect(branches).toEqual([]);
     expect(saved).toEqual([]);
+  });
+
+  it("opens only checked http(s) links", async () => {
+    const { host, opened } = hostSetup();
+    await host.openExternal?.("https://g.example.com/p/-/issues/5");
+    for (const bad of ["file:///etc/passwd", "vscode://x", "javascript:1", 5 as never]) {
+      await expect(host.openExternal?.(bad)).rejects.toMatchObject({ status: 422 });
+    }
+    expect(opened).toEqual(["https://g.example.com/p/-/issues/5"]);
   });
 
   it("passes a file to the save dialog", async () => {

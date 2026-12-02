@@ -41,6 +41,7 @@ const HOST_METHOD_NAMES = [
   "validateGitLab",
   "discoverProjects",
   "saveTextFile",
+  "openExternal",
 ] as const;
 const NO_PROFILE_MESSAGE = "No connection is configured yet. Add one from the profile menu.";
 /** The tray text re-renders its relative age this often. */
@@ -59,6 +60,8 @@ export interface DesktopEnv {
   invoke: Invoke;
   /** plugin-http `fetch`: no CORS, and it keeps the Remote admin session cookie. */
   fetch: HttpFetcher;
+  /** Opens an http(s) URL in the system browser. */
+  openExternal(url: string): Promise<void>;
   /** Calls `callback` when the window gains focus or becomes visible. Returns an unsubscribe. */
   onWake(callback: () => void): () => void;
   /** Calls `callback` when the page is going away (reload or close). Returns an unsubscribe. */
@@ -154,6 +157,7 @@ export function createDesktop(env: DesktopEnv): Desktop {
         manager,
         fetch: env.fetch,
         saveTextFile: (fileName, text) => call<boolean>(invoke, "save_text_file", { fileName, text }),
+        openExternal: env.openExternal,
       }),
     );
     runtime = { store, manager, hostMap };
@@ -181,7 +185,7 @@ export function createDesktop(env: DesktopEnv): Desktop {
     return handleRpcRequest(handlers, request);
   }
 
-  const host = createBridgeHost(loopback.transport.rpc, { kind: "desktop", saveTextFile: true });
+  const host = createBridgeHost(loopback.transport.rpc, { kind: "desktop", saveTextFile: true, openExternal: true });
 
   const trayTimer = setInterval(() => {
     if (trayState.kind === "idle") pushTray();

@@ -18,7 +18,7 @@ Both hosts run the shared UI (`packages/ui`) and answer its requests through the
 
 **MCP (VS Code only).** The extension contributes `mcpServerDefinitionProviders` (`gitlabPulse.mcp`, label "GitLab Pulse") and registers `McpProvider` (`apps/vscode/src/mcp.ts`) with `vscode.lm.registerMcpServerDefinitionProvider`. For a Remote profile it returns `<serverUrl>/mcp` without headers. For a Local profile it starts, on first use, an HTTP server on `127.0.0.1` with a random port and path `/mcp`; every request must carry `Authorization: Bearer <secret>`, a random value created per activation and compared in constant time. Requests go to the active Local session's core MCP handler (`LocalSession.mcp`); with no Local profile active the server answers `503`. The provider fires `onDidChangeMcpServerDefinitions` when the active profile changes, and closes the server on dispose. With no profile, no server is offered. The tools are read-only and never call GitLab. The desktop app has no MCP server.
 
-The UI interface for a host is `PulseHost` (`packages/ui/src/lib/host.ts`): `listProfiles`, `saveProfile`, `deleteProfile`, `activeProfileId`, `switchProfile`, `validateGitLab`, `discoverProjects`, and optional capabilities (`createBranch`, `saveTextFile`). Desktop offers no `createBranch`, so the UI hides it.
+The UI interface for a host is `PulseHost` (`packages/ui/src/lib/host.ts`): `listProfiles`, `saveProfile`, `deleteProfile`, `activeProfileId`, `switchProfile`, `validateGitLab`, `discoverProjects`, and optional capabilities (`createBranch`, `saveTextFile`, `openExternal`: opens a checked http(s) URL in the system browser). Desktop offers no `createBranch`, so the UI hides it.
 
 ## 2. Profiles
 

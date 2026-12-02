@@ -445,3 +445,16 @@ describe("createBridgeHost saveTextFile", () => {
     expect(createBridgeHost(rpc, { kind: "vscode" }).capabilities.saveTextFile).toBeUndefined();
   });
 });
+
+describe("createBridgeHost openExternal", () => {
+  it("is offered only when the host provides it", async () => {
+    const openExternal = vi.fn().mockResolvedValue(undefined);
+    const bus = loopback((req) => handleRpcRequest({ "host.openExternal": openExternal }, req));
+    const rpc = new BridgeRpc(bus.post, bus.onMessage);
+
+    const host = createBridgeHost(rpc, { kind: "vscode", openExternal: true });
+    await host.capabilities.openExternal?.("https://g.example.com/i/5");
+    expect(openExternal).toHaveBeenCalledWith("https://g.example.com/i/5");
+    expect(createBridgeHost(rpc, { kind: "vscode" }).capabilities.openExternal).toBeUndefined();
+  });
+});

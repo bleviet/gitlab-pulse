@@ -305,6 +305,7 @@ export interface PulseHostHandlers {
   discoverProjects(baseUrl: string, token: string, search: string): Promise<DiscoveredProject[]>;
   createBranch?(projectId: number, iid: number, title: string): Promise<string>;
   saveTextFile?(fileName: string, text: string): Promise<boolean>;
+  openExternal?(url: string): Promise<void>;
 }
 
 type RpcHandlerMap = Record<string, (...params: never[]) => Promise<unknown>>;
@@ -812,7 +813,7 @@ export class VsCodeBridgeTransport implements PulseTransport {
 /** A PulseHost whose operations run in the extension host or desktop shell (`host.*` methods). */
 export function createBridgeHost(
   rpc: BridgeRpc,
-  options: { kind: PulseHost["kind"]; createBranch?: boolean; saveTextFile?: boolean },
+  options: { kind: PulseHost["kind"]; createBranch?: boolean; saveTextFile?: boolean; openExternal?: boolean },
 ): PulseHost {
   return {
     kind: options.kind,
@@ -841,6 +842,9 @@ export function createBridgeHost(
             saveTextFile: (fileName: string, text: string) =>
               rpc.call<boolean>("host.saveTextFile", [fileName, text]),
           }
+        : {}),
+      ...(options.openExternal
+        ? { openExternal: (url: string) => rpc.call<void>("host.openExternal", [url]) }
         : {}),
     },
   };

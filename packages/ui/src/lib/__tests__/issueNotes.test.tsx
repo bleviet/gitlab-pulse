@@ -119,17 +119,19 @@ function sent(fetchMock: ReturnType<typeof mockFetch>, method: string, suffix: s
 }
 
 function renderDrawer() {
+  const onClose = vi.fn();
   render(
     <IssueDrawer
       issue={issue}
       issues={[issue]}
       labelStyles={{}}
       palette={{}}
-      onClose={vi.fn()}
+      onClose={onClose}
       onShowIssue={vi.fn()}
       onDataChanged={vi.fn()}
     />,
   );
+  return { onClose };
 }
 
 const comments = () => Array.from(document.querySelectorAll<HTMLElement>(".issue-activity-comment"));
@@ -193,6 +195,44 @@ describe("comment threads", () => {
 
     expect(within(thread).getByRole("button", { name: "Reply to thread" })).toBeInTheDocument();
     expect(fetchMock.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === "POST")).toBe(false);
+  });
+
+  it("cancels a reply on Escape, asking first when it holds text, and keeps the drawer open", async () => {
+    mockFetch(base(threaded));
+    const { onClose } = renderDrawer();
+
+    await screen.findByText("text 2");
+    const thread = comments()[1] as HTMLElement;
+    fireEvent.click(within(thread).getByRole("button", { name: "Reply to thread" }));
+    fireEvent.keyDown(within(thread).getByRole("textbox", { name: "Reply" }), { key: "Escape" });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    await waitFor(() => expect(within(thread).getByRole("button", { name: "Reply to thread" })).toHaveFocus());
+
+    fireEvent.click(within(thread).getByRole("button", { name: "Reply to thread" }));
+    const box = within(thread).getByRole("textbox", { name: "Reply" });
+    fireEvent.change(box, { target: { value: "Thanks" } });
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(screen.getByRole("alertdialog", { name: "Discard changes" })).toBeInTheDocument();
+    expect(within(thread).getByRole("textbox", { name: "Reply" })).toHaveValue("Thanks");
+    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(within(thread).queryByRole("textbox", { name: "Reply" })).toBeNull());
+    await waitFor(() => expect(within(thread).getByRole("button", { name: "Reply to thread" })).toHaveFocus());
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("cancels a comment edit on Escape and returns focus to the edit button", async () => {
+    mockFetch(base(threaded));
+    const { onClose } = renderDrawer();
+
+    await screen.findByText("text 1");
+    const first = comments()[0] as HTMLElement;
+    fireEvent.click(within(first).getByRole("button", { name: "Edit comment" }));
+    const box = within(first).getByRole("textbox", { name: "Edit comment" });
+    fireEvent.keyDown(box, { key: "Escape" });
+
+    await waitFor(() => expect(within(first).queryByRole("textbox", { name: "Edit comment" })).toBeNull());
+    await waitFor(() => expect(within(first).getByRole("button", { name: "Edit comment" })).toHaveFocus());
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("keeps the reply form open with GitLab's message when the reply is refused", async () => {

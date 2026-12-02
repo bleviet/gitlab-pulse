@@ -14,7 +14,7 @@ import { applyFacets, buildFacetChips, withoutFacet } from "../lib/facets";
 import { buildSuggestionSource, type SuggestionKind } from "../lib/searchSuggestions";
 import { activeSearchQuery } from "../lib/search";
 import { containsId, firstId, halfPage, jumpRow, locate, moveLane, moveRows } from "../lib/listCursor";
-import { openInNewTab } from "../lib/clicks";
+import { openExternal } from "../lib/clicks";
 import { issueReference } from "../lib/projectInventory";
 import { useCommandHandler } from "../lib/vimKeys";
 import { useIssueTextHits } from "../lib/useIssueTextHits";
@@ -326,6 +326,8 @@ export function IssuePanel({
     setPageIndex(0);
   }, [facets, globalFilters, viewMode, tableSize, boardSize, effectiveCoveredFilter]);
 
+  const facetChips = chips.filter((chip) => chip.kind === "facet");
+
   const removeChip = (chip: (typeof chips)[number]) => {
     if (chip.kind === "facet") {
       onChangeFacets(withoutFacet(facets, chip.key as keyof IssueFacets));
@@ -424,7 +426,7 @@ export function IssuePanel({
   const cursorShown = shortcutsEnabled ? cursorId : null;
   const cursorIssue = cursorShown === null ? null : (issueById.get(cursorShown) ?? null);
   // Set by a key that changes the page: where the cursor lands once the new page has reported its issues.
-  const landing = useRef<{ row: "first" | "last"; lane: number | null; open: boolean } | null>(null);
+  const landing = useRef<{ row: "first" | "last"; lane: number | null; open: boolean; id?: number } | null>(null);
   // Set when a key moved the cursor, so a reload of the data does not scroll the list.
   const scrollToCursor = useRef(false);
   const moveCursor = (id: number) => {
@@ -444,9 +446,12 @@ export function IssuePanel({
     if (arrival) {
       landing.current = null;
       const cards = arrival.lane === null ? undefined : (navLanes[arrival.lane] ?? []);
-      const id = cards
-        ? cards[arrival.row === "first" ? 0 : cards.length - 1]
-        : (firstId(navLanes) ?? undefined);
+      const id =
+        arrival.id !== undefined && containsId(navLanes, arrival.id)
+          ? arrival.id
+          : cards
+            ? cards[arrival.row === "first" ? 0 : cards.length - 1]
+            : (firstId(navLanes) ?? undefined);
       if (id !== undefined) {
         scrollToCursor.current = true;
         setCursorId(id);
@@ -520,22 +525,34 @@ export function IssuePanel({
 
     if (id === "copy.reference" || id === "copy.url" || id === "issue.openGitlab") {
       const target = openIssue ?? cursorIssue;
-      if (!target) return false;
+      if (!target) {
+        if (id !== "issue.openGitlab") return false;
+        onNotify?.("Select an issue first (j/k)");
+        return true;
+      }
       if (id === "copy.reference") void copyText(issueReference(target));
       else if (!target.web_url) onNotify?.("This issue has no link", "error");
       else if (id === "copy.url") void copyText(target.web_url);
-      else openInNewTab(target.web_url);
+      else
+        openExternal(target.web_url).catch((error: unknown) =>
+          onNotify?.(error instanceof Error ? error.message : "Could not open the link", "error"),
+        );
       return true;
     }
+    // The scope (team, context, milestone, date range) is not a facet: these keys leave it alone.
     if (id === "filter.removeLast") {
-      const last = chips[chips.length - 1];
-      if (!last) return false;
-      removeChip(last);
+      const last = facetChips[facetChips.length - 1];
+      if (last) removeChip(last);
+      else onNotify?.("No filter to remove");
       return true;
     }
     if (id === "filter.clearAll") {
-      if (chips.length === 0 && effectiveCoveredFilter === "all") return false;
-      clearAllFilters();
+      if (facetChips.length === 0 && effectiveCoveredFilter === "all") {
+        onNotify?.("No filter to clear");
+        return true;
+      }
+      setCoveredFilterMode("all");
+      onChangeFacets(facetChips.reduce((rest, chip) => withoutFacet(rest, chip.key as keyof IssueFacets), facets));
       return true;
     }
 
@@ -573,8 +590,29 @@ export function IssuePanel({
       }
       case "move.first":
       case "move.last": {
-        const row = count !== null ? count - 1 : id === "move.first" ? 0 : "last";
-        const next = jumpRow(navLanes, cursorShown, row);
+        // The whole list (the cursor's column on the board), not only the page on screen.
+        const stage = cursorIssue?.stage ?? issueById.get(firstId(navLanes) ?? -1)?.stage;
+        const sequence =
+          viewMode === "table"
+            ? tableOrder
+            : sortIssuesDefault(filteredIssues)
+                .filter((issue) => issue.stage === stage)
+                .map((issue) => issue.id);
+        if (sequence && sequence.length > 0) {
+          const last = sequence.length - 1;
+          const index = count !== null ? Math.min(count - 1, last) : id === "move.first" ? 0 : last;
+          const target = sequence[index];
+          const page = Math.floor(index / pageSize);
+          if (target === undefined) return true;
+          if (page === safePageIndex) {
+            moveCursor(target);
+          } else {
+            landing.current = { row: "first", lane: null, open: false, id: target };
+            setPageIndex(page);
+          }
+          return true;
+        }
+        const next = jumpRow(navLanes, cursorShown, count !== null ? count - 1 : id === "move.first" ? 0 : "last");
         if (next !== null) moveCursor(next);
         return true;
       }

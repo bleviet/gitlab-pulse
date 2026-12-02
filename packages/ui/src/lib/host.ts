@@ -29,6 +29,8 @@ export interface HostCapabilities {
    * download files. Resolves false when the user cancels.
    */
   saveTextFile?: (fileName: string, text: string) => Promise<boolean>;
+  /** Opens an http(s) link in the system browser; a script-generated link click is not reliably accepted by the hosts. */
+  openExternal?: (url: string) => Promise<void>;
 }
 
 /** What a desktop or VS Code shell offers beyond a data transport. */

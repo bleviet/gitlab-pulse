@@ -250,6 +250,22 @@ export function httpUrl(value: unknown, label: string): string {
   return value.trim().replace(/\/+$/, "");
 }
 
+/** A link to open in the system browser: an `http:` or `https:` URL without credentials, as normalized by `URL`. */
+export function externalUrl(value: unknown, label: string): string {
+  if (typeof value !== "string") throw invalidArgument(`${label} is required.`);
+  let url: URL;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    throw invalidArgument(`${label} is not a valid URL.`);
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    throw invalidArgument(`${label} must start with http:// or https://.`);
+  }
+  if (url.username !== "" || url.password !== "") throw invalidArgument(`${label} must not contain credentials.`);
+  return url.href;
+}
+
 /** Parses an untrusted `RuleSetBody`; the first problem becomes the 422 message. */
 export function ruleBodyArg(value: unknown): RuleSetBody {
   const issues: Issue[] = [];

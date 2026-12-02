@@ -8,6 +8,7 @@ import {
   parseShortcutsPreference,
   SEQUENCE_TIMEOUT_MS,
   type KeyContext,
+  type KeyEventLike,
 } from "../keymap";
 
 const press = (
@@ -123,7 +124,12 @@ describe("createKeymap", () => {
     expect(run(["l"], "drawer")[0]).toMatchObject({ id: "edit.labels" });
     expect(run(["a"], "list")).toEqual([{ kind: "none" }]);
     expect(run(["a"], "drawer")[0]).toMatchObject({ id: "edit.assignees" });
-    expect(run(["G"], "drawer")).toEqual([{ kind: "none" }]);
+    expect(run(["G"], "list")[0]).toMatchObject({ id: "move.last" });
+    expect(run(["G"], "drawer")[0]).toMatchObject({ id: "drawer.bottom" });
+    expect(run(["<"], "list")).toEqual([{ kind: "none" }]);
+    for (const [key, id] of [["<", "drawer.narrower"], [">", "drawer.wider"], ["=", "drawer.defaultWidth"]] as const) {
+      expect(run([key], "drawer")[0]).toMatchObject({ id });
+    }
     expect(run(["j"], "drawer")[0]).toMatchObject({ id: "move.down" });
     expect(run(["ArrowDown"], "drawer")).toEqual([{ kind: "none" }]);
   });
@@ -160,7 +166,27 @@ describe("bindings", () => {
   it("lists the keys after g for the which-key hint", () => {
     const next = continuations(["g"], "list").map((item) => item.next);
     expect(next.sort()).toEqual(["b", "c", "g", "s", "t", "x"]);
-    expect(continuations(["g"], "drawer").map((item) => item.next)).not.toContain("g");
+    expect(continuations(["g"], "drawer").map((item) => item.next).sort()).toEqual(["b", "c", "g", "s", "t", "x"]);
+  });
+
+  it("matches the resize keys by their key value, with or without Shift and on AltGr layouts", () => {
+    const press = (init: Partial<KeyEventLike>): string | null =>
+      eventToken({ key: "", ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, ...init });
+    // US: Shift+, types "<"; German: "<" is its own key and Shift+"<" types ">".
+    expect(press({ key: "<", shiftKey: true })).toBe("<");
+    expect(press({ key: "<" })).toBe("<");
+    expect(press({ key: ">", shiftKey: true })).toBe(">");
+    expect(press({ key: "=" })).toBe("=");
+    // Windows reports AltGr as Ctrl+Alt.
+    expect(press({ key: ">", ctrlKey: true, altKey: true })).toBe(">");
+  });
+
+  it("lists the drawer scroll and resize keys in the cheat sheet", () => {
+    expect(cheatSheetRows("Move").find((row) => row.label === "Scroll the issue to the top")?.sequences).toEqual([["g", "g"]]);
+    const issue = cheatSheetRows("Issue");
+    expect(issue.find((row) => row.label === "Narrower drawer")?.sequences).toEqual([["<"]]);
+    expect(issue.find((row) => row.label === "Wider drawer")?.sequences).toEqual([[">"]]);
+    expect(issue.find((row) => row.label === "Default drawer width")?.sequences).toEqual([["="]]);
   });
 
   it("groups the cheat sheet and joins alternatives into one row", () => {

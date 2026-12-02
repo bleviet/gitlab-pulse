@@ -10,6 +10,13 @@ export type CommandId =
   | "move.last"
   | "move.halfDown"
   | "move.halfUp"
+  | "drawer.top"
+  | "drawer.bottom"
+  | "drawer.halfDown"
+  | "drawer.halfUp"
+  | "drawer.narrower"
+  | "drawer.wider"
+  | "drawer.defaultWidth"
   | "page.next"
   | "page.prev"
   | "column.prev"
@@ -68,6 +75,10 @@ export const BINDINGS: readonly Binding[] = [
   { id: "move.last", keys: [["G"]], when: "list", group: "Move", label: "Last issue (5G: the fifth)" },
   { id: "move.halfDown", keys: [["Ctrl-d"], ["Space"]], when: "list", group: "Move", label: "Half a page down" },
   { id: "move.halfUp", keys: [["Ctrl-u"], ["Shift-Space"]], when: "list", group: "Move", label: "Half a page up" },
+  { id: "drawer.top", keys: [["g", "g"]], when: "drawer", group: "Move", label: "Scroll the issue to the top" },
+  { id: "drawer.bottom", keys: [["G"]], when: "drawer", group: "Move", label: "Scroll the issue to the bottom" },
+  { id: "drawer.halfDown", keys: [["Ctrl-d"], ["Space"]], when: "drawer", group: "Move", label: "Scroll the issue half a page down" },
+  { id: "drawer.halfUp", keys: [["Ctrl-u"], ["Shift-Space"]], when: "drawer", group: "Move", label: "Scroll the issue half a page up" },
   { id: "page.next", keys: [["]"]], when: "list", group: "Move", label: "Next page" },
   { id: "page.prev", keys: [["["]], when: "list", group: "Move", label: "Previous page" },
   { id: "column.prev", keys: [["h"]], when: "list", group: "Move", label: "Previous column (board)" },
@@ -78,8 +89,8 @@ export const BINDINGS: readonly Binding[] = [
   { id: "search.assignee", keys: [["@"]], group: "Search & filters", label: "Search by assignee" },
   { id: "search.label", keys: [["~"]], group: "Search & filters", label: "Search by label" },
   { id: "search.milestone", keys: [["%"]], group: "Search & filters", label: "Search by milestone" },
-  { id: "filter.removeLast", keys: [["x"]], group: "Search & filters", label: "Remove the last filter" },
-  { id: "filter.clearAll", keys: [["X"]], group: "Search & filters", label: "Clear all filters" },
+  { id: "filter.removeLast", keys: [["x"]], group: "Search & filters", label: "Remove the last filter (not the scope)" },
+  { id: "filter.clearAll", keys: [["X"]], group: "Search & filters", label: "Clear all filters (keeps the scope)" },
 
   { id: "issue.open", keys: [["Enter"], ["o"]], when: "list", group: "Issue", label: "Open the issue" },
   { id: "edit.assignees", keys: [["a"]], when: "drawer", group: "Issue", label: "Edit assignees" },
@@ -88,6 +99,9 @@ export const BINDINGS: readonly Binding[] = [
   { id: "edit.dueDate", keys: [["d"]], when: "drawer", group: "Issue", label: "Edit due date" },
   { id: "edit.description", keys: [["e"]], when: "drawer", group: "Issue", label: "Edit description" },
   { id: "comment.focus", keys: [["r"]], when: "drawer", group: "Issue", label: "Write a comment" },
+  { id: "drawer.narrower", keys: [["<"]], when: "drawer", group: "Issue", label: "Narrower drawer" },
+  { id: "drawer.wider", keys: [[">"]], when: "drawer", group: "Issue", label: "Wider drawer" },
+  { id: "drawer.defaultWidth", keys: [["="]], when: "drawer", group: "Issue", label: "Default drawer width" },
   { id: "copy.reference", keys: [["y", "y"]], group: "Issue", label: "Copy the issue reference" },
   { id: "copy.url", keys: [["y", "u"]], group: "Issue", label: "Copy the issue link" },
   { id: "issue.openGitlab", keys: [["g", "x"]], group: "Issue", label: "Open in GitLab" },

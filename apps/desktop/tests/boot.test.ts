@@ -24,6 +24,7 @@ let wake: (() => void)[];
 let syncNow: (() => void)[];
 let unload: (() => void)[];
 let logs: string[];
+let opened: string[];
 /** Milliseconds each GitLab issue list request takes. */
 let issueListDelay = 0;
 /** Issue list requests started, whether or not they finished. */
@@ -38,6 +39,7 @@ beforeEach(() => {
   gitlab.addProject(1, [1, 2].map((iid) => restIssue(1, iid, `2025-01-01T10:0${iid}:00.000Z`)));
   desktops = [];
   wake = [];
+  opened = [];
   syncNow = [];
   unload = [];
   logs = [];
@@ -63,6 +65,7 @@ function start(invoke: Invoke = rust.invoke): Desktop {
       }
       return gitlab.fetch(url, init);
     },
+    openExternal: async (url) => void opened.push(url),
     onWake: (callback) => {
       wake.push(callback);
       return () => undefined;
@@ -300,6 +303,15 @@ describe("the in-process bridge", () => {
     await expect(desktop.transport.rpc.call("host.createBranch", [1, 2, "t"])).rejects.toMatchObject({
       status: 404,
     });
+  });
+
+  it("opens a link through the env after checking it", async () => {
+    const desktop = start();
+    await desktop.host.capabilities.openExternal?.("https://g.example.com/p/-/issues/5");
+    await expect(desktop.host.capabilities.openExternal?.("file:///etc/passwd")).rejects.toMatchObject({
+      status: 422,
+    });
+    expect(opened).toEqual(["https://g.example.com/p/-/issues/5"]);
   });
 
   it("saves a rule export through the Rust save command", async () => {

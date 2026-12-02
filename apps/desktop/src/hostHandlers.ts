@@ -1,4 +1,4 @@
-/** The `host.*` bridge methods: profile management, GitLab onboarding calls, file export. There is no `createBranch` on desktop. */
+/** The `host.*` bridge methods: profile management, GitLab onboarding calls, file export, opening links. There is no `createBranch` on desktop. */
 
 import { HostError, checks } from "@gitlab-pulse/core";
 
@@ -14,6 +14,8 @@ export interface HostHandlerDeps {
   fetch: GitLabFetch;
   /** Asks the user where to save `text` and writes it; false when the user cancels. */
   saveTextFile: (fileName: string, text: string) => Promise<boolean>;
+  /** Opens `url` in the system browser. */
+  openExternal: (url: string) => Promise<void>;
 }
 
 function profileArg(value: unknown): Profile {
@@ -32,6 +34,7 @@ export function createHostHandlers({
   manager,
   fetch,
   saveTextFile,
+  openExternal,
 }: HostHandlerDeps): PulseHostHandlers {
   return {
     listProfiles: async () =>
@@ -75,5 +78,7 @@ export function createHostHandlers({
 
     saveTextFile: async (fileName, text) =>
       saveTextFile(checks.text(fileName, "The file name"), checks.text(text, "The file text")),
+
+    openExternal: async (url) => openExternal(checks.externalUrl(url, "The link")),
   };
 }

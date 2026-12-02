@@ -195,8 +195,9 @@ describe("host handlers", () => {
     const store = await load();
     const manager = new SessionManager(store, create);
     const saveTextFile = vi.fn(async () => true);
-    const host = createHostHandlers({ store, manager, fetch, saveTextFile });
-    return { store, manager, host, saveTextFile };
+    const openExternal = vi.fn(async (_url: string) => undefined);
+    const host = createHostHandlers({ store, manager, fetch, saveTextFile, openExternal });
+    return { store, manager, host, saveTextFile, openExternal };
   }
 
   it("has no createBranch", async () => {
@@ -207,6 +208,7 @@ describe("host handlers", () => {
         "deleteProfile",
         "discoverProjects",
         "listProfiles",
+        "openExternal",
         "saveProfile",
         "saveTextFile",
         "switchProfile",
@@ -301,6 +303,16 @@ describe("host handlers", () => {
     expect(await host.saveTextFile?.("rules.yaml", "team: x\n")).toBe(true);
     expect(saveTextFile).toHaveBeenCalledWith("rules.yaml", "team: x\n");
     await expect(host.saveTextFile?.(1 as unknown as string, "x")).rejects.toMatchObject({ status: 422 });
+  });
+
+  it("opens only http(s) links, through the host", async () => {
+    const { host, openExternal } = await setup();
+    await host.openExternal?.("https://g.example.com/p/-/issues/5?x=1");
+    expect(openExternal).toHaveBeenCalledWith("https://g.example.com/p/-/issues/5?x=1");
+    for (const bad of ["file:///etc/passwd", "javascript:1", "https://u:p@h/", 5 as unknown as string]) {
+      await expect(host.openExternal?.(bad)).rejects.toMatchObject({ status: 422 });
+    }
+    expect(openExternal).toHaveBeenCalledTimes(1);
   });
 
   it("reopens the session when the active profile is saved, and closes it on delete", async () => {
