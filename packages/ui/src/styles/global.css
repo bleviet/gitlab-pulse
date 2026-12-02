@@ -3913,6 +3913,21 @@ select {
   color: var(--accent);
 }
 
+.issue-card-assignee {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--accent-border);
+  background: var(--bg-card);
+  color: var(--text);
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
 .issue-card-state.is-opened {
   background: var(--accent-soft);
   color: var(--accent);

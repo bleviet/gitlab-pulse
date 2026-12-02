@@ -389,6 +389,21 @@ describe("IssueDrawer", () => {
     expect(within(section).getAllByRole("listitem")).toHaveLength(2);
   });
 
+  it("shows each child item's assignee as a badge and none for an unassigned child", async () => {
+    const withChildren: IssueItem = { ...issue, child_ids: [9, 10] };
+    const assigned: IssueItem = { ...issue, id: 202, iid: 9, title: "Fix cookie", assignee: "Ada Lovelace" };
+    const unassigned: IssueItem = { ...issue, id: 203, iid: 10, title: "Write test", assignee: "Unassigned" };
+    mockFetch({ [DETAIL_ROUTE]: () => jsonResponse(makeDetail()) });
+    renderDrawer({ issue: withChildren, issues: [withChildren, assigned, unassigned] });
+
+    const section = await screen.findByRole("region", { name: "Child items" });
+    const rows = within(section).getAllByRole("listitem");
+    const badge = within(rows[0] as HTMLElement).getByLabelText("Assignee: Ada Lovelace");
+    expect(badge).toHaveTextContent("AL");
+    expect(badge).toHaveAttribute("title", "Assignee: Ada Lovelace");
+    expect(within(rows[1] as HTMLElement).queryByLabelText(/^Assignee:/)).not.toBeInTheDocument();
+  });
+
   it("shows the GitLab milestone with its due date", async () => {
     mockFetch({
       [DETAIL_ROUTE]: () => jsonResponse(makeDetail({ milestone_due_date: "2026-03-01" })),

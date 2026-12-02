@@ -470,12 +470,15 @@ function ItemRow({
   labels,
   state,
   status,
+  assignee,
   action,
 }: {
   icon: ReactNode;
   title: ReactNode;
   reference: string;
   labels?: ReactNode;
+  /** Shown as an initials badge, like GitLab's assignee avatar; omitted when unassigned. */
+  assignee?: string;
   /** The issue state shown as Open or Closed; omit it for a row with no state or its own `status`. */
   state?: string;
   /** Replaces the Open/Closed pill. */
@@ -491,6 +494,11 @@ function ItemRow({
         <span className="issue-card-ref">{reference}</span>
         {labels}
       </div>
+      {assignee && assignee !== "Unassigned" && (
+        <span className="issue-card-assignee" title={`Assignee: ${assignee}`} aria-label={`Assignee: ${assignee}`}>
+          {initials(assignee)}
+        </span>
+      )}
       {status ??
         (state !== undefined && (
           <span className={`issue-card-state${closed ? "" : " is-open"}`}>{closed ? "Closed" : "Open"}</span>
@@ -620,6 +628,7 @@ function ChildItemsSection({
                 </button>
               }
               reference={`#${child.iid}`}
+              assignee={child.assignee}
               labels={
                 child.labels.length > 0 && (
                   <span className="issue-drawer-chips">
