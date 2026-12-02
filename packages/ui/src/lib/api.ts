@@ -43,7 +43,7 @@ export function setTransport(transport: PulseTransport): void {
 }
 
 const PICKER_CACHE_TTL_MS = 5 * 60 * 1000;
-const cache = new Map<string, { promise: Promise<unknown>; expires: number; pending: boolean }>();
+const cache = new Map<string, { promise: Promise<unknown>; expires: number; pending: boolean; value?: unknown }>();
 
 /** Forgets every cached picker list and GitLab profile; call when the token or the transport changes. */
 export function clearGitLabCache(): void {
@@ -54,13 +54,18 @@ export function clearGitLabCache(): void {
 function memoized<T>(key: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
   const hit = cache.get(key);
   if (hit && (hit.pending || hit.expires > Date.now())) return hit.promise as Promise<T>;
-  const entry = { promise: load(), expires: Date.now() + ttlMs, pending: true };
+  const entry: { promise: Promise<T>; expires: number; pending: boolean; value?: unknown } = {
+    promise: load(),
+    expires: Date.now() + ttlMs,
+    pending: true,
+  };
   cache.set(key, entry);
   const forget = () => {
     if (cache.get(key) === entry) cache.delete(key);
   };
   entry.promise.then(
-    () => {
+    (value) => {
+      entry.value = value;
       entry.pending = false;
       if (ttlMs === 0) forget();
     },
@@ -279,6 +284,12 @@ export function fetchProjectMembers(projectId: number, query: string): Promise<I
   return memoized(pickerKey("members", projectId, trimmed), PICKER_CACHE_TTL_MS, () =>
     activeTransport.fetchProjectMembers(projectId, query),
   );
+}
+
+/** The project's member list when `fetchProjectMembers("")` already loaded it and it is still fresh; never requests. */
+export function peekProjectMembers(projectId: number): IssueMember[] | null {
+  const hit = cache.get(pickerKey("members", projectId, ""));
+  return hit && !hit.pending && hit.expires > Date.now() && Array.isArray(hit.value) ? (hit.value as IssueMember[]) : null;
 }
 
 export function fetchProjectMilestones(projectId: number): Promise<IssueMilestone[]> {

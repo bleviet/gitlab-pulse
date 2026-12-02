@@ -1506,7 +1506,15 @@ export class GitLabClient {
       reference: firstString(references.full) ?? `#${requireInt(raw, "iid")}`,
       link_type: this.str(raw, "link_type"),
       issue_link_id: requireInt(raw, "issue_link_id"),
+      assignee: this.parseLinkAssignee(raw),
     };
+  }
+
+  private parseLinkAssignee(raw: JsonObject): { name: string; username: string } | null {
+    const first = Array.isArray(raw.assignees) ? raw.assignees[0] : raw.assignee;
+    if (!isObject(first)) return null;
+    const username = firstString(first.username);
+    return username ? { name: firstString(first.name) ?? username, username } : null;
   }
 
   private parseIssueEvents(

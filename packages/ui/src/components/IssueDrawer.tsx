@@ -55,6 +55,7 @@ import {
   fetchProjectMembers,
   fetchProjectMilestones,
   IS_DEMO,
+  peekProjectMembers,
   postIssueNote,
   removeChildItem,
   removeIssueLink,
@@ -86,6 +87,7 @@ import {
   type ActivityOrder,
   type ActivityView,
 } from "../lib/activity";
+import { assigneeBadge, type AssigneeBadge } from "../lib/assigneeBadge";
 import { isPlainLeftClick, openExternal } from "../lib/clicks";
 import {
   clearHighlights,
@@ -466,6 +468,9 @@ function PulseSection({
 /** Whether the section number badges are shown (the shortcuts are on). */
 const SectionBadgesContext = createContext(false);
 
+/** Username to display name, from what the drawer already loaded; empty before the detail. */
+const AssigneeNamesContext = createContext<ReadonlyMap<string, string>>(new Map());
+
 function SectionBadge({ section }: { section: DrawerSection }) {
   return useContext(SectionBadgesContext) ? <PanelBadge number={DRAWER_SECTION_NUMBER[section]} /> : null;
 }
@@ -557,7 +562,7 @@ function ItemRow({
   reference: string;
   labels?: ReactNode;
   /** Shown as an initials badge, like GitLab's assignee avatar; omitted when unassigned. */
-  assignee?: string;
+  assignee?: AssigneeBadge | null;
   /** The issue state shown as Open or Closed; omit it for a row with no state or its own `status`. */
   state?: string;
   /** Replaces the Open/Closed pill. */
@@ -583,9 +588,9 @@ function ItemRow({
         <span className="issue-card-ref">{reference}</span>
         {labels}
       </div>
-      {assignee && assignee !== "Unassigned" && (
-        <span className="issue-card-assignee" title={`Assignee: ${assignee}`} aria-label={`Assignee: ${assignee}`}>
-          {initials(assignee)}
+      {assignee && (
+        <span className="issue-card-assignee" title={assignee.label} aria-label={assignee.label}>
+          {assignee.initials}
         </span>
       )}
       {status ??
@@ -667,6 +672,7 @@ function ChildItemsSection({
   editing: ChildEditing | null;
 }) {
   const [adding, setAdding] = useState(false);
+  const names = useContext(AssigneeNamesContext);
   const removal = useRemoval("Could not remove the child item");
   const childIds = issue.child_ids;
   const children = issues.filter(
@@ -725,7 +731,7 @@ function ChildItemsSection({
                 </button>
               }
               reference={`#${child.iid}`}
-              assignee={child.assignee}
+              assignee={assigneeBadge(child.assignee, names)}
               labels={
                 child.labels.length > 0 && (
                   <span className="issue-drawer-chips">
@@ -779,6 +785,7 @@ function LinkedItemsSection({
   "issues" | "onShowIssue"
 >) {
   const [adding, setAdding] = useState(false);
+  const names = useContext(AssigneeNamesContext);
   const removal = useRemoval("Could not remove the link");
   const candidates = useMemo(
     () =>
@@ -829,6 +836,11 @@ function LinkedItemsSection({
           )
         }
         reference={link.reference}
+        assignee={
+          link.assignee
+            ? assigneeBadge(link.assignee.username, new Map([[link.assignee.username, link.assignee.name], ...names]))
+            : assigneeBadge(local?.assignee, names)
+        }
         state={link.state}
         action={
           editing &&
@@ -1962,6 +1974,10 @@ function IssueGitLab({
     () => markdownHelpUrl([detail?.author ?? null, ...(detail?.assignees ?? []), ...(detail?.participants ?? [])]),
     [detail],
   );
+  const assigneeNames = new Map<string, string>();
+  for (const user of [...(peekProjectMembers(issue.project_id) ?? []), ...(detail?.participants ?? []), ...(detail?.assignees ?? [])]) {
+    assigneeNames.set(user.username, user.name);
+  }
   const detailRef = useRef(detail);
   detailRef.current = detail;
   const { canWrite } = account;
@@ -2646,6 +2662,7 @@ function IssueGitLab({
 
   return (
     <MarkdownHelpContext.Provider value={helpUrl}>
+    <AssigneeNamesContext.Provider value={assigneeNames}>
     <DrawerLayout banner={staleBar} sidebar={<>{pulse}{attributes}</>}>
       {detail && (
         <div className="issue-drawer-section" data-drawer-section="description">
@@ -2780,6 +2797,7 @@ function IssueGitLab({
         )}
       </section>
     </DrawerLayout>
+    </AssigneeNamesContext.Provider>
     </MarkdownHelpContext.Provider>
   );
 }

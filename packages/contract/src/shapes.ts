@@ -353,7 +353,7 @@ export const issueDetail = obj({
   reactions: arr(issueReaction),
   current_username: orNull(str),
   linked_items: orNull(
-    arr(obj({ issue_link_id: int, project_id: int, iid: int, title: str, state: str, web_url: orNull(str), reference: str, link_type: str })),
+    arr(obj({ issue_link_id: int, project_id: int, iid: int, title: str, state: str, web_url: orNull(str), reference: str, link_type: str, assignee: orNull(obj({ name: str, username: str })) })),
   ),
   events: orNull(arr(issueEvent)),
   development: orNull(issueDevelopment),

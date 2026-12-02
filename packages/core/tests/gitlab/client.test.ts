@@ -556,8 +556,12 @@ describe("live issue operations", () => {
             references: { full: "g/p#3" },
             issue_link_id: 5,
             link_type: "is_blocked_by",
+            assignees: [{ name: "Bob Example", username: "bob", id: 3 }, { username: "x" }],
+            assignee: { name: "Bob Example", username: "bob", id: 3 },
           },
-          { id: 91, iid: 4, project_id: 7, title: "Related", state: "opened", issue_link_id: 6, link_type: "relates_to" },
+          { id: 91, iid: 4, project_id: 7, title: "Related", state: "opened", issue_link_id: 6, link_type: "relates_to", assignees: [{ id: 1 }] },
+          { id: 92, iid: 5, project_id: 7, title: "Nameless", state: "opened", issue_link_id: 7, link_type: "relates_to", assignees: [{ username: "dana" }] },
+          { id: 93, iid: 6, project_id: 7, title: "Single", state: "opened", issue_link_id: 8, link_type: "relates_to", assignee: { name: "Eve Ex", username: "eve" } },
         ]);
       }
       return undefined;
@@ -577,6 +581,7 @@ describe("live issue operations", () => {
         web_url: "https://gitlab.example.com/g/p/-/issues/3",
         reference: "g/p#3",
         link_type: "is_blocked_by",
+        assignee: { name: "Bob Example", username: "bob" },
       },
       {
         issue_link_id: 6,
@@ -587,7 +592,10 @@ describe("live issue operations", () => {
         web_url: null,
         reference: "#4",
         link_type: "relates_to",
+        assignee: null,
       },
+      expect.objectContaining({ issue_link_id: 7, assignee: { name: "dana", username: "dana" } }),
+      expect.objectContaining({ issue_link_id: 8, assignee: { name: "Eve Ex", username: "eve" } }),
     ]);
     expect(detail).toMatchObject({
       project_id: 7,

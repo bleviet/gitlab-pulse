@@ -97,6 +97,7 @@ export function gitlabUserAndDetail(ctx: () => Ctx): void {
           web_url: `${mock.url}/acme/web/-/issues/4`,
           reference: "acme/web#4",
           link_type: "is_blocked_by",
+          assignee: null,
         },
         {
           issue_link_id: 9900201,
@@ -107,6 +108,7 @@ export function gitlabUserAndDetail(ctx: () => Ctx): void {
           web_url: `${mock.url}/acme/web/-/issues/5`,
           reference: "acme/web#5",
           link_type: "relates_to",
+          assignee: { name: "Carol Example", username: "carol" },
         },
       ]);
       const mr = (iid: number, title: string, state: string, branch: string, pipeline: string | null, draft = false) => ({

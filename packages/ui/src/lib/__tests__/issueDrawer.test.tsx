@@ -389,19 +389,44 @@ describe("IssueDrawer", () => {
     expect(within(section).getAllByRole("listitem")).toHaveLength(2);
   });
 
-  it("shows each child item's assignee as a badge and none for an unassigned child", async () => {
-    const withChildren: IssueItem = { ...issue, child_ids: [9, 10] };
-    const assigned: IssueItem = { ...issue, id: 202, iid: 9, title: "Fix cookie", assignee: "Ada Lovelace" };
-    const unassigned: IssueItem = { ...issue, id: 203, iid: 10, title: "Write test", assignee: "Unassigned" };
-    mockFetch({ [DETAIL_ROUTE]: () => jsonResponse(makeDetail()) });
-    renderDrawer({ issue: withChildren, issues: [withChildren, assigned, unassigned] });
+  it("shows each child item's assignee as initials of the name when known, else of the username", async () => {
+    const withChildren: IssueItem = { ...issue, child_ids: [9, 10, 11] };
+    const named: IssueItem = { ...issue, id: 202, iid: 9, title: "Fix cookie", assignee: "bob" };
+    const unknown: IssueItem = { ...issue, id: 203, iid: 10, title: "Write test", assignee: "emery.cohen" };
+    const unassigned: IssueItem = { ...issue, id: 204, iid: 11, title: "Docs", assignee: "Unassigned" };
+    const bob = { name: "Bob Example", username: "bob", avatar_url: null, web_url: null };
+    mockFetch({ [DETAIL_ROUTE]: () => jsonResponse(makeDetail({ participants: [bob] })) });
+    renderDrawer({ issue: withChildren, issues: [withChildren, named, unknown, unassigned] });
 
     const section = await screen.findByRole("region", { name: "Child items" });
+    await waitFor(() => expect(within(section).getByLabelText("Assignee: Bob Example (@bob)")).toHaveTextContent("BE"));
     const rows = within(section).getAllByRole("listitem");
-    const badge = within(rows[0] as HTMLElement).getByLabelText("Assignee: Ada Lovelace");
-    expect(badge).toHaveTextContent("AL");
-    expect(badge).toHaveAttribute("title", "Assignee: Ada Lovelace");
-    expect(within(rows[1] as HTMLElement).queryByLabelText(/^Assignee:/)).not.toBeInTheDocument();
+    const fallback = within(rows[1] as HTMLElement).getByLabelText("Assignee: @emery.cohen");
+    expect(fallback).toHaveTextContent("EC");
+    expect(fallback).toHaveAttribute("title", "Assignee: @emery.cohen");
+    expect(within(rows[2] as HTMLElement).queryByLabelText(/^Assignee:/)).not.toBeInTheDocument();
+  });
+
+  it("shows the assignee of linked items from the link, the dataset or not at all", async () => {
+    const local: IssueItem = { ...issue, id: 301, iid: 15, title: "Rollout", assignee: "harper_morgan" };
+    const link = (id: number, iid: number, extra: object = {}) => ({
+      issue_link_id: id, project_id: 3, iid, title: `Item ${iid}`, state: "opened", web_url: null, reference: `g/p#${iid}`, link_type: "relates_to", ...extra,
+    });
+    const links = [
+      link(1, 20, { assignee: { name: "Carol Example", username: "carol" } }),
+      link(2, 15),
+      link(3, 21, { assignee: null }),
+      link(4, 22),
+    ];
+    mockFetch({ [DETAIL_ROUTE]: () => jsonResponse(makeDetail({ linked_items: links })) });
+    renderDrawer({ issues: [issue, local] });
+
+    const section = await screen.findByRole("region", { name: "Linked items" });
+    const row = (title: string) => within(section).getByText(title).closest("li") as HTMLElement;
+    expect(within(row("Item 20")).getByLabelText("Assignee: Carol Example (@carol)")).toHaveTextContent("CE");
+    expect(within(row("Item 15")).getByLabelText("Assignee: @harper_morgan")).toHaveTextContent("HM");
+    expect(within(row("Item 21")).queryByLabelText(/^Assignee:/)).not.toBeInTheDocument();
+    expect(within(row("Item 22")).queryByLabelText(/^Assignee:/)).not.toBeInTheDocument();
   });
 
   it("shows the GitLab milestone with its due date", async () => {

@@ -284,6 +284,8 @@ export interface IssueLink {
   web_url: string | null;
   reference: string;
   link_type: string;
+  /** The first assignee of the linked issue; absent on a server older than this field. */
+  assignee?: { name: string; username: string } | null;
 }
 
 /** A merge request of the issue's Development section. */

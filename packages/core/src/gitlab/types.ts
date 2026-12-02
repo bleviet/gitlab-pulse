@@ -88,6 +88,8 @@ export interface IssueLink {
   reference: string;
   /** "relates_to", "blocks" or "is_blocked_by". */
   link_type: string;
+  /** The first assignee of the linked issue; `null` when it has none or GitLab sent no usable one. */
+  assignee: { name: string; username: string } | null;
 }
 
 /** A merge request GitLab lists in an issue's Development section. */
