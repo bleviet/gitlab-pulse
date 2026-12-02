@@ -2,19 +2,19 @@
 
 import type { Random } from "./random.js";
 
-const NOUNS = [
+export const NOUNS = [
   "cache", "pipeline", "dashboard", "scheduler", "gateway", "parser", "index", "queue",
   "session", "payload", "webhook", "cursor", "backup", "report", "filter", "export",
   "importer", "renderer", "tokenizer", "migration", "template", "cluster", "endpoint",
   "storage", "notification", "invoice", "profile", "workspace", "terminal", "plugin",
 ] as const;
 
-const VERBS = [
+export const VERBS = [
   "load", "save", "sync", "render", "parse", "export", "import", "refresh", "validate",
   "upload", "download", "resolve", "dispatch", "retry", "merge", "scan", "compile",
 ] as const;
 
-const ADJECTIVES = [
+export const ADJECTIVES = [
   "stale", "broken", "slow", "unstable", "legacy", "optional", "redundant", "partial",
   "duplicate", "hidden", "default", "custom", "remote", "shared",
 ] as const;

@@ -14,6 +14,7 @@ import {
   CONTEXT_LABELS,
   SEED_ID_BASE,
   SPIKE_MILESTONE,
+  STRESS_LABELS,
   UNDATED_MILESTONES,
   buildLocalIssueUrl,
   generateIssues,
@@ -31,6 +32,24 @@ describe("generateIssues", () => {
     const c = generateIssues({ count: 150, seed: 43, now: NOW, injectErrors: true });
     expect(a).toEqual(b);
     expect(a).not.toEqual(c);
+  });
+
+  it("adds many labels, long descriptions and long titles with stress", () => {
+    const plain = generateIssues({ count: 300, seed: 9, now: NOW, injectErrors: true });
+    const heavy = generateIssues({ count: 300, seed: 9, now: NOW, injectErrors: true, stress: true });
+    expect(STRESS_LABELS.length).toBeGreaterThanOrEqual(100);
+    expect(new Set(STRESS_LABELS).size).toBe(STRESS_LABELS.length);
+    expect(STRESS_LABELS.some((label) => label.includes(" "))).toBe(true);
+    expect(plain.some((issue) => issue.labels.some((label) => STRESS_LABELS.includes(label)))).toBe(false);
+
+    const used = new Set(heavy.flatMap((issue) => issue.labels.filter((label) => STRESS_LABELS.includes(label))));
+    expect(used.size).toBe(STRESS_LABELS.length);
+    expect(heavy.some((issue) => issue.labels.length > STRESS_LABELS.length)).toBe(true);
+    expect(heavy.some((issue) => issue.labels.length === 0)).toBe(true);
+    const average = (issues: RawIssue[]): number =>
+      issues.reduce((sum, issue) => sum + (issue.description?.length ?? 0), 0) / issues.length;
+    expect(average(heavy)).toBeGreaterThan(10 * average(plain));
+    expect(heavy.some((issue) => issue.title.length > 200 && issue.title.length <= 255)).toBe(true);
   });
 
   it("generates the requested number of issues across the projects", () => {

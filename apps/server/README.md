@@ -64,6 +64,7 @@ core and server first.
 
 ```bash
 npm run seed -- --count 1000 --inject-errors --seed 42       # seed synthetic issues
+npm run seed -- --count 10000 --inject-errors --stress       # heavy data for performance tests
 npm run data                                                  # interactive menu
 npm run data -- --action list                                 # detect projects
 npm run data -- --action seed --project-ids 101,102 --count 500 --seed 7
@@ -76,9 +77,18 @@ npm run build:demo -w @gitlab-pulse/ui && npm run export-demo   # static demo pa
 ```
 
 `npm run seed` options: `--count`, `--projects` (default
-`101,102,103`), `--inject-errors`, `--seed`, `--assignment-rate`,
+`101,102,103`), `--inject-errors`, `--stress`, `--seed`, `--assignment-rate`,
 `--max-team-members`, `--dashboard-url-base`, `--force`. `--output` is the data directory
 that holds `pulse.db` (default `DATA_DIR` or `data`).
+
+`--stress` makes the data heavy, to test the performance of the dashboard and of
+the search. Every labelled issue gets 5 to 40 more labels from a pool of 103
+(`component::*`, `action::*`, `quality::*`, and names with spaces such as
+`stale cache`), and 2% of the issues get all 103. These labels match no prefix of
+the default rules, so the classification stays the same. Descriptions get 2 to
+50 Markdown sections of about 1 KB each (with tables, code blocks, and task
+lists), and 1% of them get 300 sections. 10% of the titles are close to GitLab's
+255-character limit. With `--count 10000`, the database is about 550 MB.
 
 `npm run data` takes `--action menu|list|seed|delete|delete-all|process|reset`
 and the flags `--project-ids`, the seed options

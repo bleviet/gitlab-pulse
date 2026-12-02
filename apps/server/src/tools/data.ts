@@ -297,6 +297,7 @@ const USAGE = `Usage: pulse-data [options]
   --project-ids <ids>       Comma-separated project IDs (seed, delete, reset)
   --count <n>               Number of synthetic issues to generate (default 1000)
   --inject-errors           Inject quality errors during seeding
+  --stress                  Seed heavy data for performance tests (many labels, long descriptions)
   --seed <n>                Random seed for reproducibility
   --assignment-rate <r>     Ratio of issues assigned to a team member, 0.0 to 1.0 (default ${DEFAULT_ASSIGNMENT_RATE})
   --max-team-members <n>    Maximum number of distinct assignees (default ${DEFAULT_MAX_TEAM_MEMBERS})

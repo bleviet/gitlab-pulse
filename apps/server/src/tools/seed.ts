@@ -21,7 +21,7 @@ import { UsageError, parseFloatValue, parseInteger, parseProjectIds, runTool } f
 import { DB_FILE_NAME, defaultDataDir, isMainModule } from "./paths.js";
 import { assertNoSyncedProjects, deleteProjectData, localProjectPath } from "./projectData.js";
 import { Random } from "./random.js";
-import { Words } from "./words.js";
+import { ADJECTIVES, NOUNS, VERBS, Words } from "./words.js";
 
 export const DEFAULT_PROJECT_IDS: readonly number[] = [101, 102, 103];
 export const DEFAULT_ASSIGNMENT_RATE = 0.95;
@@ -62,6 +62,17 @@ const WORKFLOW_LABELS = [
 ] as const;
 const WORK_ITEM_TYPES = ["ISSUE", "TASK"] as const;
 
+/**
+ * Extra labels of `--stress`: none matches a prefix of the default rules, so
+ * classification is unchanged. The spaced names exercise quoting in search.
+ */
+export const STRESS_LABELS: readonly string[] = [
+  ...NOUNS.map((noun) => `component::${noun}`),
+  ...VERBS.map((verb) => `action::${verb}`),
+  ...ADJECTIVES.map((adjective) => `quality::${adjective}`),
+  ...ADJECTIVES.flatMap((adjective) => NOUNS.slice(0, 3).map((noun) => `${adjective} ${noun}`)),
+];
+
 const MS_PER_SECOND = 1000;
 const MS_PER_DAY = 86_400_000;
 const MILESTONE_BASE_MS = Date.UTC(2025, 0, 1);
@@ -73,6 +84,8 @@ export interface SeedOptions {
   /** Years of history to simulate. */
   years: number;
   injectErrors: boolean;
+  /** Heavy data for performance tests: many labels, long descriptions and titles. */
+  stress: boolean;
   /** Same seed and `now` give the same rows; omitted: random. */
   seed?: number;
   /** Ratio of issues assigned to a team member, 0 to 1. */
@@ -91,6 +104,7 @@ export function resolveSeedOptions(input: SeedInput): SeedOptions {
     projectIds: input.projectIds ?? DEFAULT_PROJECT_IDS,
     years: input.years ?? 2,
     injectErrors: input.injectErrors ?? false,
+    stress: input.stress ?? false,
     assignmentRate: input.assignmentRate ?? DEFAULT_ASSIGNMENT_RATE,
     maxTeamMembers: input.maxTeamMembers ?? DEFAULT_MAX_TEAM_MEMBERS,
     dashboardUrlBase: input.dashboardUrlBase ?? DEFAULT_DASHBOARD_URL_BASE,
@@ -307,6 +321,43 @@ Related to: ${words.word()} refactoring initiative.
   return rng.choice(templates);
 }
 
+/** 5-40 labels from `STRESS_LABELS`; 2% of issues carry all of them. */
+function stressLabels(rng: Random): string[] {
+  if (rng.next() < 0.02) return [...STRESS_LABELS];
+  return rng.sample(STRESS_LABELS, rng.int(5, 40));
+}
+
+/** Markdown sections of about 1 KB each: 2-50 per issue, 300 (about 300 KB) for 1%. */
+function stressDescription(rng: Random, words: Words): string {
+  const sections = rng.next() < 0.01 ? 300 : rng.int(2, 50);
+  const parts: string[] = [];
+  for (let i = 1; i <= sections; i++) {
+    parts.push(`### ${i}. ${words.sentence(5)}
+
+${words.paragraph(rng.int(4, 10))}
+
+| ${words.word()} | ${words.word()} | ${words.word()} |
+|---|---|---|
+| ${words.verb()} | ${rng.int(1, 999)} ms | ${words.sentence(3)} |
+
+\`\`\`
+${words.word()}.${words.verb()}(${words.word()}) // line ${rng.int(1, 9999)}
+\`\`\`
+
+- [ ] ${words.sentence(6)}
+- [x] ${words.sentence(4)}
+`);
+  }
+  return parts.join("\n");
+}
+
+/** A title near GitLab's 255-character limit. */
+function stressTitle(words: Words, title: string): string {
+  let long = title;
+  while (long.length < 240) long = `${long} ${words.sentence(6)}`;
+  return long.slice(0, 255);
+}
+
 function priorityRank(issue: RawIssue): number {
   if (issue.labels.includes("priority::1")) return 0;
   if (issue.labels.includes("priority::2")) return 1;
@@ -440,12 +491,20 @@ export function generateIssues(input: SeedInput = {}): RawIssue[] {
       }
     }
 
+    let title = generateTitle(rng, words, labels);
+    let description = generateDescription(rng, words, labels);
+    if (options.stress) {
+      if (labels.length > 0) labels.push(...stressLabels(rng));
+      description += `\n${stressDescription(rng, words)}`;
+      if (rng.next() < 0.1) title = stressTitle(words, title);
+    }
+
     issues.push({
       id: seededIssueId(projectId, iid),
       iid,
       project_id: projectId,
-      title: generateTitle(rng, words, labels),
-      description: generateDescription(rng, words, labels),
+      title,
+      description,
       state,
       created_at: iso(createdMs),
       updated_at: iso(updatedMs),
@@ -516,6 +575,7 @@ const USAGE = `Usage: pulse-seed [options]
   --count <n>               Number of issues to generate (default 1000)
   --projects <ids>          Comma-separated project IDs (default 101,102,103)
   --inject-errors           Inject quality errors
+  --stress                  Heavy data for performance tests: ${STRESS_LABELS.length} extra labels, long descriptions and titles
   --output <dir>            Data directory holding ${DB_FILE_NAME} (default: DATA_DIR or data)
   --seed <n>                Random seed for reproducibility
   --assignment-rate <r>     Ratio of issues assigned to a team member, 0.0 to 1.0 (default ${DEFAULT_ASSIGNMENT_RATE})
@@ -529,6 +589,7 @@ const USAGE = `Usage: pulse-seed [options]
 export function seedInputFromFlags(flags: {
   count?: string;
   "inject-errors"?: boolean;
+  stress?: boolean;
   seed?: string;
   "assignment-rate"?: string;
   "max-team-members"?: string;
@@ -537,6 +598,7 @@ export function seedInputFromFlags(flags: {
   const input: SeedInput = {
     count: parseInteger("--count", flags.count, 1000),
     injectErrors: flags["inject-errors"] ?? false,
+    stress: flags.stress ?? false,
     assignmentRate: parseFloatValue("--assignment-rate", flags["assignment-rate"], DEFAULT_ASSIGNMENT_RATE),
     maxTeamMembers: parseInteger("--max-team-members", flags["max-team-members"], DEFAULT_MAX_TEAM_MEMBERS),
     dashboardUrlBase: flags["dashboard-url-base"] ?? DEFAULT_DASHBOARD_URL_BASE,
@@ -548,6 +610,7 @@ export function seedInputFromFlags(flags: {
 export const SEED_FLAG_OPTIONS = {
   count: { type: "string" },
   "inject-errors": { type: "boolean" },
+  stress: { type: "boolean" },
   seed: { type: "string" },
   "assignment-rate": { type: "string" },
   "max-team-members": { type: "string" },
@@ -584,6 +647,7 @@ export async function runCli(argv: string[]): Promise<void> {
     console.log(`\nGenerated ${result.issues} synthetic issues`);
     console.log(`   Projects: [${projectIds.join(", ")}]`);
     console.log(`   Errors injected: ${options.injectErrors}`);
+    console.log(`   Stress data: ${options.stress}`);
     console.log(`   Assignment rate: ${options.assignmentRate}`);
     console.log(`   Max team members: ${options.maxTeamMembers}`);
     console.log(`   Dashboard URL base: ${options.dashboardUrlBase}`);
