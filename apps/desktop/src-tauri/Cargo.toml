@@ -1,6 +1,6 @@
 [package]
 name = "gitlab-pulse-desktop"
-version = "2026.2.0"
+version = "2026.3.0"
 description = "GitLab Pulse desktop shell: Rust commands for SQLite, rule files, and the OS keychain"
 edition = "2021"
 license = "MIT"
