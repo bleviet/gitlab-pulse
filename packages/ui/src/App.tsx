@@ -41,7 +41,7 @@ import {
   resolvePresetDates,
 } from "./lib/facets";
 import { getHost } from "./lib/host";
-import { parseShortcutsPreference, SHORTCUTS_STORAGE_KEY } from "./lib/keymap";
+import { parseShortcutsPreference, SHORTCUTS_STORAGE_KEY, type KeyContext } from "./lib/keymap";
 import { useCommandHandler, useVimKeys } from "./lib/vimKeys";
 import { buildSummaryGroups, type SummaryItem } from "./lib/summary";
 import {
@@ -125,6 +125,8 @@ export function App() {
   const [facets, setFacets] = useState<IssueFacets>(initialUrl.facets);
   const [activeChart, setActiveChart] = useState<ActiveChartId>(null);
   const [openIssueId, setOpenIssueId] = useState<number | null>(initialUrl.issueId);
+  const [previewing, setPreviewing] = useState(false);
+  const [panelActive, setPanelActive] = useState(false);
   const [issueTrail, setIssueTrail] = useState<number[]>([]);
 
   const [adminModalOpen, setAdminModalOpen] = useState(false);
@@ -447,6 +449,13 @@ export function App() {
   const handleCloseIssue = useCallback(() => setOpenIssueId(null), []);
   const handleShowIssue = useCallback((issueId: number) => {
     setIssueTrail([]);
+    setPreviewing(false);
+    setOpenIssueId(issueId);
+  }, []);
+  // The drawer follows the list cursor while the keyboard stays in the list.
+  const handlePreviewIssue = useCallback((issueId: number | null) => {
+    setIssueTrail([]);
+    setPreviewing(issueId !== null);
     setOpenIssueId(issueId);
   }, []);
   const handleReloadData = useCallback(() => void loadData(true), [loadData]);
@@ -519,7 +528,10 @@ export function App() {
   }, [payload, openIssueId, openIssue]);
 
   useEffect(() => {
-    if (openIssueId === null) setIssueTrail([]);
+    if (openIssueId === null) {
+      setIssueTrail([]);
+      setPreviewing(false);
+    }
   }, [openIssueId]);
 
   const previousIssue = useMemo(() => {
@@ -533,20 +545,20 @@ export function App() {
   // Opened from inside the drawer: remember the issue it replaces, so Back can return to it.
   const handleShowRelatedIssue = (issueId: number) => {
     if (openIssueId === null || issueId === openIssueId) return;
+    setPreviewing(false);
     setIssueTrail((trail) => [...trail, openIssueId].slice(-MAX_ISSUE_TRAIL));
     setOpenIssueId(issueId);
   };
 
   const handleBackIssue = () => {
     if (!previousIssue) return;
+    setPreviewing(false);
     setIssueTrail((trail) => trail.slice(0, trail.lastIndexOf(previousIssue.id)));
     setOpenIssueId(previousIssue.id);
   };
 
-  const pendingKeys = useVimKeys({
-    enabled: shortcutsEnabled,
-    context: openIssue ? "drawer" : "list",
-  });
+  const keyContext: KeyContext = openIssue && !previewing ? "drawer" : panelActive ? "panel" : "list";
+  const pendingKeys = useVimKeys({ enabled: shortcutsEnabled, context: keyContext });
 
   useCommandHandler((id) => {
     switch (id) {
@@ -859,6 +871,9 @@ export function App() {
             theme={theme}
             valueMode={valueMode}
             onSelectMilestone={handleToggleMilestone}
+            shortcutsEnabled={shortcutsEnabled}
+            onShowCharts={() => setChartsVisible(true)}
+            onPanelActiveChange={setPanelActive}
             onSetChartFilter={(chartId, nextFacets) => {
               setSummaryId(null);
               setActiveChart(chartId);
@@ -898,6 +913,8 @@ export function App() {
                 onSetMilestone={handleSetMilestone}
                 onClearAll={handleClearAll}
                 onShowIssue={handleShowIssue}
+                onPreviewIssue={handlePreviewIssue}
+                previewing={previewing}
                 openIssue={openIssue}
                 shortcutsEnabled={shortcutsEnabled}
                 onNotify={notify}
@@ -932,7 +949,7 @@ export function App() {
         />
       )}
 
-      <WhichKey pending={pendingKeys} context={openIssue ? "drawer" : "list"} />
+      <WhichKey pending={pendingKeys} context={keyContext} />
 
       <div className="pulse-toast-region" role="status">
         {toast && (

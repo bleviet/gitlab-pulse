@@ -2,6 +2,7 @@ import { Pencil, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { buildIssueTypeDonutData, buildPriorityDonutData } from "../lib/analytics";
 import { keepSearchFacets } from "../lib/facets";
+import { usePanelNav, type PanelId } from "../lib/usePanelNav";
 import { buildUnscheduledMilestonesData } from "../lib/timeline";
 import type {
   ActiveChartId,
@@ -14,6 +15,7 @@ import type {
 } from "../lib/types";
 import type { RulePopoverId } from "./settings/useRuleEditor";
 import { DailyVelocityChart } from "./charts/DailyVelocityChart";
+import { PanelBadge } from "./charts/PanelBadge";
 import { PriorityDonut } from "./charts/PriorityDonut";
 import { QualitySignalsChart } from "./charts/QualitySignalsChart";
 import { ReleaseTimeline } from "./charts/ReleaseTimeline";
@@ -22,6 +24,9 @@ import {
   type UnscheduledMode,
 } from "./charts/UnscheduledMilestonesChart";
 import { WorkflowStateRow } from "./charts/WorkflowStateRow";
+
+/** Panels that are not on screen while the charts are hidden. */
+const CHART_PANELS: ReadonlySet<PanelId> = new Set(["mix", "workflow", "velocity", "quality", "unscheduled"]);
 
 interface OverviewWorkspaceProps {
   chartsVisible: boolean;
@@ -38,6 +43,12 @@ interface OverviewWorkspaceProps {
   valueMode: ValueMode;
   onSelectMilestone: (title: string) => void;
   onSetChartFilter: (chartId: ActiveChartId, nextFacets: IssueFacets) => void;
+  /** The keyboard shortcuts preference; the panel number badges and keys are off with it. */
+  shortcutsEnabled?: boolean;
+  /** Shows the charts; a number key of a chart panel does this while they are hidden. */
+  onShowCharts?: () => void;
+  /** Reports whether a chart panel has the keyboard focus. */
+  onPanelActiveChange?: (active: boolean) => void;
   editMode?: boolean;
   activeRulePopover?: RulePopoverId | null;
   ruleProblemCounts?: Partial<Record<SectionId, number>>;
@@ -64,6 +75,9 @@ export function OverviewWorkspace({
   valueMode,
   onSelectMilestone,
   onSetChartFilter,
+  shortcutsEnabled = true,
+  onShowCharts,
+  onPanelActiveChange,
   editMode = false,
   activeRulePopover = null,
   ruleProblemCounts,
@@ -247,7 +261,36 @@ export function OverviewWorkspace({
     };
   }, [popoverOpen]);
 
-  const renderUnscheduledBody = (headExtra?: ReactNode) => (
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  // The numbers follow the screen order of the layout the charts have once they are shown.
+  const panelOrder: PanelId[] = [
+    "releases",
+    "mix",
+    "workflow",
+    "velocity",
+    "quality",
+    ...(hasUnscheduledRows && isWideScreen && viewMode === "table" ? (["unscheduled"] as const) : []),
+  ];
+  const { announcement } = usePanelNav({
+    order: panelOrder,
+    chartPanels: CHART_PANELS,
+    chartsVisible,
+    enabled: shortcutsEnabled,
+    rootRef,
+    onShowCharts: () => onShowCharts?.(),
+    onActiveChange: onPanelActiveChange,
+  });
+  const badge = (id: PanelId) => (
+    <PanelBadge number={shortcutsEnabled ? panelOrder.indexOf(id) + 1 || undefined : undefined} />
+  );
+  const panelProps = (id: PanelId, name: string) => ({
+    "data-panel": id,
+    tabIndex: -1,
+    role: "group",
+    "aria-label": name,
+  });
+
+  const renderUnscheduledBody = (headExtra?: ReactNode, panelBadge?: ReactNode) => (
     <UnscheduledMilestonesPanelBody
       model={unscheduledModel}
       mode={unscheduledMode}
@@ -257,6 +300,7 @@ export function OverviewWorkspace({
       onChangeMode={setUnscheduledMode}
       onSelectMilestone={onSelectMilestone}
       headExtra={headExtra}
+      panelBadge={panelBadge}
     />
   );
 
@@ -306,9 +350,12 @@ export function OverviewWorkspace({
 
   const renderChartCards = () => (
     <>
-      <div className={panelEditClass("mix")}>
+      <div className={panelEditClass("mix")} {...panelProps("mix", "Open mix")}>
         <div className="pulse-panel-head">
-          <span className="pulse-panel-title">Open Mix</span>
+          <span className="pulse-panel-title">
+            {badge("mix")}
+            Open Mix
+          </span>
           <div className="pulse-panel-head-right">
             {!editMode && <span className="pulse-panel-meta">Priority · Type</span>}
             {renderEditButton("mix", "Edit priority and issue type rules", mixProblems)}
@@ -348,9 +395,12 @@ export function OverviewWorkspace({
         </div>
       </div>
 
-      <div className={panelEditClass("stages")}>
+      <div className={panelEditClass("stages")} {...panelProps("workflow", "Workflow state")}>
         <div className="pulse-panel-head">
-          <span className="pulse-panel-title">Workflow State</span>
+          <span className="pulse-panel-title">
+            {badge("workflow")}
+            Workflow State
+          </span>
           <div className="pulse-panel-head-right">
             {!editMode && <span className="pulse-panel-meta">Open · Closed</span>}
             {renderEditButton("stages", "Edit workflow stages", stagesProblems)}
@@ -371,9 +421,12 @@ export function OverviewWorkspace({
         />
       </div>
 
-      <div className="pulse-panel">
+      <div className="pulse-panel" {...panelProps("velocity", "Daily new versus closed")}>
         <div className="pulse-panel-head">
-          <span className="pulse-panel-title">Daily New vs. Closed</span>
+          <span className="pulse-panel-title">
+            {badge("velocity")}
+            Daily New vs. Closed
+          </span>
           <div
             style={{
               display: "flex",
@@ -417,9 +470,12 @@ export function OverviewWorkspace({
         />
       </div>
 
-      <div className={panelEditClass("quality")}>
+      <div className={panelEditClass("quality")} {...panelProps("quality", "Issue quality signals")}>
         <div className="pulse-panel-head">
-          <span className="pulse-panel-title">Issue Quality Signals</span>
+          <span className="pulse-panel-title">
+            {badge("quality")}
+            Issue Quality Signals
+          </span>
           <div className="pulse-panel-head-right">
             {!editMode && <span className="pulse-panel-meta">Open Hints</span>}
             {renderEditButton("quality", "Edit quality check rules", qualityProblems)}
@@ -439,16 +495,20 @@ export function OverviewWorkspace({
           className="pulse-panel"
           ref={unscheduledPanelRef}
           onAnimationEnd={(e) => e.currentTarget.classList.remove("flash")}
+          {...panelProps("unscheduled", "Unscheduled milestones")}
         >
-          {renderUnscheduledBody()}
+          {renderUnscheduledBody(undefined, badge("unscheduled"))}
         </div>
       )}
     </>
   );
 
   return (
-    <div className="analytics-cockpit-inner">
-      <div className="pulse-panel release-rail-panel">
+    <div ref={rootRef} className="analytics-cockpit-inner">
+      <div className="settings-visually-hidden" aria-live="polite" aria-atomic="true">
+        {announcement}
+      </div>
+      <div className="pulse-panel release-rail-panel" {...panelProps("releases", "Releases")}>
         <ReleaseTimeline
           issues={timelineIssues}
           palette={palette}
@@ -463,6 +523,7 @@ export function OverviewWorkspace({
           unscheduledExpanded={isWideSplit ? undefined : popoverOpen}
           unscheduledControlsId={isWideSplit ? undefined : "unscheduled-popover"}
           unscheduledTrayRef={trayRef}
+          panelBadge={badge("releases")}
         />
         {popoverOpen && (
           <div

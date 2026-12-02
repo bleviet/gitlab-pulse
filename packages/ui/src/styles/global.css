@@ -964,6 +964,31 @@ select {
   color: var(--accent);
 }
 
+/* Keyboard panels: the number badge, the focused panel and the item cursor inside it */
+.panel-badge {
+  margin-right: 0.35em;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  letter-spacing: 0;
+  color: var(--muted);
+  opacity: 0.75;
+}
+
+[data-panel]:focus {
+  outline: none;
+}
+
+[data-panel][data-panel-focus]:focus {
+  outline: 2px solid var(--accent-border);
+  outline-offset: -2px;
+}
+
+[data-panel-item][data-panel-cursor] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+
 /* Analytics Responsive Hybrid Cockpit */
 .pulse-main.analytics-cockpit {
   height: calc(100vh - var(--nav-height));

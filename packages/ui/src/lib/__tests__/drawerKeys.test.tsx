@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { IssueDrawer } from "../../components/IssueDrawer";
 import { IssueSearchInput } from "../../components/IssueSearchInput";
 import { useVimKeys } from "../vimKeys";
@@ -291,7 +291,7 @@ describe("scrolling and resizing the drawer", () => {
   };
   const width = () => Number(screen.getByRole("separator", { name: "Resize issue panel" }).getAttribute("aria-valuenow"));
 
-  it("scrolls the content with gg, G, Ctrl-d, Ctrl-u, Space and Shift-Space", async () => {
+  it("scrolls the content with gg, G, Ctrl-d, Ctrl-u, PageDown and PageUp", async () => {
     mockApi({ editable: false });
     renderDrawer();
     await screen.findByText("Steps to reproduce");
@@ -304,12 +304,56 @@ describe("scrolling and resizing the drawer", () => {
     expect(body.scrollTop).toBe(0);
     press("d", { ctrlKey: true });
     expect(body.scrollTop).toBe(200);
-    press(" ");
+    press("PageDown");
     expect(body.scrollTop).toBe(400);
     press("u", { ctrlKey: true });
     expect(body.scrollTop).toBe(200);
-    press(" ", { shiftKey: true });
+    press("PageUp");
     expect(body.scrollTop).toBe(0);
+  });
+
+  it("closes the drawer with Space and leaves Space to a focused button", async () => {
+    mockApi({ editable: false });
+    const onClose = vi.fn();
+    renderDrawer({ onClose });
+    await screen.findByText("Steps to reproduce");
+    expect(press(" ", {}, screen.getByRole("button", { name: "Close issue details" }))).toBe(true);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(press(" ")).toBe(false);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("jumps to the description, child items, linked items and activity with 1 to 4", async () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    onTestFinished(() => {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    });
+    mockApi({ editable: false });
+    renderDrawer();
+    await screen.findByText("Steps to reproduce");
+
+    for (const [key, name, section] of [
+      ["1", "Description", "description"],
+      ["2", "Child items", "children"],
+      ["3", "Linked items", "linked"],
+      ["4", "Activity", "activity"],
+    ] as const) {
+      scrollIntoView.mockClear();
+      expect(press(key)).toBe(false);
+      expect(document.activeElement).toHaveTextContent(name);
+      expect(document.activeElement?.closest("[data-drawer-section]")).toHaveAttribute("data-drawer-section", section);
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: "start" });
+    }
+  });
+
+  it("does nothing for a section the drawer does not show", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ detail: "Not Found" }, 404)));
+    renderDrawer();
+    await screen.findByText(/unavailable/i);
+    const before = document.activeElement;
+    for (const key of ["1", "3", "4"]) expect(press(key)).toBe(true);
+    expect(document.activeElement).toBe(before);
   });
 
   it("makes the drawer narrower with <, wider with > and default with =, and remembers the width", async () => {

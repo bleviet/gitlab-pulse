@@ -21,7 +21,7 @@ const OVERLAY_SELECTOR =
 const ACTIVATABLE_SELECTOR =
   'button, a[href], summary, input[type="checkbox"], input[type="radio"], [role="button"], [role="link"], [role="menuitem"], [role="option"], [role="tab"], [role="switch"], [role="checkbox"]';
 
-const ACTIVATION_TOKENS = new Set(["Enter", "Space", "Shift-Space"]);
+const ACTIVATION_TOKENS = new Set(["Enter", "Space"]);
 
 function isTextEntry(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest(TEXT_ENTRY_SELECTOR) !== null;
@@ -39,17 +39,17 @@ function overlayOpen(): boolean {
 }
 
 /** `key` is the last key of the sequence, for handlers that treat arrows and Space differently. */
-type CommandHandler = (id: CommandId, count: number | null, key: string) => boolean | void;
+type CommandHandler = (id: CommandId, key: string) => boolean | void;
 
 const handlers = new Set<CommandHandler>();
 
 /** Runs a command on every registered handler; true when one of them acted on it. */
-export function dispatchCommand(id: CommandId, count: number | null = null, key = ""): boolean {
+export function dispatchCommand(id: CommandId, key = ""): boolean {
   let handled = false;
   for (const handler of [...handlers]) {
     // A handler that throws must not stop the others or the key listener.
     try {
-      if (handler(id, count, key) === true) handled = true;
+      if (handler(id, key) === true) handled = true;
     } catch (error) {
       console.error(error);
     }
@@ -62,7 +62,7 @@ export function useCommandHandler(handler: CommandHandler): void {
   const latest = useRef(handler);
   latest.current = handler;
   useEffect(() => {
-    const registered: CommandHandler = (id, count, key) => latest.current(id, count, key);
+    const registered: CommandHandler = (id, key) => latest.current(id, key);
     handlers.add(registered);
     return () => {
       handlers.delete(registered);
@@ -119,9 +119,9 @@ export function useVimKeys({ enabled, context }: UseVimKeysOptions): PendingStat
       const result = keymap.feed(token, contextRef.current);
       if (result.kind === "command") {
         settle(null);
-        if (dispatchCommand(result.id, result.count, result.key)) event.preventDefault();
+        if (dispatchCommand(result.id, result.key)) event.preventDefault();
       } else if (result.kind === "pending") {
-        settle({ keys: result.keys, count: result.count });
+        settle({ keys: result.keys });
       } else {
         settle(null);
       }

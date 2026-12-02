@@ -60,6 +60,8 @@ export function UnscheduledMilestonesChart({
           <button
             key={row.title}
             type="button"
+            data-panel-item=""
+            data-panel-label={`${row.title}: ${row.openCount} open issues`}
             aria-pressed={isSelected}
             onClick={() => onSelectMilestone(row.title)}
             onMouseEnter={(e) =>
@@ -234,6 +236,8 @@ interface UnscheduledMilestonesPanelBodyProps {
   onChangeMode: (mode: UnscheduledMode) => void;
   onSelectMilestone: (title: string) => void;
   headExtra?: ReactNode;
+  /** The panel's number key badge, shown before the title. */
+  panelBadge?: ReactNode;
 }
 
 const MODE_LABELS: Array<[UnscheduledMode, string]> = [
@@ -251,11 +255,15 @@ export function UnscheduledMilestonesPanelBody({
   onChangeMode,
   onSelectMilestone,
   headExtra,
+  panelBadge,
 }: UnscheduledMilestonesPanelBodyProps) {
   return (
     <>
       <div className="pulse-panel-head unscheduled-head">
-        <span className="pulse-panel-title">Unscheduled Milestones</span>
+        <span className="pulse-panel-title">
+          {panelBadge}
+          Unscheduled Milestones
+        </span>
         <div className="unscheduled-head-controls">
           <div className="pulse-segmented compact" role="group" aria-label="Bar breakdown">
             {MODE_LABELS.map(([m, label]) => (

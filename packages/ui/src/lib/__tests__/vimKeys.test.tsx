@@ -4,7 +4,7 @@ import type { CommandId, KeyContext } from "../keymap";
 import { SEQUENCE_TIMEOUT_MS } from "../keymap";
 import { dispatchCommand, useCommandHandler, useVimKeys } from "../vimKeys";
 
-const seen: { id: CommandId; count: number | null; key: string }[] = [];
+const seen: { id: CommandId; key: string }[] = [];
 
 function Harness({
   enabled = true,
@@ -16,8 +16,8 @@ function Harness({
   acts?: boolean;
 }) {
   const pending = useVimKeys({ enabled, context });
-  useCommandHandler((id, count, key) => {
-    seen.push({ id, count, key });
+  useCommandHandler((id, key) => {
+    seen.push({ id, key });
     return acts;
   });
   return (
@@ -51,11 +51,10 @@ afterEach(() => {
 });
 
 describe("useVimKeys", () => {
-  it("dispatches a command with its count and last key, and prevents the default", () => {
+  it("dispatches a command with its last key, and prevents the default", () => {
     render(<Harness />);
-    key(document.body, { key: "5" });
     const notPrevented = key(document.body, { key: "j" });
-    expect(seen).toEqual([{ id: "move.down", count: 5, key: "j" }]);
+    expect(seen).toEqual([{ id: "move.down", key: "j" }]);
     expect(notPrevented).toBe(false);
   });
 
@@ -86,7 +85,7 @@ describe("useVimKeys", () => {
     key(getByRole("checkbox"), { key: " " });
     expect(ids()).toEqual(["move.down", "move.up"]);
     key(document.body, { key: " " });
-    expect(ids()).toEqual(["move.down", "move.up", "move.halfDown"]);
+    expect(ids()).toEqual(["move.down", "move.up", "issue.preview"]);
   });
 
   it("ignores events that were already handled, composing input and IME key codes", () => {

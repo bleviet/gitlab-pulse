@@ -84,7 +84,7 @@ export function ShortcutsDialog({ enabled, onChangeEnabled, onClose }: Shortcuts
         </label>
         <p className="shortcuts-note">
           {enabled
-            ? "Type a number before a key to repeat it, as in 5j. Esc cancels a started sequence. Ctrl+[ works as Esc everywhere."
+            ? "Esc cancels a started sequence. Ctrl+[ works as Esc everywhere."
             : "The single-key shortcuts are off. Ctrl/Cmd+K and Esc (or Ctrl+[) still work."}
         </p>
 
@@ -114,8 +114,8 @@ export function ShortcutsDialog({ enabled, onChangeEnabled, onClose }: Shortcuts
           ))}
         </div>
         <p className="shortcuts-note">
-          Space and Shift+Space page the list where VS Code reserves Ctrl+D. Ctrl/Cmd+K also
-          focuses the search.
+          PgDn and PgUp page the list where VS Code reserves Ctrl+D. Ctrl/Cmd+K also focuses the
+          search.
         </p>
       </div>
     </div>

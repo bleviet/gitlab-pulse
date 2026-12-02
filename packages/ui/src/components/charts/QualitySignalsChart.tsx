@@ -59,6 +59,8 @@ export function QualitySignalsChart({
           <button
             key={bar.code}
             type="button"
+            data-panel-item=""
+            data-panel-label={`${bar.label}: ${bar.count} open issues`}
             aria-pressed={isSelected}
             onClick={() => onSelectSignal(bar.code)}
             onMouseEnter={(e) =>

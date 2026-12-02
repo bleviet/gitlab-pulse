@@ -8,7 +8,7 @@ interface WhichKeyProps {
 /** A small hint listing the keys that complete a started sequence such as `g`. */
 export function WhichKey({ pending, context }: WhichKeyProps) {
   const next = pending && pending.keys.length > 0 ? continuations(pending.keys, context) : [];
-  const typed = pending ? `${pending.count ?? ""}${pending.keys.map(displayKey).join(" ")}` : "";
+  const typed = pending ? pending.keys.map(displayKey).join(" ") : "";
   // The status region stays in the page so that a screen reader announces what is put into it.
   return (
     <div className="which-key-region" role="status">

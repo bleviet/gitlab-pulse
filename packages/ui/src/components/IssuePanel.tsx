@@ -67,6 +67,10 @@ interface IssuePanelProps {
   onSetMilestone: (milestone: string) => void;
   onClearAll: () => void;
   onShowIssue: (issueId: number) => void;
+  /** Opens the issue in the drawer while the keyboard stays in the list; null closes the preview. */
+  onPreviewIssue?: (issueId: number | null) => void;
+  /** The open drawer only previews the list cursor: the cursor keys keep moving the list and the drawer follows. */
+  previewing?: boolean;
   editMode?: boolean;
   stagesPopoverOpen?: boolean;
   onEditStages?: (anchor: HTMLElement | null) => void;
@@ -104,6 +108,8 @@ export function IssuePanel({
   onSetMilestone,
   onClearAll,
   onShowIssue,
+  onPreviewIssue,
+  previewing = false,
   editMode = false,
   stagesPopoverOpen = false,
   onEditStages,
@@ -426,7 +432,13 @@ export function IssuePanel({
   const cursorShown = shortcutsEnabled ? cursorId : null;
   const cursorIssue = cursorShown === null ? null : (issueById.get(cursorShown) ?? null);
   // Set by a key that changes the page: where the cursor lands once the new page has reported its issues.
-  const landing = useRef<{ row: "first" | "last"; lane: number | null; open: boolean; id?: number } | null>(null);
+  const landing = useRef<{
+    row: "first" | "last";
+    lane: number | null;
+    open: boolean;
+    preview?: boolean;
+    id?: number;
+  } | null>(null);
   // Set when a key moved the cursor, so a reload of the data does not scroll the list.
   const scrollToCursor = useRef(false);
   const moveCursor = (id: number) => {
@@ -457,7 +469,8 @@ export function IssuePanel({
         setCursorId(id);
         if (arrival.open) {
           handleOpenIssue(id);
-          onShowIssue(id);
+          if (arrival.preview && onPreviewIssue) onPreviewIssue(id);
+          else onShowIssue(id);
         }
       }
     } else {
@@ -515,14 +528,19 @@ export function IssuePanel({
       row: direction === 1 ? "first" : "last",
       lane: viewMode === "table" ? 0 : at.lane,
       open: true,
+      preview: previewing,
     };
     setPageIndex(safePageIndex + direction);
     return true;
   };
 
-  useCommandHandler((id, count, key) => {
-    const steps = count ?? 1;
+  /** Shows the issue in the drawer: as a preview while the keyboard stays in the list. */
+  const showFromList = (issueId: number) => {
+    if (previewing && onPreviewIssue) onPreviewIssue(issueId);
+    else onShowIssue(issueId);
+  };
 
+  useCommandHandler((id, key) => {
     if (id === "copy.reference" || id === "copy.url" || id === "issue.openGitlab") {
       const target = openIssue ?? cursorIssue;
       if (!target) {
@@ -557,8 +575,9 @@ export function IssuePanel({
     }
 
     if (!navLanes) return false;
-    // Arrows and Space scroll the page; they move the cursor only once the keyboard has put it there.
-    const scrolls = key === "ArrowDown" || key === "ArrowUp" || key === "Space" || key === "Shift-Space";
+    // Arrows, Space and the page keys scroll the page; they act only once the keyboard has put the cursor there.
+    const scrolls =
+      key === "ArrowDown" || key === "ArrowUp" || key === "PageDown" || key === "PageUp" || key === "Space";
     if (scrolls && cursorShown === null) return false;
 
     switch (id) {
@@ -567,7 +586,7 @@ export function IssuePanel({
       case "move.halfDown":
       case "move.halfUp": {
         const forward = id === "move.down" || id === "move.halfDown";
-        const distance = id === "move.down" || id === "move.up" ? steps : steps * halfPage(navLanes, cursorShown);
+        const distance = id === "move.down" || id === "move.up" ? 1 : halfPage(navLanes, cursorShown);
         const delta = forward ? distance : -distance;
         if (openIssue) {
           // With the drawer open the list steps through the issues the drawer shows.
@@ -579,7 +598,7 @@ export function IssuePanel({
             moveCursor(next);
             if (next !== openIssue.id) {
               handleOpenIssue(next);
-              onShowIssue(next);
+              showFromList(next);
             }
           }
           return true;
@@ -600,7 +619,7 @@ export function IssuePanel({
                 .map((issue) => issue.id);
         if (sequence && sequence.length > 0) {
           const last = sequence.length - 1;
-          const index = count !== null ? Math.min(count - 1, last) : id === "move.first" ? 0 : last;
+          const index = id === "move.first" ? 0 : last;
           const target = sequence[index];
           const page = Math.floor(index / pageSize);
           if (target === undefined) return true;
@@ -612,7 +631,7 @@ export function IssuePanel({
           }
           return true;
         }
-        const next = jumpRow(navLanes, cursorShown, count !== null ? count - 1 : id === "move.first" ? 0 : "last");
+        const next = jumpRow(navLanes, cursorShown, id === "move.first" ? "first" : "last");
         if (next !== null) moveCursor(next);
         return true;
       }
@@ -627,7 +646,7 @@ export function IssuePanel({
       case "page.prev": {
         const target = Math.min(
           totalPages - 1,
-          Math.max(0, safePageIndex + (id === "page.next" ? steps : -steps)),
+          Math.max(0, safePageIndex + (id === "page.next" ? 1 : -1)),
         );
         if (target !== safePageIndex) {
           landing.current = { row: "first", lane: null, open: false };
@@ -644,6 +663,24 @@ export function IssuePanel({
         handleOpenIssue(cursorShown);
         onShowIssue(cursorShown);
         return true;
+      case "issue.preview":
+        if (!onPreviewIssue) return false;
+        if (openIssue) {
+          onPreviewIssue(null);
+          return true;
+        }
+        if (cursorShown === null) return false;
+        handleOpenIssue(cursorShown);
+        onPreviewIssue(cursorShown);
+        return true;
+      // Back from a chart panel: the cursor is shown where it was, on the first issue when it was hidden.
+      case "list.focus":
+      case "panel.leave":
+      case "panel.apply": {
+        const target = cursorShown ?? firstId(navLanes);
+        if (target !== null) moveCursor(target);
+        return true;
+      }
       default:
         return false;
     }

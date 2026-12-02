@@ -6,6 +6,7 @@ import {
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
   type RefObject,
 } from "react";
 import { formatShare } from "../../lib/analytics";
@@ -27,6 +28,8 @@ interface ReleaseTimelineProps {
   unscheduledExpanded?: boolean;
   unscheduledControlsId?: string;
   unscheduledTrayRef?: RefObject<HTMLButtonElement | null>;
+  /** The panel's number key badge, shown before the title. */
+  panelBadge?: ReactNode;
 }
 
 const TRAY_WIDTH = 120;
@@ -156,6 +159,7 @@ function UnscheduledTray({
       <button
         ref={buttonRef}
         type="button"
+        data-panel-item=""
         aria-label={`Show ${count} unscheduled milestones, ${openLabel}`}
         aria-haspopup={controlsId ? "dialog" : undefined}
         aria-expanded={controlsId ? Boolean(expanded) : undefined}
@@ -184,6 +188,7 @@ export function ReleaseTimeline({
   unscheduledExpanded,
   unscheduledControlsId,
   unscheduledTrayRef,
+  panelBadge,
 }: ReleaseTimelineProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(900);
@@ -258,6 +263,7 @@ export function ReleaseTimeline({
               userSelect: "none",
             }}
           >
+            {panelBadge}
             RELEASES
           </span>
         )}
@@ -343,6 +349,10 @@ export function ReleaseTimeline({
     if (dragRef.current?.pointerId !== e.pointerId) return;
     dragRef.current = null;
     setDragging(false);
+    // The click that ends the drag comes right after pointerup; later clicks (keyboard panel) are real ones.
+    setTimeout(() => {
+      suppressClickRef.current = false;
+    }, 0);
   };
   const handleKeyDown = (e: ReactKeyboardEvent<SVGSVGElement>): void => {
     if (!canPan) return;
@@ -432,6 +442,7 @@ export function ReleaseTimeline({
             userSelect: "none",
           }}
         >
+          {panelBadge}
           RELEASES
         </span>
       )}
@@ -535,31 +546,6 @@ export function ReleaseTimeline({
             </>
           )}
 
-          {controls.map((c) => (
-            <text
-              key={c.side}
-              x={c.side === "start" ? 0 : scaleWidth}
-              y={height - 4}
-              textAnchor={c.side}
-              fill="var(--muted)"
-              fontSize={9}
-              fontFamily="var(--font-mono)"
-              tabIndex={0}
-              role="button"
-              aria-label={c.ariaLabel}
-              style={{ cursor: "pointer" }}
-              onClick={c.onActivate}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  c.onActivate();
-                }
-              }}
-            >
-              {c.label}
-            </text>
-          ))}
-
           {/* Milestone markers */}
           {model.points.map((pt) => {
             const cx = xFor(pt.plotTimeMs);
@@ -570,6 +556,7 @@ export function ReleaseTimeline({
             return (
               <g
                 key={pt.title}
+                data-panel-item=""
                 tabIndex={0}
                 role="button"
                 aria-label={`Milestone ${pt.title}, ${pt.status}, ${pt.closedCount} of ${pt.totalCount} closed`}
@@ -635,6 +622,31 @@ export function ReleaseTimeline({
               </g>
             );
           })}
+          {controls.map((c) => (
+            <text
+              key={c.side}
+              data-panel-item=""
+              x={c.side === "start" ? 0 : scaleWidth}
+              y={height - 4}
+              textAnchor={c.side}
+              fill="var(--muted)"
+              fontSize={9}
+              fontFamily="var(--font-mono)"
+              tabIndex={0}
+              role="button"
+              aria-label={c.ariaLabel}
+              style={{ cursor: "pointer" }}
+              onClick={c.onActivate}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  c.onActivate();
+                }
+              }}
+            >
+              {c.label}
+            </text>
+          ))}
         </svg>
         {showTray && (
           <UnscheduledTray

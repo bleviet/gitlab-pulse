@@ -15,9 +15,29 @@ vi.mock("../api", async (importOriginal) => ({
 }));
 
 vi.mock("../../components/IssueDrawer", () => ({
-  IssueDrawer: ({ issue, onClose }: { issue: IssueItem; onClose: () => void }) => (
+  IssueDrawer: ({
+    issue,
+    onClose,
+    onShowIssue,
+    onBack,
+    previous,
+  }: {
+    issue: IssueItem;
+    onClose: () => void;
+    onShowIssue: (id: number) => void;
+    onBack: () => void;
+    previous: IssueItem | null;
+  }) => (
     <aside aria-label="drawer">
       <h2>{issue.title}</h2>
+      <button type="button" onClick={() => onShowIssue(issue.id > 105 ? issue.id - 5 : issue.id + 5)}>
+        related
+      </button>
+      {previous && (
+        <button type="button" onClick={onBack}>
+          back
+        </button>
+      )}
       <button type="button" onClick={onClose}>
         close
       </button>
@@ -129,7 +149,7 @@ afterEach(() => {
 });
 
 describe("list cursor in the table", () => {
-  it("starts hidden and moves with j and k, with a count, gg and G", async () => {
+  it("starts hidden and moves with j and k, the arrows, gg and G", async () => {
     await renderApp();
     fireEvent.click(screen.getByRole("button", { name: "30" }));
     const ids = rowIds();
@@ -144,7 +164,7 @@ describe("list cursor in the table", () => {
     press("k");
     expect(cursor()).toBe(ids[0]);
 
-    type("3j");
+    type("jjj");
     expect(cursor()).toBe(ids[3]);
     press("ArrowDown");
     expect(cursor()).toBe(ids[4]);
@@ -155,9 +175,8 @@ describe("list cursor in the table", () => {
     expect(cursor()).toBe(ids[ids.length - 1]);
     type("gg");
     expect(cursor()).toBe(ids[0]);
-    type("5");
     press("G", { shiftKey: true });
-    expect(cursor()).toBe(ids[4]);
+    expect(cursor()).toBe(ids[ids.length - 1]);
   });
 
   it("marks the row with aria-current and announces the issue politely", async () => {
@@ -171,14 +190,15 @@ describe("list cursor in the table", () => {
     expect(document.querySelectorAll("[aria-current='true']").length).toBe(1);
   });
 
-  it("leaves Arrow keys and Space to the page until the keyboard has put the cursor there", async () => {
+  it("leaves Arrow keys, PageDown and Space to the page until the keyboard has put the cursor there", async () => {
     await renderApp();
     expect(press("ArrowDown")).toBe(true);
+    expect(press("PageDown")).toBe(true);
     expect(press(" ")).toBe(true);
     expect(cursor()).toBeNull();
     press("j");
     expect(press("ArrowDown")).toBe(false);
-    expect(press(" ")).toBe(false);
+    expect(press("PageDown")).toBe(false);
   });
 
   it("follows the sorted order of the table, not the data order", async () => {
@@ -191,7 +211,7 @@ describe("list cursor in the table", () => {
     expect(sorted[0]).not.toBe(defaultFirst);
     press("j");
     expect(cursor()).toBe(sorted[0]);
-    type("4j");
+    type("jjjj");
     expect(cursor()).toBe(sorted[4]);
 
     press("G", { shiftKey: true });
@@ -212,7 +232,7 @@ describe("list cursor in the table", () => {
     expect(first).toHaveLength(10);
 
     press("j");
-    type("9j");
+    type("jjjjjjjjj");
     expect(cursor()).toBe(first[9]);
     press("j");
     expect(cursor()).toBe(first[9]);
@@ -227,14 +247,15 @@ describe("list cursor in the table", () => {
     await waitFor(() => expect(rowIds()).toEqual(first));
     await waitFor(() => expect(cursor()).toBe(first[0]));
 
-    type("2");
+    press("]");
+    await waitFor(() => expect(screen.getByText(/11–20 of 25/)).toBeInTheDocument());
     press("]");
     await waitFor(() => expect(screen.getByText(/21–25 of 25/)).toBeInTheDocument());
     press("]");
     expect(screen.getByText(/21–25 of 25/)).toBeInTheDocument();
   });
 
-  it("goes to the first and last issue of the whole list across pages, and to the Nth with a count", async () => {
+  it("goes to the first and last issue of the whole list across pages", async () => {
     await renderApp();
     fireEvent.click(screen.getByRole("button", { name: "10" }));
     const first = rowIds();
@@ -259,17 +280,6 @@ describe("list cursor in the table", () => {
     await waitFor(() => expect(rowIds()).toEqual(first));
     await waitFor(() => expect(cursor()).toBe(first[0]));
 
-    type("13");
-    press("G", { shiftKey: true });
-    await waitFor(() => expect(rowIds()).toEqual(second));
-    await waitFor(() => expect(cursor()).toBe(second[2]));
-
-    type("4");
-    press("G", { shiftKey: true });
-    await waitFor(() => expect(rowIds()).toEqual(first));
-    await waitFor(() => expect(cursor()).toBe(first[3]));
-
-    type("99");
     press("G", { shiftKey: true });
     await waitFor(() => expect(cursor()).toBe(third[4]));
   });
@@ -281,7 +291,7 @@ describe("list cursor in the table", () => {
     expect(all).toHaveLength(25);
     fireEvent.click(screen.getByRole("button", { name: "20" }));
     press("j");
-    type("19j");
+    type("jjjjjjjjjjjjjjjjjjj");
     expect(cursor()).toBe(all[19]);
 
     fireEvent.click(screen.getByRole("button", { name: "10" }));
@@ -294,13 +304,13 @@ describe("list cursor in the table", () => {
   it("falls back to the first row when the cursor issue is gone from the list", async () => {
     await renderApp();
     press("j");
-    type("2j");
+    type("jj");
     fireEvent.change(search(), { target: { value: `Issue ${rowIds()[7]}` } });
     await waitFor(() => expect(rowIds()).toHaveLength(1));
     expect(cursor()).toBe(rowIds()[0]);
   });
 
-  it("pages half a page with Ctrl-d and Ctrl-u, and with Space and Shift-Space", async () => {
+  it("pages half a page with Ctrl-d and Ctrl-u, and with PageDown and PageUp", async () => {
     await renderApp();
     fireEvent.click(screen.getByRole("button", { name: "10" }));
     const ids = rowIds();
@@ -309,9 +319,9 @@ describe("list cursor in the table", () => {
     expect(cursor()).toBe(ids[5]);
     press("u", { ctrlKey: true });
     expect(cursor()).toBe(ids[0]);
-    press(" ");
+    press("PageDown");
     expect(cursor()).toBe(ids[5]);
-    press(" ", { shiftKey: true });
+    press("PageUp");
     expect(cursor()).toBe(ids[0]);
   });
 
@@ -319,7 +329,7 @@ describe("list cursor in the table", () => {
     await renderApp("/?f_priority=High");
     const high = rowIds();
     press("j");
-    type("2j");
+    type("jj");
     const onIssue = cursor();
     expect(onIssue).toBe(high[2]);
 
@@ -346,6 +356,85 @@ describe("list cursor in the table", () => {
     press("j");
     press("o");
     expect(drawerTitle()).toBe(`Issue ${rowIds()[1]}`);
+  });
+
+  it("previews the cursor issue with Space while j and k keep moving the list, and closes it with Space", async () => {
+    await renderApp();
+    fireEvent.click(screen.getByRole("button", { name: "30" }));
+    const ids = rowIds();
+    press("j");
+    press(" ");
+    expect(drawerTitle()).toBe(`Issue ${ids[0]}`);
+
+    // The keyboard stays in the list: j moves the list cursor and the drawer follows it.
+    press("j");
+    expect(cursor()).toBe(ids[1]);
+    expect(drawerTitle()).toBe(`Issue ${ids[1]}`);
+    press("ArrowDown");
+    expect(cursor()).toBe(ids[2]);
+    expect(drawerTitle()).toBe(`Issue ${ids[2]}`);
+    press("k");
+    expect(drawerTitle()).toBe(`Issue ${ids[1]}`);
+
+    press(" ");
+    expect(drawerTitle()).toBeNull();
+    expect(cursor()).toBe(ids[1]);
+
+    // Enter opens it for good: the keyboard context moves into the drawer, where ArrowDown is not a move.
+    press(" ");
+    expect(drawerTitle()).toBe(`Issue ${ids[1]}`);
+    press("Enter");
+    expect(drawerTitle()).toBe(`Issue ${ids[1]}`);
+    press("ArrowDown");
+    expect(cursor()).toBe(ids[1]);
+  });
+
+  it("ends the preview when the drawer navigates to a related issue or back", async () => {
+    await renderApp();
+    fireEvent.click(screen.getByRole("button", { name: "30" }));
+    const ids = rowIds();
+    press("j");
+    press(" ");
+    const related = ids[0] > 105 ? ids[0] - 5 : ids[0] + 5;
+    fireEvent.click(screen.getByRole("button", { name: "related" }));
+    expect(drawerTitle()).toBe(`Issue ${related}`);
+    // The drawer context applies now: the list-only arrow key no longer moves the cursor.
+    press("ArrowDown");
+    expect(cursor()).toBe(ids[0]);
+    expect(drawerTitle()).toBe(`Issue ${related}`);
+
+    fireEvent.click(screen.getByRole("button", { name: "back" }));
+    expect(drawerTitle()).toBe(`Issue ${ids[0]}`);
+    press("ArrowDown");
+    expect(cursor()).toBe(ids[0]);
+    expect(drawerTitle()).toBe(`Issue ${ids[0]}`);
+  });
+
+  it("keeps previewing across the edge of a page", async () => {
+    await renderApp();
+    fireEvent.click(screen.getByRole("button", { name: "10" }));
+    const first = rowIds();
+    type("jjjjjjjjjj");
+    expect(cursor()).toBe(first[9]);
+    press(" ");
+    expect(drawerTitle()).toBe(`Issue ${first[9]}`);
+    press("j");
+    await waitFor(() => expect(rowIds()).not.toEqual(first));
+    const second = rowIds();
+    await waitFor(() => expect(cursor()).toBe(second[0]));
+    expect(drawerTitle()).toBe(`Issue ${second[0]}`);
+    press("ArrowDown");
+    expect(cursor()).toBe(second[1]);
+    expect(drawerTitle()).toBe(`Issue ${second[1]}`);
+  });
+
+  it("does not preview without a cursor, and leaves Space to a focused button", async () => {
+    await renderApp();
+    press(" ");
+    expect(drawerTitle()).toBeNull();
+    press("j");
+    expect(press(" ", {}, screen.getByRole("button", { name: "Open" }))).toBe(true);
+    expect(drawerTitle()).toBeNull();
   });
 
   it("does not take Enter from a focused button", async () => {
@@ -406,7 +495,7 @@ describe("list cursor on the board", () => {
 
     press("j");
     expect(cursor()).toBe(todo[0]);
-    type("2j");
+    type("jj");
     expect(cursor()).toBe(todo[2]);
     press("l");
     expect(cursor()).toBe(doing[2]);
@@ -437,9 +526,8 @@ describe("list cursor on the board", () => {
     type("gg");
     await waitFor(() => expect(lane("Todo")).toEqual(firstPage));
     await waitFor(() => expect(cursor()).toBe(firstPage[0]));
-    type("11");
     press("G", { shiftKey: true });
-    await waitFor(() => expect(cursor()).toBe(secondPage[0]));
+    await waitFor(() => expect(cursor()).toBe(secondPage[1]));
   });
 
   it("follows the cursor card to its page when the cards per lane shrink", async () => {
@@ -448,7 +536,7 @@ describe("list cursor on the board", () => {
     const todo = lane("Todo");
     expect(todo).toHaveLength(12);
     press("j");
-    type("11j");
+    type("jjjjjjjjjjj");
     expect(cursor()).toBe(todo[11]);
 
     fireEvent.click(screen.getByRole("button", { name: "10" }));
@@ -498,7 +586,7 @@ describe("drawer navigation", () => {
     fireEvent.click(screen.getByRole("button", { name: "10" }));
     const first = rowIds();
     press("j");
-    type("9j");
+    type("jjjjjjjjj");
     press("Enter");
     expect(drawerTitle()).toBe(`Issue ${first[9]}`);
 
@@ -526,7 +614,8 @@ describe("drawer navigation", () => {
     expect(screen.getByText(/1–10 of 25/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "close" }));
-    type("2");
+    press("]");
+    await waitFor(() => expect(screen.getByText(/11–20 of 25/)).toBeInTheDocument());
     press("]");
     await waitFor(() => expect(screen.getByText(/21–25 of 25/)).toBeInTheDocument());
     press("G", { shiftKey: true });
@@ -547,7 +636,7 @@ describe("drawer navigation", () => {
     expect(todoIds).toHaveLength(10);
 
     press("j");
-    type("9j");
+    type("jjjjjjjjj");
     press("Enter");
     expect(drawerTitle()).toBe(`Issue ${todoIds[9]}`);
     press("j");
@@ -574,7 +663,7 @@ describe("drawer navigation", () => {
     const all = rowIds();
     fireEvent.click(screen.getByRole("button", { name: "20" }));
     press("j");
-    type("19j");
+    type("jjjjjjjjjjjjjjjjjjj");
     press("Enter");
     expect(drawerTitle()).toBe(`Issue ${all[19]}`);
 

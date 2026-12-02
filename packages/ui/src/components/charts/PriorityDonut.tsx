@@ -154,6 +154,7 @@ export function PriorityDonut({
         {segments.map((seg) => (
           <g
             key={seg.label}
+            data-panel-item=""
             tabIndex={0}
             role="button"
             aria-label={`${seg.label}: ${seg.count} issues`}
@@ -219,6 +220,7 @@ export function PriorityDonut({
 
         {/* Clickable center hole */}
         <g
+          data-panel-item=""
           tabIndex={0}
           role="button"
           aria-label={`Select all ${centerTooltipSubject} issues (${model.total})`}

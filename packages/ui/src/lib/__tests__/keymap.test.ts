@@ -16,6 +16,9 @@ const press = (
   mods: Partial<{ ctrlKey: boolean; shiftKey: boolean; altKey: boolean; metaKey: boolean }> = {},
 ) => eventToken({ key, ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, ...mods });
 
+const inContext = (when: (typeof BINDINGS)[number]["when"], context: KeyContext): boolean =>
+  when === undefined || (typeof when === "string" ? when === context : when.includes(context));
+
 function run(keys: string[], context: KeyContext = "list", start = 0, gap = 10) {
   const keymap = createKeymap();
   return keys.map((key, i) => keymap.feed(key, context, start + i * gap));
@@ -27,7 +30,7 @@ describe("eventToken", () => {
     expect(press("G", { shiftKey: true })).toBe("G");
     expect(press("?", { shiftKey: true })).toBe("?");
     expect(press(" ")).toBe("Space");
-    expect(press(" ", { shiftKey: true })).toBe("Shift-Space");
+    expect(press("PageDown")).toBe("PageDown");
     expect(press("d", { ctrlKey: true })).toBe("Ctrl-d");
     expect(press("U", { ctrlKey: true })).toBe("Ctrl-u");
   });
@@ -52,33 +55,28 @@ describe("eventToken", () => {
 
 describe("createKeymap", () => {
   it("runs a single key", () => {
-    expect(run(["j"])).toEqual([{ kind: "command", id: "move.down", count: null, key: "j" }]);
+    expect(run(["j"])).toEqual([{ kind: "command", id: "move.down", key: "j" }]);
     expect(run(["ArrowDown"])[0]).toMatchObject({ id: "move.down", key: "ArrowDown" });
   });
 
-  it("reads a count prefix, including several digits, and passes it on", () => {
-    const [five, j] = run(["5", "j"]);
-    expect(five).toEqual({ kind: "pending", keys: [], count: 5 });
-    expect(j).toMatchObject({ kind: "command", id: "move.down", count: 5 });
-    expect(run(["1", "2", "G"])[2]).toMatchObject({ id: "move.last", count: 12 });
-  });
-
-  it("does not take a leading 0 for a count", () => {
-    expect(run(["0"])).toEqual([{ kind: "none" }]);
+  it("accepts no count prefix: digits are keys of their own", () => {
+    expect(run(["5", "j"])).toEqual([
+      { kind: "command", id: "panel.focus", key: "5" },
+      { kind: "command", id: "move.down", key: "j" },
+    ]);
+    expect(run(["4", "0", "G"])[2]).toMatchObject({ id: "move.last" });
+    expect(run(["0"])).toEqual([{ kind: "command", id: "list.focus", key: "0" }]);
+    expect(run(["7"])).toEqual([{ kind: "none" }]);
   });
 
   it("completes multi-key sequences and reports the pending key", () => {
     const [g, gg] = run(["g", "g"]);
-    expect(g).toEqual({ kind: "pending", keys: ["g"], count: null });
+    expect(g).toEqual({ kind: "pending", keys: ["g"] });
     expect(gg).toMatchObject({ kind: "command", id: "move.first" });
     expect(run(["g", "t"])[1]).toMatchObject({ id: "view.table" });
     expect(run(["g", "b"])[1]).toMatchObject({ id: "view.board" });
     expect(run(["y", "y"])[1]).toMatchObject({ id: "copy.reference" });
     expect(run(["y", "u"])[1]).toMatchObject({ id: "copy.url" });
-  });
-
-  it("combines a count with a sequence", () => {
-    expect(run(["3", "g", "g"])[2]).toMatchObject({ id: "move.first", count: 3 });
   });
 
   it("drops a sequence whose next key does not come in time", () => {
@@ -95,15 +93,15 @@ describe("createKeymap", () => {
     expect(keymap.feed("t", "list", SEQUENCE_TIMEOUT_MS - 1)).toMatchObject({ id: "view.table" });
   });
 
-  it("cancels a pending sequence or count with Escape", () => {
+  it("cancels a pending sequence with Escape", () => {
     const keymap = createKeymap();
     keymap.feed("g", "list", 0);
     expect(keymap.feed("Escape", "list", 5)).toEqual({ kind: "cancel" });
     expect(keymap.pending()).toBeNull();
     expect(keymap.feed("t", "list", 6)).toEqual({ kind: "none" });
-    keymap.feed("4", "list", 7);
+    keymap.feed("g", "list", 7);
     expect(keymap.feed("Escape", "list", 8)).toEqual({ kind: "cancel" });
-    expect(keymap.feed("j", "list", 9)).toMatchObject({ count: null });
+    expect(keymap.feed("j", "list", 9)).toMatchObject({ kind: "command", id: "move.down" });
   });
 
   it("treats Escape as its own command when nothing is pending", () => {
@@ -133,12 +131,45 @@ describe("createKeymap", () => {
     expect(run(["j"], "drawer")[0]).toMatchObject({ id: "move.down" });
     expect(run(["ArrowDown"], "drawer")).toEqual([{ kind: "none" }]);
   });
+
+  it("maps the digits to panels in the list and to sections in the drawer", () => {
+    for (const digit of ["1", "2", "3", "4", "5", "6"]) {
+      expect(run([digit], "list")[0]).toMatchObject({ id: "panel.focus", key: digit });
+      expect(run([digit], "panel")[0]).toMatchObject({ id: "panel.focus", key: digit });
+    }
+    for (const digit of ["1", "2", "3", "4"]) {
+      expect(run([digit], "drawer")[0]).toMatchObject({ id: "drawer.section", key: digit });
+    }
+    expect(run(["5"], "drawer")).toEqual([{ kind: "none" }]);
+    expect(run(["0"], "panel")[0]).toMatchObject({ id: "list.focus" });
+    expect(run(["0"], "drawer")).toEqual([{ kind: "none" }]);
+  });
+
+  it("moves inside a panel with the vim and arrow keys, Space, Enter and Escape", () => {
+    for (const key of ["j", "l", "ArrowDown", "ArrowRight"]) expect(run([key], "panel")[0]).toMatchObject({ id: "panel.next" });
+    for (const key of ["k", "h", "ArrowUp", "ArrowLeft"]) expect(run([key], "panel")[0]).toMatchObject({ id: "panel.prev" });
+    expect(run(["Space"], "panel")[0]).toMatchObject({ id: "panel.toggle" });
+    expect(run(["Enter"], "panel")[0]).toMatchObject({ id: "panel.apply" });
+    expect(run(["Escape"], "panel")[0]).toMatchObject({ id: "panel.leave" });
+    expect(run(["G"], "panel")).toEqual([{ kind: "none" }]);
+    expect(run(["/"], "panel")[0]).toMatchObject({ id: "search.focus" });
+  });
+
+  it("uses Space to preview in the list and to close in the drawer, and pages with PageDown and PageUp", () => {
+    expect(run(["Space"], "list")[0]).toMatchObject({ id: "issue.preview" });
+    expect(run(["Space"], "drawer")[0]).toMatchObject({ id: "drawer.close" });
+    expect(run(["Shift-Space"], "list")).toEqual([{ kind: "none" }]);
+    expect(run(["PageDown"], "list")[0]).toMatchObject({ id: "move.halfDown" });
+    expect(run(["PageUp"], "list")[0]).toMatchObject({ id: "move.halfUp" });
+    expect(run(["PageDown"], "drawer")[0]).toMatchObject({ id: "drawer.halfDown" });
+    expect(run(["PageUp"], "drawer")[0]).toMatchObject({ id: "drawer.halfUp" });
+  });
 });
 
 describe("bindings", () => {
   it("has no key sequence that is both complete and the start of a longer one in a context", () => {
-    for (const context of ["list", "drawer"] as const) {
-      const sequences = BINDINGS.filter((b) => b.when === undefined || b.when === context).flatMap(
+    for (const context of ["list", "drawer", "panel"] as const) {
+      const sequences = BINDINGS.filter((b) => inContext(b.when, context)).flatMap(
         (b) => b.keys,
       );
       for (const a of sequences) {
@@ -150,10 +181,10 @@ describe("bindings", () => {
   });
 
   it("has no two commands on one key sequence in a context", () => {
-    for (const context of ["list", "drawer"] as const) {
+    for (const context of ["list", "drawer", "panel"] as const) {
       const seen = new Map<string, string>();
       for (const binding of BINDINGS) {
-        if (binding.when !== undefined && binding.when !== context) continue;
+        if (!inContext(binding.when, context)) continue;
         for (const sequence of binding.keys) {
           const key = sequence.join(" ");
           expect(seen.get(key) ?? binding.id).toBe(binding.id);
@@ -194,8 +225,15 @@ describe("bindings", () => {
     expect(move.find((row) => row.label === "Next issue")?.sequences).toEqual([["j"], ["↓"]]);
     expect(move.find((row) => row.label === "Half a page down")?.sequences).toEqual([
       ["Ctrl+d"],
-      ["Space"],
+      ["PgDn"],
     ]);
+    expect(move.some((row) => row.label.includes("5G"))).toBe(false);
+    expect(move.find((row) => row.label === "Last issue")?.sequences).toEqual([["G"]]);
+    const panels = cheatSheetRows("Panels");
+    expect(panels.find((row) => row.label === "Releases panel")?.sequences).toEqual([["1"]]);
+    expect(panels.find((row) => row.label === "Back to the issue list")?.sequences).toEqual([["0"]]);
+    expect(panels.find((row) => row.label === "Toggle the item's filter")?.sequences).toEqual([["Space"]]);
+    expect(cheatSheetRows("Issue").find((row) => row.label === "Jump to the activity")?.sequences).toEqual([["4"]]);
     expect(cheatSheetRows("Views").some((row) => row.label === "Keyboard shortcuts")).toBe(true);
   });
 });

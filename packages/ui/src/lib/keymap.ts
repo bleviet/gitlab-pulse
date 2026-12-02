@@ -10,6 +10,13 @@ export type CommandId =
   | "move.last"
   | "move.halfDown"
   | "move.halfUp"
+  | "list.focus"
+  | "panel.focus"
+  | "panel.next"
+  | "panel.prev"
+  | "panel.toggle"
+  | "panel.apply"
+  | "panel.leave"
   | "drawer.top"
   | "drawer.bottom"
   | "drawer.halfDown"
@@ -17,12 +24,15 @@ export type CommandId =
   | "drawer.narrower"
   | "drawer.wider"
   | "drawer.defaultWidth"
+  | "drawer.close"
+  | "drawer.section"
   | "page.next"
   | "page.prev"
   | "column.prev"
   | "column.next"
   | "cursor.clear"
   | "issue.open"
+  | "issue.preview"
   | "issue.new"
   | "issue.openGitlab"
   | "copy.reference"
@@ -45,45 +55,67 @@ export type CommandId =
   | "scope.focus"
   | "help.toggle";
 
-/** `drawer` while an issue is open in the drawer, `list` otherwise. */
-export type KeyContext = "list" | "drawer";
+/**
+ * `drawer` while the keyboard works in the open issue drawer, `panel` while a chart panel has
+ * focus, `list` otherwise (also while the drawer only previews the issue under the list cursor).
+ */
+export type KeyContext = "list" | "drawer" | "panel";
 
-export type BindingGroup = "Move" | "Search & filters" | "Issue" | "Views";
+export type BindingGroup = "Move" | "Panels" | "Search & filters" | "Issue" | "Views";
 
 export interface Binding {
   id: CommandId;
   /** Alternative key sequences; a sequence is a list of key tokens (see `eventToken`). */
   keys: readonly (readonly string[])[];
-  /** The context the binding is active in; absent means both. */
-  when?: KeyContext;
+  /** The contexts the binding is active in; absent means all of them. */
+  when?: KeyContext | readonly KeyContext[];
   group: BindingGroup;
   /** Shown in the cheat sheet and the which-key hint; bindings with the same id and label share a row. */
   label: string;
 }
 
-export const GROUPS: readonly BindingGroup[] = ["Move", "Search & filters", "Issue", "Views"];
+export const GROUPS: readonly BindingGroup[] = ["Move", "Panels", "Search & filters", "Issue", "Views"];
+
+function activeIn(binding: Binding, context: KeyContext): boolean {
+  const { when } = binding;
+  if (when === undefined) return true;
+  return typeof when === "string" ? when === context : when.includes(context);
+}
 
 /** A sequence is dropped when its next key does not come within this time. */
 export const SEQUENCE_TIMEOUT_MS = 1000;
 
 export const BINDINGS: readonly Binding[] = [
-  { id: "move.down", keys: [["j"]], group: "Move", label: "Next issue" },
+  { id: "move.down", keys: [["j"]], when: ["list", "drawer"], group: "Move", label: "Next issue" },
   { id: "move.down", keys: [["ArrowDown"]], when: "list", group: "Move", label: "Next issue" },
-  { id: "move.up", keys: [["k"]], group: "Move", label: "Previous issue" },
+  { id: "move.up", keys: [["k"]], when: ["list", "drawer"], group: "Move", label: "Previous issue" },
   { id: "move.up", keys: [["ArrowUp"]], when: "list", group: "Move", label: "Previous issue" },
   { id: "move.first", keys: [["g", "g"]], when: "list", group: "Move", label: "First issue" },
-  { id: "move.last", keys: [["G"]], when: "list", group: "Move", label: "Last issue (5G: the fifth)" },
-  { id: "move.halfDown", keys: [["Ctrl-d"], ["Space"]], when: "list", group: "Move", label: "Half a page down" },
-  { id: "move.halfUp", keys: [["Ctrl-u"], ["Shift-Space"]], when: "list", group: "Move", label: "Half a page up" },
+  { id: "move.last", keys: [["G"]], when: "list", group: "Move", label: "Last issue" },
+  { id: "move.halfDown", keys: [["Ctrl-d"], ["PageDown"]], when: "list", group: "Move", label: "Half a page down" },
+  { id: "move.halfUp", keys: [["Ctrl-u"], ["PageUp"]], when: "list", group: "Move", label: "Half a page up" },
   { id: "drawer.top", keys: [["g", "g"]], when: "drawer", group: "Move", label: "Scroll the issue to the top" },
   { id: "drawer.bottom", keys: [["G"]], when: "drawer", group: "Move", label: "Scroll the issue to the bottom" },
-  { id: "drawer.halfDown", keys: [["Ctrl-d"], ["Space"]], when: "drawer", group: "Move", label: "Scroll the issue half a page down" },
-  { id: "drawer.halfUp", keys: [["Ctrl-u"], ["Shift-Space"]], when: "drawer", group: "Move", label: "Scroll the issue half a page up" },
+  { id: "drawer.halfDown", keys: [["Ctrl-d"], ["PageDown"]], when: "drawer", group: "Move", label: "Scroll the issue half a page down" },
+  { id: "drawer.halfUp", keys: [["Ctrl-u"], ["PageUp"]], when: "drawer", group: "Move", label: "Scroll the issue half a page up" },
   { id: "page.next", keys: [["]"]], when: "list", group: "Move", label: "Next page" },
   { id: "page.prev", keys: [["["]], when: "list", group: "Move", label: "Previous page" },
   { id: "column.prev", keys: [["h"]], when: "list", group: "Move", label: "Previous column (board)" },
   { id: "column.next", keys: [["l"]], when: "list", group: "Move", label: "Next column (board)" },
   { id: "cursor.clear", keys: [["Escape"]], when: "list", group: "Move", label: "Hide the cursor" },
+
+  { id: "panel.focus", keys: [["1"]], when: ["list", "panel"], group: "Panels", label: "Releases panel" },
+  { id: "panel.focus", keys: [["2"]], when: ["list", "panel"], group: "Panels", label: "Open mix panel" },
+  { id: "panel.focus", keys: [["3"]], when: ["list", "panel"], group: "Panels", label: "Workflow state panel" },
+  { id: "panel.focus", keys: [["4"]], when: ["list", "panel"], group: "Panels", label: "Daily new vs. closed panel" },
+  { id: "panel.focus", keys: [["5"]], when: ["list", "panel"], group: "Panels", label: "Issue quality signals panel" },
+  { id: "panel.focus", keys: [["6"]], when: ["list", "panel"], group: "Panels", label: "Unscheduled milestones panel" },
+  { id: "list.focus", keys: [["0"]], when: ["list", "panel"], group: "Panels", label: "Back to the issue list" },
+  { id: "panel.next", keys: [["j"], ["l"], ["ArrowDown"], ["ArrowRight"]], when: "panel", group: "Panels", label: "Next item in the panel" },
+  { id: "panel.prev", keys: [["k"], ["h"], ["ArrowUp"], ["ArrowLeft"]], when: "panel", group: "Panels", label: "Previous item in the panel" },
+  { id: "panel.toggle", keys: [["Space"]], when: "panel", group: "Panels", label: "Toggle the item's filter" },
+  { id: "panel.apply", keys: [["Enter"]], when: "panel", group: "Panels", label: "Apply the filter and go to the list" },
+  { id: "panel.leave", keys: [["Escape"]], when: "panel", group: "Panels", label: "Leave the panel" },
 
   { id: "search.focus", keys: [["/"]], group: "Search & filters", label: "Search issues" },
   { id: "search.assignee", keys: [["@"]], group: "Search & filters", label: "Search by assignee" },
@@ -93,6 +125,12 @@ export const BINDINGS: readonly Binding[] = [
   { id: "filter.clearAll", keys: [["X"]], group: "Search & filters", label: "Clear all filters (keeps the scope)" },
 
   { id: "issue.open", keys: [["Enter"], ["o"]], when: "list", group: "Issue", label: "Open the issue" },
+  { id: "issue.preview", keys: [["Space"]], when: "list", group: "Issue", label: "Preview the issue (again to close)" },
+  { id: "drawer.close", keys: [["Space"]], when: "drawer", group: "Issue", label: "Close the issue" },
+  { id: "drawer.section", keys: [["1"]], when: "drawer", group: "Issue", label: "Jump to the description" },
+  { id: "drawer.section", keys: [["2"]], when: "drawer", group: "Issue", label: "Jump to the child items" },
+  { id: "drawer.section", keys: [["3"]], when: "drawer", group: "Issue", label: "Jump to the linked items" },
+  { id: "drawer.section", keys: [["4"]], when: "drawer", group: "Issue", label: "Jump to the activity" },
   { id: "edit.assignees", keys: [["a"]], when: "drawer", group: "Issue", label: "Edit assignees" },
   { id: "edit.labels", keys: [["l"]], when: "drawer", group: "Issue", label: "Edit labels" },
   { id: "edit.milestone", keys: [["m"]], when: "drawer", group: "Issue", label: "Edit milestone" },
@@ -153,15 +191,14 @@ export function eventToken(event: KeyEventLike): string | null {
 }
 
 export type FeedResult =
-  | { kind: "command"; id: CommandId; count: number | null; key: string }
-  | { kind: "pending"; keys: string[]; count: number | null }
+  | { kind: "command"; id: CommandId; key: string }
+  | { kind: "pending"; keys: string[] }
   /** Escape dropped a pending sequence. */
   | { kind: "cancel" }
   | { kind: "none" };
 
 export interface PendingState {
   keys: string[];
-  count: number | null;
 }
 
 export interface Keymap {
@@ -170,46 +207,35 @@ export interface Keymap {
   reset: () => void;
 }
 
-const MAX_COUNT_DIGITS = 4;
-
 /**
- * A parser with an optional count prefix (`5j`) and multi-key sequences (`gg`). A sequence
- * that does not continue within `timeoutMs`, or whose next key matches nothing, is dropped.
- * No binding is both a complete sequence and the start of a longer one.
+ * A parser for single keys and multi-key sequences (`gg`). A sequence that does not continue
+ * within `timeoutMs`, or whose next key matches nothing, is dropped. No binding is both a
+ * complete sequence and the start of a longer one.
  */
 export function createKeymap(
   bindings: readonly Binding[] = BINDINGS,
   timeoutMs: number = SEQUENCE_TIMEOUT_MS,
 ): Keymap {
-  let digits = "";
   let keys: string[] = [];
   let lastAt = 0;
 
   const reset = () => {
-    digits = "";
     keys = [];
   };
-  const count = () => (digits === "" ? null : Number(digits));
-  const isPending = () => digits !== "" || keys.length > 0;
 
   const feed = (token: string, context: KeyContext, now: number = Date.now()): FeedResult => {
-    if (isPending() && now - lastAt > timeoutMs) reset();
-    if (token === "Escape" && isPending()) {
+    if (keys.length > 0 && now - lastAt > timeoutMs) reset();
+    if (token === "Escape" && keys.length > 0) {
       reset();
       return { kind: "cancel" };
     }
     lastAt = now;
 
-    if (keys.length === 0 && /^[0-9]$/.test(token) && (digits !== "" || token !== "0")) {
-      if (digits.length < MAX_COUNT_DIGITS) digits += token;
-      return { kind: "pending", keys: [], count: count() };
-    }
-
     const candidate = [...keys, token];
     let exact: Binding | null = null;
     let longer = false;
     for (const binding of bindings) {
-      if (binding.when !== undefined && binding.when !== context) continue;
+      if (!activeIn(binding, context)) continue;
       for (const sequence of binding.keys) {
         if (sequence.length < candidate.length) continue;
         if (!candidate.every((key, i) => sequence[i] === key)) continue;
@@ -220,10 +246,10 @@ export function createKeymap(
 
     if (longer) {
       keys = candidate;
-      return { kind: "pending", keys: [...keys], count: count() };
+      return { kind: "pending", keys: [...keys] };
     }
     if (exact) {
-      const result: FeedResult = { kind: "command", id: exact.id, count: count(), key: token };
+      const result: FeedResult = { kind: "command", id: exact.id, key: token };
       reset();
       return result;
     }
@@ -231,8 +257,7 @@ export function createKeymap(
     return { kind: "none" };
   };
 
-  const pending = (): PendingState | null =>
-    isPending() ? { keys: [...keys], count: count() } : null;
+  const pending = (): PendingState | null => (keys.length > 0 ? { keys: [...keys] } : null);
 
   return { feed, pending, reset };
 }
@@ -245,7 +270,7 @@ export function continuations(
 ): { next: string; binding: Binding }[] {
   const found: { next: string; binding: Binding }[] = [];
   for (const binding of bindings) {
-    if (binding.when !== undefined && binding.when !== context) continue;
+    if (!activeIn(binding, context)) continue;
     for (const sequence of binding.keys) {
       if (sequence.length <= keys.length || !keys.every((key, i) => sequence[i] === key)) continue;
       found.push({ next: sequence[keys.length] ?? "", binding });
@@ -257,8 +282,11 @@ export function continuations(
 const KEY_NAMES: Record<string, string> = {
   ArrowDown: "↓",
   ArrowUp: "↑",
+  ArrowLeft: "←",
+  ArrowRight: "→",
   Escape: "Esc",
-  "Shift-Space": "Shift+Space",
+  PageDown: "PgDn",
+  PageUp: "PgUp",
 };
 
 /** How a key token reads in the cheat sheet. */

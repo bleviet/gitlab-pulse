@@ -30,11 +30,10 @@ describe("moveRows", () => {
 });
 
 describe("jumpRow", () => {
-  it("goes to a zero-based row, clamped, or to the last", () => {
-    expect(jumpRow(page, 12, 0)).toBe(10);
+  it("goes to the first or last row of the lane", () => {
+    expect(jumpRow(page, 12, "first")).toBe(10);
     expect(jumpRow(page, 12, "last")).toBe(14);
-    expect(jumpRow(page, 12, 3)).toBe(13);
-    expect(jumpRow(page, 12, 40)).toBe(14);
+    expect(jumpRow(board, 9, "first")).toBe(8);
     expect(jumpRow(board, 9, "last")).toBe(11);
     expect(jumpRow(board, null, "last")).toBe(3);
   });

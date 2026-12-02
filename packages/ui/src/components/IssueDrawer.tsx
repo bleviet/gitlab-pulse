@@ -422,14 +422,26 @@ function PulseSection({
   );
 }
 
+/** The sections the number keys jump to in the drawer. */
+type DrawerSection = "description" | "children" | "linked" | "activity";
+const DRAWER_SECTIONS: Record<string, DrawerSection | undefined> = {
+  "1": "description",
+  "2": "children",
+  "3": "linked",
+  "4": "activity",
+};
+
 function ItemsCard({
   title,
+  section,
   count,
   action,
   form,
   children,
 }: {
   title: string;
+  /** The key that jumps here (see `DRAWER_SECTIONS`); absent for a card without one. */
+  section?: DrawerSection;
   count: number | null;
   /** The header's Add button, shown when the items can be edited. */
   action?: ReactNode;
@@ -440,10 +452,12 @@ function ItemsCard({
   const [expanded, setExpanded] = useState(true);
   const Chevron = expanded ? ChevronUp : ChevronDown;
   return (
-    <section className="issue-drawer-section" aria-label={title}>
+    <section className="issue-drawer-section" aria-label={title} data-drawer-section={section}>
       <div className="issue-card">
         <div className="issue-card-head">
-          <h3 className="issue-card-title">{title}</h3>
+          <h3 className="issue-card-title" tabIndex={section ? -1 : undefined}>
+            {title}
+          </h3>
           {count !== null && <span className="issue-card-count">{count}</span>}
           {action && <span className="issue-card-action">{action}</span>}
           <button
@@ -594,6 +608,7 @@ function ChildItemsSection({
   return (
     <ItemsCard
       title="Child items"
+      section="children"
       count={childIds.length}
       action={editing && !adding && <AddItemButton label="Add child item" edit="addChild" onClick={() => setAdding(true)} />}
       form={
@@ -694,7 +709,7 @@ function LinkedItemsSection({
   );
   if (links === null) {
     return (
-      <ItemsCard title="Linked items" count={null}>
+      <ItemsCard title="Linked items" section="linked" count={null}>
         <p className="issue-card-note">Linked items could not be loaded.</p>
       </ItemsCard>
     );
@@ -739,6 +754,7 @@ function LinkedItemsSection({
   return (
     <ItemsCard
       title="Linked items"
+      section="linked"
       count={listed}
       action={editing && !adding && <AddItemButton label="Add linked item" edit="addLink" onClick={() => setAdding(true)} />}
       form={
@@ -2510,7 +2526,10 @@ function IssueGitLab({
     <MarkdownHelpContext.Provider value={helpUrl}>
     <DrawerLayout banner={staleBar} sidebar={<>{pulse}{attributes}</>}>
       {detail && (
-        <div className="issue-drawer-section">
+        <div className="issue-drawer-section" data-drawer-section="description">
+          <h3 className="settings-visually-hidden" tabIndex={-1}>
+            Description
+          </h3>
           {edit && editor === "description" ? (
             <DescriptionEditor
               projectId={issue.project_id}
@@ -2566,8 +2585,10 @@ function IssueGitLab({
       {detail && <DevelopmentSection development={detail.development} />}
 
       {detail && (
-        <section className="issue-drawer-section" aria-label="Activity">
-          <h3 className="issue-drawer-label">Activity</h3>
+        <section className="issue-drawer-section" aria-label="Activity" data-drawer-section="activity">
+          <h3 className="issue-drawer-label" tabIndex={-1}>
+            Activity
+          </h3>
           <ActivityControls view={activityView} onChange={changeActivityView} />
           {commentOnTop && commentForm}
           {activity.length === 0 && <p className="issue-drawer-dim">No activity yet.</p>}
@@ -2898,6 +2919,8 @@ export function IssueDrawer({
       const back = e.altKey && e.key === "ArrowLeft" && previous !== null;
       if ((e.key !== "Escape" && !back) || e.defaultPrevented || e.isComposing) return;
       const target = e.target;
+      // A chart panel in keyboard panel mode leaves itself with Escape (the keymap); the drawer stays.
+      if (e.key === "Escape" && target instanceof Element && target.closest("[data-panel-focus]")) return;
       let asking = discardingRef.current;
       if (asking && (!asking.isConnected || !asking.hasAttribute("data-dirty"))) {
         setDiscarding(null);
@@ -2965,11 +2988,23 @@ export function IssueDrawer({
   }, [discarding]);
 
   // Keyboard commands press the same Edit buttons as the mouse, so an editor that is not offered is not opened.
-  useCommandHandler((id) => {
+  useCommandHandler((id, key) => {
     const root = drawerRef.current;
     if (!root) return false;
     const body = root.querySelector<HTMLElement>(".issue-drawer-body");
     switch (id) {
+      case "drawer.close":
+        onClose();
+        return true;
+      case "drawer.section": {
+        const section = DRAWER_SECTIONS[key];
+        const target = section ? root.querySelector<HTMLElement>(`[data-drawer-section="${section}"]`) : null;
+        if (!target) return false;
+        // Top of the drawer body, then focus on the heading without a second scroll.
+        target.scrollIntoView?.({ block: "start" });
+        target.querySelector<HTMLElement>("h3")?.focus({ preventScroll: true });
+        return true;
+      }
       case "drawer.top":
       case "drawer.bottom":
       case "drawer.halfDown":

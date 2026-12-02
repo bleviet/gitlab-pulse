@@ -130,6 +130,7 @@ export function DailyVelocityChart({
 
               {/* Created point */}
               <g
+                data-panel-item=""
                 tabIndex={0}
                 role="button"
                 aria-label={`${d.label}: ${d.created} new issues`}
@@ -184,6 +185,7 @@ export function DailyVelocityChart({
 
               {/* Closed point */}
               <g
+                data-panel-item=""
                 tabIndex={0}
                 role="button"
                 aria-label={`${d.label}: ${d.closed} closed issues`}

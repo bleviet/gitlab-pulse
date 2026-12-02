@@ -96,6 +96,8 @@ export function WorkflowStateRow({
       >
         <button
           type="button"
+          data-panel-item=""
+          data-panel-label={`Stage: ${bucket.stage}, ${bucket.total} issues`}
           title={`${bucket.stage} (${bucket.total})`}
           aria-pressed={stageMatches && activePriority === null}
           onClick={() => onSelectStage?.(bucket.stage, bucket.filterState)}
@@ -151,6 +153,7 @@ export function WorkflowStateRow({
               <button
                 key={bar.priority}
                 type="button"
+                data-panel-item=""
                 aria-label={`${bucket.stage}, ${bar.priority}: ${bar.count} ${stateWord}issues`}
                 aria-pressed={isSelected}
                 onClick={() => onSelectBar(bucket.stage, bar.priority, bucket.filterState)}
