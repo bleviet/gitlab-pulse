@@ -158,6 +158,10 @@ describe("webview html", () => {
     expect(out).toContain('href="https://example.com/x.png"');
   });
 
+  it("marks the html element as the VS Code host so the font size follows editor.fontSize", () => {
+    expect(html(null)).toContain('<html data-pulse-host="vscode">');
+  });
+
   it("puts a nonce on every script and a strict CSP first in the head", () => {
     const out = html(null);
     expect(out.match(/<script nonce="N0NCE"/g)).toHaveLength(2);

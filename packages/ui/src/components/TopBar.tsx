@@ -1,7 +1,8 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { BarChart3, Lock, LockOpen, Plus, Shield, X } from "lucide-react";
 import { IS_DEMO } from "../lib/api";
 import { assetUrl } from "../lib/assetUrl";
+import { shouldWrapTopBar } from "../lib/topBarWrap";
 import { useHeightVar } from "../lib/useHeightVar";
 import type { PulseHost } from "../lib/host";
 import type { UiThemeId } from "../lib/uiThemes";
@@ -10,6 +11,12 @@ import { ProfileSwitcher } from "./ProfileSwitcher";
 import { SyncFreshnessPill } from "./SyncFreshnessPill";
 import { ThemePicker } from "./ThemePicker";
 import { UnlockForm } from "./settings/UnlockForm";
+
+/** Viewport width (px) up to which the bar always uses its two-row layout. */
+const NARROW_VIEWPORT_PX = 960;
+
+const isNarrowViewport = (): boolean =>
+  typeof window !== "undefined" && window.innerWidth <= NARROW_VIEWPORT_PX;
 
 interface TopBarProps {
   chartsVisible: boolean;
@@ -74,10 +81,54 @@ export function TopBar({
 }: TopBarProps) {
   const unlockAnchorRef = useRef<HTMLDivElement | null>(null);
   const barRef = useRef<HTMLElement | null>(null);
+  const leftRef = useRef<HTMLDivElement | null>(null);
+  const centerRef = useRef<HTMLDivElement | null>(null);
+  const rightRef = useRef<HTMLDivElement | null>(null);
+  const [wrapped, setWrapped] = useState(isNarrowViewport);
 
   // The bar wraps to several rows on narrow windows; the issue drawer starts below
   // whatever height it actually has.
   useHeightVar(barRef, "--topbar-height");
+
+  // Wrap whenever the single-row content does not fit (long scope search, large root
+  // font), not only below a viewport width: media queries cannot see the root font size.
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    if (!bar) return;
+    const measure = () => {
+      const left = leftRef.current;
+      const right = rightRef.current;
+      if (isNarrowViewport() || !left || !right) {
+        setWrapped(isNarrowViewport());
+        return;
+      }
+      // Measure the one-row layout; the class is restored before anything is painted.
+      const wasWrapped = bar.classList.contains("is-wrapped");
+      bar.classList.remove("is-wrapped");
+      const style = getComputedStyle(bar);
+      const gap = parseFloat(style.columnGap) || 0;
+      const padding = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+      const content = centerRef.current?.firstElementChild;
+      const centerWidth = content instanceof HTMLElement ? content.offsetWidth : 0;
+      const required =
+        left.offsetWidth + right.offsetWidth + centerWidth + (content ? 2 : 1) * gap + padding;
+      const available = bar.clientWidth;
+      if (wasWrapped) bar.classList.add("is-wrapped");
+      setWrapped(shouldWrapTopBar(required, available, wasWrapped));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    [bar, leftRef.current, rightRef.current, centerRef.current?.firstElementChild].forEach(
+      (element) => element && observer.observe(element),
+    );
+    let active = true;
+    void document.fonts?.ready.then(() => active && measure());
+    return () => {
+      active = false;
+      observer.disconnect();
+    };
+  }, [scopeBar]);
 
   useEffect(() => {
     if (!unlockPopoverOpen) return;
@@ -98,8 +149,8 @@ export function TopBar({
   }, [unlockPopoverOpen, onCloseUnlockPopover]);
 
   return (
-    <header ref={barRef} className="pulse-topbar">
-      <div className="pulse-topbar-left">
+    <header ref={barRef} className={`pulse-topbar${wrapped ? " is-wrapped" : ""}`}>
+      <div ref={leftRef} className="pulse-topbar-left">
         <div className="pulse-brand">
           <img
             src={assetUrl("static/logo.svg")}
@@ -115,9 +166,9 @@ export function TopBar({
         {host && <ProfileSwitcher host={host} onSwitched={() => onProfileSwitched?.()} />}
       </div>
 
-      {scopeBar && <div className="pulse-topbar-center">{scopeBar}</div>}
+      {scopeBar && <div ref={centerRef} className="pulse-topbar-center">{scopeBar}</div>}
 
-      <div className="pulse-topbar-right">
+      <div ref={rightRef} className="pulse-topbar-right">
         {IS_DEMO && (
           <a
             className="pulse-icon-btn"

@@ -51,5 +51,7 @@ export function buildHtml({ template, nonce, cspSource, toUri, search }: HtmlInp
   return withUris
     .replace(/<head>/i, `<head>\n    <meta http-equiv="Content-Security-Policy" content="${csp}" />`)
     .replace(/<script\b/gi, `<script nonce="${nonce}"`)
+    // Marks the VS Code host for CSS that follows the editor font size (global.css).
+    .replace(/<html\b/i, `<html data-pulse-host="vscode"`)
     .replace(/<body>/i, `<body${bodyAttributes}>`);
 }
