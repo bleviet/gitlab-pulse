@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 import { getBoardLanes } from "../lib/board";
 import { applyFacets, buildFacetChips, withoutFacet } from "../lib/facets";
+import { buildSuggestionSource, type SuggestionKind } from "../lib/searchSuggestions";
+import { activeSearchQuery } from "../lib/search";
 import { useIssueTextHits } from "../lib/useIssueTextHits";
 import { useIssueTextSnippets } from "../lib/useIssueTextSnippets";
 import {
@@ -57,12 +59,16 @@ interface IssuePanelProps {
   onChangeViewMode: (mode: IssueViewMode) => void;
   onChangeFacets: (next: IssueFacets) => void;
   onRemoveSidebarFilter: (key: string) => void;
+  /** Sets the global milestone filter (the one of the sidebar and the scope bar). */
+  onSetMilestone: (milestone: string) => void;
   onClearAll: () => void;
   onShowIssue: (issueId: number) => void;
   editMode?: boolean;
   stagesPopoverOpen?: boolean;
   onEditStages?: (anchor: HTMLElement | null) => void;
 }
+
+const NO_IDS: ReadonlySet<number> = new Set();
 
 type TablePageSize = "fit" | 10 | 20 | 30;
 type BoardPageSize = 10 | 20 | 30;
@@ -86,6 +92,7 @@ export function IssuePanel({
   onChangeViewMode,
   onChangeFacets,
   onRemoveSidebarFilter,
+  onSetMilestone,
   onClearAll,
   onShowIssue,
   editMode = false,
@@ -121,23 +128,17 @@ export function IssuePanel({
     [standupState.coveredIds],
   );
 
-  const textHits = useIssueTextHits(facets.query ?? "", dataVersion);
+  const textHits = useIssueTextHits(activeSearchQuery(facets.query ?? ""), dataVersion);
+  const includeDescriptions = facets.desc === true && viewMode === "table";
+  const listedHitIds = includeDescriptions ? textHits.ids : undefined;
   const facetFilteredIssues = useMemo(
-    () => applyFacets(issues, facets, undefined, textHits.ids),
-    [issues, facets, textHits],
+    () => applyFacets(issues, facets, undefined, listedHitIds),
+    [issues, facets, listedHitIds],
   );
 
-  const descriptionOnlyIds = useMemo(() => {
-    if (textHits.ids.length === 0) return new Set<number>();
-    const byFields = new Set(applyFacets(issues, facets).map((issue) => issue.id));
-    return new Set(textHits.ids.filter((id) => !byFields.has(id)));
-  }, [issues, facets, textHits]);
+  const suggestionSource = useMemo(() => buildSuggestionSource(issues), [issues]);
+
   const [pageIssueIds, setPageIssueIds] = useState<number[]>([]);
-  const visibleIds = useMemo(
-    () => (viewMode === "table" ? pageIssueIds.filter((id) => descriptionOnlyIds.has(id)) : []),
-    [viewMode, pageIssueIds, descriptionOnlyIds],
-  );
-  const snippets = useIssueTextSnippets(textHits.query, visibleIds, dataVersion);
 
   const coveredInViewCount = useMemo(
     () => facetFilteredIssues.filter((issue) => coveredSet.has(issue.id)).length,
@@ -152,6 +153,30 @@ export function IssuePanel({
     () => filterIssuesByCoverage(facetFilteredIssues, coveredSet, effectiveCoveredFilter),
     [facetFilteredIssues, coveredSet, effectiveCoveredFilter],
   );
+
+  /**
+   * Description-only hits that pass the other facets and the covered filter.
+   * Without hits nothing is computed; the list already computed for the
+   * current mode (with or without hits) is reused for one of the two sets.
+   */
+  const descriptionOnlyIds = useMemo(() => {
+    if (textHits.ids.length === 0) return NO_IDS;
+    const withHits =
+      listedHitIds !== undefined
+        ? facetFilteredIssues
+        : applyFacets(issues, facets, undefined, textHits.ids);
+    const byFields = listedHitIds !== undefined ? applyFacets(issues, facets) : facetFilteredIssues;
+    const fieldIds = new Set(byFields.map((issue) => issue.id));
+    const only = withHits.filter((issue) => !fieldIds.has(issue.id));
+    return new Set(
+      filterIssuesByCoverage(only, coveredSet, effectiveCoveredFilter).map((issue) => issue.id),
+    );
+  }, [issues, facets, textHits, listedHitIds, facetFilteredIssues, coveredSet, effectiveCoveredFilter]);
+  const visibleIds = useMemo(
+    () => (includeDescriptions ? pageIssueIds.filter((id) => descriptionOnlyIds.has(id)) : []),
+    [includeDescriptions, pageIssueIds, descriptionOnlyIds],
+  );
+  const snippets = useIssueTextSnippets(textHits.query, visibleIds, dataVersion);
 
   const effectiveState = facets.state ?? "opened";
   const [settledQuery, setSettledQuery] = useState(facets.query ?? "");
@@ -169,11 +194,11 @@ export function IssuePanel({
       return 0;
     }
     return filterIssuesByCoverage(
-      applyFacets(issues, { ...facets, state: "closed" }, undefined, textHits.ids),
+      applyFacets(issues, { ...facets, state: "closed" }, undefined, listedHitIds),
       coveredSet,
       effectiveCoveredFilter,
     ).length;
-  }, [effectiveState, settledQuery, issues, facets, textHits, filteredIssues, coveredSet, effectiveCoveredFilter]);
+  }, [effectiveState, settledQuery, issues, facets, listedHitIds, filteredIssues, coveredSet, effectiveCoveredFilter]);
 
   const handleOpenIssue = useCallback((issueId: number) => {
     setStandupState((prev) => markIssueOpened(prev, issueId));
@@ -191,11 +216,11 @@ export function IssuePanel({
   const laneCountSource = useMemo(
     () =>
       filterIssuesByCoverage(
-        applyFacets(issues, withoutFacet(withoutFacet(facets, "stage"), "priority"), undefined, textHits.ids),
+        applyFacets(issues, withoutFacet(withoutFacet(facets, "stage"), "priority"), undefined, listedHitIds),
         coveredSet,
         effectiveCoveredFilter,
       ),
-    [issues, facets, textHits, coveredSet, effectiveCoveredFilter],
+    [issues, facets, listedHitIds, coveredSet, effectiveCoveredFilter],
   );
 
   const chips = useMemo(
@@ -254,7 +279,16 @@ export function IssuePanel({
     return Math.max(0, ...boardLanes.map((lane) => counts.get(lane) ?? 0));
   }, [viewMode, boardLanes, filteredIssues]);
 
-  const pageSize = viewMode === "table" ? (tableSize === "fit" ? fitRows : tableSize) : boardSize;
+  const descriptionOnlyCount = descriptionOnlyIds.size;
+  const noticeVisible = descriptionOnlyCount > 0 && !includeDescriptions;
+  const reservedRows =
+    (noticeVisible ? 1 : 0) + (includeDescriptions && descriptionOnlyCount > 0 ? 1 : 0);
+  const pageSize =
+    viewMode === "table"
+      ? tableSize === "fit"
+        ? Math.max(5, fitRows - reservedRows)
+        : tableSize
+      : boardSize;
   const pageTotalItems = viewMode === "table" ? filteredIssues.length : boardMaxLaneCount;
   const totalPages = Math.max(1, Math.ceil(pageTotalItems / pageSize));
   const safePageIndex = Math.min(pageIndex, totalPages - 1);
@@ -281,6 +315,34 @@ export function IssuePanel({
     }
   };
 
+  const latest = useRef({ facets, onChangeFacets, onSetMilestone });
+  latest.current = { facets, onChangeFacets, onSetMilestone };
+  const handleFilterAssignee = useCallback((assignee: string) => {
+    latest.current.onChangeFacets({ ...latest.current.facets, assignee });
+  }, []);
+  const handleFilterLabel = useCallback((label: string) => {
+    latest.current.onChangeFacets({ ...latest.current.facets, label });
+  }, []);
+  const handleFilterMilestone = useCallback((milestone: string) => {
+    latest.current.onSetMilestone(milestone);
+  }, []);
+  const handleHideDescriptions = useCallback(() => {
+    latest.current.onChangeFacets(withoutFacet(latest.current.facets, "desc"));
+  }, []);
+
+  const withQuery = (current: IssueFacets, query: string): IssueFacets =>
+    query ? { ...current, query } : withoutFacet(current, "query");
+
+  const handlePickField = (kind: Exclude<SuggestionKind, "text">, value: string, text: string) => {
+    const next = withQuery(facets, text);
+    if (kind === "assignee") onChangeFacets({ ...next, assignee: value });
+    else if (kind === "label") onChangeFacets({ ...next, label: value });
+    else {
+      onChangeFacets(next);
+      onSetMilestone(value);
+    }
+  };
+
   const remainingInViewCount = Math.max(0, facetFilteredIssues.length - coveredInViewCount);
   const standupPillLabel =
     effectiveCoveredFilter === "remaining"
@@ -288,6 +350,22 @@ export function IssuePanel({
       : effectiveCoveredFilter === "covered"
         ? `Covered only (${coveredInViewCount})`
         : `${coveredInViewCount}/${facetFilteredIssues.length} covered`;
+
+  const descriptionNotice = noticeVisible ? (
+      <div className="issue-desc-notice" role="status">
+        <span>
+          Also found in {descriptionOnlyCount.toLocaleString()}{" "}
+          {descriptionOnlyCount === 1 ? "description" : "descriptions"}
+        </span>
+        {viewMode === "table" ? (
+          <button type="button" onClick={() => onChangeFacets({ ...facets, desc: true })}>
+            Show
+          </button>
+        ) : (
+          <span className="issue-desc-notice-hint">Switch to the table to see them</span>
+        )}
+      </div>
+    ) : null;
 
   return (
     <section ref={panelRef} className="issue-panel" aria-label="Issues">
@@ -378,13 +456,9 @@ export function IssuePanel({
           <div className="analytics-bar-right">
             <IssueSearchInput
               value={facets.query ?? ""}
-              onChange={(nextQuery) => {
-                if (nextQuery) {
-                  onChangeFacets({ ...facets, query: nextQuery });
-                } else {
-                  onChangeFacets(withoutFacet(facets, "query"));
-                }
-              }}
+              source={suggestionSource}
+              onChange={(nextQuery) => onChangeFacets(withQuery(facets, nextQuery))}
+              onPickField={handlePickField}
             />
 
             {editMode && viewMode === "board" && onEditStages && (
@@ -484,6 +558,7 @@ export function IssuePanel({
       </div>
 
       <div ref={bodyRef} className="issue-panel-body">
+        {descriptionNotice}
         {closedMatchCount > 0 ? (
           <div className="issue-empty-hint" role="status">
             No open issues match. {closedMatchCount.toLocaleString()} closed{" "}
@@ -497,6 +572,11 @@ export function IssuePanel({
             issues={filteredIssues}
             facets={facets}
             snippets={snippets}
+            descriptionIds={includeDescriptions ? descriptionOnlyIds : undefined}
+            onHideDescriptions={handleHideDescriptions}
+            onFilterAssignee={handleFilterAssignee}
+            onFilterMilestone={handleFilterMilestone}
+            onFilterLabel={handleFilterLabel}
             labelStyles={labelStyles}
             palette={palette}
             priorityOrder={priorityOrder}
@@ -526,6 +606,7 @@ export function IssuePanel({
             coveredIds={coveredSet}
             activeIssueId={standupState.activeId}
             onToggleLanePill={handleToggleLanePill}
+            onFilterAssignee={handleFilterAssignee}
             onOpenIssue={handleOpenIssue}
             onShowIssue={onShowIssue}
             onToggleCovered={handleToggleCovered}

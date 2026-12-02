@@ -12,7 +12,7 @@ interface SummaryBarProps {
 function facetsEqual(a: IssueFacets, b: IssueFacets): boolean {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof IssueFacets>;
   for (const key of keys) {
-    if (key === "query") continue;
+    if (key === "query" || key === "desc" || key === "assignee" || key === "label") continue;
     if ((a[key] ?? undefined) !== (b[key] ?? undefined)) {
       return false;
     }

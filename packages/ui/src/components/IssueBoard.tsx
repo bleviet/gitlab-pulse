@@ -9,6 +9,7 @@ import {
 import { isPlainLeftClick } from "../lib/clicks";
 import { getPriorityColor, hexWithAlpha } from "../lib/colors";
 import { formatShare } from "../lib/analytics";
+import { assigneeName } from "../lib/facets";
 import type { IssueFacets, IssueItem, ThemeMode, ValueMode } from "../lib/types";
 
 interface IssueBoardProps {
@@ -26,6 +27,7 @@ interface IssueBoardProps {
   coveredIds: ReadonlySet<number>;
   activeIssueId: number | null;
   onToggleLanePill: (stage: string, priority: string) => void;
+  onFilterAssignee?: (assignee: string) => void;
   onOpenIssue: (issueId: number) => void;
   onShowIssue: (issueId: number) => void;
   onToggleCovered: (issueId: number) => void;
@@ -46,6 +48,7 @@ export function IssueBoard({
   coveredIds,
   activeIssueId,
   onToggleLanePill,
+  onFilterAssignee,
   onOpenIssue,
   onShowIssue,
   onToggleCovered,
@@ -289,15 +292,17 @@ export function IssueBoard({
                           </span>
                         )}
                         <div className="board-card-foot">
-                          <span
-                            style={{
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
+                          <button
+                            type="button"
+                            className={`cell-filter-btn board-card-assignee${assigneeName(card) === "Unassigned" ? " muted" : ""}`}
+                            title="Filter by this assignee"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onFilterAssignee?.(assigneeName(card));
                             }}
                           >
-                            {card.assignee}
-                          </span>
+                            {assigneeName(card)}
+                          </button>
                           <span
                             className={`board-card-days ${card.is_stale ? "stale" : ""}`}
                             title={

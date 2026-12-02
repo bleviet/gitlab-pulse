@@ -79,6 +79,7 @@ function panel(
       onChangeViewMode={vi.fn()}
       onChangeFacets={onChangeFacets}
       onRemoveSidebarFilter={vi.fn()}
+      onSetMilestone={vi.fn()}
       onClearAll={vi.fn()}
       onShowIssue={vi.fn()}
     />

@@ -383,6 +383,12 @@ export interface IssueFacets {
   day?: string;
   day_kind?: "created" | "closed";
   query?: string;
+  /** Description-only search hits are listed too (table only). Only valid with `query`. */
+  desc?: true;
+  /** Exact assignee name, case-insensitive; "Unassigned" matches unassigned issues. */
+  assignee?: string;
+  /** Exact label name (labels and contexts), case-insensitive. */
+  label?: string;
 }
 
 export type ActiveChartId =

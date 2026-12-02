@@ -129,6 +129,14 @@ function hasLabelNames(issue: IssueItem, labelTerms: string[]): boolean {
   return labelTerms.every((term) => names.has(term));
 }
 
+/**
+ * The query to search with: a last token that starts with `@` or `%` is an
+ * unfinished assignee or milestone shortcut and is not searched as text.
+ */
+export function activeSearchQuery(query: string): string {
+  return query.replace(/(^|\s)[@%]\S*$/, "$1").trim();
+}
+
 /** The shortest term the description index can match (trigram). */
 const MIN_TEXT_TERM_LENGTH = 3;
 

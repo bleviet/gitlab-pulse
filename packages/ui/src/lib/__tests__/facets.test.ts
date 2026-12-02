@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   applyFacets,
   applyGlobalFilters,
+  cleanFacets,
+  keepSearchFacets,
   buildFacetChips,
   buildUrlSearch,
   deriveScopedFilterOptions,
@@ -287,5 +289,105 @@ describe("facets", () => {
     expect(parseGlobalFiltersUrl("?g_preset=custom&g_start=not-a-date&g_end=2026-99-99")).toEqual({
       preset: "custom",
     });
+  });
+});
+
+describe("desc, assignee and label facets", () => {
+  const globals: GlobalFilters = {
+    team: "All",
+    context: "All",
+    milestone: "All",
+    startDate: "",
+    endDate: "",
+    preset: "all",
+  };
+  const items = [
+    makeIssue({ id: 1, assignee: "Ann Lee", labels: ["bug"], contexts: ["proj::a"] }),
+    makeIssue({ id: 2, assignee: "Bob", labels: ["Feature"] }),
+    makeIssue({ id: 3, assignee: "Unassigned", labels: [] }),
+    makeIssue({ id: 4, assignee: "", labels: [] }),
+  ];
+
+  it("cleans the new facets", () => {
+    expect(cleanFacets({ query: "x", desc: true, assignee: " Ann ", label: " bug " })).toEqual({
+      query: "x",
+      desc: true,
+      assignee: "Ann",
+      label: "bug",
+    });
+    expect(cleanFacets({ query: "x", desc: "1" }).desc).toBe(true);
+    expect(cleanFacets({ query: "x", desc: "no" }).desc).toBeUndefined();
+    expect(cleanFacets({ assignee: "  ", label: "" })).toEqual({});
+  });
+
+  it("drops desc without a query, so clearing the query clears it", () => {
+    expect(cleanFacets({ desc: true })).toEqual({});
+    expect(withoutFacet({ query: "x", desc: true }, "query")).toEqual({});
+  });
+
+  it("filters by assignee, exact and case-insensitive; Unassigned matches unassigned issues", () => {
+    expect(applyFacets(items, { assignee: "ann lee" }).map((i) => i.id)).toEqual([1]);
+    expect(applyFacets(items, { assignee: "Ann" }).map((i) => i.id)).toEqual([]);
+    expect(applyFacets(items, { assignee: "unassigned" }).map((i) => i.id)).toEqual([3, 4]);
+  });
+
+  it("filters by label, exact and case-insensitive, over labels and contexts", () => {
+    expect(applyFacets(items, { label: "BUG" }).map((i) => i.id)).toEqual([1]);
+    expect(applyFacets(items, { label: "feature" }).map((i) => i.id)).toEqual([2]);
+    expect(applyFacets(items, { label: "PROJ::A" }).map((i) => i.id)).toEqual([1]);
+    expect(applyFacets(items, { label: "bu" }).map((i) => i.id)).toEqual([]);
+  });
+
+  it("builds removable chips", () => {
+    const chips = buildFacetChips(
+      { query: "x", desc: true, assignee: "Ann", label: "bug" },
+      globals,
+      "",
+      "",
+    );
+    expect(chips.map((c) => [c.key, c.label])).toEqual([
+      ["query", "Search: x"],
+      ["desc", "Including descriptions"],
+      ["assignee", "Assignee: Ann"],
+      ["label", "Label: bug"],
+    ]);
+    expect(withoutFacet({ query: "x", desc: true }, "desc")).toEqual({ query: "x" });
+    expect(withoutFacet({ assignee: "Ann", label: "bug" }, "assignee")).toEqual({ label: "bug" });
+  });
+
+  it("round-trips through the URL with f_desc, f_assignee and f_label", () => {
+    const facets = { query: "gate", desc: true as const, assignee: "Ann Lee", label: "type::bug" };
+    const search = buildUrlSearch(true, null, facets);
+    const params = new URLSearchParams(search);
+    expect(params.get("f_desc")).toBe("1");
+    expect(params.get("f_assignee")).toBe("Ann Lee");
+    expect(params.get("f_label")).toBe("type::bug");
+    expect(parseUrlState(search).facets).toEqual(facets);
+  });
+
+  it("keeps the search, desc, assignee and label for chart and summary clicks", () => {
+    expect(
+      keepSearchFacets({ query: "x", desc: true, assignee: "Ann", label: "bug", stage: "Review", state: "closed" }),
+    ).toEqual({ query: "x", desc: true, assignee: "Ann", label: "bug" });
+    expect(keepSearchFacets({ stage: "Review" })).toEqual({});
+  });
+
+  it("does not search an unfinished @ or % last token as text, but searches ~ terms and finished words", () => {
+    const people = [
+      makeIssue({ id: 1, title: "Login fix", assignee: "Ann", labels: ["bug"] }),
+      makeIssue({ id: 2, title: "Other", assignee: "Bob", labels: [] }),
+    ];
+    const ids = (query: string) => applyFacets(people, { query }).map((i) => i.id);
+    expect(ids("@em")).toEqual([1, 2]);
+    expect(ids("%v")).toEqual([1, 2]);
+    expect(ids("login @em")).toEqual([1]);
+    expect(ids("@em login")).toEqual([]);
+    expect(ids("~bug")).toEqual([1]);
+  });
+
+  it("leaves existing URLs unchanged", () => {
+    expect(buildUrlSearch(true, null, { stage: "Review", query: "x" })).toBe("?f_stage=Review&f_query=x");
+    expect(parseUrlState("?f_stage=Review&f_query=x").facets).toEqual({ stage: "Review", query: "x" });
+    expect(parseUrlState("?f_desc=1").facets).toEqual({});
   });
 });

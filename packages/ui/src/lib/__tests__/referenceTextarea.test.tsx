@@ -541,11 +541,16 @@ describe("ReferenceTextarea formatting keys", () => {
   it("keeps Ctrl+K for the link, while elsewhere it still focuses the issue search", () => {
     render(
       <>
-        <IssueSearchInput value="" onChange={() => {}} />
+        <IssueSearchInput
+          value=""
+          onChange={() => {}}
+          source={{ assignees: [], labels: [], milestones: [] }}
+          onPickField={() => {}}
+        />
         <Harness />
       </>,
     );
-    const search = screen.getByRole("textbox", { name: "Search issues" });
+    const search = screen.getByRole("combobox", { name: "Search issues" });
     const textarea = typeAt("word");
     textarea.setSelectionRange(0, 4);
 

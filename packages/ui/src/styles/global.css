@@ -1309,6 +1309,58 @@ select {
   background: var(--surface-hover);
 }
 
+.pulse-search-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 50;
+  margin: 0;
+  padding: 0.25rem;
+  list-style: none;
+  border-radius: 12px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-raise);
+  box-shadow: var(--shadow-card);
+  min-width: 14rem;
+}
+
+.pulse-search-list[hidden] {
+  display: none;
+}
+
+.pulse-search-option {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.3rem 0.5rem;
+  border-radius: 8px;
+  color: var(--text);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.pulse-search-option[aria-selected="true"] {
+  background: var(--accent-soft);
+  color: var(--heading);
+}
+
+.pulse-search-option-kind {
+  flex-shrink: 0;
+  min-width: 4.6rem;
+  color: var(--muted);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.pulse-search-option-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Filter chips */
 .filter-chip {
   display: inline-flex;
@@ -4838,4 +4890,96 @@ button.reaction-pill[aria-disabled="true"] {
 .image-preview-svg svg {
   display: block;
   flex-shrink: 0;
+}
+
+/* Description hits: notice, group row, marker */
+.issue-desc-notice {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.4rem 0.7rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.issue-desc-notice button,
+.issue-group-row button {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.issue-desc-notice-hint {
+  font-style: italic;
+}
+
+.issue-table tbody tr.issue-group-row,
+.issue-table tbody tr.issue-group-row:hover {
+  background: var(--bg-raise);
+}
+
+.issue-group-row td {
+  display: table-cell;
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.issue-group-row td button {
+  margin-left: 0.7rem;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.issue-desc-marker {
+  display: inline-block;
+  margin-right: 0.4rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  color: var(--muted);
+  font-size: 0.68rem;
+  white-space: nowrap;
+}
+
+/* Cells that filter the list when clicked */
+.cell-filter-btn {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cell-filter-btn.muted {
+  color: var(--muted);
+}
+
+.cell-filter-btn:hover,
+.cell-filter-btn:focus-visible {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.cell-filter-label:hover,
+.cell-filter-label:focus-visible {
+  text-decoration: none;
+  filter: brightness(1.15);
+}
+
+.board-card-assignee {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
 }

@@ -1,6 +1,7 @@
 import { Pencil, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { buildIssueTypeDonutData, buildPriorityDonutData } from "../lib/analytics";
+import { keepSearchFacets } from "../lib/facets";
 import { buildUnscheduledMilestonesData } from "../lib/timeline";
 import type {
   ActiveChartId,
@@ -84,7 +85,7 @@ export function OverviewWorkspace({
     return () => mq.removeEventListener("change", onChange);
   }, []);
 
-  const keepQuery = (): IssueFacets => (facets.query ? { query: facets.query } : {});
+  const keepQuery = (): IssueFacets => keepSearchFacets(facets);
 
   const openPriorityModel = useMemo(
     () => buildPriorityDonutData(issues, "opened", palette, priorityOrder, theme),

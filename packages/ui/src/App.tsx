@@ -33,6 +33,7 @@ import {
   applyPreMilestoneFilters,
   buildUrlSearch,
   deriveScopedFilterOptions,
+  keepSearchFacets,
   parseGlobalFiltersUrl,
   parseUrlState,
   resolvePresetDates,
@@ -356,14 +357,18 @@ export function App() {
     }));
   };
 
+  const handleSetMilestone = (title: string) => {
+    setGlobalFilters((prev) => ({ ...prev, milestone: title }));
+  };
+
   const handleSelectSummary = (item: SummaryItem, isCurrentlyActive: boolean) => {
     setActiveChart(null);
     if (isCurrentlyActive) {
       setSummaryId(null);
-      setFacets((prev) => (prev.query ? { query: prev.query } : {}));
+      setFacets((prev) => keepSearchFacets(prev));
     } else {
       setSummaryId(item.itemId);
-      setFacets((prev) => (prev.query ? { ...item.facets, query: prev.query } : { ...item.facets }));
+      setFacets((prev) => ({ ...item.facets, ...keepSearchFacets(prev) }));
     }
   };
 
@@ -824,6 +829,7 @@ export function App() {
                 onChangeViewMode={setViewMode}
                 onChangeFacets={handleFacetsChange}
                 onRemoveSidebarFilter={handleRemoveSidebarFilter}
+                onSetMilestone={handleSetMilestone}
                 onClearAll={handleClearAll}
                 onShowIssue={handleShowIssue}
                 editMode={ruleEditor.editMode}

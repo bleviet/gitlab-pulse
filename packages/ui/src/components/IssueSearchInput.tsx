@@ -1,14 +1,45 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
+import {
+  buildSuggestions,
+  removeToken,
+  type SearchSuggestion,
+  type SuggestionKind,
+  type SuggestionSource,
+} from "../lib/searchSuggestions";
 
 interface IssueSearchInputProps {
   value: string;
   onChange: (value: string) => void;
+  source: SuggestionSource;
+  /** An assignee, label or milestone was picked; `text` is the typed text without its token. */
+  onPickField: (kind: Exclude<SuggestionKind, "text">, value: string, text: string) => void;
 }
 
-export function IssueSearchInput({ value, onChange }: IssueSearchInputProps) {
+const KIND_LABELS: Record<Exclude<SuggestionKind, "text">, string> = {
+  assignee: "Assignee",
+  label: "Label",
+  milestone: "Milestone",
+};
+
+export function IssueSearchInput({ value, onChange, source, onPickField }: IssueSearchInputProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [focused, setFocused] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState<number | null>(null);
+  const listId = useId();
+
+  const suggestions = useMemo(() => buildSuggestions(value, source), [value, source]);
+  const { options } = suggestions;
+  const listOpen = open && options.length > 0;
+  const activeIndex = active !== null && active < options.length ? active : suggestions.defaultIndex;
+
+  const pick = (option: SearchSuggestion) => {
+    setOpen(false);
+    setActive(null);
+    if (option.kind === "text" || suggestions.token === null) return;
+    onPickField(option.kind, option.value, removeToken(value, suggestions.token, option.value));
+  };
 
   const shortcut = useMemo(() => {
     const platform = typeof navigator !== "undefined" ? navigator.platform : "";
@@ -40,15 +71,76 @@ export function IssueSearchInput({ value, onChange }: IssueSearchInputProps) {
         value={value}
         placeholder="Search issues"
         aria-label="Search issues"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded={listOpen}
+        aria-controls={listId}
+        aria-activedescendant={listOpen ? `${listId}-${activeIndex}` : undefined}
         onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        onChange={(e) => onChange(e.target.value)}
+        onBlur={() => {
+          setFocused(false);
+          setOpen(false);
+        }}
+        onChange={(e) => {
+          setActive(null);
+          setOpen(true);
+          onChange(e.target.value);
+        }}
         onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return;
           if (e.key === "Escape") {
-            inputRef.current?.blur();
+            if (listOpen) {
+              e.preventDefault();
+              setOpen(false);
+            } else {
+              inputRef.current?.blur();
+            }
+          } else if (e.key === "Tab") {
+            setOpen(false);
+          } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            if (options.length === 0) return;
+            e.preventDefault();
+            if (!listOpen) {
+              setOpen(true);
+              return;
+            }
+            const step = e.key === "ArrowDown" ? 1 : -1;
+            setActive((activeIndex + step + options.length) % options.length);
+          } else if (e.key === "Enter" && listOpen) {
+            e.preventDefault();
+            const option = options[activeIndex];
+            if (option) pick(option);
           }
         }}
       />
+      <ul
+        id={listId}
+        role="listbox"
+        aria-label="Search suggestions"
+        className="pulse-search-list"
+        hidden={!listOpen}
+      >
+        {listOpen &&
+          options.map((option, index) => (
+            <li
+              key={`${option.kind}:${option.value}`}
+              id={`${listId}-${index}`}
+              role="option"
+              aria-selected={index === activeIndex}
+              className="pulse-search-option"
+              onMouseDown={(e) => e.preventDefault()}
+              onMouseMove={() => setActive(index)}
+              onClick={() => pick(option)}
+            >
+              {option.kind !== "text" && (
+                <span className="pulse-search-option-kind">{KIND_LABELS[option.kind]}</span>
+              )}
+              <span className="pulse-search-option-value">
+                {option.kind === "text" ? `Search text "${option.value}"` : option.value}
+              </span>
+            </li>
+          ))}
+      </ul>
       {!expanded && (
         <kbd className="pulse-search-kbd" aria-hidden="true">
           {shortcut}
@@ -60,6 +152,7 @@ export function IssueSearchInput({ value, onChange }: IssueSearchInputProps) {
           className="pulse-search-clear"
           aria-label="Clear search"
           onClick={() => {
+            setOpen(false);
             onChange("");
             inputRef.current?.focus();
           }}

@@ -1,4 +1,4 @@
-import { filterIssuesBySearch } from "./search";
+import { activeSearchQuery, filterIssuesBySearch } from "./search";
 import type {
   FilterOptions,
   GlobalFilters,
@@ -20,6 +20,9 @@ const FACET_KEYS: Array<keyof IssueFacets> = [
   "issue_type",
   "signal",
   "query",
+  "desc",
+  "assignee",
+  "label",
   "recent",
   "day",
   "day_kind",
@@ -60,6 +63,15 @@ export function cleanFacets(raw: Partial<Record<keyof IssueFacets, unknown>>): I
   const query = strVal("query");
   if (query) cleaned.query = query;
 
+  const desc = strVal("desc");
+  if (cleaned.query && (desc === "1" || desc === "true")) cleaned.desc = true;
+
+  const assignee = strVal("assignee");
+  if (assignee) cleaned.assignee = assignee;
+
+  const label = strVal("label");
+  if (label) cleaned.label = label;
+
   const recent = strVal("recent");
   if (recent === "created" || recent === "closed") {
     cleaned.recent = recent;
@@ -78,6 +90,16 @@ export function cleanFacets(raw: Partial<Record<keyof IssueFacets, unknown>>): I
   }
 
   return cleaned;
+}
+
+/** The facets a chart or summary click keeps: the search and the picked assignee and label. */
+export function keepSearchFacets(facets: IssueFacets): IssueFacets {
+  return cleanFacets({
+    query: facets.query,
+    desc: facets.desc,
+    assignee: facets.assignee,
+    label: facets.label,
+  });
 }
 
 export function withoutFacet(facets: IssueFacets, key: keyof IssueFacets): IssueFacets {
@@ -145,6 +167,15 @@ export function isRecentIssue(
   return ts >= windowStartUtc;
 }
 
+/** The assignee as the table shows it; an issue without one is "Unassigned". */
+export function assigneeName(issue: Pick<IssueItem, "assignee">): string {
+  return issue.assignee || "Unassigned";
+}
+
+/**
+ * `textHits` are description hits; the caller passes them only when they are
+ * to be listed (`facets.desc`, table view).
+ */
 export function applyFacets(
   issues: IssueItem[],
   facets: IssueFacets,
@@ -189,11 +220,21 @@ export function applyFacets(
         return false;
       }
     }
+    if (facets.assignee && assigneeName(issue).toLowerCase() !== facets.assignee.trim().toLowerCase()) {
+      return false;
+    }
+    if (facets.label) {
+      const target = facets.label.trim().toLowerCase();
+      if (![...issue.labels, ...issue.contexts].some((name) => name.toLowerCase() === target)) {
+        return false;
+      }
+    }
     return true;
   });
 
-  if (facets.query) {
-    result = filterIssuesBySearch(result, facets.query, textHits);
+  const query = facets.query ? activeSearchQuery(facets.query) : "";
+  if (query) {
+    result = filterIssuesBySearch(result, query, textHits);
   }
   return result;
 }
@@ -247,6 +288,15 @@ export function buildFacetChips(
   }
   if (facets.query) {
     chips.push({ kind: "facet", key: "query", label: `Search: ${facets.query}` });
+  }
+  if (facets.desc) {
+    chips.push({ kind: "facet", key: "desc", label: "Including descriptions" });
+  }
+  if (facets.assignee) {
+    chips.push({ kind: "facet", key: "assignee", label: `Assignee: ${facets.assignee}` });
+  }
+  if (facets.label) {
+    chips.push({ kind: "facet", key: "label", label: `Label: ${facets.label}` });
   }
 
   if (globalFilters.team !== "All") {
@@ -424,7 +474,7 @@ export function buildUrlSearch(
   for (const key of FACET_KEYS) {
     const val = facets[key];
     if (val) {
-      params.set(`${FACET_QUERY_PREFIX}${key}`, val);
+      params.set(`${FACET_QUERY_PREFIX}${key}`, val === true ? "1" : val);
     }
   }
   if (globalFilters) {

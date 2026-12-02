@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import {
   createColumnHelper,
   flexRender,
@@ -12,6 +12,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, Check, ListTree } from "lucide-react";
 import { sortIssuesDefault, sortIssuesHierarchy, type HierarchyRow } from "../lib/board";
 import { isPlainLeftClick } from "../lib/clicks";
 import { getPriorityColor, hexWithAlpha } from "../lib/colors";
+import { assigneeName } from "../lib/facets";
 import type { IssueFacets, IssueItem, LabelStyle, ThemeMode } from "../lib/types";
 import { IssueSnippet } from "./IssueSnippet";
 import { LabelPill } from "./LabelPill";
@@ -21,6 +22,15 @@ interface IssueTableProps {
   facets: IssueFacets;
   /** Description excerpts by issue id, for the issues the search found only there. */
   snippets?: ReadonlyMap<number, string>;
+  /**
+   * Ids of the issues found only through their description. They form a
+   * separate group after the field matches, with a group row.
+   */
+  descriptionIds?: ReadonlySet<number>;
+  onHideDescriptions?: () => void;
+  onFilterAssignee?: (assignee: string) => void;
+  onFilterMilestone?: (milestone: string) => void;
+  onFilterLabel?: (label: string) => void;
   labelStyles: Record<string, LabelStyle>;
   palette: Record<string, string>;
   priorityOrder: string[];
@@ -42,6 +52,11 @@ export function IssueTable({
   issues,
   facets,
   snippets,
+  descriptionIds,
+  onHideDescriptions,
+  onFilterAssignee,
+  onFilterMilestone,
+  onFilterLabel,
   labelStyles,
   palette,
   priorityOrder,
@@ -57,10 +72,15 @@ export function IssueTable({
 }: IssueTableProps) {
   const [sorting, setSorting] = useState<SortingState>([]);
 
-  const data = useMemo(
-    () => sortIssuesHierarchy(sortIssuesDefault(issues)),
-    [issues],
-  );
+  const data = useMemo(() => {
+    const isDescription = (issue: IssueItem) => descriptionIds?.has(issue.id) === true;
+    const byFields = issues.filter((issue) => !isDescription(issue));
+    const byDescription = issues.filter(isDescription);
+    return [
+      ...sortIssuesHierarchy(sortIssuesDefault(byFields)),
+      ...sortIssuesHierarchy(sortIssuesDefault(byDescription)),
+    ];
+  }, [issues, descriptionIds]);
 
   const hasAnyContexts = useMemo(
     () => issues.some((issue) => issue.contexts.length > 0),
@@ -105,6 +125,7 @@ export function IssueTable({
             </>
           );
           const snippet = snippets?.get(issue.id);
+          const isDescriptionHit = descriptionIds?.has(issue.id) === true;
           return (
             <>
             <div className="issue-title-cell" style={{ minWidth: "240px" }}>
@@ -176,7 +197,9 @@ export function IssueTable({
                 </span>
               )}
             </div>
-            {snippet !== undefined && <IssueSnippet snippet={snippet} />}
+            {(snippet !== undefined || isDescriptionHit) && (
+              <IssueSnippet snippet={snippet} marker={isDescriptionHit} />
+            )}
             </>
           );
         },
@@ -193,14 +216,31 @@ export function IssueTable({
             if (contexts.length === 0) return null;
             return (
               <div style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>
-                {contexts.map((ctx) => (
-                  <LabelPill
-                    key={ctx}
-                    name={ctx}
-                    color={labelStyles[ctx]?.color}
-                    textColor={labelStyles[ctx]?.text_color}
-                  />
-                ))}
+                {contexts.map((ctx) => {
+                  const pill = (
+                    <LabelPill
+                      key={ctx}
+                      name={ctx}
+                      color={labelStyles[ctx]?.color}
+                      textColor={labelStyles[ctx]?.text_color}
+                    />
+                  );
+                  if (!onFilterLabel) return pill;
+                  return (
+                    <button
+                      key={ctx}
+                      type="button"
+                      className="cell-filter-btn cell-filter-label"
+                      title="Filter by this label"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onFilterLabel(ctx);
+                      }}
+                    >
+                      {pill}
+                    </button>
+                  );
+                })}
               </div>
             );
           },
@@ -268,25 +308,45 @@ export function IssueTable({
       columnHelper.accessor((row) => row.issue.milestone ?? "", {
         id: "milestone",
         header: "Milestone",
-        cell: (info) => (
-          <span style={{ whiteSpace: "nowrap", color: info.getValue() ? "var(--text)" : "var(--muted)" }}>
-            {info.getValue() || "—"}
-          </span>
-        ),
+        cell: (info) => {
+          const milestone: string = info.getValue();
+          if (!milestone) {
+            return <span style={{ whiteSpace: "nowrap", color: "var(--muted)" }}>—</span>;
+          }
+          return (
+            <button
+              type="button"
+              className="cell-filter-btn"
+              title="Filter by this milestone"
+              onClick={(e) => {
+                e.stopPropagation();
+                onFilterMilestone?.(milestone);
+              }}
+            >
+              {milestone}
+            </button>
+          );
+        },
       }),
       columnHelper.accessor((row) => row.issue.assignee, {
         id: "assignee",
         header: "Assignee",
-        cell: (info) => (
-          <span
-            style={{
-              whiteSpace: "nowrap",
-              color: info.getValue() === "Unassigned" ? "var(--muted)" : "var(--text)",
-            }}
-          >
-            {info.getValue()}
-          </span>
-        ),
+        cell: (info) => {
+          const assignee = assigneeName(info.row.original.issue);
+          return (
+            <button
+              type="button"
+              className={`cell-filter-btn${assignee === "Unassigned" ? " muted" : ""}`}
+              title="Filter by this assignee"
+              onClick={(e) => {
+                e.stopPropagation();
+                onFilterAssignee?.(assignee);
+              }}
+            >
+              {assignee}
+            </button>
+          );
+        },
       }),
       columnHelper.accessor((row) => row.issue.quality_hints.join(" | "), {
         id: "quality_hints",
@@ -301,9 +361,13 @@ export function IssueTable({
   }, [
     activeIssueId,
     coveredIds,
+    descriptionIds,
     facets.stage,
     hasAnyContexts,
     labelStyles,
+    onFilterAssignee,
+    onFilterLabel,
+    onFilterMilestone,
     onOpenIssue,
     onShowIssue,
     onToggleCovered,
@@ -323,9 +387,19 @@ export function IssueTable({
     getSortedRowModel: getSortedRowModel(),
   });
 
-  const allRows = table.getRowModel().rows;
+  const sortedRows = table.getRowModel().rows;
+  const allRows = useMemo(() => {
+    if (!descriptionIds || descriptionIds.size === 0) return sortedRows;
+    const isDescription = (row: (typeof sortedRows)[number]) => descriptionIds.has(row.original.issue.id);
+    return [...sortedRows.filter((row) => !isDescription(row)), ...sortedRows.filter(isDescription)];
+  }, [sortedRows, descriptionIds]);
   const pageRows = allRows.slice(pageStart, pageStop);
   const showQualityHints = pageRows.some((row) => row.original.issue.quality_hints.length > 0);
+  const columnCount = table.getVisibleLeafColumns().length - (showQualityHints ? 0 : 1);
+  const descriptionCount = useMemo(
+    () => issues.filter((issue) => descriptionIds?.has(issue.id)).length,
+    [issues, descriptionIds],
+  );
   const pageIdsKey = pageRows.map((row) => row.original.issue.id).join(",");
 
   useEffect(() => {
@@ -374,7 +448,7 @@ export function IssueTable({
           ))}
         </thead>
         <tbody>
-          {pageRows.map((row) => {
+          {pageRows.map((row, index) => {
             const issueId = row.original.issue.id;
             const isCovered = coveredIds.has(issueId);
             const isActive = activeIssueId === issueId;
@@ -384,15 +458,32 @@ export function IssueTable({
             ]
               .filter(Boolean)
               .join(" ");
+            const startsGroup =
+              descriptionIds?.has(issueId) === true &&
+              (index === 0 || descriptionIds.has(pageRows[index - 1]?.original.issue.id ?? -1) === false);
             return (
-              <tr key={issueId} className={rowClass || undefined}>
-                {row.getVisibleCells().map((cell) => {
-                  if (cell.column.id === "quality_hints" && !showQualityHints) {
-                    return null;
-                  }
-                  return <td key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>;
-                })}
-              </tr>
+              <Fragment key={issueId}>
+                {startsGroup && (
+                  <tr className="issue-group-row">
+                    <td colSpan={columnCount}>
+                      <span>Found in descriptions ({descriptionCount})</span>
+                      {onHideDescriptions && (
+                        <button type="button" onClick={onHideDescriptions}>
+                          Hide
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                )}
+                <tr className={rowClass || undefined}>
+                  {row.getVisibleCells().map((cell) => {
+                    if (cell.column.id === "quality_hints" && !showQualityHints) {
+                      return null;
+                    }
+                    return <td key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>;
+                  })}
+                </tr>
+              </Fragment>
             );
           })}
         </tbody>
