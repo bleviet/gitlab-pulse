@@ -84,8 +84,8 @@ export function ShortcutsDialog({ enabled, onChangeEnabled, onClose }: Shortcuts
         </label>
         <p className="shortcuts-note">
           {enabled
-            ? "Type a number before a key to repeat it, as in 5j. Esc cancels a started sequence."
-            : "The single-key shortcuts are off. Ctrl/Cmd+K and Esc still work."}
+            ? "Type a number before a key to repeat it, as in 5j. Esc cancels a started sequence. Ctrl+[ works as Esc everywhere."
+            : "The single-key shortcuts are off. Ctrl/Cmd+K and Esc (or Ctrl+[) still work."}
         </p>
 
         <div className="shortcuts-groups">
