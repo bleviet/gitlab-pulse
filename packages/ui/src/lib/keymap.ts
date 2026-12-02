@@ -34,6 +34,11 @@ export type CommandId =
   | "issue.open"
   | "issue.preview"
   | "issue.new"
+  | "standup.markOpened"
+  | "standup.toggle"
+  | "standup.filter"
+  | "standup.reset"
+  | "standup.undo"
   | "issue.openGitlab"
   | "copy.reference"
   | "copy.url"
@@ -61,7 +66,7 @@ export type CommandId =
  */
 export type KeyContext = "list" | "drawer" | "panel";
 
-export type BindingGroup = "Move" | "Panels" | "Search & filters" | "Issue" | "Views";
+export type BindingGroup = "Move" | "Panels" | "Search & filters" | "Issue" | "Standup" | "Views";
 
 export interface Binding {
   id: CommandId;
@@ -74,7 +79,7 @@ export interface Binding {
   label: string;
 }
 
-export const GROUPS: readonly BindingGroup[] = ["Move", "Panels", "Search & filters", "Issue", "Views"];
+export const GROUPS: readonly BindingGroup[] = ["Move", "Panels", "Search & filters", "Issue", "Standup", "Views"];
 
 function activeIn(binding: Binding, context: KeyContext): boolean {
   const { when } = binding;
@@ -144,6 +149,12 @@ export const BINDINGS: readonly Binding[] = [
   { id: "copy.url", keys: [["y", "u"]], group: "Issue", label: "Copy the issue link" },
   { id: "issue.openGitlab", keys: [["g", "x"]], group: "Issue", label: "Open in GitLab" },
   { id: "issue.new", keys: [["c"]], group: "Issue", label: "New issue" },
+
+  { id: "standup.markOpened", keys: [["Enter"], ["o"]], when: "drawer", group: "Standup", label: "Mark the issue in the drawer as covered" },
+  { id: "standup.toggle", keys: [["v"]], when: ["list", "drawer"], group: "Standup", label: "Mark or unmark the issue as covered today" },
+  { id: "standup.filter", keys: [["V"]], when: "list", group: "Standup", label: "Cycle the covered filter" },
+  { id: "standup.reset", keys: [["R"]], when: ["list", "drawer"], group: "Standup", label: "Reset today's covered issues" },
+  { id: "standup.undo", keys: [["u"]], when: ["list", "drawer"], group: "Standup", label: "Undo the reset (a few seconds)" },
 
   { id: "view.table", keys: [["g", "t"]], group: "Views", label: "Table view" },
   { id: "view.board", keys: [["g", "b"]], group: "Views", label: "Board view" },

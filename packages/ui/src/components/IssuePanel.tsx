@@ -25,6 +25,7 @@ import {
   markIssueOpened,
   nextCoveredFilterMode,
   parseStandupState,
+  STANDUP_UNDO_MS,
   STANDUP_STORAGE_KEY,
   toggleIssueCovered,
   type CoveredFilterMode,
@@ -78,10 +79,22 @@ interface IssuePanelProps {
   openIssue?: IssueItem | null;
   /** The keyboard shortcuts preference; the list cursor is hidden while it is off. */
   shortcutsEnabled?: boolean;
-  onNotify?: (message: string, tone?: "error") => void;
+  onNotify?: (message: string, tone?: "error", action?: ToastAction) => void;
 }
 
 const NO_IDS: ReadonlySet<number> = new Set();
+
+/** A button in a toast, for an action that can be taken back. */
+export interface ToastAction {
+  label: string;
+  run: () => void;
+}
+
+const COVERED_FILTER_TOASTS: Record<CoveredFilterMode, string> = {
+  all: "Showing all issues",
+  remaining: "Showing remaining issues",
+  covered: "Showing issues covered today",
+};
 
 type TablePageSize = "fit" | 10 | 20 | 30;
 type BoardPageSize = 10 | 20 | 30;
@@ -233,18 +246,64 @@ export function IssuePanel({
     ).length;
   }, [effectiveState, settledQuery, issues, facets, listedHitIds, filteredIssues, coveredSet, effectiveCoveredFilter]);
 
-  const handleOpenIssue = useCallback((issueId: number) => {
-    setStandupState((prev) => markIssueOpened(prev, issueId));
+  // The state before a reset, kept for `STANDUP_UNDO_MS`; any other change of the covered issues drops it.
+  const pendingUndo = useRef<{ state: StandupState; mode: CoveredFilterMode } | null>(null);
+  const undoTimer = useRef<number | undefined>(undefined);
+
+  const discardUndo = useCallback(() => {
+    window.clearTimeout(undoTimer.current);
+    pendingUndo.current = null;
   }, []);
 
-  const handleToggleCovered = useCallback((issueId: number) => {
-    setStandupState((prev) => toggleIssueCovered(prev, issueId));
-  }, []);
+  useEffect(() => () => window.clearTimeout(undoTimer.current), []);
 
-  const handleResetStandup = useCallback(() => {
+  const handleOpenIssue = useCallback(
+    (issueId: number) => {
+      discardUndo();
+      setStandupState((prev) => markIssueOpened(prev, issueId));
+    },
+    [discardUndo],
+  );
+
+  const handleToggleCovered = useCallback(
+    (issueId: number) => {
+      discardUndo();
+      setStandupState((prev) => toggleIssueCovered(prev, issueId));
+    },
+    [discardUndo],
+  );
+
+  const handleUndoReset = () => {
+    const undo = pendingUndo.current;
+    if (!undo) return false;
+    discardUndo();
+    setStandupState(undo.state);
+    setCoveredFilterMode(undo.mode);
+    onNotify?.("Covered restored");
+    return true;
+  };
+
+  const handleResetStandup = () => {
+    if (totalCoveredToday === 0) {
+      onNotify?.("Nothing covered today");
+      return;
+    }
+    discardUndo();
+    const entry = { state: standupState, mode: coveredFilterMode };
+    pendingUndo.current = entry;
+    undoTimer.current = window.setTimeout(() => {
+      if (pendingUndo.current === entry) pendingUndo.current = null;
+    }, STANDUP_UNDO_MS);
     setStandupState(createEmptyStandupState());
     setCoveredFilterMode("all");
-  }, []);
+    const count = totalCoveredToday;
+    onNotify?.(`Covered reset (${count} issue${count === 1 ? "" : "s"}) — press u to undo`, undefined, {
+      label: "Undo",
+      run: () => {
+        if (pendingUndo.current === entry) handleUndoReset();
+      },
+    });
+  };
 
   const laneCountSource = useMemo(
     () =>
@@ -573,6 +632,38 @@ export function IssuePanel({
       onChangeFacets(facetChips.reduce((rest, chip) => withoutFacet(rest, chip.key as keyof IssueFacets), facets));
       return true;
     }
+
+    if (id === "standup.markOpened") {
+      if (!openIssue) return false;
+      handleOpenIssue(openIssue.id);
+      return true;
+    }
+    if (id === "standup.toggle") {
+      const target = openIssue ?? cursorIssue;
+      if (!target) {
+        onNotify?.("Select an issue first (j/k)");
+        return true;
+      }
+      const wasCovered = coveredSet.has(target.id);
+      handleToggleCovered(target.id);
+      onNotify?.(wasCovered ? `Unmarked #${target.iid}` : `Marked #${target.iid} as covered`);
+      return true;
+    }
+    if (id === "standup.filter") {
+      if (totalCoveredToday === 0) {
+        onNotify?.("Nothing covered today");
+        return true;
+      }
+      const next = nextCoveredFilterMode(effectiveCoveredFilter);
+      setCoveredFilterMode(next);
+      onNotify?.(COVERED_FILTER_TOASTS[next]);
+      return true;
+    }
+    if (id === "standup.reset") {
+      handleResetStandup();
+      return true;
+    }
+    if (id === "standup.undo") return handleUndoReset();
 
     if (!navLanes) return false;
     // Arrows, Space and the page keys scroll the page; they act only once the keyboard has put the cursor there.

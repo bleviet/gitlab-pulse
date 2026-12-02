@@ -79,7 +79,8 @@ The dashboard can be driven from the keyboard in the style of Vim. Press `?` for
 | `Ctrl+d` `Ctrl+u` (or `PgDn` `PgUp`) | Half a page down and up; with the drawer open, scroll the issue by half its height |
 | `]` `[` | Next and previous page |
 | `h` `l` | Previous and next board column |
-| `Enter` `o` | Open the issue under the cursor in the drawer and mark it as covered today; the keys then act on the drawer |
+| `Enter` `o` | Open the issue under the cursor in the drawer and mark it as covered today; the keys then act on the drawer. In the drawer they mark the issue it shows as covered (after `j` `k`) |
+| `v` `V` `R` `u` | Standup: toggle "covered today" for the cursor issue (the drawer issue when it is open); cycle the covered filter (All, Remaining, Covered today); reset today's covered issues; undo the reset within 8 seconds (also the Undo button in the toast) |
 | `Space` | In the list: preview the issue under the cursor in the drawer while the keys stay in the list (`j` `k` move the cursor and the drawer follows); `Space` again closes it. Moving and previewing do not mark issues as covered. In the drawer: close it, the cursor stays on the issue |
 | `1`-`6` | In the list: focus a chart panel, numbered in screen order as the badges in the panel titles show: 1 Releases, 2 Open mix (both donuts), 3 Workflow state, 4 Daily new vs. closed, 5 Issue quality signals, 6 Unscheduled milestones (only where it is a panel next to the list, not in the board view). Hidden charts are shown first |
 | `0` | Back to the issue list, with the cursor where it was (on the first row when it was hidden) |
@@ -95,7 +96,7 @@ The dashboard can be driven from the keyboard in the style of Vim. Press `?` for
 | `gt` `gb` `gc` `gs` | Table view, board view, toggle charts, filter the scope |
 | `?` | Show the cheat sheet |
 
-The cursor appears on the first `j`; `Esc` hides it. The arrow keys, `PgDn`, `PgUp` and `Space` act only once it is shown, so they keep scrolling the page before that. The panel number badges are hidden, and the digits do nothing, while the shortcuts are off. `Esc` in an open drawer editor cancels it (like its Cancel button) and keeps the drawer open; a second `Esc` closes the drawer. An open suggestion list closes first, an editor with changed text asks before it discards them, and an editor that is saving ignores `Esc`. Focus returns to the Edit button. The editor keys only open the editor that its Edit button would open, and do nothing where that button is not offered.
+The cursor appears on the first `j`; `Esc` hides it. The arrow keys, `PgDn`, `PgUp` and `Space` act only once it is shown, so they keep scrolling the page before that. The panel number badges are hidden, and the digits do nothing, while the shortcuts are off. `Esc` (or `Ctrl+[`) in the drawer's comment box leaves the box and keeps the draft; the next `Esc` closes the drawer. `Esc` in an open drawer editor cancels it (like its Cancel button) and keeps the drawer open; a second `Esc` closes the drawer. An open suggestion list closes first, an editor with changed text asks before it discards them, and an editor that is saving ignores `Esc`. Focus returns to the Edit button. The editor keys only open the editor that its Edit button would open, and do nothing where that button is not offered.
 
 ### Personal light & dark themes
 Every user can open the top-bar **Appearance** picker (no admin access needed) to switch between Dark and Light mode and choose among **Bahonavi Pulse**, **Catppuccin** (Mocha/Latte), **Dracula** (Dark/Alucard), **GitHub**, **Nord**, **Tokyo Night** (Night/Day), and **Gruvbox**. Selections stay in each user's browser (`localStorage`).

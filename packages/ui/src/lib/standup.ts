@@ -10,6 +10,9 @@ export interface StandupState {
 
 export const STANDUP_STORAGE_KEY = "pulse_standup_today";
 
+/** How long a reset of the covered issues can be undone. */
+export const STANDUP_UNDO_MS = 8000;
+
 export function getLocalDateKey(now: Date = new Date()): string {
   const year = now.getFullYear();
   const month = String(now.getMonth() + 1).padStart(2, "0");

@@ -5,7 +5,7 @@ import { IssueDrawer } from "./components/IssueDrawer";
 import { NewIssueDialog } from "./components/NewIssueDialog";
 import { ShortcutsDialog } from "./components/ShortcutsDialog";
 import { WhichKey } from "./components/WhichKey";
-import { IssuePanel } from "./components/IssuePanel";
+import { IssuePanel, type ToastAction } from "./components/IssuePanel";
 import { OverviewWorkspace } from "./components/OverviewWorkspace";
 import { ScopeBar } from "./components/ScopeBar";
 import { EditModeBar } from "./components/settings/EditModeBar";
@@ -44,6 +44,7 @@ import { getHost } from "./lib/host";
 import { parseShortcutsPreference, SHORTCUTS_STORAGE_KEY, type KeyContext } from "./lib/keymap";
 import { useCommandHandler, useVimKeys } from "./lib/vimKeys";
 import { buildSummaryGroups, type SummaryItem } from "./lib/summary";
+import { STANDUP_UNDO_MS } from "./lib/standup";
 import {
   parseUiTheme,
   resolveUserPalette,
@@ -137,7 +138,7 @@ export function App() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [shortcutsEnabled, setShortcutsEnabled] = useState(getInitialShortcuts);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [toast, setToast] = useState<{ text: string; tone?: "error" } | null>(null);
+  const [toast, setToast] = useState<{ text: string; tone?: "error"; action?: ToastAction } | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
 
   const [globalFilters, setGlobalFilters] = useState<GlobalFilters>(() => ({
@@ -250,10 +251,10 @@ export function App() {
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
-  const notify = useCallback((text: string, tone?: "error") => {
+  const notify = useCallback((text: string, tone?: "error", action?: ToastAction) => {
     window.clearTimeout(toastTimer.current);
-    setToast({ text, tone });
-    toastTimer.current = window.setTimeout(() => setToast(null), TOAST_MS);
+    setToast({ text, tone, action });
+    toastTimer.current = window.setTimeout(() => setToast(null), action ? STANDUP_UNDO_MS : TOAST_MS);
   }, []);
 
   useEffect(() => {
@@ -953,7 +954,14 @@ export function App() {
 
       <div className="pulse-toast-region" role="status">
         {toast && (
-          <div className={`pulse-toast${toast.tone === "error" ? " is-error" : ""}`}>{toast.text}</div>
+          <div className={`pulse-toast${toast.tone === "error" ? " is-error" : ""}`}>
+            {toast.text}
+            {toast.action && (
+              <button type="button" className="pulse-toast-action" onClick={toast.action.run}>
+                {toast.action.label}
+              </button>
+            )}
+          </div>
         )}
       </div>
     </div>

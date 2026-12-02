@@ -5212,3 +5212,15 @@ button.reaction-pill[aria-disabled="true"] {
 .pulse-toast.is-error {
   border-color: var(--node-pink);
 }
+
+.pulse-toast-action {
+  margin-left: 0.7rem;
+  padding: 0.1rem 0.5rem;
+  background: transparent;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--r);
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}

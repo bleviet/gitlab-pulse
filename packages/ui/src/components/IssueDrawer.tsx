@@ -2942,6 +2942,15 @@ export function IssueDrawer({
       if (asking) return;
       const inEditor = target instanceof HTMLElement && target.closest("[data-editor]") !== null;
       const typing = target instanceof HTMLElement && target.closest(TEXT_ENTRY_SELECTOR) !== null;
+      const inComment = target instanceof HTMLElement && target.closest(".issue-drawer-comment") !== null;
+      if (typing && !back && !inEditor && inComment && !document.querySelector(OVERLAY_SELECTOR)) {
+        // Escape leaves the comment box and keeps its draft; the next one closes the drawer.
+        e.preventDefault();
+        (target as HTMLElement).blur();
+        const heading = drawerRef.current?.querySelector<HTMLElement>('[data-drawer-section="activity"] h3');
+        heading?.focus({ preventScroll: true });
+        return;
+      }
       if (typing && (back || !inEditor)) return;
       if (document.querySelector(OVERLAY_SELECTOR)) return;
       const editor =

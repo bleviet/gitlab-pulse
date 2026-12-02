@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { IssueDrawer } from "../../components/IssueDrawer";
 import { IssueSearchInput } from "../../components/IssueSearchInput";
+import { installEscapeAlias } from "../escapeAlias";
 import { useVimKeys } from "../vimKeys";
 import type { IssueDetail, IssueEditState, IssueItem } from "../types";
 
@@ -179,6 +180,60 @@ describe("editor keys in the drawer", () => {
     expect(press("r")).toBe(false);
     expect(box).toHaveFocus();
     expect(box).toHaveValue("");
+  });
+
+  it("Escape leaves the comment box with its draft and the next Escape closes the drawer", async () => {
+    mockApi({ editable: true });
+    const onClose = vi.fn();
+    renderDrawer({ onClose });
+    const box = await screen.findByLabelText("Comment");
+    press("r");
+    fireEvent.change(box, { target: { value: "a draft" } });
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(box).not.toHaveFocus();
+    expect(box).toHaveValue("a draft");
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: "Activity" })).toHaveFocus();
+    // The drawer keys work again, and r returns to the draft.
+    press("a");
+    expect(screen.getByRole("group", { name: "Edit assignees" })).toBeInTheDocument();
+    press("Escape");
+    press("Escape");
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(box).toHaveValue("a draft");
+  });
+
+  it("Ctrl+[ leaves the comment box like Escape", async () => {
+    mockApi({ editable: true });
+    const onClose = vi.fn();
+    renderDrawer({ onClose });
+    const box = await screen.findByLabelText("Comment");
+    const uninstall = installEscapeAlias(window);
+    onTestFinished(uninstall);
+    press("r");
+    fireEvent.change(box, { target: { value: "draft" } });
+    fireEvent.keyDown(box, { key: "[", ctrlKey: true });
+    expect(box).not.toHaveFocus();
+    expect(box).toHaveValue("draft");
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("an open suggestion list takes the first Escape", async () => {
+    mockApi({ editable: true });
+    const onClose = vi.fn();
+    renderDrawer({ onClose });
+    const box = await screen.findByLabelText("Comment");
+    press("r");
+    fireEvent.change(box, { target: { value: "see #7" } });
+    await screen.findByRole("listbox");
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(box).toHaveFocus();
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(box, { key: "Escape" });
+    expect(box).not.toHaveFocus();
+    expect(box).toHaveValue("see #7");
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("does nothing for the editors the server does not offer", async () => {
