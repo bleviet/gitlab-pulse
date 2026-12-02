@@ -15,6 +15,11 @@ interface IssueSearchInputProps {
   source: SuggestionSource;
   /** An assignee, label or milestone was picked; `text` is the typed text without its token. */
   onPickField: (kind: Exclude<SuggestionKind, "text">, value: string, text: string) => void;
+  /**
+   * Enter on the search text (not on a field suggestion): returns true when the list took the
+   * keyboard (the cursor is on its first result), so the box gives up the focus.
+   */
+  onSubmit?: () => boolean;
 }
 
 const KIND_LABELS: Record<Exclude<SuggestionKind, "text">, string> = {
@@ -23,7 +28,7 @@ const KIND_LABELS: Record<Exclude<SuggestionKind, "text">, string> = {
   milestone: "Milestone",
 };
 
-export function IssueSearchInput({ value, onChange, source, onPickField }: IssueSearchInputProps) {
+export function IssueSearchInput({ value, onChange, source, onPickField, onSubmit }: IssueSearchInputProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [focused, setFocused] = useState(false);
   const [open, setOpen] = useState(false);
@@ -126,10 +131,19 @@ export function IssueSearchInput({ value, onChange, source, onPickField }: Issue
             }
             const step = e.key === "ArrowDown" ? 1 : -1;
             setActive((activeIndex + step + options.length) % options.length);
-          } else if (e.key === "Enter" && listOpen) {
+          } else if (e.key === "Enter") {
+            const option = listOpen ? options[activeIndex] : undefined;
+            // A field suggestion becomes a chip and keeps the box for the next filter.
+            if (option && option.kind !== "text") {
+              e.preventDefault();
+              pick(option);
+              return;
+            }
             e.preventDefault();
-            const option = options[activeIndex];
-            if (option) pick(option);
+            setOpen(false);
+            setActive(null);
+            // The search text: go to the results, like vim's / and Enter. Without results the box stays.
+            if (onSubmit?.()) inputRef.current?.blur();
           }
         }}
       />

@@ -500,6 +500,15 @@ export function IssuePanel({
   } | null>(null);
   // Set when a key moved the cursor, so a reload of the data does not scroll the list.
   const scrollToCursor = useRef(false);
+  /** Enter in the search box: the cursor goes to the first result, when the keyboard shortcuts are on. */
+  const handleSearchSubmit = (): boolean => {
+    if (!shortcutsEnabled || navLanes === null) return false;
+    const first = firstId(navLanes);
+    if (first === null) return false;
+    scrollToCursor.current = true;
+    setCursorId(first);
+    return true;
+  };
   const moveCursor = (id: number) => {
     if (id !== cursorId) scrollToCursor.current = true;
     setCursorId(id);
@@ -861,6 +870,7 @@ export function IssuePanel({
               source={suggestionSource}
               onChange={(nextQuery) => onChangeFacets(withQuery(facets, nextQuery))}
               onPickField={handlePickField}
+              onSubmit={handleSearchSubmit}
             />
 
             {editMode && viewMode === "board" && onEditStages && (

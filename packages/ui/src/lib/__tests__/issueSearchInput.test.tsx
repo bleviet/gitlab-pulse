@@ -10,9 +10,10 @@ const source: SuggestionSource = {
   milestones: ["v1"],
 };
 
-function setup(initial = "") {
+function setup(initial = "", submitResult = true) {
   const onPickField = vi.fn();
   const onChange = vi.fn();
+  const onSubmit = vi.fn(() => submitResult);
   function Harness() {
     const [value, setValue] = useState(initial);
     return (
@@ -27,13 +28,14 @@ function setup(initial = "") {
           onPickField(kind, picked, text);
           setValue(text);
         }}
+        onSubmit={onSubmit}
       />
     );
   }
   render(<Harness />);
   const input = screen.getByRole("combobox", { name: "Search issues" }) as HTMLInputElement;
   const type = (text: string) => fireEvent.change(input, { target: { value: text } });
-  return { input, type, onPickField, onChange };
+  return { input, type, onPickField, onChange, onSubmit };
 }
 
 const optionTexts = () => screen.queryAllByRole("option").map((o) => o.textContent);
@@ -109,6 +111,38 @@ describe("IssueSearchInput combobox", () => {
     expect(onPickField).not.toHaveBeenCalled();
     expect(input.value).toBe("bu");
     expect(input).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("goes to the results on Enter for the search text and leaves the box", () => {
+    const { input, type, onSubmit } = setup();
+    act(() => input.focus());
+    type("bu");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(input).not.toHaveFocus();
+    expect(input.value).toBe("bu");
+  });
+
+  it("stays in the box on Enter when there is no result to go to", () => {
+    const { input, type, onSubmit } = setup("", false);
+    act(() => input.focus());
+    type("zzz");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(input).toHaveFocus();
+  });
+
+  it("keeps the box after picking a field suggestion; the next Enter goes to the results", () => {
+    const { input, type, onPickField, onSubmit } = setup();
+    act(() => input.focus());
+    type("@an");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onPickField).toHaveBeenCalledWith("assignee", "Ann Lee", "");
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(input).toHaveFocus();
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(input).not.toHaveFocus();
   });
 
   it("keeps @x and %x without a match as free text", () => {

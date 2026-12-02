@@ -413,6 +413,21 @@ describe("list cursor in the table", () => {
     expect(covered(ids[3])).toBe(false);
   });
 
+  it("puts the cursor on the first result when Enter is pressed in the search box", async () => {
+    await renderApp();
+    fireEvent.click(screen.getByRole("button", { name: "30" }));
+    const box = screen.getByRole("combobox", { name: "Search issues" });
+    act(() => box.focus());
+    fireEvent.change(box, { target: { value: "Issue 1" } });
+    await waitFor(() => expect(rowIds().length).toBeGreaterThan(0));
+    const results = rowIds();
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(box).not.toHaveFocus();
+    expect(cursor()).toBe(results[0]);
+    press("j");
+    expect(cursor()).toBe(results[1]);
+  });
+
   it("ends the preview when the drawer navigates to a related issue or back", async () => {
     await renderApp();
     fireEvent.click(screen.getByRole("button", { name: "30" }));
