@@ -843,6 +843,22 @@ select {
   color: var(--heading);
 }
 
+.issue-empty-hint {
+  padding: 1.5rem;
+  text-align: center;
+  color: var(--muted);
+}
+
+.issue-empty-hint button {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
 .pulse-btn-primary {
   display: inline-flex;
   align-items: center;

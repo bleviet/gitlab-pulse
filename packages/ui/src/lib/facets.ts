@@ -228,10 +228,6 @@ export function buildFacetChips(
   if (facets.stage) {
     chips.push({ kind: "facet", key: "stage", label: `Stage: ${facets.stage}` });
   }
-  if ((facets.state === "closed" || facets.state === "all") && !facets.recent && !facets.day) {
-    const label = facets.state === "closed" ? "Closed" : "All";
-    chips.push({ kind: "facet", key: "state", label: `State: ${label}` });
-  }
   if (facets.priority) {
     chips.push({ kind: "facet", key: "priority", label: `Priority: ${facets.priority}` });
   }

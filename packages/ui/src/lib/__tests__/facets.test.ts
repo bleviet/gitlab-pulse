@@ -179,6 +179,20 @@ describe("facets", () => {
     expect(applyGlobalFilters(sample, gf).map((i) => i.id)).toEqual([1]);
   });
 
+  it("emits no state chip, since the issue state switch shows it", () => {
+    const gf: GlobalFilters = {
+      team: "All",
+      context: "All",
+      milestone: "All",
+      startDate: "2026-01-01",
+      endDate: "2026-11-18",
+      preset: "all",
+    };
+    for (const state of ["closed", "all"] as const) {
+      expect(buildFacetChips({ state }, gf, "2026-01-01", "2026-11-18")).toEqual([]);
+    }
+  });
+
   it("cascades context and milestone options and resolves preset dates", () => {
     const multiTeam = [
       makeIssue({ id: 1, team: "alpha", contexts: ["proj::A"], milestone: "v1.0" }),

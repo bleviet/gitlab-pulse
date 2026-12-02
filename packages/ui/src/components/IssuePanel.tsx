@@ -153,6 +153,28 @@ export function IssuePanel({
     [facetFilteredIssues, coveredSet, effectiveCoveredFilter],
   );
 
+  const effectiveState = facets.state ?? "opened";
+  const [settledQuery, setSettledQuery] = useState(facets.query ?? "");
+  useEffect(() => {
+    const timer = setTimeout(() => setSettledQuery(facets.query ?? ""), 250);
+    return () => clearTimeout(timer);
+  }, [facets.query]);
+  const closedMatchCount = useMemo(() => {
+    if (
+      effectiveState !== "opened" ||
+      !facets.query ||
+      settledQuery !== facets.query ||
+      filteredIssues.length > 0
+    ) {
+      return 0;
+    }
+    return filterIssuesByCoverage(
+      applyFacets(issues, { ...facets, state: "closed" }, undefined, textHits.ids),
+      coveredSet,
+      effectiveCoveredFilter,
+    ).length;
+  }, [effectiveState, settledQuery, issues, facets, textHits, filteredIssues, coveredSet, effectiveCoveredFilter]);
+
   const handleOpenIssue = useCallback((issueId: number) => {
     setStandupState((prev) => markIssueOpened(prev, issueId));
   }, []);
@@ -278,6 +300,26 @@ export function IssuePanel({
               {filteredIssues.length.toLocaleString()} issue
               {filteredIssues.length === 1 ? "" : "s"}
             </span>
+            <div className="pulse-segmented compact" role="group" aria-label="Issue state">
+              {(
+                [
+                  { state: "opened", label: "Open" },
+                  { state: "closed", label: "Closed" },
+                  { state: "all", label: "All" },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.state}
+                  type="button"
+                  aria-pressed={effectiveState === opt.state}
+                  onClick={() =>
+                    onChangeFacets(opt.state === "opened" ? withoutFacet(facets, "state") : { ...facets, state: opt.state })
+                  }
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
             {totalCoveredToday > 0 && (
               <span className="standup-toolbar-group" role="group" aria-label="Covered today">
                 <button
@@ -442,7 +484,15 @@ export function IssuePanel({
       </div>
 
       <div ref={bodyRef} className="issue-panel-body">
-        {viewMode === "table" ? (
+        {closedMatchCount > 0 ? (
+          <div className="issue-empty-hint" role="status">
+            No open issues match. {closedMatchCount.toLocaleString()} closed{" "}
+            {closedMatchCount === 1 ? "issue matches" : "issues match"}:{" "}
+            <button type="button" onClick={() => onChangeFacets({ ...facets, state: "closed" })}>
+              Show closed issues
+            </button>
+          </div>
+        ) : viewMode === "table" ? (
           <IssueTable
             issues={filteredIssues}
             facets={facets}

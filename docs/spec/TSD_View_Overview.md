@@ -50,7 +50,7 @@ The Overview uses one `100vh` workspace (`OverviewWorkspace` in `packages/ui/src
 
 The first three Hints pills are always shown. The rule findings come from the validator (`quality_signals` and `quality_hints` of the issue, see the Layer 3 spec) and use the `FINDING_ITEMS` list in `summary.ts`; they are added after the first three, in the order above, with an alert icon.
 
-There is no pill for all closed issues; in the Charts layout, clicking a closed stage (such as `Done`) or segment in `Workflow State` selects closed issues.
+There is no pill for all closed issues; the issue state switch in the toolbar (4.1) shows closed or all issues, with the charts hidden too. In the Charts layout, clicking a closed stage (such as `Done`) or segment in `Workflow State` selects closed issues as well.
 
 Picking a pill replaces the board's filter (the search text is kept) and shows the pill as pressed; picking it again resets the board to all open issues.
 
@@ -72,7 +72,7 @@ When **Charts** is ON, `OverviewWorkspace` (`packages/ui/src/components/Overview
 - **Wide desktop (`>= 1360px` in Table view):** two-column split with a `380 px` left analytics rail (`Open Mix` with side-by-side Open Priority and Open Type donuts plus clickable color legends, horizontal stacked `Workflow State` bars across open stages and closed terminal stages with inline priority counts, `Daily New vs. Closed`, and `Issue Quality Signals`, and the `Unscheduled Milestones` panel) beside the full-height `IssuePanel`.
 - **Narrower viewports (`< 1360px`) or Kanban Board view:** collapses to a single 4-cell bento strip above `IssuePanel` so the board or table uses full horizontal width.
 - **Unscheduled Milestones panel:** `UnscheduledMilestonesChart` lists milestones that have no due date and at least one open issue, sorted by open issue count and then by natural title order. Each row shows the open count and a bar scaled to the largest row. A `Total` / `Priority` / `Type` toggle switches the bar between one segment and open issues stacked by priority or issue type (colours match `Open Mix`; a legend appears in the stacked modes). At most 6 rows are shown, followed by "+k more without a due date"; a selected milestone beyond the cap replaces the last visible row. A footnote counts milestones without a due date whose issues are all closed, which are hidden. Hover shows the open/total counts, the age of the oldest open issue, and the breakdown. Clicking a row sets the global milestone filter, like a timeline marker (4.2). The panel is only rendered when at least one such milestone exists. It sits in the left rail under `Issue Quality Signals` in the wide split only; in the top strip and with Charts off the same content opens as a popover from the release rail tray (3.1), so the strip keeps its four cards.
-- **Unified toolbar:** `IssuePanel` displays the issue count and named removable filter chips (`Clear all` when filtered) on the left, with search (`Ctrl/Cmd+K`), Table/Board switch, and `Fit`/10/20/30 paging on the right. `Fit` computes row counts from the panel body height so the table fills the remaining viewport without page scrolling.
+- **Unified toolbar:** `IssuePanel` displays the issue count, the issue state switch (4.1), and named removable filter chips (`Clear all` when filtered) on the left, with search (`Ctrl/Cmd+K`), Table/Board switch, and `Fit`/10/20/30 paging on the right. `Fit` computes row counts from the panel body height so the table fills the remaining viewport without page scrolling.
 - Clicking any chart segment (`PriorityDonut` slice, legend item, or center, `WorkflowStateRow` stage label / priority segment, `DailyVelocityChart` point, or `QualitySignalsChart` bar; `UnscheduledMilestonesChart` rows set the milestone filter instead of `facets`) updates `facets` and sets `activeChart`, dimming sibling elements cleanly. Clicking the active target again or removing its named chip clears the filter while preserving search text.
 
 ### 3.5 Count / percent switch
@@ -101,9 +101,13 @@ The board is always visible and shows all open issues until something filters it
 - a chart click in the Analytics layout sets the facets the segment stands for: an `Open Mix` slice or legend item sets open `state` with its `priority` or `issue_type` (and the donut center selects all open issues), a workflow-state bar sets its stage, bucket state (`opened`, `closed`, or `all`), and priority, a velocity point sets the day and `created` (`state: "all"`) or `closed` (`state: "closed"`), and a quality bar sets the signal on open issues (3.4),
 - the search field in the board's toolbar sets `query` (4.5).
 
-Open issues are the default: a missing `state` means `opened`, and only `closed` or `all` is shown as a chip (not next to a 7-day filter, which already says which issues it covers).
+Open issues are the default: a missing `state` means `opened`. There is no state chip; the issue state switch shows the state.
 
-While the board is filtered, a row under the toolbar shows one removable chip per facet and per active global scope filter (team, context, milestone, time range), "Clear all" and the issue count.
+The issue state switch is a segmented control (`Open`, `Closed`, `All`, group label "Issue state") in the `IssuePanel` toolbar after the issue count. Its pressed button follows `state ?? "opened"`, so a chart click moves it. `Closed` and `All` set `state` (and `f_state` in the URL); `Open` removes it, so the view equals the unfiltered default.
+
+When the state is open, a search is active and no open issue matches, Pulse searches the closed issues alone (with the same filters and description hits, and its own exact-then-fuzzy matching, so closed issues never change what the open search shows). The closed search runs once typing pauses (250 ms), not on every keystroke, so the hint appears after that pause. If at least one matches, the table or board is replaced by "No open issues match. N closed issue(s) match:" with a "Show closed issues" button that sets `state` to `closed`. The buttons of the switch show no counts, so no extra search runs while the open search finds issues.
+
+While the board is filtered, a row under the toolbar shows one removable chip per facet (except `state`) and per active global scope filter (team, context, milestone, time range), "Clear all" and the issue count.
 
 ### 4.1.1 URL state
 
