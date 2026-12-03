@@ -265,6 +265,16 @@ describe("items inside a panel", () => {
     expect(itemCursor()).toBe(chosen);
   });
 
+  it("starts the daily chart on the latest day with new or closed issues", async () => {
+    await renderApp();
+    press("4");
+    const counted = items("velocity")
+      .map((el) => el.getAttribute("aria-label") ?? "")
+      .filter((label) => Number(/: (\d+) /.exec(label)?.[1]) > 0);
+    expect(counted.length).toBeGreaterThan(0);
+    expect(itemCursor()?.getAttribute("aria-label")).toBe(counted.at(-1));
+  });
+
   it.each([
     ["releases", "1"],
     ["mix", "2"],

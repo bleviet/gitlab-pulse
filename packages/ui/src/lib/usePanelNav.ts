@@ -33,6 +33,11 @@ function isOn(item: Element): boolean {
   return item.getAttribute("aria-pressed") === "true";
 }
 
+/** A panel can name the item its cursor starts on when no filter is on, e.g. the latest day of a time chart. */
+function isDefault(item: Element): boolean {
+  return item.hasAttribute("data-panel-default");
+}
+
 /** A chart item is activated the way the mouse does it, so the filter logic stays in the chart handlers. */
 function click(item: Element): void {
   item.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
@@ -87,7 +92,8 @@ export function usePanelNav({
     const element = panelElement(id);
     if (!element) return;
     const items = itemsOf(id);
-    cursor.current = Math.max(0, items.findIndex(isOn));
+    const on = items.findIndex(isOn);
+    cursor.current = on >= 0 ? on : Math.max(0, items.findIndex(isDefault));
     lastPanel.current = id;
     activate(id);
     markCursor(id, true);

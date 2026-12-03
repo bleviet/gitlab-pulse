@@ -68,6 +68,9 @@ export function DailyVelocityChart({
     .map((d, idx) => `${idx === 0 ? "M" : "L"} ${xFor(idx)} ${yFor(d.closed)}`)
     .join(" ");
 
+  // The keyboard cursor starts on the most recent day with new or closed issues.
+  const latestIdx = days.reduce((last, d, idx) => (d.created > 0 || d.closed > 0 ? idx : last), -1);
+
   return (
     <div ref={wrapRef} style={{ position: "relative", width: "100%" }}>
       <svg
@@ -92,6 +95,7 @@ export function DailyVelocityChart({
         <path d={closedPath} fill="none" stroke={closedColor} strokeWidth={2.2} />
 
         {days.map((d, idx) => {
+          const isLatest = idx === latestIdx;
           const cx = xFor(idx);
           const cyCreated = yFor(d.created);
           const cyClosed = yFor(d.closed);
@@ -131,6 +135,7 @@ export function DailyVelocityChart({
               {/* Created point */}
               <g
                 data-panel-item=""
+                data-panel-default={isLatest && d.created > 0 ? "" : undefined}
                 tabIndex={0}
                 role="button"
                 aria-label={`${d.label}: ${d.created} new issues`}
@@ -186,6 +191,7 @@ export function DailyVelocityChart({
               {/* Closed point */}
               <g
                 data-panel-item=""
+                data-panel-default={isLatest && d.created === 0 ? "" : undefined}
                 tabIndex={0}
                 role="button"
                 aria-label={`${d.label}: ${d.closed} closed issues`}
