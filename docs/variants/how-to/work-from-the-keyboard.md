@@ -102,6 +102,7 @@ Press `Ctrl+l` to move the keys into the drawer. There:
 |---|---|
 | `/`, `@`, `~`, `%` | Focus the issue search, or start it with an assignee, label or milestone |
 | `x` `X` | Remove the last filter chip; remove all filter chips |
+| `S` | Show open, closed or all issues (cycles) |
 | `c` | New issue |
 | `gt` `gb` `gc` | Table view, board view, charts on or off |
 | `v` `V` `R` `u` | Mark the issue as covered; cycle the covered filter; reset today's marks; undo the reset |

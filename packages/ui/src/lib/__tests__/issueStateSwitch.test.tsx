@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IssuePanel } from "../../components/IssuePanel";
+import { dispatchCommand } from "../vimKeys";
 import type { IssueFacets, IssueItem } from "../types";
 
 vi.mock("../api", async (importOriginal) => ({
@@ -127,6 +128,20 @@ describe("issue state switch", () => {
     const onChangeFromClosed = renderPanel({ priority: "P1", state: "closed" });
     fireEvent.click(stateButton(/^Open/));
     expect(onChangeFromClosed).toHaveBeenLastCalledWith({ priority: "P1" });
+  });
+
+  it("cycles Open, Closed and All with the state.cycle command (S) and keeps the other facets", () => {
+    const fromOpen = renderPanel({ priority: "P1" });
+    act(() => void dispatchCommand("state.cycle", "S"));
+    expect(fromOpen).toHaveBeenLastCalledWith({ priority: "P1", state: "closed" });
+    cleanup();
+    const fromClosed = renderPanel({ priority: "P1", state: "closed" });
+    act(() => void dispatchCommand("state.cycle", "S"));
+    expect(fromClosed).toHaveBeenLastCalledWith({ priority: "P1", state: "all" });
+    cleanup();
+    const fromAll = renderPanel({ priority: "P1", state: "all" });
+    act(() => void dispatchCommand("state.cycle", "S"));
+    expect(fromAll).toHaveBeenLastCalledWith({ priority: "P1" });
   });
 
   it("keeps the open search semantics: an exact closed match does not hide a fuzzy open match", () => {

@@ -67,6 +67,7 @@ export type CommandId =
   | "standup.markOpened"
   | "standup.toggle"
   | "standup.filter"
+  | "state.cycle"
   | "standup.reset"
   | "standup.undo"
   | "issue.openGitlab"
@@ -174,6 +175,7 @@ export const BINDINGS: readonly Binding[] = [
   { id: "search.milestone", keys: [["%"]], group: "Search & filters", label: "Search by milestone" },
   { id: "filter.removeLast", keys: [["x"]], group: "Search & filters", label: "Remove the last filter (not the scope)" },
   { id: "filter.clearAll", keys: [["X"]], group: "Search & filters", label: "Clear all filters (keeps the scope)" },
+  { id: "state.cycle", keys: [["S"]], when: "list", group: "Search & filters", label: "Cycle Open, Closed and All issues" },
 
   { id: "edit.assignees", keys: [["a"]], when: ["drawer", "zone"], group: "Issue", label: "Edit assignees" },
   { id: "edit.labels", keys: [["l"]], when: ["drawer", "zone"], group: "Issue", label: "Edit labels" },

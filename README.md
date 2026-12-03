@@ -98,6 +98,7 @@ The dashboard can be driven from the keyboard in the style of Vim. Press `?` for
 | In a panel: `j` `k` `h` `l` (or arrows), `Space`, `Enter`, `Esc` | Move over the panel's items (slices, stage bars, days, signals, milestones, and in Releases also its earlier/later/Today controls and the unscheduled button); `Space` toggles the item's filter like a click and stays; `Enter` applies it if it is not on yet, then goes to the list; `Esc` goes to the list without changing a filter |
 | `/`, `@`, `~`, `%` | In the list: focus the issue search, or start it with an assignee, label or milestone prefix. In the drawer `/` searches the drawer instead (see below) |
 | `x` `X` | Remove the last filter chip; clear all filters. Both leave the scope alone (team, context, milestone, date range; a milestone picked in the search is a scope filter too): remove those with their chip or **Clear all** |
+| `S` | Cycle the issue state: Open, Closed, All, and back to Open (the switch next to the issue count) |
 | `a` `l` `m` `d` `e` `r` | In the drawer: edit assignees, labels, milestone, due date, description; write a comment (in a drawer section `e` and `r` act on the item under the cursor, see below) |
 | `yy` `yu` | Copy the issue reference (`group/project#12`) or its link. In a drawer section: the item's reference, branch name or link |
 | `<` `>` `=` | Narrower and wider drawer by 80 px, and the default width (also leave the maximized mode); from the list or the drawer |

@@ -105,6 +105,12 @@ const COVERED_FILTER_TOASTS: Record<CoveredFilterMode, string> = {
   covered: "Showing issues covered today",
 };
 
+const STATE_TOASTS: Record<"opened" | "closed" | "all", string> = {
+  opened: "Showing open issues",
+  closed: "Showing closed issues",
+  all: "Showing open and closed issues",
+};
+
 type TablePageSize = "fit" | 10 | 20 | 30;
 type BoardPageSize = 10 | 20 | 30;
 
@@ -749,6 +755,12 @@ export function IssuePanel({
       const wasCovered = coveredSet.has(target.id);
       handleToggleCovered(target.id);
       onNotify?.(wasCovered ? `Unmarked #${target.iid}` : `Marked #${target.iid} as covered`);
+      return true;
+    }
+    if (id === "state.cycle") {
+      const next = effectiveState === "opened" ? "closed" : effectiveState === "closed" ? "all" : "opened";
+      onChangeFacets(next === "opened" ? withoutFacet(facets, "state") : { ...facets, state: next });
+      onNotify?.(STATE_TOASTS[next]);
       return true;
     }
     if (id === "standup.filter") {
