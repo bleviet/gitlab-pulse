@@ -10,6 +10,9 @@ export type CommandId =
   | "move.last"
   | "move.halfDown"
   | "move.halfUp"
+  | "jump.open"
+  | "jump.next"
+  | "jump.prev"
   | "list.focus"
   | "pane.left"
   | "pane.right"
@@ -138,6 +141,9 @@ export const BINDINGS: readonly Binding[] = [
   { id: "drawer.bottom", keys: [["G"]], when: "drawer", group: "Move", label: "Scroll the issue to the bottom" },
   { id: "drawer.halfDown", keys: [["Ctrl-d"], ["PageDown"]], when: ["drawer", "zone"], group: "Move", label: "Scroll the issue half a page down" },
   { id: "drawer.halfUp", keys: [["Ctrl-u"], ["PageUp"]], when: ["drawer", "zone"], group: "Move", label: "Scroll the issue half a page up" },
+  { id: "jump.open", keys: [["s"]], when: "list", group: "Move", label: "Jump to an issue (type, then a label)" },
+  { id: "jump.next", keys: [["n"]], when: "list", group: "Move", label: "Next match of the last jump" },
+  { id: "jump.prev", keys: [["N"]], when: "list", group: "Move", label: "Previous match of the last jump" },
   { id: "page.next", keys: [["]"]], when: "list", group: "Move", label: "Next page" },
   { id: "page.prev", keys: [["["]], when: "list", group: "Move", label: "Previous page" },
   { id: "column.prev", keys: [["h"]], when: "list", group: "Move", label: "Previous column (board)" },

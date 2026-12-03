@@ -10,8 +10,10 @@ import { isPlainLeftClick } from "../lib/clicks";
 import { getPriorityColor, hexWithAlpha } from "../lib/colors";
 import { formatShare } from "../lib/analytics";
 import { assigneeName } from "../lib/facets";
+import { matchesQuery, type JumpMarks } from "../lib/jump";
 import { useHeightVar } from "../lib/useHeightVar";
 import type { IssueFacets, IssueItem, ThemeMode, ValueMode } from "../lib/types";
+import { JumpBadge, JumpText } from "./JumpMarks";
 
 interface IssueBoardProps {
   issues: IssueItem[];
@@ -36,6 +38,8 @@ interface IssueBoardProps {
   onLaneIds?: (lanes: number[][]) => void;
   /** The issue under the keyboard cursor, if any. */
   cursorId?: number | null;
+  /** Set while the jump prompt is open: the matches are marked and the labelled cards show their letter. */
+  jump?: JumpMarks;
 }
 
 export function IssueBoard({
@@ -59,6 +63,7 @@ export function IssueBoard({
   onToggleCovered,
   onLaneIds,
   cursorId = null,
+  jump,
 }: IssueBoardProps) {
   const headScrollRef = useRef<HTMLDivElement | null>(null);
   const bodyScrollRef = useRef<HTMLDivElement | null>(null);
@@ -221,11 +226,13 @@ export function IssueBoard({
                     const isCovered = coveredIds.has(card.id);
                     const isActive = activeIssueId === card.id;
                     const isCursor = cursorId === card.id;
+                    const jumpLabel = jump?.labels.get(card.id);
                     const cardClass = [
                       "board-card",
                       isCovered ? "board-card-covered" : "",
                       isActive ? "board-card-active" : "",
                       isCursor ? "board-card-cursor" : "",
+                      jump && matchesQuery(card, jump.query) ? "board-card-jump" : "",
                     ]
                       .filter(Boolean)
                       .join(" ");
@@ -239,6 +246,7 @@ export function IssueBoard({
                       >
                         <div className="board-card-head">
                           <span className="board-card-id-group">
+                            {jumpLabel !== undefined && <JumpBadge label={jumpLabel} />}
                             <button
                               type="button"
                               className={`issue-cover-btn ${isCovered ? "covered" : ""}`}
@@ -260,7 +268,9 @@ export function IssueBoard({
                             >
                               {isCovered && <Check size={11} strokeWidth={3} aria-hidden="true" />}
                             </button>
-                            <span className="board-card-iid">#{card.iid}</span>
+                            <span className="board-card-iid">
+                              <JumpText text={`#${card.iid}`} query={jump?.query ?? ""} />
+                            </span>
                             {getChildTaskCount(card) > 0 && (
                               <span
                                 className="issue-children-badge"
@@ -306,7 +316,7 @@ export function IssueBoard({
                               if (e.button === 1) onOpenIssue(card.id);
                             }}
                           >
-                            {card.title}
+                            <JumpText text={card.title} query={jump?.query ?? ""} />
                           </a>
                         ) : (
                           <span
@@ -317,7 +327,7 @@ export function IssueBoard({
                               onShowIssue(card.id);
                             }}
                           >
-                            {card.title}
+                            <JumpText text={card.title} query={jump?.query ?? ""} />
                           </span>
                         )}
                         <div className="board-card-foot">
@@ -330,7 +340,7 @@ export function IssueBoard({
                               onFilterAssignee?.(assigneeName(card));
                             }}
                           >
-                            {assigneeName(card)}
+                            <JumpText text={assigneeName(card)} query={card.assignee ? (jump?.query ?? "") : ""} />
                           </button>
                           <span
                             className={`board-card-days ${card.is_stale ? "stale" : ""}`}

@@ -13,8 +13,10 @@ import { sortIssuesDefault, sortIssuesHierarchy, type HierarchyRow } from "../li
 import { isPlainLeftClick } from "../lib/clicks";
 import { getPriorityColor, hexWithAlpha } from "../lib/colors";
 import { assigneeName } from "../lib/facets";
+import { matchesQuery, type JumpMarks } from "../lib/jump";
 import type { IssueFacets, IssueItem, LabelStyle, ThemeMode } from "../lib/types";
 import { IssueSnippet } from "./IssueSnippet";
+import { JumpBadge, JumpText } from "./JumpMarks";
 import { LabelPill } from "./LabelPill";
 
 interface IssueTableProps {
@@ -48,6 +50,8 @@ interface IssueTableProps {
   onOrderIds?: (ids: number[]) => void;
   /** The issue under the keyboard cursor, if any. */
   cursorId?: number | null;
+  /** Set while the jump prompt is open: the matches are marked and the labelled rows show their letter. */
+  jump?: JumpMarks;
 }
 
 const columnHelper = createColumnHelper<HierarchyRow>();
@@ -75,6 +79,7 @@ export function IssueTable({
   onPageIssueIds,
   onOrderIds,
   cursorId = null,
+  jump,
 }: IssueTableProps) {
   const [sorting, setSorting] = useState<SortingState>([]);
 
@@ -114,9 +119,12 @@ export function IssueTable({
           const indentPx = showHierarchyIndent && depth > 0 ? depth * 18 : 0;
           const isCovered = coveredIds.has(issue.id);
           const isActive = activeIssueId === issue.id;
+          const jumpLabel = jump?.labels.get(issue.id);
           const innerContent = (
             <>
-              <span className="issue-iid-prefix">#{issue.iid}</span>
+              <span className="issue-iid-prefix">
+                <JumpText text={`#${issue.iid}`} query={jump?.query ?? ""} />
+              </span>
               <span
                 className="issue-title-text"
                 style={indentPx > 0 ? { paddingLeft: `${indentPx}px` } : undefined}
@@ -126,7 +134,7 @@ export function IssueTable({
                     ↳
                   </span>
                 )}
-                {issue.title}
+                <JumpText text={issue.title} query={jump?.query ?? ""} />
               </span>
             </>
           );
@@ -135,6 +143,7 @@ export function IssueTable({
           return (
             <>
             <div className="issue-title-cell" style={{ minWidth: "240px" }}>
+              {jumpLabel !== undefined && <JumpBadge label={jumpLabel} />}
               <button
                 type="button"
                 className={`issue-cover-btn ${isCovered ? "covered" : ""}`}
@@ -349,7 +358,10 @@ export function IssueTable({
                 onFilterAssignee?.(assignee);
               }}
             >
-              {assignee}
+              <JumpText
+                text={assignee}
+                query={info.row.original.issue.assignee ? (jump?.query ?? "") : ""}
+              />
             </button>
           );
         },
@@ -370,6 +382,7 @@ export function IssueTable({
     descriptionIds,
     facets.stage,
     hasAnyContexts,
+    jump,
     labelStyles,
     onFilterAssignee,
     onFilterLabel,
@@ -468,6 +481,7 @@ export function IssueTable({
               isCovered ? "issue-row-covered" : "",
               isActive ? "issue-row-active" : "",
               isCursor ? "issue-row-cursor" : "",
+              jump && matchesQuery(row.original.issue, jump.query) ? "issue-row-jump" : "",
             ]
               .filter(Boolean)
               .join(" ");

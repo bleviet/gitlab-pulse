@@ -44,6 +44,28 @@ Check them before you rely on them there.
 Opening an issue also marks it as covered for today. See [Walk through issues
 in a standup](run-a-standup.md).
 
+## Jump to an issue
+
+Press `s` in the list to jump to an issue by what you remember of it, in the
+way of flash.nvim and EasyMotion. The "Jump to" prompt appears at the bottom of
+the list.
+
+1. Type part of a title, a reference such as `#42`, or an assignee. The count
+   shows how many issues of the whole filtered list match, also on other pages
+   and board columns.
+2. The matches are highlighted, and each one you can see (not scrolled out of
+   view or under the prompt) gets a letter. Press that
+   letter to move the cursor to the issue. A letter that would continue your
+   text into another match is never used as a label; it is added to the text.
+3. Or press `Enter` to go to the first match at or after the cursor (it wraps
+   around and turns the page when needed). With no match the prompt stays open;
+   on an empty text `Enter` closes it. `Esc` closes the prompt without moving,
+   and so does clicking elsewhere.
+
+A jump only moves the cursor: it does not open the drawer or mark the issue as
+covered. After a jump, `n` and `N` go to the next and previous match of the same
+text.
+
 ## Use the charts
 
 Press a number from `1` to `6` to jump to a chart panel, for example `3` for

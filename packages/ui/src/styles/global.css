@@ -1189,6 +1189,7 @@ select {
 
 /* Issue Panel (Toolbar + Chips + Pager + Board/Table) */
 .issue-panel {
+  position: relative;
   background: var(--bg-card);
   border: 1px solid var(--line);
   border-radius: var(--r);
@@ -5100,6 +5101,90 @@ button.reaction-pill[aria-disabled="true"] {
   outline-offset: -2px;
   /* Clear of the sticky top bar, the panel head and the table header. */
   scroll-margin-top: calc(var(--nav-height) + var(--panel-head-h, 0px) + 2.4rem);
+}
+
+/* The jump prompt floats over the foot of the list, so the page size of the list does not change while it is open. */
+.issue-jump {
+  position: absolute;
+  left: 0.9rem;
+  right: 0.9rem;
+  bottom: 0.6rem;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.4rem 0.6rem;
+  background: var(--bg-raise);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-card);
+  font-size: 0.8rem;
+}
+
+.issue-jump-field {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.issue-jump-title {
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.issue-jump-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+  color: var(--text);
+  font: inherit;
+}
+
+.issue-jump-count,
+.issue-jump-hint {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.issue-table tbody tr.issue-row-jump:not(.issue-row-active),
+.board-card.board-card-jump:not(.board-card-active) {
+  background: var(--accent-soft);
+}
+
+/* Room under the list for the floating prompt; on the scrollers, so the height the "Fit" page size measures stays. */
+.issue-panel-jumping .issue-table-wrap,
+.issue-panel-jumping .board-lanes-scroll {
+  padding-bottom: 3.2rem;
+}
+
+.jump-hit {
+  background: var(--accent-soft);
+  color: inherit;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px var(--accent-border);
+}
+
+.jump-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 0.2rem;
+  background: var(--accent);
+  color: var(--bg);
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .board-card.board-card-cursor {

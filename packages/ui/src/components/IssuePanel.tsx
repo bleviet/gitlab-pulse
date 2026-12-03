@@ -14,6 +14,15 @@ import { applyFacets, buildFacetChips, withoutFacet } from "../lib/facets";
 import { buildSuggestionSource, type SuggestionKind } from "../lib/searchSuggestions";
 import { activeSearchQuery } from "../lib/search";
 import { containsId, firstId, halfPage, jumpRow, locate, moveLane, moveRows } from "../lib/listCursor";
+import {
+  assignLabels,
+  continuingChars,
+  findMatches,
+  idsInView,
+  intersectRects,
+  pickMatch,
+  type JumpMarks,
+} from "../lib/jump";
 import { openExternal } from "../lib/clicks";
 import { issueReference } from "../lib/projectInventory";
 import { useCommandHandler } from "../lib/vimKeys";
@@ -41,6 +50,7 @@ import type {
   ValueMode,
 } from "../lib/types";
 import { IssueBoard } from "./IssueBoard";
+import { IssueJumpPrompt } from "./IssueJumpPrompt";
 import { IssueSearchInput } from "./IssueSearchInput";
 import { IssueTable } from "./IssueTable";
 
@@ -488,6 +498,66 @@ export function IssuePanel({
     return at < 0 ? null : Math.floor(at / pageSize);
   };
   const cursorShown = shortcutsEnabled ? cursorId : null;
+  // The jump prompt: its text while it is open, and the text of the last jump for n and N.
+  const [jumpQuery, setJumpQuery] = useState<string | null>(null);
+  const lastJump = useRef("");
+  /** The ids of the whole filtered list in display order, over every page (the board lane by lane). */
+  const buildDisplayOrder = (): number[] => {
+    if (viewMode === "table") return tableOrder ?? [];
+    const sorted = sortIssuesDefault(filteredIssues);
+    return boardLanes.flatMap((stage) => sorted.filter((issue) => issue.stage === stage).map((issue) => issue.id));
+  };
+  const jumpOpen = jumpQuery !== null;
+  const jumpOrder = useMemo(
+    () => (jumpOpen ? buildDisplayOrder() : []),
+    [jumpOpen, viewMode, tableOrder, filteredIssues, boardLanes],
+  );
+  const jumpIssues = useMemo(
+    () => jumpOrder.flatMap((id) => issueById.get(id) ?? []),
+    [jumpOrder, issueById],
+  );
+  const jumpMatches = useMemo(() => findMatches(jumpIssues, jumpQuery ?? ""), [jumpIssues, jumpQuery]);
+  // The matches whose row or card can be seen: inside the scroll areas of the list and above the prompt.
+  const [jumpInView, setJumpInView] = useState<number[]>([]);
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (jumpQuery === null || !body) {
+      setJumpInView((prev) => (prev.length === 0 ? prev : []));
+      return;
+    }
+    const matched = new Set(jumpMatches);
+    const rendered = (reported?.mode === viewMode ? reported.lanes : []).flat().filter((id) => matched.has(id));
+    const measure = () => {
+      const areas = [body, body.querySelector(".issue-table-wrap, .board-lanes-scroll")].flatMap((el) =>
+        el ? [el.getBoundingClientRect()] : [],
+      );
+      const prompt = panelRef.current?.querySelector(".issue-jump");
+      const area = intersectRects(areas);
+      if (prompt) area.bottom = Math.min(area.bottom, prompt.getBoundingClientRect().top);
+      const items = rendered.flatMap((id) => {
+        const el = body.querySelector(`[data-issue-id="${id}"]`);
+        return el ? [{ id, rect: el.getBoundingClientRect() }] : [];
+      });
+      const next = idsInView(items, area);
+      setJumpInView((prev) => (prev.join(",") === next.join(",") ? prev : next));
+    };
+    measure();
+    body.addEventListener("scroll", measure, true);
+    window.addEventListener("scroll", measure);
+    window.addEventListener("resize", measure);
+    return () => {
+      body.removeEventListener("scroll", measure, true);
+      window.removeEventListener("scroll", measure);
+      window.removeEventListener("resize", measure);
+    };
+  }, [jumpQuery, jumpMatches, reported, viewMode]);
+  const jumpMarks = useMemo<JumpMarks | undefined>(() => {
+    if (jumpQuery === null) return undefined;
+    // Only the issues in view get a letter, and never one that would continue the query.
+    const matched = new Set(jumpMatches);
+    const visible = jumpInView.filter((id) => matched.has(id));
+    return { query: jumpQuery, labels: assignLabels(visible, continuingChars(jumpIssues, jumpQuery)) };
+  }, [jumpQuery, jumpMatches, jumpIssues, jumpInView]);
   const cursorIssue = cursorShown === null ? null : (issueById.get(cursorShown) ?? null);
   // Set by a key that changes the page: where the cursor lands once the new page has reported its issues.
   const landing = useRef<{
@@ -514,7 +584,10 @@ export function IssuePanel({
   const navLanes = closedMatchCount === 0 && reported?.mode === viewMode ? reported.lanes : null;
 
   useEffect(() => {
-    if (!shortcutsEnabled) setCursorId(null);
+    if (!shortcutsEnabled) {
+      setCursorId(null);
+      setJumpQuery(null);
+    }
   }, [shortcutsEnabled]);
 
   // The cursor follows the issue it is on; when that issue leaves the list (a filter, a page) it goes to the first.
@@ -595,6 +668,34 @@ export function IssuePanel({
     };
     setPageIndex(safePageIndex + direction);
     return true;
+  };
+
+  /** Moves the cursor to the issue, turning to its page first when it is off the page. */
+  const jumpTo = (id: number) => {
+    const page = pageOf(id);
+    if (page === null) return;
+    if (page === safePageIndex) {
+      moveCursor(id);
+    } else {
+      landing.current = { row: "first", lane: null, open: false, id };
+      setPageIndex(page);
+    }
+  };
+  const pickJumpLabel = (id: number) => {
+    lastJump.current = jumpQuery ?? "";
+    setJumpQuery(null);
+    jumpTo(id);
+  };
+  const submitJump = () => {
+    if (!jumpQuery) {
+      setJumpQuery(null);
+      return;
+    }
+    const target = pickMatch(jumpOrder, new Set(jumpMatches), cursorShown, 1, true);
+    if (target === null) return;
+    lastJump.current = jumpQuery;
+    setJumpQuery(null);
+    jumpTo(target);
   };
 
   // The issue the keys act on: the open one while the keyboard is in the drawer, else the one under the cursor.
@@ -735,6 +836,19 @@ export function IssuePanel({
         if (next !== null) moveCursor(next);
         return true;
       }
+      case "jump.open":
+        setJumpQuery("");
+        return true;
+      case "jump.next":
+      case "jump.prev": {
+        if (lastJump.current === "") return false;
+        const order = buildDisplayOrder();
+        const matches = new Set(findMatches(order.flatMap((issueId) => issueById.get(issueId) ?? []), lastJump.current));
+        const target = pickMatch(order, matches, cursorShown, id === "jump.next" ? 1 : -1, false);
+        if (target === null) onNotify?.(`No match for "${lastJump.current}"`);
+        else jumpTo(target);
+        return true;
+      }
       case "page.next":
       case "page.prev": {
         const target = Math.min(
@@ -775,7 +889,11 @@ export function IssuePanel({
   });
 
   return (
-    <section ref={panelRef} className="issue-panel" aria-label="Issues">
+    <section
+      ref={panelRef}
+      className={`issue-panel${jumpQuery !== null ? " issue-panel-jumping" : ""}`}
+      aria-label="Issues"
+    >
       <div className="settings-visually-hidden" aria-live="polite" aria-atomic="true">
         {cursorIssue ? `Issue #${cursorIssue.iid} ${cursorIssue.title}` : ""}
       </div>
@@ -993,6 +1111,7 @@ export function IssuePanel({
             onPageIssueIds={handleTableIds}
             onOrderIds={setTableOrder}
             cursorId={cursorShown}
+            jump={jumpMarks}
           />
         ) : (
           <IssueBoard
@@ -1016,9 +1135,21 @@ export function IssuePanel({
             onToggleCovered={handleToggleCovered}
             onLaneIds={handleBoardLanes}
             cursorId={cursorShown}
+            jump={jumpMarks}
           />
         )}
       </div>
+      {jumpQuery !== null && (
+        <IssueJumpPrompt
+          query={jumpQuery}
+          matchCount={jumpMatches.length}
+          labels={jumpMarks?.labels ?? new Map()}
+          onQueryChange={setJumpQuery}
+          onPick={pickJumpLabel}
+          onSubmit={submitJump}
+          onClose={() => setJumpQuery(null)}
+        />
+      )}
     </section>
   );
 }
