@@ -94,6 +94,7 @@ Press `Ctrl+l` to move the keys into the drawer. There:
 - `yy` copies the reference (`group/project#12`), `yu` the link, and `gx` opens
   the issue in GitLab.
 - `<`, `>` and `=` make the drawer narrower, wider, or the default width.
+- `z` maximizes the drawer to the full window; `z` again restores its width.
 - `Esc` or `Space` closes the drawer and moves the keys back to the list.
 
 ## Other keys

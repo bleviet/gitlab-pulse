@@ -33,6 +33,7 @@ export type CommandId =
   | "drawer.halfUp"
   | "drawer.narrower"
   | "drawer.wider"
+  | "drawer.maximize"
   | "drawer.defaultWidth"
   | "drawer.close"
   | "drawer.section"
@@ -186,6 +187,7 @@ export const BINDINGS: readonly Binding[] = [
   { id: "drawer.narrower", keys: [["<"]], when: ["drawer", "zone", "list"], group: "Issue", label: "Narrower drawer" },
   { id: "drawer.wider", keys: [[">"]], when: ["drawer", "zone", "list"], group: "Issue", label: "Wider drawer" },
   { id: "drawer.defaultWidth", keys: [["="]], when: ["drawer", "zone", "list"], group: "Issue", label: "Default drawer width" },
+  { id: "drawer.maximize", keys: [["z"]], when: ["drawer", "zone", "list"], group: "Issue", label: "Maximize or restore the drawer" },
   { id: "copy.reference", keys: [["y", "y"]], when: ["list", "drawer", "panel"], group: "Issue", label: "Copy the issue reference" },
   { id: "copy.url", keys: [["y", "u"]], when: ["list", "drawer", "panel"], group: "Issue", label: "Copy the issue link" },
   { id: "issue.openGitlab", keys: [["g", "x"]], when: ["list", "drawer", "panel"], group: "Issue", label: "Open in GitLab" },

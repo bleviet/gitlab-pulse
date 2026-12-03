@@ -461,6 +461,21 @@ describe("scrolling and resizing the drawer", () => {
     expect(width()).toBe(560);
   });
 
+  it("toggles the maximized mode with z and keeps the width it restores", async () => {
+    mockApi({ editable: false });
+    renderDrawer();
+    await screen.findByText("Steps to reproduce");
+    const maximize = () => screen.getByRole("button", { name: /Restore drawer width|Maximize drawer/ });
+    const before = width();
+    press("z");
+    expect(maximize()).toHaveAttribute("aria-pressed", "true");
+    expect(localStorage.getItem("insights_issue_drawer_maximized")).toBe("true");
+    press("z");
+    expect(maximize()).toHaveAttribute("aria-pressed", "false");
+    expect(width()).toBe(before);
+    expect(localStorage.getItem("insights_issue_drawer_maximized")).toBe("false");
+  });
+
   it("ignores the keys typed in a text field", async () => {
     mockApi({ editable: true });
     renderDrawer();

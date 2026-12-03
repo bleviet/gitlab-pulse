@@ -102,6 +102,7 @@ The dashboard can be driven from the keyboard in the style of Vim. Press `?` for
 | `a` `l` `m` `d` `e` `r` | In the drawer: edit assignees, labels, milestone, due date, description; write a comment (in a drawer section `e` and `r` act on the item under the cursor, see below) |
 | `yy` `yu` | Copy the issue reference (`group/project#12`) or its link. In a drawer section: the item's reference, branch name or link |
 | `<` `>` `=` | Narrower and wider drawer by 80 px, and the default width (also leave the maximized mode); from the list or the drawer |
+| `z` | Maximize the drawer to the full window, or restore its width (as the button in the drawer header); from the list or the drawer |
 | `gx` | Open the issue (in a drawer section: the item) in GitLab: in a new tab in the browser, in the system browser in the desktop app and VS Code (through the host, not a link click) |
 | `c` | New issue |
 | `gt` `gb` `gc` `gs` | Table view, board view, toggle charts, filter the scope |

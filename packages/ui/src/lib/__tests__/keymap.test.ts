@@ -130,10 +130,10 @@ describe("createKeymap", () => {
   });
 
   it("ignores unknown keys and drops the sequence they interrupt", () => {
-    expect(run(["z"])).toEqual([{ kind: "none" }]);
-    const [g, z, g2] = run(["g", "z", "g"]);
+    expect(run(["q"])).toEqual([{ kind: "none" }]);
+    const [g, q, g2] = run(["g", "q", "g"]);
     expect(g.kind).toBe("pending");
-    expect(z).toEqual({ kind: "none" });
+    expect(q).toEqual({ kind: "none" });
     expect(g2.kind).toBe("pending");
   });
 

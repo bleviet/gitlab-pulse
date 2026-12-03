@@ -3443,6 +3443,9 @@ export function IssueDrawer({
       case "drawer.defaultWidth":
         handleResetWidth();
         return true;
+      case "drawer.maximize":
+        toggleMaximized();
+        return true;
       default:
         break;
     }
