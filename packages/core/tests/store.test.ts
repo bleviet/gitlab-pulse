@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { InsightsStore, migrate } from "../src/index.js";
-import type { RawIssue, RawLabel, RawMilestone } from "../src/index.js";
+import type { IssueHistoryEvent, RawIssue, RawLabel, RawMilestone } from "../src/index.js";
 import { NodeSqliteDriver } from "../src/drivers/nodeSqlite.js";
 
 function makeIssue(id: number, overrides: Partial<RawIssue> = {}): RawIssue {
@@ -38,6 +38,67 @@ async function openStore(path = ":memory:") {
   await migrate(driver);
   return { driver, store: new InsightsStore(driver) };
 }
+
+describe("issue history", () => {
+  const events: IssueHistoryEvent[] = [
+    { kind: "label", action: "add", label: "doing", created_at: "2025-01-02T00:00:00.000Z" },
+  ];
+
+  it("lists open issues without a history or with a stale one, newest first, up to the limit", async () => {
+    const { store } = await openStore();
+    await store.upsertIssues([
+      makeIssue(1, { updated_at: "2025-01-01T00:00:00Z" }),
+      makeIssue(2, { updated_at: "2025-01-05T00:00:00Z" }),
+      makeIssue(3, { updated_at: "2025-01-03T00:00:00Z" }),
+      makeIssue(4, { updated_at: "2025-01-04T00:00:00Z" }),
+      makeIssue(5, { updated_at: "2025-01-06T00:00:00Z", state: "closed" }),
+      makeIssue(6, { updated_at: "2025-01-07T00:00:00Z", project_id: 2 }),
+    ]);
+    await store.saveIssueHistory(1, "2025-01-01T00:00:00Z", events);
+    await store.saveIssueHistory(2, "2025-01-04T00:00:00Z", events);
+    await store.saveIssueHistory(3, "2025-01-03T00:00:00Z", null);
+
+    const pending = await store.listIssuesNeedingHistory([1], 10);
+
+    expect(pending).toEqual([
+      { id: 2, project_id: 1, iid: 102, updated_at: "2025-01-05T00:00:00Z" },
+      { id: 4, project_id: 1, iid: 104, updated_at: "2025-01-04T00:00:00Z" },
+    ]);
+    expect((await store.listIssuesNeedingHistory([1, 2], 1)).map((i) => i.id)).toEqual([6]);
+    expect(await store.listIssuesNeedingHistory([], 10)).toEqual([]);
+  });
+
+  it("returns only usable histories: open issues, with events, stored for the current updated_at", async () => {
+    const { store } = await openStore();
+    await store.upsertIssues([
+      makeIssue(1),
+      makeIssue(2),
+      makeIssue(3),
+      makeIssue(4, { state: "closed" }),
+    ]);
+    await store.saveIssueHistory(1, "2025-01-02T00:00:00Z", events);
+    await store.saveIssueHistory(2, "2025-01-01T00:00:00Z", events);
+    await store.saveIssueHistory(3, "2025-01-02T00:00:00Z", null);
+    await store.saveIssueHistory(4, "2025-01-02T00:00:00Z", events);
+
+    expect(await store.listIssueHistories()).toEqual(new Map([[1, events]]));
+
+    await store.saveIssueHistory(1, "2025-01-02T00:00:00Z", []);
+    expect(await store.listIssueHistories()).toEqual(new Map([[1, []]]));
+  });
+
+  it("is removed with its issue", async () => {
+    const { driver, store } = await openStore();
+    await store.upsertIssues([makeIssue(1), makeIssue(2)]);
+    await store.saveIssueHistory(1, "2025-01-02T00:00:00Z", events);
+    await store.saveIssueHistory(2, "2025-01-02T00:00:00Z", events);
+
+    await store.deleteIssues(1, [1]);
+
+    const rows = await driver.query<{ issue_id: number }>("SELECT issue_id FROM issue_history");
+    expect(rows).toEqual([{ issue_id: 2 }]);
+  });
+});
 
 describe("migrate", () => {
   it("is idempotent and records the schema version", async () => {

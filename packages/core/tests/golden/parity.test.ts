@@ -13,7 +13,7 @@
  * presence is compared strictly, so a column Python does not create must not
  * appear in the TypeScript rows either.
  *
- * Intentional differences from Python (none changes a fixture's rows):
+ * Intentional differences from Python (only difference 8 changes a fixture row):
  * 1. `rule_required_without_type`: Python raises `KeyError('issue_type')`;
  *    TypeScript throws an `Error`. The test asserts that both fail.
  * 2. Rule files claiming the same project id: Python aborts the whole load
@@ -41,6 +41,11 @@
  *    tz="UTC")` then labels as UTC, so Python is off by the host's UTC
  *    offset. The generator freezes Python's naive value to the same wall
  *    clock as the UTC instant, so the fixtures cannot show this difference.
+ * 8. `days_in_stage` of a closed issue counts from `closed_at` (from
+ *    `updated_at` when that is null), where Python used `updated_at`, so a
+ *    comment after closing no longer restarts it. Open issues without a
+ *    stored history still use `updated_at`. The only fixture row that
+ *    changed is a closed issue of the dashboard fixture `only_global_rule`.
  */
 
 import { readdirSync, readFileSync } from "node:fs";

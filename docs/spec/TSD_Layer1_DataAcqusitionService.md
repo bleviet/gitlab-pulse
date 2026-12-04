@@ -41,6 +41,7 @@
 | `issues` | Upserted by issue `id` per page; Tier 2 deletes issues that no longer exist in GitLab |
 | `milestones`, `labels` | Replaced per project when GitLab returns changed data (ETag) |
 | `projects` | One row per project: path, cursor, `last_sync_at`, `last_reconciled_at`, ETags, `last_error` |
+| `issue_history` | Label and reopen events of open issues, with the `updated_at` they were fetched for (stage entry time for `days_in_stage`) |
 | `issue_details_cache` | Live issue details of the drawer |
 | `schema_meta` | Schema version, managed by `migrate()` |
 

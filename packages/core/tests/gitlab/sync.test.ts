@@ -29,6 +29,13 @@ function issuesFor(projectId: number, count: number) {
   );
 }
 
+const added = (id: number, label: string, created_at: string) => ({
+  id,
+  action: "add",
+  label: { name: label },
+  created_at,
+});
+
 beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -575,6 +582,100 @@ describe("reconcile (Tier 2 repair sweep)", () => {
   });
 });
 
+describe("syncIssueHistories", () => {
+  it("fetches the history of open issues once and again only after the issue changed", async () => {
+    const { store, gitlab, engine } = await setup();
+    const project = gitlab.addProject(1, [
+      ...issuesFor(1, 2),
+      restIssue(1, 3, "2025-01-01T10:05:00.000Z", { state: "closed", closed_at: "2025-01-01T10:05:00.000Z" }),
+    ]);
+    project.labelEvents.set(1, [added(1, "doing", "2025-01-01T09:00:00.000Z")]);
+    await engine.syncDelta([{ id: 1 }]);
+
+    await engine.syncIssueHistories([{ id: 1 }]);
+
+    expect(await store.listIssueHistories()).toEqual(
+      new Map([
+        [1001, [{ kind: "label", action: "add", label: "doing", created_at: "2025-01-01T09:00:00.000Z" }]],
+        [1002, []],
+      ]),
+    );
+    expect(gitlab.requestsTo(/resource_label_events$/)).toHaveLength(2);
+
+    gitlab.requests.length = 0;
+    await engine.syncIssueHistories([{ id: 1 }]);
+    expect(gitlab.requestsTo(/resource_/)).toHaveLength(0);
+
+    project.issues[0] = restIssue(1, 1, "2025-01-02T00:00:00.000Z");
+    await engine.syncDelta([{ id: 1 }]);
+    await engine.syncIssueHistories([{ id: 1 }]);
+    expect(gitlab.requestsTo(/issues\/1\/resource_label_events$/)).toHaveLength(1);
+    expect(gitlab.requestsTo(/issues\/2\/resource_/)).toHaveLength(0);
+  });
+
+  it("stores no events for a 404 and does not ask again", async () => {
+    const { store, gitlab, engine, driver } = await setup();
+    gitlab.addProject(1, []);
+    await store.upsertIssues([parseRestIssue(restIssue(1, 1, "2025-01-01T10:00:00.000Z"))]);
+
+    await engine.syncIssueHistories([{ id: 1 }]);
+    await engine.syncIssueHistories([{ id: 1 }]);
+
+    expect(await driver.query("SELECT issue_id, events_json FROM issue_history")).toEqual([
+      { issue_id: 1001, events_json: null },
+    ]);
+    expect(gitlab.requestsTo(/resource_label_events$/)).toHaveLength(1);
+    expect(await store.listIssueHistories()).toEqual(new Map());
+  });
+
+  it("stops a failing project with one warning while the others continue and the run is not failed", async () => {
+    const { store, gitlab, engine } = await setup();
+    gitlab.addProject(1, issuesFor(1, 2));
+    gitlab.addProject(2, issuesFor(2, 3));
+    await engine.syncDelta([{ id: 1 }, { id: 2 }]);
+    gitlab.projects.get(2)!.failStatus = 403;
+    gitlab.projects.get(1)!.issues.push(restIssue(1, 3, "2025-01-01T10:09:00.000Z"));
+    await store.upsertIssues([parseRestIssue(restIssue(1, 3, "2025-01-01T10:09:00.000Z"))]);
+    vi.mocked(console.warn).mockClear();
+
+    await expect(engine.syncIssueHistories([{ id: 2 }, { id: 1 }])).resolves.toBeUndefined();
+
+    expect([...(await store.listIssueHistories()).keys()].sort()).toEqual([1001, 1002, 1003]);
+    expect(console.warn).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(console.warn).mock.calls[0]?.[0]).toContain("project 2");
+    expect((await store.getProject(2))?.last_error).toBeNull();
+    expect((await store.getProject(1))?.last_error).toBeNull();
+  });
+
+  it("fetches at most 500 issues per run, newest first", async () => {
+    const { store, gitlab, engine } = await setup({ concurrency: 10 });
+    const issues = Array.from({ length: 502 }, (_, i) =>
+      restIssue(1, i + 1, new Date(Date.UTC(2025, 0, 1, 0, i)).toISOString()),
+    );
+    gitlab.addProject(1, issues);
+    await store.upsertIssues(issues.map((i) => parseRestIssue(i)));
+
+    await engine.syncIssueHistories([{ id: 1 }]);
+
+    expect(gitlab.requestsTo(/resource_label_events$/)).toHaveLength(500);
+    const pending = await store.listIssuesNeedingHistory([1], 10);
+    expect(pending.map((i) => i.iid)).toEqual([2, 1]);
+  });
+
+  it("starts nothing when already aborted", async () => {
+    const { store, gitlab, engine } = await setup();
+    gitlab.addProject(1, issuesFor(1, 2));
+    await engine.syncDelta([{ id: 1 }]);
+    const controller = new AbortController();
+    controller.abort();
+
+    await engine.syncIssueHistories([{ id: 1 }], controller.signal);
+
+    expect(gitlab.requestsTo(/resource_/)).toHaveLength(0);
+    expect(await store.listIssuesNeedingHistory([1], 10)).toHaveLength(2);
+  });
+});
+
 describe("syncSingleIssue", () => {
   it("upserts the issue with its hierarchy without moving the cursor", async () => {
     const { store, gitlab, engine } = await setup();
@@ -591,5 +692,26 @@ describe("syncSingleIssue", () => {
     const stored = (await store.listIssues(1)).find((i) => i.iid === 1);
     expect(stored).toMatchObject({ id: 1001, title: "edited", parent_id: 3 });
     expect((await store.getProject(1))?.last_issue_updated_at).toBe(cursor);
+  });
+
+  it("refreshes the history of an open issue, and only warns when that fails", async () => {
+    const { store, gitlab, engine } = await setup();
+    const project = gitlab.addProject(1, issuesFor(1, 2));
+    project.labelEvents.set(1, [added(1, "doing", "2025-01-01T09:00:00.000Z")]);
+
+    await engine.syncSingleIssue(1, 1);
+    expect((await store.listIssueHistories()).get(1001)).toHaveLength(1);
+
+    project.issues[1] = restIssue(1, 2, "2025-01-01T10:01:00.000Z", { state: "closed" });
+    gitlab.requests.length = 0;
+    await engine.syncSingleIssue(1, 2);
+    expect(gitlab.requestsTo(/resource_/)).toHaveLength(0);
+
+    gitlab.override = (request) =>
+      /resource_/.test(request.path) ? new Response("{}", { status: 500 }) : undefined;
+    project.issues[0] = restIssue(1, 1, "2025-01-03T00:00:00.000Z");
+    await expect(engine.syncSingleIssue(1, 1)).resolves.toMatchObject({ iid: 1 });
+    expect(console.warn).toHaveBeenCalled();
+    expect((await store.listIssueHistories()).has(1001)).toBe(false);
   });
 });

@@ -362,6 +362,73 @@ describe("429 handling", () => {
   });
 });
 
+describe("listIssueHistory", () => {
+  const labelEvent = (id: number, action: string, label: { name: string } | null, created_at: string) => ({
+    id,
+    action,
+    label,
+    created_at,
+  });
+
+  it("reads every page of both event lists, not only the first three", async () => {
+    const gitlab = new MockGitLab();
+    const project = gitlab.addProject(7, [restIssue(7, 1, "2025-01-01T00:00:00Z")], { eventsPageSize: 2 });
+    project.labelEvents.set(
+      1,
+      Array.from({ length: 9 }, (_, i) =>
+        labelEvent(i + 1, i % 2 === 0 ? "add" : "remove", { name: `l${i}` }, `2025-01-0${i + 1}T00:00:00.000Z`),
+      ),
+    );
+    project.stateEvents.set(1, [
+      { id: 1, state: "closed", created_at: "2025-01-10T00:00:00Z" },
+      { id: 2, state: "reopened", created_at: "2025-01-11T00:00:00Z" },
+      { id: 3, state: "closed", created_at: "2025-01-12T00:00:00Z" },
+      { id: 4, state: "reopened", created_at: "2025-01-13T00:00:00+02:00" },
+    ]);
+    const { client } = makeClient(gitlab);
+
+    const events = await client.listIssueHistory(7, 1);
+
+    expect(events.filter((e) => e.kind === "label")).toHaveLength(9);
+    expect(events).toContainEqual({
+      kind: "label",
+      action: "add",
+      label: "l8",
+      created_at: "2025-01-09T00:00:00.000Z",
+    });
+    expect(events.filter((e) => e.kind === "reopened").map((e) => e.created_at)).toEqual([
+      "2025-01-11T00:00:00.000Z",
+      "2025-01-12T22:00:00.000Z",
+    ]);
+    expect(gitlab.requestsTo(/resource_label_events$/)).toHaveLength(5);
+  });
+
+  it("skips events of a deleted label", async () => {
+    const gitlab = new MockGitLab();
+    const project = gitlab.addProject(7, [restIssue(7, 1, "2025-01-01T00:00:00Z")]);
+    project.labelEvents.set(1, [
+      labelEvent(1, "add", null, "2025-01-01T00:00:00Z"),
+      labelEvent(2, "add", { name: "doing" }, "2025-01-02T00:00:00Z"),
+    ]);
+    const { client } = makeClient(gitlab);
+
+    expect(await client.listIssueHistory(7, 1)).toEqual([
+      { kind: "label", action: "add", label: "doing", created_at: "2025-01-02T00:00:00.000Z" },
+    ]);
+  });
+
+  it("retries on 429 and throws 404 for an unknown issue", async () => {
+    const gitlab = new MockGitLab();
+    gitlab.addProject(7, [restIssue(7, 1, "2025-01-01T00:00:00Z")]);
+    gitlab.rateLimit = { count: 1, retryAfter: "2" };
+    const { client, sleep } = makeClient(gitlab);
+
+    expect(await client.listIssueHistory(7, 1)).toEqual([]);
+    expect(sleep.mock.calls).toEqual([[2000]]);
+    await expect(client.listIssueHistory(7, 99)).rejects.toMatchObject({ status: 404 });
+  });
+});
+
 describe("live issue operations", () => {
   it("does not retry 429 for drawer operations ", async () => {
     const gitlab = new MockGitLab();

@@ -76,6 +76,14 @@ CREATE TABLE IF NOT EXISTS labels (
   PRIMARY KEY (project_id, name)
 );
 
+-- Stage history of an open issue; usable only while issue_updated_at equals issues.updated_at.
+-- events_json is NULL when GitLab has none to give for that version of the issue.
+CREATE TABLE IF NOT EXISTS issue_history (
+  issue_id INTEGER PRIMARY KEY REFERENCES issues(id) ON DELETE CASCADE,
+  issue_updated_at TEXT NOT NULL,
+  events_json TEXT
+);
+
 CREATE TABLE IF NOT EXISTS issue_details_cache (
   project_id INTEGER NOT NULL,
   iid INTEGER NOT NULL,

@@ -283,13 +283,15 @@ export class InsightsEngine {
 
   private async buildDashboard(rules: RuleSource): Promise<DashboardPayload> {
     const now = this.now();
-    const [issues, labels, projects] = await Promise.all([
+    const [issues, labels, projects, histories] = await Promise.all([
       this.store.listIssues(),
       this.store.listLabels(),
       this.store.listProjects(),
+      this.store.listIssueHistories(),
     ]);
     return buildDashboardPayload({
       issues,
+      histories,
       labels,
       ruleSet: loadRules(rules.files),
       now,
@@ -589,6 +591,14 @@ export class InsightsEngine {
             summary.reconciled_projects.push(result.project_id);
           }
         }
+        // A project whose delta failed or was skipped (404, seeded data) is not visible: its 404s say nothing about the issues.
+        const unreachable = new Set(
+          results.filter((r) => r.error !== null || r.skipped).map((r) => r.project_id),
+        );
+        await syncer.syncIssueHistories(
+          tracked.filter((p) => !unreachable.has(p.id)),
+          options.signal,
+        );
       }
       this.activeRuns -= 1;
       this.emit({ type: "finished", success: summary.failed_projects.length === 0, summary });

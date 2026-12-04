@@ -1,11 +1,18 @@
 import type { InsightsStore } from "../db/store.js";
-import type { RawIssue } from "../types.js";
+import type { IssueHistoryEvent, RawIssue } from "../types.js";
 import type { GitLabClient } from "./client.js";
 import { GitLabApiError, PREFLIGHT_CHUNK_SIZE } from "./client.js";
 
 const DEFAULT_CONCURRENCY = 3;
 /** Below this many stored issues the per-row REST confirmation is the only delete guard. */
 const MASS_DELETE_MIN_ROWS = 20;
+/**
+ * Most issues whose stage history one run fetches, over all projects. Each
+ * issue costs two requests, so the backlog of an existing database (every open
+ * issue lacks a history) is worked off over several runs, newest first, instead
+ * of one run that spends thousands of requests.
+ */
+const HISTORY_ISSUES_PER_RUN = 500;
 
 /** A project to sync. `fullPath` is looked up (and stored) when omitted. */
 export interface SyncProject {
@@ -209,7 +216,59 @@ export class SmartSyncEngine {
     const fullPath = await this.refreshPath(this.client, { id: projectId });
     await this.applyHierarchy(this.client, fullPath, [issue]);
     await this.store.upsertIssues([issue]);
+    if (issue.state === "opened") {
+      try {
+        await this.refreshHistory(this.client, issue);
+      } catch (error) {
+        console.warn(`Failed to fetch history of issue ${projectId}#${iid}: ${errorText(error)}`);
+      }
+    }
     return issue;
+  }
+
+  /**
+   * Fetches the stage history of open issues that have none or whose history
+   * is older than the issue, at most {@link HISTORY_ISSUES_PER_RUN} per run,
+   * newest first. A 404 stores "no events" so the issue is not asked again until
+   * it changes. Any other error logs one warning and ends that project for this
+   * run; the other projects continue. Like labels and milestones, a failure
+   * never fails the sync and is not recorded in `last_error`.
+   */
+  async syncIssueHistories(projects: readonly SyncProject[], signal?: AbortSignal): Promise<void> {
+    const client = signal ? this.client.withSignal(signal) : this.client;
+    const stopped = new Set<number>();
+    try {
+      const pending = await this.store.listIssuesNeedingHistory(
+        projects.map((p) => p.id),
+        HISTORY_ISSUES_PER_RUN,
+      );
+      await mapLimit(pending, this.concurrency, async (issue) => {
+        if (signal?.aborted || stopped.has(issue.project_id)) return;
+        try {
+          await this.refreshHistory(client, issue);
+        } catch (error) {
+          if (signal?.aborted || stopped.has(issue.project_id)) return;
+          stopped.add(issue.project_id);
+          console.warn(`Failed to fetch issue history for project ${issue.project_id}: ${errorText(error)}`);
+        }
+      });
+    } catch (error) {
+      console.warn(`Failed to fetch issue histories: ${errorText(error)}`);
+    }
+  }
+
+  private async refreshHistory(
+    client: GitLabClient,
+    issue: { id: number; project_id: number; iid: number; updated_at: string },
+  ): Promise<void> {
+    let events: IssueHistoryEvent[] | null;
+    try {
+      events = await client.listIssueHistory(issue.project_id, issue.iid);
+    } catch (error) {
+      if (!(error instanceof GitLabApiError) || error.status !== 404) throw error;
+      events = null;
+    }
+    await this.store.saveIssueHistory(issue.id, issue.updated_at, events);
   }
 
   private async reconcileProject(project: SyncProject): Promise<ReconcileResult> {

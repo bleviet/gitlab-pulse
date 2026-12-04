@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import type { RawIssue } from "../../src/types.js";
+import type { IssueHistoryEvent, RawIssue } from "../../src/types.js";
 import { defaultRule, parseRuleFile } from "../../src/rules/loader.js";
+import type { Cell } from "../../src/rules/enricher.js";
 import type { DomainRule } from "../../src/rules/loader.js";
 import { processIssues } from "../../src/rules/process.js";
 
@@ -274,5 +275,91 @@ validation:
     processIssues(issues, r, NOW);
     expect(JSON.stringify(issues)).toBe(snapshot);
     expect(JSON.stringify([...r.classification])).toBe(before);
+  });
+});
+
+describe("days_in_stage", () => {
+  const staged = rule(`
+workflow:
+  stages:
+    - {name: Doing, labels: ["status::doing", "status::wip"]}
+    - {name: Review, labels: ["status::review"]}
+`);
+  const add = (label: string, created_at: string): IssueHistoryEvent => ({ kind: "label", action: "add", label, created_at });
+  const remove = (label: string, created_at: string): IssueHistoryEvent => ({ kind: "label", action: "remove", label, created_at });
+
+  /** days_in_stage of issue 1 at NOW; a comment on 2025-02-28 moved `updated_at` but not the stage. */
+  function daysInStage(
+    overrides: Partial<RawIssue>,
+    events?: readonly IssueHistoryEvent[],
+  ): Cell | undefined {
+    const issues = [issue(1, { updated_at: "2025-02-28T00:00:00Z", ...overrides })];
+    const histories = events === undefined ? undefined : new Map([[1, events]]);
+    return processIssues(issues, staged, NOW, histories).valid[0]?.days_in_stage;
+  }
+
+  it("is not reset by a later comment", () => {
+    expect(daysInStage({ labels: ["status::doing"] }, [add("status::doing", "2025-02-10T00:00:00Z")])).toBe(19);
+  });
+
+  it("counts from the last stage change", () => {
+    const events = [
+      add("status::doing", "2025-02-01T00:00:00Z"),
+      remove("status::doing", "2025-02-10T00:00:00Z"),
+      add("status::review", "2025-02-10T00:00:00Z"),
+    ];
+    expect(daysInStage({ labels: ["status::review"] }, events)).toBe(19);
+  });
+
+  it("ignores a label swap inside the same stage at one timestamp", () => {
+    const events = [
+      add("status::doing", "2025-02-01T00:00:00Z"),
+      remove("status::doing", "2025-02-10T00:00:00Z"),
+      add("status::wip", "2025-02-10T00:00:00Z"),
+    ];
+    expect(daysInStage({ labels: ["status::wip"] }, events)).toBe(28);
+  });
+
+  it("counts from the return when the issue left the stage and came back", () => {
+    const events = [
+      add("status::doing", "2025-02-01T00:00:00Z"),
+      remove("status::doing", "2025-02-05T00:00:00Z"),
+      add("status::doing", "2025-02-20T00:00:00Z"),
+    ];
+    expect(daysInStage({ labels: ["status::doing"] }, events)).toBe(9);
+  });
+
+  it("starts at a reopen even when the label is older", () => {
+    const events: IssueHistoryEvent[] = [
+      add("status::doing", "2025-01-10T00:00:00Z"),
+      { kind: "reopened", created_at: "2025-02-10T00:00:00Z" },
+    ];
+    expect(daysInStage({ labels: ["status::doing"] }, events)).toBe(19);
+  });
+
+  it("counts from the removal of the last stage label (Backlog)", () => {
+    const events = [add("status::doing", "2025-02-01T00:00:00Z"), remove("status::doing", "2025-02-15T00:00:00Z")];
+    const row = processIssues([issue(1)], staged, NOW, new Map([[1, events]])).valid[0];
+    expect([row?.stage, row?.days_in_stage]).toEqual(["Backlog", 14]);
+  });
+
+  it("falls back to the creation time when no event ends the walk", () => {
+    expect(daysInStage({ labels: ["status::doing"] }, [])).toBe(59);
+  });
+
+  it("falls back to updated_at without usable history", () => {
+    expect(daysInStage({ labels: ["status::doing"] })).toBe(1);
+  });
+
+  it("counts closed issues from closed_at, else updated_at, whatever the history says", () => {
+    const events = [add("status::doing", "2025-01-05T00:00:00Z")];
+    const closed: Partial<RawIssue> = { state: "closed", labels: ["status::doing"] };
+    expect(daysInStage({ ...closed, closed_at: "2025-02-10T00:00:00Z" }, events)).toBe(19);
+    expect(daysInStage({ ...closed, closed_at: null })).toBe(1);
+  });
+
+  it("is 0 when the rule defines no stages", () => {
+    const events = [add("a", "2025-02-01T00:00:00Z")];
+    expect(processIssues([issue(1, { labels: ["a"] })], defaultRule(), NOW, new Map([[1, events]])).valid[0]?.days_in_stage).toBe(0);
   });
 });

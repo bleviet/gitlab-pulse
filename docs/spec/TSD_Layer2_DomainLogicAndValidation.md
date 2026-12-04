@@ -57,6 +57,8 @@ For a draft that lists projects, the dry run also covers projects that the saved
 
 Metrics (age, cycle time, days in stage, staleness) are computed once per issue from UTC timestamps, with `now` passed in by the caller. This includes the age-style and cycle-time style metrics used by the dashboard.
 
+`days_in_stage` is set by `enrichWorkflowStage` and is 0 when the rule defines no stages. A closed issue counts from `closed_at` (`updated_at` when that is null). An open issue counts from the time it entered its current stage, which `stageEntryTime` replays from the issue's history (`IssueHistoryEvent[]`, read by the engine from `issue_history` and passed in as an optional map by issue id; the rule engine does not touch the database). The replay starts at the current labels and undoes events newest first, all events with the same `created_at` as one group (GitLab swaps a scoped label as a remove and an add at one instant, and a swap inside one stage is not a stage change). It stops at the first group after which the stage (same first-match logic as the row's stage, including Backlog) differs or that contains a `reopened` event (before it the issue was Done), and that group's time is the entry time. If nothing stops it, the entry time is the issue's `created_at`. An open issue without a usable history (not fetched yet, seeded data, or a history older than the issue) counts from `updated_at`, which can only be too low because any edit moves it.
+
 ### 3.2 Context explosion
 
 If a single issue matches multiple configured contexts, Layer 2 emits one logical analytics row per matched context. This keeps Layer 3 filtering simple and explicit.

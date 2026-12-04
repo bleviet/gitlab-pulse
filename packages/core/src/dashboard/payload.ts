@@ -7,7 +7,7 @@
 import { parseUtcMs } from "../rules/enricher.js";
 import { processIssues } from "../rules/index.js";
 import type { DomainRule, IssueRow, QualityRow, RuleSet } from "../rules/index.js";
-import type { RawIssue, RawLabel } from "../types.js";
+import type { IssueHistoryEvent, RawIssue, RawLabel } from "../types.js";
 import { findDefaultRule, resolvePalettes } from "./palettes.js";
 import type {
   DashboardPayload,
@@ -42,6 +42,8 @@ export interface DashboardPayloadInput {
   now: Date;
   syncStatus: SyncStatus;
   version: string;
+  /** Stage events by issue id (`days_in_stage`); issues without an entry fall back to `updated_at`. */
+  histories?: ReadonlyMap<number, readonly IssueHistoryEvent[]>;
 }
 
 export interface ProjectFailure {
@@ -67,6 +69,7 @@ export function processAllProjects(
   issues: readonly RawIssue[],
   ruleSet: RuleSet,
   now: Date,
+  histories: ReadonlyMap<number, readonly IssueHistoryEvent[]> = new Map(),
 ): ProcessedProjects {
   const byProject = new Map<number, RawIssue[]>();
   for (const issue of issues) {
@@ -84,7 +87,7 @@ export function processAllProjects(
   for (const projectId of [...byProject.keys()].sort((a, b) => a - b)) {
     const rule = ruleSet.getRule(projectId) ?? ruleSet.getDefaultRule();
     try {
-      const result = processIssues(byProject.get(projectId) ?? [], rule, now);
+      const result = processIssues(byProject.get(projectId) ?? [], rule, now, histories);
       rows.push(...result.valid);
       quality.push(...result.quality);
     } catch (error) {
@@ -346,7 +349,7 @@ function toItem(
 /** Builds the `GET /api/dashboard` response from raw issues and labels. */
 export function buildDashboardPayload(input: DashboardPayloadInput): DashboardPayload {
   const { ruleSet, now } = input;
-  const { rows, quality, failures } = processAllProjects(input.issues, ruleSet, now);
+  const { rows, quality, failures } = processAllProjects(input.issues, ruleSet, now, input.histories);
   const nowIso = isoUtc(now.getTime());
 
   const base = {

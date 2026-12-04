@@ -1,11 +1,20 @@
 import type { SqlDriver, SqlParam } from "../adapters.js";
 import type {
   IssueDetailsCacheRow,
+  IssueHistoryEvent,
   ProjectSyncRow,
   RawIssue,
   RawLabel,
   RawMilestone,
 } from "../types.js";
+
+/** An open issue whose stage history is missing or was fetched for an older version of it. */
+export interface PendingIssueHistory {
+  id: number;
+  project_id: number;
+  iid: number;
+  updated_at: string;
+}
 
 type IssueRow = Omit<RawIssue, "labels" | "child_ids"> & { labels_json: string };
 
@@ -366,6 +375,60 @@ export class InsightsStore {
       await upsertIssuesOn(tx, issues);
       await upsertProjectOn(tx, projectId, { last_issue_updated_at: cursor });
     });
+  }
+
+  /**
+   * Open issues of the given projects whose history row is missing or was
+   * stored for another `updated_at`, newest `updated_at` first.
+   */
+  async listIssuesNeedingHistory(
+    projectIds: readonly number[],
+    limit: number,
+  ): Promise<PendingIssueHistory[]> {
+    if (projectIds.length === 0) return [];
+    return this.driver.query<PendingIssueHistory>(
+      `SELECT i.id AS id, i.project_id AS project_id, i.iid AS iid, i.updated_at AS updated_at
+       FROM issues i LEFT JOIN issue_history h ON h.issue_id = i.id
+       WHERE i.state = 'opened'
+         AND i.project_id IN (${projectIds.map(() => "?").join(", ")})
+         AND (h.issue_id IS NULL OR h.issue_updated_at <> i.updated_at)
+       ORDER BY i.updated_at DESC, i.id
+       LIMIT ?`,
+      [...projectIds, limit],
+    );
+  }
+
+  /** Stores the history of one issue as of `issueUpdatedAt`; `null` events mean GitLab has none to give. */
+  async saveIssueHistory(
+    issueId: number,
+    issueUpdatedAt: string,
+    events: readonly IssueHistoryEvent[] | null,
+  ): Promise<void> {
+    await this.driver.run(
+      `INSERT INTO issue_history (issue_id, issue_updated_at, events_json)
+       VALUES (?, ?, ?)
+       ON CONFLICT(issue_id) DO UPDATE SET
+         issue_updated_at = excluded.issue_updated_at,
+         events_json = excluded.events_json`,
+      [issueId, issueUpdatedAt, events === null ? null : JSON.stringify(events)],
+    );
+  }
+
+  /**
+   * The usable histories by issue id: open issues only, with events, and only
+   * where the history was stored for the issue's current `updated_at`.
+   */
+  async listIssueHistories(): Promise<Map<number, IssueHistoryEvent[]>> {
+    const rows = await this.driver.query<{ issue_id: number; events_json: string }>(
+      `SELECT h.issue_id AS issue_id, h.events_json AS events_json
+       FROM issue_history h JOIN issues i ON i.id = h.issue_id
+       WHERE i.state = 'opened'
+         AND h.events_json IS NOT NULL
+         AND h.issue_updated_at = i.updated_at`,
+    );
+    return new Map(
+      rows.map((row) => [row.issue_id, JSON.parse(row.events_json) as IssueHistoryEvent[]]),
+    );
   }
 
   async getIssueDetails(

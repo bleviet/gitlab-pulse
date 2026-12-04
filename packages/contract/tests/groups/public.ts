@@ -99,7 +99,7 @@ export function dashboard(ctx: () => Ctx): void {
         milestone_id: 5001,
         contexts: ["project::A"],
         age_days: 40,
-        days_in_stage: 1,
+        days_in_stage: 24,
         is_stale: false,
       });
       expect(findIssue(issues, 99, 5)).toMatchObject({

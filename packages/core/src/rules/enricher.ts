@@ -5,7 +5,7 @@
  * only when the rule classifies a `type` category).
  */
 
-import type { IssueState, RawIssue } from "../types.js";
+import type { IssueHistoryEvent, IssueState, RawIssue } from "../types.js";
 import type { DomainRule } from "./loader.js";
 import { hasAnyLabel, matchText } from "./match.js";
 
@@ -163,14 +163,55 @@ export function enrichPriorityRank(
 }
 
 /**
+ * When the issue entered the stage it has now, replayed backwards from its
+ * current labels. `stageOf` maps labels to a stage (the same first-match
+ * logic as the row's stage). Events of one timestamp are undone as a group
+ * before the stage is compared, because GitLab swaps a scoped label as a
+ * remove and an add at one instant. The walk ends at the first group that
+ * changes the stage or reopens the issue (before a reopen it was Done); its
+ * time is the entry time. Without such a group the issue has been in the
+ * stage since `createdAt`.
+ */
+export function stageEntryTime(
+  events: readonly IssueHistoryEvent[],
+  currentLabels: readonly string[],
+  stageOf: (labels: readonly string[]) => number,
+  createdAt: string,
+): string {
+  const labels = new Set(currentLabels);
+  const current = stageOf(currentLabels);
+  const newestFirst = events
+    .map((event) => ({ event, ms: parseUtcMs(event.created_at) }))
+    .sort((a, b) => b.ms - a.ms);
+  for (let start = 0; start < newestFirst.length; ) {
+    const ms = newestFirst[start]?.ms;
+    let reopened = false;
+    for (; newestFirst[start]?.ms === ms; start++) {
+      const event = (newestFirst[start] as (typeof newestFirst)[number]).event;
+      if (event.kind === "reopened") reopened = true;
+      else if (event.action === "add") labels.delete(event.label);
+      else labels.add(event.label);
+    }
+    if (reopened || stageOf([...labels]) !== current) return new Date(ms as number).toISOString();
+  }
+  return createdAt;
+}
+
+/**
  * Sets `stage`, `stage_type`, `stage_order`, and `days_in_stage`. The first
  * stage whose labels match wins; closed issues become "Done" after the last
  * stage, but only when the rule defines stages.
+ *
+ * `days_in_stage` counts from `closed_at` for a closed issue and from the
+ * stage entry replayed from `histories` (by issue id) for an open one. An
+ * open issue without a history falls back to `updated_at`, which can only be
+ * too low: any edit or comment moves it.
  */
 export function enrichWorkflowStage(
   rows: readonly IssueRow[],
   rule: DomainRule,
   now: Date,
+  histories: ReadonlyMap<number, readonly IssueHistoryEvent[]> = new Map(),
 ): IssueRow[] {
   const stages = rule.workflow.stages;
   if (rows.length === 0 || stages.length === 0) {
@@ -184,15 +225,24 @@ export function enrichWorkflowStage(
   }
 
   const nowMs = now.getTime();
+  const stageIndex = (labels: readonly string[]): number =>
+    stages.findIndex((stage) => hasAnyLabel(labels, stage.labels));
+  const enteredAt = (row: IssueRow): string => {
+    if (row.state === "closed") return row.closed_at ?? row.updated_at;
+    const events = histories.get(row.id);
+    return events === undefined
+      ? row.updated_at
+      : stageEntryTime(events, row.labels, stageIndex, row.created_at);
+  };
   const staged = rows.map((row) => {
-    const index = stages.findIndex((stage) => hasAnyLabel(row.labels, stage.labels));
+    const index = stageIndex(row.labels);
     const stage = stages[index];
     return {
       ...row,
       stage: stage?.name ?? "Backlog",
       stage_type: stage?.type ?? "waiting",
       stage_order: stage === undefined ? 0 : index + 1,
-      days_in_stage: daysBetween(nowMs, parseUtcMs(row.updated_at)),
+      days_in_stage: daysBetween(nowMs, parseUtcMs(enteredAt(row))),
     };
   });
 

@@ -60,6 +60,10 @@ export interface MockProject {
   milestonesEtag: string | null;
   hierarchy: Map<number, MockHierarchy>;
   pageSize: number;
+  /** Resource label and state events by issue IID; an existing issue without an entry has none. */
+  labelEvents: Map<number, Record<string, unknown>[]>;
+  stateEvents: Map<number, Record<string, unknown>[]>;
+  eventsPageSize: number;
   /** When set, every REST request for the project fails with this status. */
   failStatus: number | null;
 }
@@ -105,6 +109,9 @@ export class MockGitLab {
       milestonesEtag: null,
       hierarchy: new Map(),
       pageSize: 100,
+      labelEvents: new Map(),
+      stateEvents: new Map(),
+      eventsPageSize: 100,
       failStatus: null,
       ...overrides,
     };
@@ -157,6 +164,13 @@ export class MockGitLab {
     if (single?.[1]) {
       const found = project.issues.find((i) => i.iid === Number(single[1]));
       return found ? json(found) : json({ message: "404 Not found" }, 404);
+    }
+    const events = /^issues\/(\d+)\/resource_(label|state)_events$/.exec(rest);
+    if (events?.[1] && events[2]) {
+      const iid = Number(events[1]);
+      if (!project.issues.some((i) => i.iid === iid)) return json({ message: "404 Not found" }, 404);
+      const rows = (events[2] === "label" ? project.labelEvents : project.stateEvents).get(iid) ?? [];
+      return this.page(rows, project.eventsPageSize, request, {});
     }
     if (rest === "labels") return this.listConditional(project.labels, project.labelsEtag, request);
     if (rest === "milestones") {

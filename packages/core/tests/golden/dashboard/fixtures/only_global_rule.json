@@ -405,7 +405,7 @@
     "contexts": [],
     "created_at": "2024-11-01T12:00:00+00:00",
     "cycle_time": 105,
-    "days_in_stage": 10,
+    "days_in_stage": 15,
     "id": 2003,
     "iid": 3,
     "impact": null,

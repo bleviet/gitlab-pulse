@@ -44,6 +44,15 @@ A normal sync has these parts:
 - **Labels and milestones only when they changed.** GitLab can answer "nothing
   new" for these, which is cheap.
 - **Parent and child links** are fetched only for the issues that changed.
+- **Stage history for open issues.** To show how long an issue has been in its
+  workflow stage, Insights reads the issue's label and reopen events from GitLab
+  (two extra requests per issue, all pages). Only open issues whose history is
+  missing, or was read before the issue last changed, are fetched, newest first,
+  and at most 500 issues per sync. A new database or an update therefore shows
+  the correct days in stage for the most recently changed issues first; older
+  issues show it after some syncs, and until then they count from the last
+  update, which can be too low. If these requests fail, for example because of a
+  permission error, Insights logs a warning and the sync still succeeds.
 
 Insights syncs at most three projects at once, and waits when GitLab asks it to
 slow down. If one project fails, for example with a permission error, Insights

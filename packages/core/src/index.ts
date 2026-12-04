@@ -10,6 +10,7 @@ export { SCHEMA_SQL, SCHEMA_VERSION, migrate } from "./db/schema.js";
 export { ISSUE_TEXT_HIT_LIMIT, InsightsStore } from "./db/store.js";
 export type {
   IssueDetailsCacheRow,
+  IssueHistoryEvent,
   IssueState,
   MilestoneState,
   ProjectSyncRow,

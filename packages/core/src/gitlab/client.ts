@@ -1,5 +1,5 @@
 import type { HttpFetcher } from "../adapters.js";
-import type { RawIssue, RawLabel, RawMilestone } from "../types.js";
+import type { IssueHistoryEvent, RawIssue, RawLabel, RawMilestone } from "../types.js";
 import type {
   ConditionalList,
   CreatedIssue,
@@ -609,6 +609,36 @@ export class GitLabClient {
   async getIssue(projectId: number, iid: number): Promise<RawIssue> {
     const response = await this.request("GET", `/api/v4/projects/${projectId}/issues/${iid}`);
     return parseRestIssue(await jsonObject(response));
+  }
+
+  /**
+   * The label changes and reopenings of one issue, from its resource label and
+   * state events. Reads every page (the newest events are on the last one) and
+   * retries on 429. Events of a deleted label are skipped.
+   */
+  async listIssueHistory(projectId: number, iid: number): Promise<IssueHistoryEvent[]> {
+    const path = `/api/v4/projects/${projectId}/issues/${iid}`;
+    const all = async (kind: string): Promise<JsonObject[]> => {
+      const result = await this.listConditional(`${path}/resource_${kind}_events`, null);
+      return result.status === "ok" ? result.rows : [];
+    };
+    const events: IssueHistoryEvent[] = [];
+    for (const raw of await all("label")) {
+      if (!isObject(raw.label)) continue;
+      const action = this.str(raw, "action");
+      if (action !== "add" && action !== "remove") throw shapeError();
+      events.push({
+        kind: "label",
+        action,
+        label: this.str(raw.label, "name"),
+        created_at: parsed(() => toUtcIso(raw.created_at, "created_at")),
+      });
+    }
+    for (const raw of await all("state")) {
+      if (this.str(raw, "state") !== "reopened") continue;
+      events.push({ kind: "reopened", created_at: parsed(() => toUtcIso(raw.created_at, "created_at")) });
+    }
+    return events;
   }
 
   /**

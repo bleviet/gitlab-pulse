@@ -52,6 +52,15 @@ export interface RawLabel {
   text_color: string | null;
 }
 
+/**
+ * One change of an issue that can move it between workflow stages, from the
+ * GitLab resource label and state events. Stored per issue in `issue_history`,
+ * never on `RawIssue`.
+ */
+export type IssueHistoryEvent =
+  | { kind: "label"; action: "add" | "remove"; label: string; created_at: string }
+  | { kind: "reopened"; created_at: string };
+
 /** One row of the `projects` table: per-project sync cursors and status. */
 export interface ProjectSyncRow {
   id: number;

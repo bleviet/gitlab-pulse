@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HttpFetcher } from "../src/adapters.js";
 import { NodeSqliteDriver } from "../src/drivers/nodeSqlite.js";
 import { InsightsEngine } from "../src/engine.js";
+import { parseRestIssue } from "../src/gitlab/client.js";
+import { InsightsStore } from "../src/index.js";
 import type { InsightsEvent, SchedulerTimers } from "../src/engine.js";
 import { NodeRuleFileStore } from "../src/fs/nodeRuleFileStore.js";
 import { InvalidRuleSetNameError, RuleSetNotFoundError } from "../src/rules/store.js";
@@ -111,6 +113,59 @@ describe("InsightsEngine sync and dashboard", () => {
     expect(payload.label_styles["priority::1"]).toBeDefined();
     expect(payload.sync_status.projects).toMatchObject([{ project_id: 1, issue_count: 3 }]);
     expect(payload.sync_status.last_sync_at).not.toBeNull();
+  });
+
+  it("keeps days_in_stage when a comment moves updated_at after the stage change", async () => {
+    const { engine, gitlab } = await setup();
+    const project = gitlab.addProject(1, [
+      restIssue(1, 1, "2025-01-30T00:00:00.000Z", { labels: ["workflow::review"] }),
+    ]);
+    project.labelEvents.set(1, [
+      { id: 1, action: "add", label: { name: "workflow::review" }, created_at: "2025-01-20T00:00:00.000Z" },
+    ]);
+
+    await engine.sync();
+    expect((await engine.getDashboard()).issues[0]?.days_in_stage).toBe(12);
+
+    project.issues[0] = restIssue(1, 1, "2025-01-31T00:00:00.000Z", { labels: ["workflow::review"] });
+    await engine.sync();
+    expect((await engine.getDashboard()).issues[0]?.days_in_stage).toBe(12);
+  });
+
+  it("stores no history while a project answers 404, and fetches it once the project recovers", async () => {
+    const { engine, gitlab, driver } = await setup();
+    const project = gitlab.addProject(
+      1,
+      [restIssue(1, 1, "2025-01-30T00:00:00.000Z", { labels: ["workflow::review"] })],
+      { failStatus: 404 },
+    );
+    project.labelEvents.set(1, [
+      { id: 1, action: "add", label: { name: "workflow::review" }, created_at: "2025-01-20T00:00:00.000Z" },
+    ]);
+    await new InsightsStore(driver).upsertIssues([parseRestIssue(project.issues[0] as Record<string, unknown>)]);
+
+    await engine.sync();
+
+    expect(gitlab.requestsTo(/resource_/)).toHaveLength(0);
+    expect(await driver.query("SELECT issue_id FROM issue_history")).toEqual([]);
+
+    project.failStatus = null;
+    await engine.sync();
+
+    expect(gitlab.requestsTo(/resource_label_events$/)).toHaveLength(1);
+    expect((await engine.getDashboard()).issues[0]?.days_in_stage).toBe(12);
+  });
+
+  it("makes no history request for a seeded local project that GitLab does not know", async () => {
+    const { engine, gitlab, driver } = await setup();
+    await new InsightsStore(driver).upsertIssues([
+      parseRestIssue(restIssue(1, 1, "2025-01-30T00:00:00.000Z")),
+    ]);
+
+    await engine.sync();
+
+    expect(gitlab.requestsTo(/resource_/)).toHaveLength(0);
+    expect(await driver.query("SELECT issue_id FROM issue_history")).toEqual([]);
   });
 
   it("makes no issue request when nothing changed", async () => {
