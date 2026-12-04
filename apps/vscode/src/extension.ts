@@ -193,7 +193,10 @@ export function activate(context: vscode.ExtensionContext): InsightsTestApi | un
       if (state.focused) sessions.current?.onWindowFocus();
     }),
   );
-  sessions.onDidChange.on(() => void refreshViews());
+  sessions.onDidChange.on(() => {
+    panel.postEvent({ type: "profile" });
+    void refreshViews();
+  });
   sessions.onEvent.on((event) => void onSyncEvent(event));
 
   void sessions.start();

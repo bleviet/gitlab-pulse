@@ -1118,3 +1118,48 @@ describe("local handlers: read and write tokens", () => {
     await expect(withTokens(null, "write-pat").fetchProjectLabels(1)).rejects.toMatchObject({ status: 401 });
   });
 });
+
+describe("local handlers: my work", () => {
+  const bearers = (pattern: RegExp): (string | undefined)[] =>
+    gitlab.requests.filter((r) => pattern.test(r.path)).map((r) => r.headers.Authorization);
+
+  beforeEach(() => {
+    gitlab.override = (request) => {
+      if (request.path === "/api/v4/user") return json({ id: 5, name: "Ada", username: "ada" });
+      if (request.path === "/api/v4/todos/9/mark_as_done") return json({ id: 9, state: "done" });
+      if (["/api/v4/issues", "/api/v4/merge_requests", "/api/v4/todos"].includes(request.path)) return json([]);
+      return undefined;
+    };
+    gitlab.requests.length = 0;
+  });
+
+  it("reads with the read token and marks done with the write token, the webview's token winning", async () => {
+    const both = createLocalHandlers(engine, { token: "read-pat", writeToken: "write-pat" });
+
+    const work = await both.fetchMyWork();
+    expect(work.user).toMatchObject({ username: "ada" });
+    expect(work.todos).toEqual({ items: [], more: false });
+    expect(await both.markTodoDone(9)).toEqual({ ok: true });
+    expect(new Set(gitlab.requests.filter((r) => r.method === "GET").map((r) => r.headers.Authorization))).toEqual(new Set(["Bearer read-pat"]));
+    expect(bearers(/mark_as_done$/)).toEqual(["Bearer write-pat"]);
+
+    gitlab.requests.length = 0;
+    await both.fetchMyWork("webview-pat");
+    await both.markTodoDone(9, "webview-pat");
+    expect(new Set(gitlab.requests.map((r) => r.headers.Authorization))).toEqual(new Set(["Bearer webview-pat"]));
+  });
+
+  it("answers 401 without any token and 422 for a bad to-do id, before any request", async () => {
+    const tokenless = createLocalHandlers(engine, { token: null, writeToken: null });
+    await expect(tokenless.fetchMyWork()).rejects.toMatchObject({ status: 401 });
+    await expect(tokenless.markTodoDone(9)).rejects.toMatchObject({ status: 401 });
+    for (const id of [0, -1, 1.5, "9" as never]) await expect(handlers.markTodoDone(id)).rejects.toMatchObject({ status: 422 });
+    expect(gitlab.requests).toEqual([]);
+  });
+
+  it("passes GitLab's refusal on", async () => {
+    gitlab.override = () => json({ message: "403 Forbidden" }, 403);
+    await expect(handlers.markTodoDone(9)).rejects.toMatchObject({ status: 403 });
+    await expect(handlers.fetchMyWork()).rejects.toMatchObject({ status: 403 });
+  });
+});

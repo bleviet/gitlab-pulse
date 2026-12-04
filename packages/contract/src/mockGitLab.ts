@@ -20,6 +20,7 @@ import type {
   MockMilestone,
   MockNote,
   MockProject,
+  MockTodo,
   MockUser,
 } from "./dataset.js";
 
@@ -255,6 +256,11 @@ export class MockGitLab {
       const scopes = request.token ? this.dataset.tokenScopes.get(request.token) : undefined;
       return scopes ? json(200, { scopes }) : NOT_FOUND();
     }
+    if (request.method === "GET" && request.path === "/api/v4/issues") return this.listMyIssues(request, req, url, user);
+    if (request.method === "GET" && request.path === "/api/v4/merge_requests") return this.listMyMergeRequests(request, req, url, user);
+    if (request.method === "GET" && request.path === "/api/v4/todos") return this.listTodos(request, req, url, user);
+    const todoDone = /^\/api\/v4\/todos\/(\d+)\/mark_as_done$/.exec(request.path);
+    if (todoDone?.[1] && request.method === "POST") return this.markTodoDone(Number(todoDone[1]), request, user);
     if (request.path === "/api/v4/markdown" && request.method === "POST") return this.markdown(request);
     const epics = /^\/api\/v4\/groups\/(\d+)\/epics$/.exec(request.path);
     if (epics?.[1] && request.method === "GET") return this.listEpics(Number(epics[1]), request);
@@ -491,7 +497,7 @@ export class MockGitLab {
 
   /** Paginates `items` with the headers GitLab sends. */
   private paginate(
-    project: MockProject,
+    project: Pick<MockProject, "maxPerPage">,
     items: readonly unknown[],
     req: IncomingMessage,
     url: URL,
@@ -601,6 +607,104 @@ export class MockGitLab {
         target_branch: mr.targetBranch,
       }));
     return this.paginate(project, found, req, url);
+  }
+
+  /** Projects `user` can read, as the global lists see them. */
+  private readableProjects(user: MockUser): MockProject[] {
+    return this.dataset.projects.filter(
+      (p) => p.failStatus === null && (p.onlyUsers === null || p.onlyUsers.includes(user.username)),
+    );
+  }
+
+  /** `GET /issues?scope=assigned_to_me`: the open issues assigned to the token's user, newest update first. */
+  private listMyIssues(request: LoggedRequest, req: IncomingMessage, url: URL, user: MockUser): Reply {
+    if (request.params.get("scope") !== "assigned_to_me") return json(400, { error: "scope is not supported by the mock" });
+    const state = request.params.get("state");
+    const rows = this.readableProjects(user)
+      .flatMap((project) => project.issues.map((issue) => ({ project, issue })))
+      .filter(({ issue }) => issue.assigneeUsername === user.username && (state === null || issue.state === state))
+      .sort((a, b) => b.issue.updatedAt.localeCompare(a.issue.updatedAt))
+      .map(({ project, issue }) => ({
+        ...this.restIssue(project, issue),
+        references: { short: `#${issue.iid}`, relative: `#${issue.iid}`, full: `${project.path}#${issue.iid}` },
+      }));
+    return this.paginate({ maxPerPage: 100 }, rows, req, url);
+  }
+
+  /** `GET /merge_requests`: `scope=assigned_to_me`, or `scope=all` with `reviewer_id`. */
+  private listMyMergeRequests(request: LoggedRequest, req: IncomingMessage, url: URL, user: MockUser): Reply {
+    const { params } = request;
+    const state = params.get("state");
+    const reviewerId = params.get("reviewer_id");
+    const reviewer = reviewerId === null ? null : this.dataset.users.find((u) => u.id === Number(reviewerId));
+    if (reviewerId === null && params.get("scope") !== "assigned_to_me") return json(400, { error: "scope is not supported by the mock" });
+    const rows = this.readableProjects(user)
+      .flatMap((project) => project.mergeRequests.map((mr) => ({ project, mr })))
+      .filter(({ mr }) => state === null || mr.state === state)
+      .filter(({ mr }) =>
+        reviewer === null
+          ? mr.assigneeUsername === user.username
+          : reviewer !== undefined && (mr.reviewerUsernames ?? []).includes(reviewer.username),
+      )
+      .sort((a, b) => b.mr.iid - a.mr.iid)
+      .map(({ project, mr }) => ({
+        id: project.id * 100 + mr.iid,
+        iid: mr.iid,
+        project_id: project.id,
+        title: mr.title,
+        state: mr.state,
+        draft: mr.draft,
+        web_url: `${this.url}/${project.path}/-/merge_requests/${mr.iid}`,
+        references: { short: `!${mr.iid}`, relative: `!${mr.iid}`, full: `${project.path}!${mr.iid}` },
+        updated_at: new Date(this.dataset.anchor - mr.iid * 3_600_000).toISOString(),
+      }));
+    return this.paginate({ maxPerPage: 100 }, rows, req, url);
+  }
+
+  private todoJson(todo: MockTodo): JsonObject | null {
+    const project = this.dataset.projects.find((p) => p.id === todo.projectId);
+    const author = this.dataset.users.find((u) => u.username === todo.authorUsername);
+    if (!project || !author) return null;
+    const issue = project.issues.find((i) => i.iid === todo.targetIid);
+    const mr = project.mergeRequests.find((m) => m.iid === todo.targetIid);
+    const target =
+      todo.targetType === "Issue"
+        ? issue && { id: issue.id, iid: issue.iid, title: issue.title }
+        : mr && { id: project.id * 100 + mr.iid, iid: mr.iid, title: mr.title };
+    if (!target) return null;
+    const kind = todo.targetType === "Issue" ? "issues" : "merge_requests";
+    return {
+      id: todo.id,
+      project: { id: project.id, name: project.name, path_with_namespace: project.path },
+      author: this.restUser(author),
+      action_name: todo.actionName,
+      target_type: todo.targetType,
+      target,
+      target_url: `${this.url}/${project.path}/-/${kind}/${todo.targetIid}`,
+      body: target.title,
+      state: todo.state,
+      created_at: todo.createdAt,
+    };
+  }
+
+  /** `GET /todos?state=pending`: the token's user's to-dos, newest first. */
+  private listTodos(request: LoggedRequest, req: IncomingMessage, url: URL, user: MockUser): Reply {
+    const state = request.params.get("state") ?? "pending";
+    const rows = this.dataset.todos
+      .filter((t) => t.username === user.username && t.state === state)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .flatMap((t) => this.todoJson(t) ?? []);
+    return this.paginate({ maxPerPage: 100 }, rows, req, url);
+  }
+
+  /** Marking done needs the `api` scope: a `read_api` token is refused with 403 as on GitLab. */
+  private markTodoDone(id: number, request: LoggedRequest, user: MockUser): Reply {
+    const scopes = request.token ? this.dataset.tokenScopes.get(request.token) : undefined;
+    if (scopes && !scopes.includes("api")) return json(403, { message: "403 Forbidden" });
+    const todo = this.dataset.todos.find((t) => t.id === id && t.username === user.username);
+    if (!todo) return NOT_FOUND("404 Not Found");
+    todo.state = "done";
+    return json(200, this.todoJson(todo) ?? { id, state: "done" });
   }
 
   /** The group's epics as GitLab Premium lists them; Free (`epicsLicensed` false) refuses with 403. */

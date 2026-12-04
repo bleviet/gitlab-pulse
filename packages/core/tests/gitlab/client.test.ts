@@ -2118,3 +2118,182 @@ describe("parallel picker pagination", () => {
     expect((await result).map((m) => m.title)).toEqual(["active", "closed"]);
   });
 });
+
+describe("my work", () => {
+  const issue = (id: number, extra: Record<string, unknown> = {}) => ({
+    id,
+    iid: id,
+    project_id: 7,
+    title: `Issue ${id}`,
+    references: { short: `#${id}`, full: `g/p7#${id}` },
+    web_url: `https://gitlab.example.com/g/p7/-/issues/${id}`,
+    due_date: null,
+    updated_at: "2025-03-04T10:20:30+02:00",
+    ...extra,
+  });
+  const mr = (id: number, extra: Record<string, unknown> = {}) => ({
+    id,
+    iid: id,
+    title: `MR ${id}`,
+    references: { full: `g/p7!${id}` },
+    web_url: `https://gitlab.example.com/g/p7/-/merge_requests/${id}`,
+    draft: false,
+    updated_at: "2025-03-04T08:20:30Z",
+    ...extra,
+  });
+  const todo = (id: number, extra: Record<string, unknown> = {}) => ({
+    id,
+    action_name: "assigned",
+    target_type: "Issue",
+    target: { id: 900 + id, iid: id, title: `Target ${id}` },
+    target_url: `https://gitlab.example.com/g/p7/-/issues/${id}`,
+    project: { path_with_namespace: "g/p7" },
+    author: { name: "Ann" },
+    body: `Body ${id}`,
+    created_at: "2025-03-04T08:20:30Z",
+    ...extra,
+  });
+
+  function myWork(lists: { issues?: unknown[]; assigned?: unknown[]; reviews?: unknown[]; todos?: unknown[]; more?: string[] } = {}) {
+    const gitlab = new MockGitLab();
+    gitlab.override = (r) => {
+      const next = (name: string) => (lists.more?.includes(name) ? { "X-Next-Page": "2" } : undefined);
+      if (r.path === "/api/v4/user") return Response.json({ id: 42, username: "ann", name: "Ann", web_url: "https://gitlab.example.com/ann" });
+      if (r.path === "/api/v4/issues") return Response.json(lists.issues ?? [], { headers: next("issues") });
+      if (r.path === "/api/v4/merge_requests") {
+        const review = r.params.has("reviewer_id");
+        return Response.json((review ? lists.reviews : lists.assigned) ?? [], { headers: next(review ? "reviews" : "assigned") });
+      }
+      if (r.path === "/api/v4/todos") return Response.json(lists.todos ?? [], { headers: next("todos") });
+      return undefined;
+    };
+    return { gitlab, ...makeClient(gitlab) };
+  }
+
+  it("reads the four lists live, first page only, with the user's id for the review query", async () => {
+    const { client, gitlab } = myWork({ issues: [issue(1)], assigned: [mr(2)], reviews: [mr(3, { draft: true })], todos: [todo(4)] });
+
+    const result = await client.fetchMyWork();
+
+    expect(result.user).toEqual({ name: "Ann", username: "ann", avatar_url: null, web_url: "https://gitlab.example.com/ann" });
+    expect(result.work_items).toEqual({
+      items: [
+        {
+          id: 1,
+          iid: 1,
+          project_id: 7,
+          title: "Issue 1",
+          reference: "g/p7#1",
+          web_url: "https://gitlab.example.com/g/p7/-/issues/1",
+          due_date: null,
+          updated_at: "2025-03-04T08:20:30.000Z",
+        },
+      ],
+      more: false,
+    });
+    expect(result.assigned_merge_requests.items[0]).toEqual({
+      id: 2,
+      iid: 2,
+      title: "MR 2",
+      reference: "g/p7!2",
+      web_url: "https://gitlab.example.com/g/p7/-/merge_requests/2",
+      draft: false,
+      updated_at: "2025-03-04T08:20:30.000Z",
+    });
+    expect(result.review_requests.items.map((m) => [m.id, m.draft])).toEqual([[3, true]]);
+    expect(result.todos.items).toEqual([
+      {
+        id: 4,
+        action_name: "assigned",
+        target_type: "Issue",
+        target_id: 904,
+        title: "Target 4",
+        web_url: "https://gitlab.example.com/g/p7/-/issues/4",
+        project_path: "g/p7",
+        author_name: "Ann",
+        created_at: "2025-03-04T08:20:30.000Z",
+      },
+    ]);
+
+    const query = (path: string, test: (p: URLSearchParams) => boolean) =>
+      Object.fromEntries(gitlab.requests.find((r) => r.path === path && test(r.params))?.params ?? []);
+    expect(query("/api/v4/issues", () => true)).toEqual({ scope: "assigned_to_me", state: "opened", order_by: "updated_at", per_page: "100" });
+    expect(query("/api/v4/merge_requests", (p) => p.get("scope") === "assigned_to_me")).toMatchObject({ state: "opened", per_page: "100" });
+    expect(query("/api/v4/merge_requests", (p) => p.has("reviewer_id"))).toMatchObject({ scope: "all", reviewer_id: "42", state: "opened" });
+    expect(query("/api/v4/todos", () => true)).toEqual({ state: "pending", per_page: "100" });
+    expect(gitlab.requests.every((r) => !r.params.has("page"))).toBe(true);
+  });
+
+  it("sets more from X-Next-Page, per list", async () => {
+    const { client } = myWork({ more: ["issues", "todos"] });
+    const result = await client.fetchMyWork();
+    expect([result.work_items.more, result.assigned_merge_requests.more, result.review_requests.more, result.todos.more]).toEqual([
+      true,
+      false,
+      false,
+      true,
+    ]);
+  });
+
+  it("leaves out a to-do without the needed fields, keeps one without a target, project or author", async () => {
+    const { client } = myWork({
+      todos: [
+        todo(1, { target: null, project: null, author: null }),
+        todo(2, { id: "x" }),
+        todo(3, { target: null, body: undefined }),
+        todo(4, { created_at: "not a date" }),
+        todo(5, { target_url: undefined }),
+      ],
+    });
+
+    const { todos } = await client.fetchMyWork();
+
+    expect(todos.items.map((t) => t.id)).toEqual([1, 5]);
+    expect(todos.items[0]).toMatchObject({ target_id: null, title: "Body 1", project_path: null, author_name: null });
+    expect(todos.items[1]?.web_url).toBeNull();
+  });
+
+  it("keeps a to-do whose target has no integer id, such as a commit, with a null target id", async () => {
+    const { client } = myWork({
+      todos: [
+        todo(1, { target_type: "Commit", target: { id: "0123456789abcdef0123456789abcdef01234567", title: "Fix it" } }),
+        todo(2, { target: { id: 1.5, title: "Odd" } }),
+      ],
+    });
+
+    const { todos } = await client.fetchMyWork();
+
+    expect(todos.items.map((t) => [t.id, t.target_type, t.target_id, t.title])).toEqual([
+      [1, "Commit", null, "Fix it"],
+      [2, "Issue", null, "Odd"],
+    ]);
+  });
+
+  it("answers 502 for a malformed work item and passes GitLab's refusal on", async () => {
+    const bad = myWork({ issues: [issue(1, { references: {} })] });
+    await expect(bad.client.fetchMyWork()).rejects.toMatchObject({ status: 502 });
+
+    const denied = new MockGitLab();
+    denied.override = () => Response.json({ message: "401 Unauthorized" }, { status: 401 });
+    await expect(makeClient(denied).client.fetchMyWork()).rejects.toMatchObject({ status: 401 });
+  });
+
+  it("does not retry a rate-limited read", async () => {
+    const gitlab = new MockGitLab();
+    gitlab.rateLimit = { count: 1, retryAfter: "1" };
+    const { client, sleep } = makeClient(gitlab);
+    await expect(client.fetchMyWork()).rejects.toMatchObject({ status: 429 });
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it("marks a to-do as done with a POST", async () => {
+    const gitlab = new MockGitLab();
+    gitlab.override = (r) => (r.path === "/api/v4/todos/5/mark_as_done" ? Response.json({ id: 5, state: "done" }) : undefined);
+    await makeClient(gitlab).client.markTodoDone(5);
+    expect(gitlab.requests.map((r) => [r.method, r.path])).toEqual([["POST", "/api/v4/todos/5/mark_as_done"]]);
+
+    const denied = new MockGitLab();
+    denied.override = () => Response.json({ message: "403 Forbidden" }, { status: 403 });
+    await expect(makeClient(denied).client.markTodoDone(5)).rejects.toMatchObject({ status: 403 });
+  });
+});

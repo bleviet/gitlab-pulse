@@ -276,6 +276,27 @@ describe("a Remote profile", () => {
     await expect(desktop.currentSession()?.sync()).rejects.toMatchObject({ status: 409 });
   });
 
+  it("tells the UI when the profile in use changes, once the new session is in place", async () => {
+    health("1");
+    const desktop = start();
+    await desktop.ready;
+    const profileEvents: (string | undefined)[] = [];
+    desktop.transport.subscribeHostEvents?.((event) => {
+      if (event.type === "profile") profileEvents.push(desktop.currentSession()?.profile.id);
+    });
+    await desktop.host.saveProfile(REMOTE);
+    expect(profileEvents).toEqual([]);
+
+    await desktop.host.switchProfile("lab");
+    await until(() => profileEvents.length >= 1);
+    expect(profileEvents.at(-1)).toBe("lab");
+
+    const before = profileEvents.length;
+    await desktop.host.saveProfile(REMOTE, "another-token");
+    await until(() => profileEvents.length > before);
+    expect(profileEvents.at(-1)).toBe("lab");
+  });
+
   it("refuses a server whose API version is not supported", async () => {
     health("2");
     const desktop = start();

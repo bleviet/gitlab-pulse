@@ -286,6 +286,23 @@ describe("remote handlers: forwarding", () => {
     expect(requests.map((c) => c.headers["X-GitLab-Token"])).toEqual(["profile-pat", "webview-pat", "profile-pat", "webview-pat"]);
   });
 
+  it("forwards my work and the to-do action to the server paths with the token", async () => {
+    const s = server({ api_version: "1" });
+    const handlers = createRemoteHandlers({ baseUrl: SERVER, fetch: s.fetch, token: "profile-pat" });
+
+    await handlers.fetchMyWork();
+    await handlers.markTodoDone(12, "webview-pat");
+
+    const requests = s.calls.filter((c) => !c.url.endsWith("/api/health"));
+    expect(requests.map((c) => `${c.method} ${c.url.slice(SERVER.length)}`)).toEqual([
+      "GET /api/gitlab/my-work",
+      "POST /api/gitlab/todos/12/done",
+    ]);
+    expect(requests.map((c) => c.headers["X-GitLab-Token"])).toEqual(["profile-pat", "webview-pat"]);
+    for (const id of [0, -3, 1.5, "1/../x" as never]) await expect(handlers.markTodoDone(id)).rejects.toMatchObject({ status: 422 });
+    expect(s.calls.filter((c) => !c.url.endsWith("/api/health"))).toHaveLength(2);
+  });
+
   it("shows the server's 409 message for a stale description", async () => {
     const message = "This issue was changed in GitLab since you opened it. Reload to see the latest version.";
     const s = server({ api_version: "1" }, () => json({ detail: message }, 409));

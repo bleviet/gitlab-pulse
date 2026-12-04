@@ -16,6 +16,7 @@ import type {
   IssueTextSnippetsResponse,
   LinkType,
   MergeRequestSuggestion,
+  MyWork,
   NewIssueFields,
   ProjectSyncResponse,
   ReactionTarget,
@@ -314,6 +315,14 @@ export function createIssue(projectId: number, fields: NewIssueFields): Promise<
 
 export function fetchProjectMergeRequests(projectId: number, query: string): Promise<MergeRequestSuggestion[]> {
   return activeTransport.fetchProjectMergeRequests(projectId, query);
+}
+
+export function fetchMyWork(): Promise<MyWork> {
+  return activeTransport.fetchMyWork();
+}
+
+export function markTodoDone(id: number): Promise<{ ok: boolean }> {
+  return activeTransport.markTodoDone(id);
 }
 
 export function fetchGroupEpics(projectId: number, query: string): Promise<EpicSuggestions> {

@@ -161,7 +161,13 @@ export function createDesktop(env: DesktopEnv): Desktop {
       }),
     );
     runtime = { store, manager, hostMap };
-    cleanups.push(manager.onEvent.on(onSyncEvent), manager.onDidChange.on(() => void refreshTray()));
+    cleanups.push(
+      manager.onEvent.on(onSyncEvent),
+      manager.onDidChange.on(() => {
+        loopback.postEvent({ type: "profile" });
+        void refreshTray();
+      }),
+    );
     await manager.start();
   })().catch((error: unknown) => {
     startFailure = error;

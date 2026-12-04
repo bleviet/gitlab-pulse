@@ -531,6 +531,16 @@ const CALLS: Record<Exclude<keyof InsightsTransport, "subscribeHostEvents">, Cal
     url: "/api/gitlab/projects/3/epics?query=plat",
     init: { credentials: "include", headers: TOKEN_HEADERS },
   },
+  fetchMyWork: {
+    run: (t) => t.fetchMyWork(),
+    url: "/api/gitlab/my-work",
+    init: { credentials: "include", headers: TOKEN_HEADERS },
+  },
+  markTodoDone: {
+    run: (t) => t.markTodoDone(12),
+    url: "/api/gitlab/todos/12/done",
+    init: { method: "POST", credentials: "include", headers: TOKEN_HEADERS },
+  },
   previewIssueMarkdown: {
     run: (t) => t.previewIssueMarkdown(3, "**hi**"),
     url: "/api/gitlab/projects/3/markdown",

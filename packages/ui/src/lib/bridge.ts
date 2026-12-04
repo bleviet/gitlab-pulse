@@ -23,6 +23,7 @@ import type {
   IssueTextSnippetsResponse,
   LinkType,
   MergeRequestSuggestion,
+  MyWork,
   NewIssueFields,
   ProjectSyncResponse,
   ReactionTarget,
@@ -101,6 +102,8 @@ type GitLabCalls =
   | "createIssue"
   | "fetchProjectMergeRequests"
   | "fetchGroupEpics"
+  | "fetchMyWork"
+  | "markTodoDone"
   | "previewIssueMarkdown"
   | "updateIssueAssignees"
   | "updateIssueMilestone"
@@ -206,6 +209,8 @@ export type InsightsTransportHandlers = Omit<InsightsTransport, GitLabCalls | "s
     userToken?: string | null,
   ): Promise<MergeRequestSuggestion[]>;
   fetchGroupEpics(projectId: number, query: string, userToken?: string | null): Promise<EpicSuggestions>;
+  fetchMyWork(userToken?: string | null): Promise<MyWork>;
+  markTodoDone(id: number, userToken?: string | null): Promise<{ ok: boolean }>;
   previewIssueMarkdown(
     projectId: number,
     text: string,
@@ -669,6 +674,14 @@ export class VsCodeBridgeTransport implements InsightsTransport {
 
   fetchProjectMergeRequests(projectId: number, query: string): Promise<MergeRequestSuggestion[]> {
     return this.rpc.call("fetchProjectMergeRequests", [projectId, query, getGitLabToken()]);
+  }
+
+  fetchMyWork(): Promise<MyWork> {
+    return this.rpc.call("fetchMyWork", [getGitLabToken()]);
+  }
+
+  markTodoDone(id: number): Promise<{ ok: boolean }> {
+    return this.rpc.call("markTodoDone", [id, getGitLabToken()]);
   }
 
   fetchGroupEpics(projectId: number, query: string): Promise<EpicSuggestions> {

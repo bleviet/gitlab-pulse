@@ -179,6 +179,57 @@ export interface MergeRequestSuggestion {
   draft: boolean;
 }
 
+/** A work item assigned to the user ("My work"). */
+export interface MyWorkItem {
+  id: number;
+  iid: number;
+  project_id: number;
+  title: string;
+  reference: string;
+  web_url: string | null;
+  due_date: string | null;
+  updated_at: string;
+}
+
+/** An open merge request assigned to the user or waiting for their review. */
+export interface MyMergeRequest {
+  id: number;
+  iid: number;
+  title: string;
+  reference: string;
+  web_url: string | null;
+  draft: boolean;
+  updated_at: string;
+}
+
+/** A pending to-do item; `target_id` is null when GitLab sends no target. */
+export interface MyTodo {
+  id: number;
+  action_name: string;
+  target_type: string;
+  target_id: number | null;
+  title: string;
+  web_url: string | null;
+  project_path: string | null;
+  author_name: string | null;
+  created_at: string;
+}
+
+/** The first page of a list; `more` is true when GitLab has further pages. */
+export interface MyWorkList<T> {
+  items: T[];
+  more: boolean;
+}
+
+/** The "My work" lists, read live with the user's own token. */
+export interface MyWork {
+  user: GitLabUser;
+  work_items: MyWorkList<MyWorkItem>;
+  assigned_merge_requests: MyWorkList<MyMergeRequest>;
+  review_requests: MyWorkList<MyMergeRequest>;
+  todos: MyWorkList<MyTodo>;
+}
+
 /** An open group epic offered after a `&`. */
 export interface EpicSuggestion {
   iid: number;

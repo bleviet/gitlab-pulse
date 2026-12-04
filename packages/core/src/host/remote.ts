@@ -411,6 +411,9 @@ export function createRemoteHandlers(options: RemoteHandlerOptions): TransportHa
         {},
         user(userToken),
       ),
+    fetchMyWork: (userToken) => server.json("/api/gitlab/my-work", {}, user(userToken)),
+    markTodoDone: (id, userToken) =>
+      server.json(`/api/gitlab/todos/${positiveId(id, "The to-do id")}/done`, { method: "POST" }, user(userToken)),
     previewIssueMarkdown: (projectId, markdown, userToken) =>
       server.json(
         `${gitlab(projectId)}/markdown`,

@@ -67,6 +67,10 @@ export interface MockMergeRequest {
   targetBranch: string;
   /** GraphQL `headPipeline.status` (uppercase); null for a merge request without a pipeline. */
   pipelineStatus: string | null;
+  /** Served by the global merge request list for `scope=assigned_to_me`. */
+  assigneeUsername?: string;
+  /** Served by the global merge request list for `reviewer_id`. */
+  reviewerUsernames?: string[];
 }
 
 export interface MockDevelopment {
@@ -145,6 +149,19 @@ export interface MockUpload {
   contentType: string;
 }
 
+/** A to-do item of `username`; the todos API serves the pending ones and `mark_as_done` closes one. */
+export interface MockTodo {
+  id: number;
+  username: string;
+  state: "pending" | "done";
+  actionName: string;
+  targetType: "Issue" | "MergeRequest";
+  projectId: number;
+  targetIid: number;
+  authorUsername: string;
+  createdAt: string;
+}
+
 /** A group epic; the group epics API serves the open ones to a licensed GitLab. */
 export interface MockEpic {
   groupId: number;
@@ -179,6 +196,7 @@ export interface MockDataset {
   users: MockUser[];
   projects: MockProject[];
   epics: MockEpic[];
+  todos: MockTodo[];
   /** Token to username. */
   tokens: Map<string, string>;
   /** Token to the scopes `GET /personal_access_tokens/self` reports; a token without an entry gets 404. */
@@ -532,9 +550,9 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
     issues: webIssues,
     mergeRequests: [
       mergeRequest(12, "Fix the login crash", "merged", "2-fix-crash-login", "SUCCESS"),
-      mergeRequest(15, "Draft: harden the session store", "opened", "session-hardening", null, true),
-      mergeRequest(16, "Add dark mode toggle", "opened", "dark-mode", "SUCCESS"),
-      mergeRequest(17, "Refactor the auth module", "opened", "refactor-auth", "RUNNING"),
+      { ...mergeRequest(15, "Draft: harden the session store", "opened", "session-hardening", null, true), assigneeUsername: "alice" },
+      { ...mergeRequest(16, "Add dark mode toggle", "opened", "dark-mode", "SUCCESS"), assigneeUsername: "alice" },
+      { ...mergeRequest(17, "Refactor the auth module", "opened", "refactor-auth", "RUNNING"), reviewerUsernames: ["alice", "bob"] },
     ],
     milestones: [
       {
@@ -812,6 +830,12 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
     users,
     tokens,
     tokenScopes,
+    todos: [
+      { id: 701, username: "alice", state: "pending", actionName: "assigned", targetType: "Issue", projectId: 99, targetIid: 2, authorUsername: "bob", createdAt: at(3) },
+      { id: 702, username: "alice", state: "pending", actionName: "mentioned", targetType: "MergeRequest", projectId: 99, targetIid: 16, authorUsername: "carol", createdAt: at(2) },
+      { id: 703, username: "alice", state: "pending", actionName: "review_requested", targetType: "MergeRequest", projectId: 99, targetIid: 17, authorUsername: "bob", createdAt: at(1) },
+      { id: 710, username: "bob", state: "pending", actionName: "assigned", targetType: "Issue", projectId: 99, targetIid: 3, authorUsername: "alice", createdAt: at(1) },
+    ],
     epics: [
       { groupId: GROUP_ID, iid: 1, title: "Checkout redesign", state: "opened" },
       { groupId: GROUP_ID, iid: 2, title: "Platform migration", state: "opened" },

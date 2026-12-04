@@ -23,6 +23,11 @@ import type {
   IssueSweepEntry,
   IssueTemplateRef,
   MergeRequestSuggestion,
+  MyMergeRequest,
+  MyTodo,
+  MyWork,
+  MyWorkItem,
+  MyWorkList,
   NewIssueFields,
   ReactionTarget,
   WorkItemHierarchy,
@@ -395,6 +400,51 @@ export function parseRestIssue(raw: unknown): RawIssue {
   };
 }
 
+function parseMyWorkItem(raw: JsonObject): MyWorkItem {
+  const references = isObject(raw.references) ? raw.references : {};
+  return {
+    id: requireInt(raw, "id"),
+    iid: requireInt(raw, "iid"),
+    project_id: requireInt(raw, "project_id"),
+    title: requireString(raw, "title"),
+    reference: requireString(references, "full"),
+    web_url: optString(raw, "web_url"),
+    due_date: optString(raw, "due_date"),
+    updated_at: toUtcIso(raw.updated_at, "updated_at"),
+  };
+}
+
+function parseMyMergeRequest(raw: JsonObject): MyMergeRequest {
+  const references = isObject(raw.references) ? raw.references : {};
+  return {
+    id: requireInt(raw, "id"),
+    iid: requireInt(raw, "iid"),
+    title: requireString(raw, "title"),
+    reference: requireString(references, "full"),
+    web_url: optString(raw, "web_url"),
+    draft: raw.draft === true,
+    updated_at: toUtcIso(raw.updated_at, "updated_at"),
+  };
+}
+
+function parseMyTodo(raw: JsonObject): MyTodo {
+  const target = isObject(raw.target) ? raw.target : {};
+  const project = isObject(raw.project) ? raw.project : {};
+  const author = isObject(raw.author) ? raw.author : {};
+  return {
+    id: requireInt(raw, "id"),
+    action_name: requireString(raw, "action_name"),
+    target_type: requireString(raw, "target_type"),
+    // A commit's target id is its SHA: only a whole number can be a dashboard id.
+    target_id: typeof target.id === "number" && Number.isInteger(target.id) ? target.id : null,
+    title: typeof target.title === "string" ? target.title : requireString(raw, "body"),
+    web_url: optString(raw, "target_url"),
+    project_path: optString(project, "path_with_namespace"),
+    author_name: optString(author, "name"),
+    created_at: toUtcIso(raw.created_at, "created_at"),
+  };
+}
+
 function parseRestMilestone(raw: JsonObject, projectId: number): RawMilestone {
   const state = raw.state;
   if (state !== "active" && state !== "closed") throw new Error("state: expected active or closed");
@@ -757,6 +807,46 @@ export class GitLabClient {
 
   async getCurrentUser(): Promise<GitLabUser> {
     return this.parseUser(await jsonObject(await this.request("GET", "/api/v4/user", LIVE)));
+  }
+
+  /**
+   * The user's assigned work items, assigned and review-requested merge requests and pending to-dos:
+   * the first page (100 rows) of each, newest update first, with `more` set when GitLab has another page.
+   * A to-do GitLab sends without the fields needed (a deleted target, for example) is left out.
+   */
+  async fetchMyWork(): Promise<MyWork> {
+    const raw = await jsonObject(await this.request("GET", "/api/v4/user", LIVE));
+    const { id: userId, ...user } = parsed(() => this.parseMember(raw));
+    const list = async <T>(
+      path: string,
+      params: Record<string, string>,
+      parse: (row: JsonObject) => T,
+      skipInvalid = false,
+    ): Promise<MyWorkList<T>> => {
+      const response = await this.request("GET", path, { params: { ...params, per_page: PER_PAGE }, retry: false });
+      const rows = await jsonList(response);
+      const items = skipInvalid ? parseValid(rows, "to-do", parse) : parsed(() => rows.map(parse));
+      return { items, more: nextPage(response) !== "" };
+    };
+    const opened = { state: "opened", order_by: "updated_at" };
+    const [workItems, assigned, reviews, todos] = await Promise.all([
+      list("/api/v4/issues", { ...opened, scope: "assigned_to_me" }, parseMyWorkItem),
+      list("/api/v4/merge_requests", { ...opened, scope: "assigned_to_me" }, parseMyMergeRequest),
+      list("/api/v4/merge_requests", { ...opened, scope: "all", reviewer_id: String(userId) }, parseMyMergeRequest),
+      list("/api/v4/todos", { state: "pending" }, parseMyTodo, true),
+    ]);
+    return {
+      user,
+      work_items: workItems,
+      assigned_merge_requests: assigned,
+      review_requests: reviews,
+      todos,
+    };
+  }
+
+  /** Marks one to-do as done (`POST /api/v4/todos/:id/mark_as_done`); needs the `api` scope. */
+  async markTodoDone(id: number): Promise<void> {
+    await this.request("POST", `/api/v4/todos/${id}/mark_as_done`, LIVE);
   }
 
   /**

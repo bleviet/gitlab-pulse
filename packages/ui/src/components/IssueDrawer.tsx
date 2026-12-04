@@ -7,7 +7,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
@@ -44,10 +43,8 @@ import {
   addChildItem,
   addIssueLink,
   ApiError,
-  clearGitLabCache,
   createChildTask,
   deleteIssueNote,
-  fetchGitLabUser,
   fetchIssueDetail,
   fetchIssueEditState,
   fetchIssueNotesBefore,
@@ -110,7 +107,6 @@ import { clearDraft, loadDraft, saveDraft } from "../lib/drafts";
 import { getHost } from "../lib/host";
 import type { CommandId, KeyPane } from "../lib/keymap";
 import { useCommandHandler } from "../lib/vimKeys";
-import { clearGitLabToken, getGitLabToken, setGitLabToken } from "../lib/gitlabToken";
 import { sanitizeGitLabHtml, sanitizeSvg } from "../lib/gitlabHtml";
 import { buildMermaidPreviewSvg, findMermaidBlocks, renderMermaidSvg } from "../lib/mermaidRender";
 import type {
@@ -143,6 +139,7 @@ import {
 } from "./IssueEditors";
 import { PanelBadge } from "./charts/PanelBadge";
 import { IssueHostActions } from "./IssueHostActions";
+import { ConnectForm, useGitLabAccount, type GitLabAccount } from "./GitLabConnect";
 import { LabelPill } from "./LabelPill";
 import { ReactionBar } from "./ReactionBar";
 
@@ -271,17 +268,6 @@ function saveDrawerWidth(width: number): void {
   }
 }
 
-interface GitLabAccount {
-  token: string | null;
-  user: GitLabUser | null;
-  /** The scopes GitLab reports for the token in use; null when unknown. */
-  scopes: string[] | null;
-  canWrite: boolean;
-  usingDefault: boolean;
-  connect: (token: string) => Promise<void>;
-  disconnect: () => void;
-}
-
 function errorMessage(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message : fallback;
 }
@@ -297,60 +283,6 @@ function formatDate(iso: string, withTime = false): string {
     ...(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? { timeZone: "UTC" } : {}),
     ...(withTime ? { hour: "2-digit", minute: "2-digit" } : {}),
   });
-}
-
-function useGitLabAccount(serverWriteEnabled: boolean): GitLabAccount {
-  const [token, setToken] = useState<string | null>(getGitLabToken);
-  const [user, setUser] = useState<GitLabUser | null>(null);
-  const [scopes, setScopes] = useState<string[] | null>(null);
-  const usingDefault = !token && serverWriteEnabled;
-
-  useEffect(() => {
-    const stored = getGitLabToken();
-    if (!stored && !serverWriteEnabled) return;
-    let cancelled = false;
-    fetchGitLabUser(stored)
-      .then((profile) => {
-        if (!cancelled && getGitLabToken() === stored) {
-          setUser(profile);
-          setScopes(profile.scopes ?? null);
-        }
-      })
-      .catch((err: unknown) => {
-        if (
-          !cancelled &&
-          stored &&
-          err instanceof ApiError &&
-          err.status === 401 &&
-          getGitLabToken() === stored
-        ) {
-          clearGitLabToken();
-          setToken(null);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [token, serverWriteEnabled]);
-
-  const connect = useCallback(async (nextToken: string) => {
-    clearGitLabCache();
-    const profile = await fetchGitLabUser(nextToken);
-    setGitLabToken(nextToken);
-    setToken(nextToken);
-    setUser(profile);
-    setScopes(profile.scopes ?? null);
-  }, []);
-
-  const disconnect = useCallback(() => {
-    clearGitLabCache();
-    clearGitLabToken();
-    setToken(null);
-    setUser(null);
-    setScopes(null);
-  }, []);
-
-  return { token, user, scopes, canWrite: Boolean(token || serverWriteEnabled), usingDefault, connect, disconnect };
 }
 
 function InsightsSection({
@@ -1675,63 +1607,6 @@ function ActivityControls({ view, onChange }: { view: ActivityView; onChange: (v
         ))}
       </div>
     </div>
-  );
-}
-
-function ConnectForm({ account, onCancel }: { account: GitLabAccount; onCancel?: () => void }) {
-  const [value, setValue] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    const trimmed = value.trim();
-    if (!trimmed) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await account.connect(trimmed);
-      setValue("");
-      onCancel?.();
-    } catch (err) {
-      setError(errorMessage(err, "Could not connect to GitLab"));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <form className="issue-drawer-connect" onSubmit={(e) => void handleSubmit(e)}>
-      <label htmlFor="issue-drawer-token">Connect GitLab account</label>
-      <p className="issue-drawer-dim">
-        Comment and change labels as yourself with a personal access token that has the{" "}
-        <code>api</code> scope. It stays in this browser.
-      </p>
-      <div className="issue-drawer-row">
-        <input
-          id="issue-drawer-token"
-          type="password"
-          className="issue-drawer-input"
-          autoComplete="off"
-          placeholder="Personal access token"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-        />
-        <button type="submit" className="insights-btn-secondary" disabled={busy || !value.trim()}>
-          {busy ? "Connecting..." : "Connect"}
-        </button>
-        {onCancel && (
-          <button type="button" className="issue-drawer-link" onClick={onCancel} disabled={busy}>
-            Cancel
-          </button>
-        )}
-      </div>
-      {error && (
-        <span className="issue-drawer-error" role="alert">
-          {error}
-        </span>
-      )}
-    </form>
   );
 }
 

@@ -131,6 +131,7 @@ export function App() {
   const [facets, setFacets] = useState<IssueFacets>(initialUrl.facets);
   const [activeChart, setActiveChart] = useState<ActiveChartId>(null);
   const [openIssueId, setOpenIssueId] = useState<number | null>(initialUrl.issueId);
+  const [myWorkKey, setMyWorkKey] = useState(0);
   const [panelActive, setPanelActive] = useState(false);
   const [issueTrail, setIssueTrail] = useState<number[]>([]);
   // The issues Back came from, newest last; opening another issue from the drawer clears it.
@@ -231,6 +232,11 @@ export function App() {
     return getTransport().subscribeHostEvents?.((event) => {
       if (event.type === "sync" && event.state === "completed") void loadData(true);
       else if (event.type === "theme") setTheme(event.mode);
+      else if (event.type === "profile") {
+        setMyWorkKey((key) => key + 1);
+        // My work looks its items up in the dashboard, which must be the new profile's.
+        void loadData(true);
+      }
     });
   }, [host, loadData]);
 
@@ -507,6 +513,7 @@ export function App() {
 
   const handleProfileSwitched = () => {
     clearGitLabCache();
+    setMyWorkKey((key) => key + 1);
     setOpenIssueId(null);
     setAdminModalOpen(false);
     ruleEditor.reset();
@@ -688,6 +695,9 @@ export function App() {
         onChangeColorTheme={setColorTheme}
         onOpenAdmin={() => setAdminModalOpen(true)}
         onNewIssue={() => setNewIssueOpen(true)}
+        issues={payload?.issues ?? []}
+        onShowIssue={handleShowIssue}
+        myWorkKey={myWorkKey}
         shortcutsEnabled={shortcutsEnabled}
         onChangeShortcuts={setShortcutsEnabled}
         onShowShortcuts={() => setShortcutsOpen(true)}

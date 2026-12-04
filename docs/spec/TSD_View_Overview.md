@@ -210,6 +210,10 @@ A personal reminder ("remind me about this issue on a date") is kept by `lib/rem
 
 **Not in the URL.** The Reminders filter is state of `App` and is not written to the URL, because reminders are personal: a shared link must not carry them and would show nothing useful to someone else. The URL parameters (`view`, `summary`, `f_*`, `issue`) are unchanged.
 
+### 4.9 My work
+
+The "My work" button in the top bar (hidden in the static demo) opens a panel with the user's own GitLab work: work items assigned to them, open merge requests (assigned to them and review requests) and pending to-do items, in three tabs with counts (`100+` when GitLab has more than the first page). It answers "what is on my plate" without leaving the dashboard, and ties the GitLab items to the Insights view: work items are ordered by the Insights priority, and one that is in the dashboard opens in the issue drawer and shows its stage and priority. The lists are read live, with the user's own token (`read_api`; `api` to mark a to-do as done), when the panel opens or is refreshed; they are neither polled nor stored in the browser, because they are private to one person and change in GitLab at any time. The server never answers this panel with the shared default user token or the server token. The details are in `TSD_Layer3_PresentationLayer.md` (3.2.1) and `TSD_Server_Node.md`.
+
 ## 5. Notes on Scope
 
 - The unified Overview workspace (with toggleable Charts and persistent Release Rail) is the sole presentation view; the legacy Custom View layout builder has been removed.

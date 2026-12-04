@@ -379,3 +379,47 @@ export const detailMessage = obj({ detail: str });
 export const problemsError = obj({
   detail: obj({ message: str, problems: arr(obj({ path: str, message: str })) }),
 });
+
+const myWorkList = (item: Shape): Shape => obj({ items: arr(item), more: bool });
+const myMergeRequest = obj({
+  id: int,
+  iid: int,
+  title: str,
+  reference: str,
+  web_url: orNull(str),
+  draft: bool,
+  updated_at: str,
+});
+
+export const myWork = obj({
+  user: gitlabUser,
+  work_items: myWorkList(
+    obj({
+      id: int,
+      iid: int,
+      project_id: int,
+      title: str,
+      reference: str,
+      web_url: orNull(str),
+      due_date: orNull(str),
+      updated_at: str,
+    }),
+  ),
+  assigned_merge_requests: myWorkList(myMergeRequest),
+  review_requests: myWorkList(myMergeRequest),
+  todos: myWorkList(
+    obj({
+      id: int,
+      action_name: str,
+      target_type: str,
+      target_id: orNull(int),
+      title: str,
+      web_url: orNull(str),
+      project_path: orNull(str),
+      author_name: orNull(str),
+      created_at: str,
+    }),
+  ),
+});
+
+export const okShape = obj({ ok: bool });

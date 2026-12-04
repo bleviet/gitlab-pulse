@@ -17,6 +17,7 @@ import type {
   IssueTextSnippetsResponse,
   LinkType,
   MergeRequestSuggestion,
+  MyWork,
   NewIssueFields,
   EpicSuggestions,
   ReactionTarget,
@@ -96,7 +97,9 @@ export function parseIssueConflict(value: unknown): IssueConflict | undefined {
 /** Push messages from a host shell to the UI. */
 export type InsightsHostEvent =
   | { type: "sync"; state: "started" | "progress" | "completed" | "failed"; message?: string }
-  | { type: "theme"; mode: ThemeMode };
+  | { type: "theme"; mode: ThemeMode }
+  /** The host's active profile or its saved token changed; what the UI read for the old one is not this one's. */
+  | { type: "profile" };
 
 /** Every operation the UI needs from a data source (HTTP server, VS Code host, in-process engine). */
 export interface InsightsTransport {
@@ -174,6 +177,9 @@ export interface InsightsTransport {
   createIssue(projectId: number, fields: NewIssueFields): Promise<CreatedIssue>;
   fetchProjectMergeRequests(projectId: number, query: string): Promise<MergeRequestSuggestion[]>;
   fetchGroupEpics(projectId: number, query: string): Promise<EpicSuggestions>;
+  /** The user's own work items, merge requests and to-dos; always read with the user's token, never a shared one. */
+  fetchMyWork(): Promise<MyWork>;
+  markTodoDone(id: number): Promise<{ ok: boolean }>;
   previewIssueMarkdown(projectId: number, text: string): Promise<{ html: string }>;
   /**
    * The writes below that take `expected` check the one field against GitLab
@@ -575,6 +581,17 @@ export class HttpTransport implements InsightsTransport {
       `/api/gitlab/projects/${projectId}/epics?query=${encodeURIComponent(query)}`,
       { headers: gitLabHeaders() },
     );
+  }
+
+  fetchMyWork(): Promise<MyWork> {
+    return this.request<MyWork>("/api/gitlab/my-work", { headers: gitLabHeaders() });
+  }
+
+  markTodoDone(id: number): Promise<{ ok: boolean }> {
+    return this.request<{ ok: boolean }>(`/api/gitlab/todos/${id}/done`, {
+      method: "POST",
+      headers: gitLabHeaders(),
+    });
   }
 
   previewIssueMarkdown(projectId: number, text: string): Promise<{ html: string }> {

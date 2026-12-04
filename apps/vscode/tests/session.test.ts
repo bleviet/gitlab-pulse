@@ -175,6 +175,20 @@ describe("session manager and host handlers", () => {
     expect(await host.activeProfileId()).toBe("lab");
   });
 
+  it("announces a change only once the new session is current, for a switch and for a token edit", async () => {
+    const { manager, host } = setup(async (profile) => new UnavailableSession(profile, "stub"));
+    const announced: boolean[] = [];
+    manager.onDidChange.on((session) => announced.push(session !== null && manager.current === session));
+    await host.saveProfile(remote);
+    expect(announced).toEqual([]);
+
+    await host.switchProfile("lab");
+    expect(announced).toEqual([true]);
+
+    await host.saveProfile(remote, "another-token");
+    expect(announced).toEqual([true, true]);
+  });
+
   it("reopens the session when the active profile is saved, and closes it on delete", async () => {
     const created: string[] = [];
     const disposed: string[] = [];

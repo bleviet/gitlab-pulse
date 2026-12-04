@@ -34,9 +34,9 @@ const LAYOUT_FILE = "insights-table-columns.json";
  * footer stays). With little room on both sides it fills the window and may overlap the button. The top bar
  * is drawn over the popover, so the window starts below it.
  */
-function placePopover(trigger: HTMLElement): CSSProperties {
+export function placePopover(trigger: HTMLElement, popoverWidth = POPOVER_WIDTH): CSSProperties {
   const rect = trigger.getBoundingClientRect();
-  const width = Math.min(POPOVER_WIDTH, window.innerWidth - 2 * EDGE);
+  const width = Math.min(popoverWidth, window.innerWidth - 2 * EDGE);
   const left = Math.max(EDGE, Math.min(rect.right - width, window.innerWidth - width - EDGE));
   const barBottom = document.querySelector(".insights-topbar")?.getBoundingClientRect().bottom ?? 0;
   const ceiling = Math.max(0, barBottom) + EDGE;
