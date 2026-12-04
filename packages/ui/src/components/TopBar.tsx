@@ -219,12 +219,15 @@ export function TopBar({
             type="button"
             className="insights-icon-btn insights-toggle-btn topbar-reminders-btn"
             aria-pressed={remindersOnly}
-            aria-label={dueReminderCount > 0 ? `Reminders, ${dueReminderCount} due` : "Reminders"}
+            aria-label={dueReminderCount > 0 ? `Reminders, ${dueReminderCount} due` : `Reminders, ${reminderCount} set`}
             title={remindersOnly ? "Show all issues" : "Show only issues with a reminder"}
             onClick={onToggleReminders}
           >
             <Bell size={14} aria-hidden="true" />
-            {dueReminderCount > 0 && <span className="topbar-reminders-count">{dueReminderCount}</span>}
+            {/* Due reminders stand out; otherwise a neutral count of all reminders. */}
+            <span className={`topbar-reminders-count${dueReminderCount > 0 ? " topbar-reminders-count-due" : ""}`}>
+              {dueReminderCount > 0 ? dueReminderCount : reminderCount}
+            </span>
           </button>
         )}
 

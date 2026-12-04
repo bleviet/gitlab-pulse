@@ -346,6 +346,7 @@ describe("the top bar bell and the Reminders filter", () => {
     await renderApp();
     const bell = screen.getByRole("button", { name: "Reminders, 2 due" });
     expect(bell).toHaveTextContent("2");
+    expect(bell.querySelector(".topbar-reminders-count")).toHaveClass("topbar-reminders-count-due");
     expect(bell).toHaveAttribute("aria-pressed", "false");
 
     fireEvent.click(bell);
@@ -364,11 +365,18 @@ describe("the top bar bell and the Reminders filter", () => {
     expect(bell).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("hides the count when nothing is due and drops the filter with the last reminder", async () => {
-    seed([{ issueId: 101, date: "2026-12-30" }]);
+  it("shows the number of reminders in a neutral badge when nothing is due, and drops the filter with the last reminder", async () => {
+    seed([
+      { issueId: 101, date: "2026-12-30" },
+      { issueId: 102, date: "2026-12-31" },
+    ]);
     await renderApp();
-    const bell = screen.getByRole("button", { name: "Reminders" });
-    expect(bell).not.toHaveTextContent(/\d/);
+    const bell = screen.getByRole("button", { name: "Reminders, 2 set" });
+    expect(bell).toHaveTextContent("2");
+    expect(bell.querySelector(".topbar-reminders-count")).not.toHaveClass("topbar-reminders-count-due");
+    fireEvent.click(within(rowOf(102)).getByRole("button", { name: /Reminder on/ }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Remind me" })).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Reminders, 1 set" })).toHaveTextContent("1"));
     fireEvent.click(bell);
     await waitFor(() => expect(rowIds()).toEqual([101]));
     fireEvent.click(within(rowOf(101)).getByRole("button", { name: /Reminder on/ }));
@@ -380,7 +388,7 @@ describe("the top bar bell and the Reminders filter", () => {
   it("x removes the Reminders filter first", async () => {
     seed([{ issueId: 101, date: "2026-12-30" }]);
     await renderApp();
-    fireEvent.click(screen.getByRole("button", { name: "Reminders" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reminders, 1 set" }));
     await waitFor(() => expect(rowIds()).toEqual([101]));
     press("x");
     await waitFor(() => expect(rowIds().length).toBeGreaterThan(1));
@@ -396,13 +404,13 @@ describe("storage events", () => {
       window.dispatchEvent(new StorageEvent("storage", { key: "insights_reminders" }));
     });
     expect(within(rowOf(101)).getByRole("button", { name: "Reminder on December 24" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Reminders" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reminders, 1 set" })).toBeInTheDocument();
 
     localStorage.removeItem("insights_reminders");
     act(() => {
       window.dispatchEvent(new StorageEvent("storage", { key: "insights_reminders" }));
     });
-    expect(screen.queryByRole("button", { name: "Reminders" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Reminders/ })).toBeNull();
   });
 
   it("ignores other keys", async () => {
@@ -419,7 +427,7 @@ describe("more keyboard cases", () => {
   it("X clears the Reminders filter", async () => {
     seed([{ issueId: 101, date: "2026-12-30" }]);
     await renderApp();
-    fireEvent.click(screen.getByRole("button", { name: "Reminders" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reminders, 1 set" }));
     await waitFor(() => expect(rowIds()).toEqual([101]));
     press("X", { shiftKey: true });
     await waitFor(() => expect(rowIds().length).toBeGreaterThan(1));

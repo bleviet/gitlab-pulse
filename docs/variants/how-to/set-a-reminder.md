@@ -34,8 +34,9 @@ quick date as well, because **Save** does not accept a day in the past.
   closed is tagged **closed**; one whose issue is not in the synced data (for
   example because the scope of the sync changed) is tagged **not in the synced
   data** and shows the reference and title saved with it.
-- Once you have a reminder, a bell appears in the top bar. A number on it counts
-  the reminders that are due. Click it to show only the issues that have a
+- Once you have a reminder, a bell appears in the top bar. Its number counts
+  all your reminders in a neutral colour; when some are due, it counts only the
+  due ones and turns to the accent colour. Click it to show only the issues that have a
   reminder; the filter shows as a **Reminders** chip, which you remove like any
   other filter (**Clear all**, `x`, `X`).
 
