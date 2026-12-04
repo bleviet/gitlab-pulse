@@ -1620,6 +1620,182 @@ select {
   flex-shrink: 0;
 }
 
+.reminder-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.reminder-chip:hover {
+  color: var(--heading);
+  background: var(--surface-hover);
+}
+
+.reminder-chip.is-due {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.reminders-strip {
+  flex-shrink: 0;
+  max-height: 9rem;
+  overflow-y: auto;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--accent-border);
+  border-radius: var(--r-sm);
+  background: var(--accent-soft);
+  font-size: 0.8rem;
+}
+
+.reminders-strip-title {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0 0 0.25rem;
+  color: var(--accent);
+  font-size: 0.78rem;
+}
+
+.reminders-strip ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.reminders-strip-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.6rem;
+  color: var(--heading);
+}
+
+.reminders-strip-ref,
+.reminders-strip-date {
+  font-family: var(--font-mono);
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+
+.reminders-strip-title-btn {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--heading);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.reminders-strip-title-btn:hover {
+  text-decoration: underline;
+}
+
+.reminders-strip-note {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.reminders-strip-tag {
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  color: var(--muted);
+  font-size: 0.68rem;
+}
+
+.reminders-strip-actions {
+  margin-left: auto;
+  display: inline-flex;
+  gap: 0.6rem;
+}
+
+.reminders-strip-actions button {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.reminder-card {
+  width: min(480px, 100%);
+}
+
+.reminder-card:focus {
+  outline: none;
+}
+
+.issue-panel-body:focus {
+  outline: none;
+}
+
+.reminder-issue {
+  margin: 0;
+  color: var(--heading);
+}
+
+.reminder-issue-ref {
+  font-family: var(--font-mono);
+  color: var(--muted);
+}
+
+.reminder-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.reminder-quick-date {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+}
+
+.issue-drawer-reminder.is-set {
+  color: var(--accent);
+}
+
+.issue-drawer-reminder-date {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+}
+
+.topbar-reminders-count {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--bg);
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+
 .standup-toolbar-group {
   display: inline-flex;
   align-items: center;

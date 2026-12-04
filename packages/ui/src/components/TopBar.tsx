@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { BarChart3, Lock, LockOpen, Plus, Shield, X } from "lucide-react";
+import { BarChart3, Bell, Lock, LockOpen, Plus, Shield, X } from "lucide-react";
 import { IS_DEMO } from "../lib/api";
 import { assetUrl } from "../lib/assetUrl";
 import { shouldWrapTopBar } from "../lib/topBarWrap";
@@ -47,6 +47,11 @@ interface TopBarProps {
   onLogin: (password: string) => Promise<void>;
   onUnlocked: () => void;
   onProfileSwitched?: () => void;
+  /** How many reminders exist and how many are due; the bell is shown only when there is one. */
+  reminderCount?: number;
+  dueReminderCount?: number;
+  remindersOnly?: boolean;
+  onToggleReminders?: () => void;
 }
 
 export function TopBar({
@@ -78,6 +83,10 @@ export function TopBar({
   onLogin,
   onUnlocked,
   onProfileSwitched,
+  reminderCount = 0,
+  dueReminderCount = 0,
+  remindersOnly = false,
+  onToggleReminders,
 }: TopBarProps) {
   const unlockAnchorRef = useRef<HTMLDivElement | null>(null);
   const barRef = useRef<HTMLElement | null>(null);
@@ -203,6 +212,20 @@ export function TopBar({
             onRefreshData={onRefreshData}
             onOpenAdmin={onOpenAdmin}
           />
+        )}
+
+        {reminderCount > 0 && (
+          <button
+            type="button"
+            className="insights-icon-btn insights-toggle-btn topbar-reminders-btn"
+            aria-pressed={remindersOnly}
+            aria-label={dueReminderCount > 0 ? `Reminders, ${dueReminderCount} due` : "Reminders"}
+            title={remindersOnly ? "Show all issues" : "Show only issues with a reminder"}
+            onClick={onToggleReminders}
+          >
+            <Bell size={14} aria-hidden="true" />
+            {dueReminderCount > 0 && <span className="topbar-reminders-count">{dueReminderCount}</span>}
+          </button>
         )}
 
         <button

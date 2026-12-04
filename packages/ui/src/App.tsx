@@ -3,6 +3,7 @@ import { Info, X } from "lucide-react";
 import { AdminModal } from "./components/AdminModal";
 import { IssueDrawer } from "./components/IssueDrawer";
 import { NewIssueDialog } from "./components/NewIssueDialog";
+import { ReminderDialog } from "./components/ReminderDialog";
 import { ShortcutsDialog } from "./components/ShortcutsDialog";
 import { WhichKey } from "./components/WhichKey";
 import { IssuePanel, type ToastAction } from "./components/IssuePanel";
@@ -44,6 +45,9 @@ import { getHost } from "./lib/host";
 import { parseShortcutsPreference, SHORTCUTS_STORAGE_KEY, type KeyContext, type KeyPane } from "./lib/keymap";
 import { dispatchCommand, useCommandHandler, useVimKeys } from "./lib/vimKeys";
 import { buildSummaryGroups, type SummaryItem } from "./lib/summary";
+import { issueReference } from "./lib/projectInventory";
+import { dueReminders } from "./lib/reminders";
+import { useReminders } from "./lib/useReminders";
 import { STANDUP_UNDO_MS } from "./lib/standup";
 import {
   parseUiTheme,
@@ -57,6 +61,7 @@ import type {
   DashboardPayload,
   GlobalFilters,
   IssueFacets,
+  IssueItem,
   IssueViewMode,
   ThemeMode,
   ValueMode,
@@ -144,6 +149,10 @@ export function App() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [shortcutsEnabled, setShortcutsEnabled] = useState(getInitialShortcuts);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const reminders = useReminders();
+  // Personal and device-bound: the Reminders filter is deliberately not part of the URL.
+  const [remindersOnly, setRemindersOnly] = useState(false);
+  const [reminderIssue, setReminderIssue] = useState<IssueItem | null>(null);
   const [toast, setToast] = useState<{ text: string; tone?: "error"; action?: ToastAction } | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
 
@@ -444,6 +453,7 @@ export function App() {
     setSummaryId(null);
     setActiveChart(null);
     setFacets({});
+    setRemindersOnly(false);
     setGlobalFilters({
       team: "All",
       context: "All",
@@ -638,6 +648,15 @@ export function App() {
     }
   });
 
+  useEffect(() => {
+    if (reminders.items.length === 0) setRemindersOnly(false);
+  }, [reminders.items.length]);
+
+  const dueReminderCount = useMemo(
+    () => dueReminders(reminders.items, reminders.today).length,
+    [reminders.items, reminders.today],
+  );
+
   const activeMilestone = globalFilters.milestone !== "All" ? globalFilters.milestone : null;
   const hasCockpit =
     !loading &&
@@ -678,6 +697,10 @@ export function App() {
         onUnlocked={ruleEditor.handleUnlocked}
         host={host}
         onProfileSwitched={handleProfileSwitched}
+        reminderCount={reminders.items.length}
+        dueReminderCount={dueReminderCount}
+        remindersOnly={remindersOnly}
+        onToggleReminders={() => setRemindersOnly((on) => !on)}
         scopeBar={
           payload && (
             <ScopeBar
@@ -975,6 +998,11 @@ export function App() {
                 drawerFocused={activePane === "drawer"}
                 shortcutsEnabled={shortcutsEnabled}
                 onNotify={notify}
+                allIssues={payload.issues}
+                reminders={reminders}
+                remindersOnly={remindersOnly}
+                onChangeRemindersOnly={setRemindersOnly}
+                onEditReminder={setReminderIssue}
                 editMode={ruleEditor.editMode}
                 stagesPopoverOpen={ruleEditor.activePopover?.id === "stages"}
                 onEditStages={(anchor) => ruleEditor.openPopover("stages", anchor, "bottom")}
@@ -1001,6 +1029,20 @@ export function App() {
           onZoneChange={setZoneActive}
           pane={shortcutsEnabled ? activePane : "drawer"}
           onNotify={notify}
+          reminder={reminders.byIssue.get(openIssue.id) ?? null}
+          onEditReminder={() => setReminderIssue(openIssue)}
+        />
+      )}
+
+      {reminderIssue && (
+        <ReminderDialog
+          issueId={reminderIssue.id}
+          issueRef={issueReference(reminderIssue)}
+          title={reminderIssue.title}
+          existing={reminders.byIssue.get(reminderIssue.id)}
+          onSave={reminders.set}
+          onRemove={() => reminders.remove(reminderIssue.id)}
+          onClose={() => setReminderIssue(null)}
         />
       )}
 

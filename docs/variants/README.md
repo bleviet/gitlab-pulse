@@ -107,6 +107,7 @@ the background.
 - [Find issues with search and filters](how-to/find-issues.md)
 - [Work from the keyboard](how-to/work-from-the-keyboard.md)
 - [Walk through issues in a standup](how-to/run-a-standup.md)
+- [Set a reminder on an issue](how-to/set-a-reminder.md)
 - [Edit an issue from Insights](how-to/edit-an-issue-from-insights.md)
 - [Create a branch from an issue](how-to/create-branch-from-issue.md)
 - [Ask an AI assistant about your issues](how-to/ask-an-ai-assistant.md)

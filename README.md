@@ -9,6 +9,7 @@ Insights for GitLab is a local-first analytics application for GitLab issue data
 - **Analytics Dashboards**: Visualizes workflow state, issue velocity, priority/type mix, unscheduled milestones, and quality hints.
 - **Interactive Data Filtering**: Charts support drill-down filtering to inspect the underlying issue data in a table or Kanban board.
 - **Search and Filters**: Typo-tolerant issue search, exact label terms (`~bug`, `sprint::XYZ`), assignee and label filters suggested while you type, opt-in matches in issue descriptions, and an Open / Closed / All switch. See [Find issues with search and filters](docs/variants/how-to/find-issues.md).
+- **Issue Reminders**: Set a private reminder on an issue for a day; due reminders are listed above the issues with Done and Snooze. Reminders stay on your device, not in GitLab and not in links. See [Set a reminder on an issue](docs/variants/how-to/set-a-reminder.md).
 - **Work on Issues in GitLab**: Open an issue in a side drawer with its live GitLab details, comment, edit the title, labels, assignees, milestone, due date, weight, state, description, child and linked items, and create new issues with **New issue**. Writes use your own GitLab token. See [Edit an issue from Insights](docs/variants/how-to/edit-an-issue-from-insights.md).
 - **Keyboard Navigation**: Vim-style keys for the list, the chart panels and the issue drawer, with `Ctrl+h` / `Ctrl+l` to move between them. See [Work from the keyboard](docs/variants/how-to/work-from-the-keyboard.md).
 - **Standup Walk-Through**: Issues you open are marked as covered for the day, with a Remaining / Covered filter and a reset with undo. See [Walk through issues in a standup](docs/variants/how-to/run-a-standup.md).
@@ -105,6 +106,7 @@ The dashboard can be driven from the keyboard in the style of Vim. Press `?` for
 | `z` | Maximize the drawer to the full window, or restore its width (as the button in the drawer header); from the list or the drawer |
 | `gx` | Open the issue (in a drawer section: the item) in GitLab: in a new tab in the browser, in the system browser in the desktop app and VS Code (through the host, not a link click) |
 | `c` | New issue |
+| `b` | Remind me about the issue: opens the reminder dialog for the cursor issue (the issue the drawer shows, with the keys in the drawer pane) |
 | `gt` `gb` `gc` `gs` | Table view, board view, toggle charts, filter the scope |
 | `?` | Show the cheat sheet |
 

@@ -105,5 +105,6 @@ Press `Ctrl+l` to move the keys into the drawer. There:
 | `x` `X` | Remove the last filter chip; remove all filter chips |
 | `S` | Show open, closed or all issues (cycles) |
 | `c` | New issue |
+| `b` | Remind me about the issue: opens the reminder dialog for the cursor issue (the issue the drawer shows, with the keys in the drawer pane) |
 | `gt` `gb` `gc` | Table view, board view, charts on or off |
 | `v` `V` `R` `u` | Mark the issue as covered; cycle the covered filter; reset today's marks; undo the reset |

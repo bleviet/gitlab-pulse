@@ -25,6 +25,7 @@ import {
 } from "../lib/jump";
 import { openExternal } from "../lib/clicks";
 import { issueReference } from "../lib/projectInventory";
+import { NO_REMINDERS, type RemindersApi } from "../lib/reminders";
 import { useCommandHandler } from "../lib/vimKeys";
 import { useIssueTextHits } from "../lib/useIssueTextHits";
 import { useIssueTextSnippets } from "../lib/useIssueTextSnippets";
@@ -53,6 +54,7 @@ import { IssueBoard } from "./IssueBoard";
 import { IssueJumpPrompt } from "./IssueJumpPrompt";
 import { IssueSearchInput } from "./IssueSearchInput";
 import { IssueTable } from "./IssueTable";
+import { RemindersStrip } from "./RemindersStrip";
 
 interface IssuePanelProps {
   issues: IssueItem[];
@@ -89,6 +91,14 @@ interface IssuePanelProps {
   /** The keyboard shortcuts preference; the list cursor is hidden while it is off. */
   shortcutsEnabled?: boolean;
   onNotify?: (message: string, tone?: "error", action?: ToastAction) => void;
+  /** Every issue of the dashboard data, for the reminders strip (`issues` is narrowed by the scope). */
+  allIssues?: IssueItem[];
+  reminders?: RemindersApi;
+  /** The Reminders filter: only issues that have a reminder. It is not part of the URL. */
+  remindersOnly?: boolean;
+  onChangeRemindersOnly?: (on: boolean) => void;
+  /** Opens the reminder dialog of an issue. */
+  onEditReminder?: (issue: IssueItem) => void;
 }
 
 const NO_IDS: ReadonlySet<number> = new Set();
@@ -144,6 +154,11 @@ export function IssuePanel({
   drawerFocused = false,
   shortcutsEnabled = true,
   onNotify,
+  allIssues,
+  reminders = NO_REMINDERS,
+  remindersOnly = false,
+  onChangeRemindersOnly,
+  onEditReminder,
 }: IssuePanelProps) {
   const [tableSize, setTableSize] = useState<TablePageSize>("fit");
   const [boardSize, setBoardSize] = useState<BoardPageSize>(10);
@@ -174,12 +189,18 @@ export function IssuePanel({
     [standupState.coveredIds],
   );
 
+  // The Reminders filter narrows the issues before every other count and filter.
+  const baseIssues = useMemo(
+    () => (remindersOnly ? issues.filter((issue) => reminders.byIssue.has(issue.id)) : issues),
+    [issues, remindersOnly, reminders.byIssue],
+  );
+
   const textHits = useIssueTextHits(activeSearchQuery(facets.query ?? ""), dataVersion);
   const includeDescriptions = facets.desc === true && viewMode === "table";
   const listedHitIds = includeDescriptions ? textHits.ids : undefined;
   const facetFilteredIssues = useMemo(
-    () => applyFacets(issues, facets, undefined, listedHitIds),
-    [issues, facets, listedHitIds],
+    () => applyFacets(baseIssues, facets, undefined, listedHitIds),
+    [baseIssues, facets, listedHitIds],
   );
 
   const suggestionSource = useMemo(() => buildSuggestionSource(issues), [issues]);
@@ -225,14 +246,14 @@ export function IssuePanel({
     const withHits =
       listedHitIds !== undefined
         ? facetFilteredIssues
-        : applyFacets(issues, facets, undefined, textHits.ids);
-    const byFields = listedHitIds !== undefined ? applyFacets(issues, facets) : facetFilteredIssues;
+        : applyFacets(baseIssues, facets, undefined, textHits.ids);
+    const byFields = listedHitIds !== undefined ? applyFacets(baseIssues, facets) : facetFilteredIssues;
     const fieldIds = new Set(byFields.map((issue) => issue.id));
     const only = withHits.filter((issue) => !fieldIds.has(issue.id));
     return new Set(
       filterIssuesByCoverage(only, coveredSet, effectiveCoveredFilter).map((issue) => issue.id),
     );
-  }, [issues, facets, textHits, listedHitIds, facetFilteredIssues, coveredSet, effectiveCoveredFilter]);
+  }, [baseIssues, facets, textHits, listedHitIds, facetFilteredIssues, coveredSet, effectiveCoveredFilter]);
   const visibleIds = useMemo(
     () => (includeDescriptions ? pageIssueIds.filter((id) => descriptionOnlyIds.has(id)) : []),
     [includeDescriptions, pageIssueIds, descriptionOnlyIds],
@@ -255,11 +276,11 @@ export function IssuePanel({
       return 0;
     }
     return filterIssuesByCoverage(
-      applyFacets(issues, { ...facets, state: "closed" }, undefined, listedHitIds),
+      applyFacets(baseIssues, { ...facets, state: "closed" }, undefined, listedHitIds),
       coveredSet,
       effectiveCoveredFilter,
     ).length;
-  }, [effectiveState, settledQuery, issues, facets, listedHitIds, filteredIssues, coveredSet, effectiveCoveredFilter]);
+  }, [effectiveState, settledQuery, baseIssues, facets, listedHitIds, filteredIssues, coveredSet, effectiveCoveredFilter]);
 
   // The state before a reset, kept for `STANDUP_UNDO_MS`; any other change of the covered issues drops it.
   const pendingUndo = useRef<{ state: StandupState; mode: CoveredFilterMode } | null>(null);
@@ -323,11 +344,11 @@ export function IssuePanel({
   const laneCountSource = useMemo(
     () =>
       filterIssuesByCoverage(
-        applyFacets(issues, withoutFacet(withoutFacet(facets, "stage"), "priority"), undefined, listedHitIds),
+        applyFacets(baseIssues, withoutFacet(withoutFacet(facets, "stage"), "priority"), undefined, listedHitIds),
         coveredSet,
         effectiveCoveredFilter,
       ),
-    [issues, facets, listedHitIds, coveredSet, effectiveCoveredFilter],
+    [baseIssues, facets, listedHitIds, coveredSet, effectiveCoveredFilter],
   );
 
   const chips = useMemo(
@@ -404,7 +425,7 @@ export function IssuePanel({
 
   useEffect(() => {
     setPageIndex(0);
-  }, [facets, globalFilters, viewMode, tableSize, boardSize, effectiveCoveredFilter]);
+  }, [facets, globalFilters, viewMode, tableSize, boardSize, effectiveCoveredFilter, remindersOnly]);
 
   const facetChips = chips.filter((chip) => chip.kind === "facet");
 
@@ -713,6 +734,18 @@ export function IssuePanel({
   // The issue the keys act on: the open one while the keyboard is in the drawer, else the one under the cursor.
   const actionTarget = drawerFocused ? (openIssue ?? cursorIssue) : (cursorIssue ?? openIssue);
 
+  const handleEditReminderById = useCallback(
+    (issueId: number) => {
+      const issue = issueById.get(issueId);
+      if (issue) onEditReminder?.(issue);
+    },
+    [issueById, onEditReminder],
+  );
+  const stripIssueById = useMemo(
+    () => new Map((allIssues ?? issues).map((issue) => [issue.id, issue])),
+    [allIssues, issues],
+  );
+
   useCommandHandler((id, key) => {
     if (id === "copy.reference" || id === "copy.url" || id === "issue.openGitlab") {
       const target = actionTarget;
@@ -732,18 +765,29 @@ export function IssuePanel({
     }
     // The scope (team, context, milestone, date range) is not a facet: these keys leave it alone.
     if (id === "filter.removeLast") {
+      if (remindersOnly) {
+        onChangeRemindersOnly?.(false);
+        return true;
+      }
       const last = facetChips[facetChips.length - 1];
       if (last) removeChip(last);
       else onNotify?.("No filter to remove");
       return true;
     }
     if (id === "filter.clearAll") {
-      if (facetChips.length === 0 && effectiveCoveredFilter === "all") {
+      if (facetChips.length === 0 && effectiveCoveredFilter === "all" && !remindersOnly) {
         onNotify?.("No filter to clear");
         return true;
       }
       setCoveredFilterMode("all");
+      onChangeRemindersOnly?.(false);
       onChangeFacets(facetChips.reduce((rest, chip) => withoutFacet(rest, chip.key as keyof IssueFacets), facets));
+      return true;
+    }
+
+    if (id === "reminder.edit") {
+      if (!actionTarget) return false;
+      onEditReminder?.(actionTarget);
       return true;
     }
 
@@ -979,7 +1023,18 @@ export function IssuePanel({
                 <X size={12} aria-hidden="true" />
               </button>
             ))}
-            {(chips.length > 0 || effectiveCoveredFilter !== "all") && (
+            {remindersOnly && (
+              <button
+                type="button"
+                className="filter-chip"
+                title="Remove filter"
+                onClick={() => onChangeRemindersOnly?.(false)}
+              >
+                <span>Reminders</span>
+                <X size={12} aria-hidden="true" />
+              </button>
+            )}
+            {(chips.length > 0 || effectiveCoveredFilter !== "all" || remindersOnly) && (
               <button
                 type="button"
                 className="clear-all-btn"
@@ -1095,7 +1150,14 @@ export function IssuePanel({
         </div>
       </div>
 
-      <div ref={bodyRef} className="issue-panel-body" onClickCapture={handleListClick}>
+      <RemindersStrip
+        reminders={reminders}
+        issueById={stripIssueById}
+        onShowIssue={onShowIssue}
+        onEmptied={() => bodyRef.current?.focus()}
+      />
+
+      <div ref={bodyRef} className="issue-panel-body" tabIndex={-1} onClickCapture={handleListClick}>
         {descriptionNotice}
         {closedMatchCount > 0 ? (
           <div className="issue-empty-hint" role="status">
@@ -1130,6 +1192,9 @@ export function IssuePanel({
             onOrderIds={setTableOrder}
             cursorId={cursorShown}
             jump={jumpMarks}
+            reminders={reminders.byIssue}
+            today={reminders.today}
+            onEditReminder={handleEditReminderById}
           />
         ) : (
           <IssueBoard
@@ -1154,6 +1219,9 @@ export function IssuePanel({
             onLaneIds={handleBoardLanes}
             cursorId={cursorShown}
             jump={jumpMarks}
+            reminders={reminders.byIssue}
+            today={reminders.today}
+            onEditReminder={handleEditReminderById}
           />
         )}
       </div>

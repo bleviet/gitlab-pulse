@@ -18,6 +18,7 @@ import { createPortal } from "react-dom";
 import {
   ArrowLeft,
   ArrowRight,
+  Bell,
   ChevronDown,
   ChevronUp,
   Circle,
@@ -96,6 +97,7 @@ import {
   markCurrent,
 } from "../lib/drawerSearch";
 import { issueReference } from "../lib/projectInventory";
+import { formatLongDate, formatShortDate, type Reminder } from "../lib/reminders";
 import {
   DRAWER_SECTION_NUMBER,
   useDrawerZone,
@@ -169,6 +171,9 @@ interface IssueDrawerProps {
   pane?: KeyPane;
   /** A short status message (a toast). */
   onNotify?: (text: string, tone?: "error") => void;
+  /** The reminder on this issue and the opener of the reminder dialog. */
+  reminder?: Reminder | null;
+  onEditReminder?: () => void;
 }
 
 const TEXT_ENTRY_SELECTOR = 'input:not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable]:not([contenteditable="false"])';
@@ -2916,6 +2921,8 @@ export function IssueDrawer({
   onZoneChange,
   pane = "drawer",
   onNotify,
+  reminder = null,
+  onEditReminder,
 }: IssueDrawerProps) {
   const [detailLoaded, setDetailLoaded] = useState(false);
   const [liveState, setLiveState] = useState<string | null>(null);
@@ -3604,6 +3611,19 @@ export function IssueDrawer({
               onClick={onForward}
             >
               <ArrowRight size={15} />
+            </button>
+          )}
+          {onEditReminder && (
+            <button
+              type="button"
+              className={`insights-icon-btn issue-drawer-reminder${reminder ? " is-set" : ""}`}
+              aria-label={reminder ? `Reminder on ${formatLongDate(reminder.date)}` : "Remind me"}
+              aria-pressed={reminder != null}
+              title={reminder ? `Reminder on ${formatLongDate(reminder.date)}` : "Remind me"}
+              onClick={onEditReminder}
+            >
+              <Bell size={15} aria-hidden="true" />
+              {reminder && <span className="issue-drawer-reminder-date">{formatShortDate(reminder.date)}</span>}
             </button>
           )}
           <button

@@ -12,8 +12,10 @@ import { formatShare } from "../lib/analytics";
 import { assigneeName } from "../lib/facets";
 import { matchesQuery, type JumpMarks } from "../lib/jump";
 import { useHeightVar } from "../lib/useHeightVar";
+import type { Reminder } from "../lib/reminders";
 import type { IssueFacets, IssueItem, ThemeMode, ValueMode } from "../lib/types";
 import { JumpBadge, JumpText } from "./JumpMarks";
+import { ReminderChip } from "./ReminderChip";
 
 interface IssueBoardProps {
   issues: IssueItem[];
@@ -40,6 +42,10 @@ interface IssueBoardProps {
   cursorId?: number | null;
   /** Set while the jump prompt is open: the matches are marked and the labelled cards show their letter. */
   jump?: JumpMarks;
+  /** The reminders by issue id, `today` as a local date key, and the opener of an issue's reminder dialog. */
+  reminders?: ReadonlyMap<number, Reminder>;
+  today?: string;
+  onEditReminder?: (issueId: number) => void;
 }
 
 export function IssueBoard({
@@ -64,6 +70,9 @@ export function IssueBoard({
   onLaneIds,
   cursorId = null,
   jump,
+  reminders,
+  today = "",
+  onEditReminder,
 }: IssueBoardProps) {
   const headScrollRef = useRef<HTMLDivElement | null>(null);
   const bodyScrollRef = useRef<HTMLDivElement | null>(null);
@@ -227,6 +236,7 @@ export function IssueBoard({
                     const isActive = activeIssueId === card.id;
                     const isCursor = cursorId === card.id;
                     const jumpLabel = jump?.labels.get(card.id);
+                    const reminder = reminders?.get(card.id);
                     const cardClass = [
                       "board-card",
                       isCovered ? "board-card-covered" : "",
@@ -280,6 +290,13 @@ export function IssueBoard({
                                 <ListTree size={11} aria-hidden="true" />
                                 <span>{getChildTaskCount(card)}</span>
                               </span>
+                            )}
+                            {reminder && (
+                              <ReminderChip
+                                reminder={reminder}
+                                today={today}
+                                onEdit={() => onEditReminder?.(card.id)}
+                              />
                             )}
                             {isActive && (
                               <span className="issue-viewing-tag" title="Currently viewing">

@@ -65,6 +65,7 @@ export type CommandId =
   | "cursor.clear"
   | "issue.open"
   | "issue.new"
+  | "reminder.edit"
   | "standup.markOpened"
   | "standup.toggle"
   | "standup.filter"
@@ -192,6 +193,7 @@ export const BINDINGS: readonly Binding[] = [
   { id: "copy.url", keys: [["y", "u"]], when: ["list", "drawer", "panel"], group: "Issue", label: "Copy the issue link" },
   { id: "issue.openGitlab", keys: [["g", "x"]], when: ["list", "drawer", "panel"], group: "Issue", label: "Open in GitLab" },
   { id: "issue.new", keys: [["c"]], group: "Issue", label: "New issue" },
+  { id: "reminder.edit", keys: [["b"]], when: ["list", "drawer", "zone"], group: "Issue", label: "Remind me about the issue" },
 
   { id: "drawer.section", keys: [["1"]], when: ["drawer", "zone"], group: "Drawer", label: "Enter the description" },
   { id: "drawer.section", keys: [["2"]], when: ["drawer", "zone"], group: "Drawer", label: "Enter the child items" },

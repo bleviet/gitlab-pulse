@@ -28,6 +28,7 @@ has run it on that system yet.
 | Create an issue (**New issue** in the top bar) | Yes, with a user token (`api` scope) | Yes with a Local profile and a write token. With a Remote profile only if the server supports it. | Same as the VS Code extension |
 | Search descriptions, assignee and label filters from the search box | Yes | Yes | Yes |
 | Keyboard shortcuts (vim-style), panes and the standup "covered today" marks | Yes | Yes. `Ctrl+H` and `Ctrl+L` can be taken by VS Code in some setups | Yes |
+| Personal issue reminders (stored on the device, per browser or app) | Yes | Yes | Yes |
 | Read-only MCP server for AI assistants | Yes (`/mcp`) | Yes (VS Code 1.101 or later) | No |
 | Install as an app (PWA) | Yes, on `https://` or `localhost` | No | Not applicable |
 | Automatic updates | You rebuild the image | Through the editor, once published | Only in builds with the updater; the published releases have none. Not tested. |

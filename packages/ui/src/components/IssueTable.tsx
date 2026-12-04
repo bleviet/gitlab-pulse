@@ -14,10 +14,12 @@ import { isPlainLeftClick } from "../lib/clicks";
 import { getPriorityColor, hexWithAlpha } from "../lib/colors";
 import { assigneeName } from "../lib/facets";
 import { matchesQuery, type JumpMarks } from "../lib/jump";
+import type { Reminder } from "../lib/reminders";
 import type { IssueFacets, IssueItem, LabelStyle, ThemeMode } from "../lib/types";
 import { IssueSnippet } from "./IssueSnippet";
 import { JumpBadge, JumpText } from "./JumpMarks";
 import { LabelPill } from "./LabelPill";
+import { ReminderChip } from "./ReminderChip";
 
 interface IssueTableProps {
   issues: IssueItem[];
@@ -52,6 +54,10 @@ interface IssueTableProps {
   cursorId?: number | null;
   /** Set while the jump prompt is open: the matches are marked and the labelled rows show their letter. */
   jump?: JumpMarks;
+  /** The reminders by issue id, `today` as a local date key, and the opener of an issue's reminder dialog. */
+  reminders?: ReadonlyMap<number, Reminder>;
+  today?: string;
+  onEditReminder?: (issueId: number) => void;
 }
 
 const columnHelper = createColumnHelper<HierarchyRow>();
@@ -80,6 +86,9 @@ export function IssueTable({
   onOrderIds,
   cursorId = null,
   jump,
+  reminders,
+  today = "",
+  onEditReminder,
 }: IssueTableProps) {
   const [sorting, setSorting] = useState<SortingState>([]);
 
@@ -120,6 +129,7 @@ export function IssueTable({
           const isCovered = coveredIds.has(issue.id);
           const isActive = activeIssueId === issue.id;
           const jumpLabel = jump?.labels.get(issue.id);
+          const reminder = reminders?.get(issue.id);
           const innerContent = (
             <>
               <span className="issue-iid-prefix">
@@ -205,6 +215,9 @@ export function IssueTable({
                   <ListTree size={11} aria-hidden="true" />
                   <span>{childCount}</span>
                 </span>
+              )}
+              {reminder && (
+                <ReminderChip reminder={reminder} today={today} onEdit={() => onEditReminder?.(issue.id)} />
               )}
               {isActive && (
                 <span className="issue-viewing-tag" title="Currently viewing">
@@ -384,6 +397,7 @@ export function IssueTable({
     hasAnyContexts,
     jump,
     labelStyles,
+    onEditReminder,
     onFilterAssignee,
     onFilterLabel,
     onFilterMilestone,
@@ -392,9 +406,11 @@ export function IssueTable({
     onToggleCovered,
     palette,
     priorityOrder,
+    reminders,
     snippets,
     sorting.length,
     theme,
+    today,
   ]);
 
   const table = useReactTable({
