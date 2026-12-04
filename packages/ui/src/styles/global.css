@@ -5372,6 +5372,15 @@ button.reaction-pill[aria-disabled="true"] {
   cursor: not-allowed;
 }
 
+/* Centered on the last click; see `moveByClick` in ColumnPicker.tsx. */
+.column-picker-repeat {
+  position: fixed;
+  width: 16px;
+  height: 16px;
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+}
+
 .column-picker-foot {
   display: flex;
   flex-wrap: wrap;

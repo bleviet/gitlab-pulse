@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import { ChevronDown, ChevronUp, Columns3, GripVertical, X } from "lucide-react";
 import { downloadTextFile } from "../lib/ruleFile";
 import {
@@ -58,6 +58,8 @@ export function ColumnPicker({ layout, onChange, onReset }: ColumnPickerProps) {
   const [placement, setPlacement] = useState<CSSProperties>({});
   const [dragId, setDragId] = useState<ColumnId | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** The move that further clicks at this spot repeat, until the mouse leaves it. */
+  const [repeat, setRepeat] = useState<{ id: ColumnId; direction: -1 | 1; x: number; y: number } | null>(null);
   const anchorRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const listRef = useRef<HTMLUListElement | null>(null);
@@ -169,8 +171,18 @@ export function ColumnPicker({ layout, onChange, onReset }: ColumnPickerProps) {
   }, [layout]);
 
   const move = (id: ColumnId, direction: -1 | 1) => {
+    const next = moveColumn(layout, id, direction);
+    if (next === layout) return;
     focusAfterMove.current = { id, direction };
-    onChange(moveColumn(layout, id, direction));
+    onChange(next);
+  };
+
+  // The button moves away with its row, so a mouse click leaves a target under the pointer that repeats the move.
+  const moveByClick = (e: ReactMouseEvent, id: ColumnId, direction: -1 | 1) => {
+    move(id, direction);
+    const byKeyboard = e.detail === 0;
+    const byTouch = "pointerType" in e.nativeEvent && e.nativeEvent.pointerType === "touch";
+    if (!byKeyboard && !byTouch) setRepeat({ id, direction, x: e.clientX, y: e.clientY });
   };
 
   const save = () => {
@@ -209,6 +221,7 @@ export function ColumnPicker({ layout, onChange, onReset }: ColumnPickerProps) {
         aria-haspopup="dialog"
         onClick={() => {
           setError(null);
+          setRepeat(null);
           setOpen((v) => !v);
         }}
       >
@@ -257,7 +270,7 @@ export function ColumnPicker({ layout, onChange, onReset }: ColumnPickerProps) {
               return (
                 <li
                   key={id}
-                  className={`column-picker-row${dragId === id ? " is-dragged" : ""}`}
+                  className={`column-picker-row${dragId === id || repeat?.id === id ? " is-dragged" : ""}`}
                   data-column-id={id}
                 >
                   <span
@@ -293,7 +306,7 @@ export function ColumnPicker({ layout, onChange, onReset }: ColumnPickerProps) {
                     data-move="-1"
                     aria-label={`Move ${label} up`}
                     disabled={index === 0}
-                    onClick={() => move(id, -1)}
+                    onClick={(e) => moveByClick(e, id, -1)}
                   >
                     <ChevronUp size={14} aria-hidden="true" />
                   </button>
@@ -303,7 +316,7 @@ export function ColumnPicker({ layout, onChange, onReset }: ColumnPickerProps) {
                     data-move="1"
                     aria-label={`Move ${label} down`}
                     disabled={index === layout.length - 1}
-                    onClick={() => move(id, 1)}
+                    onClick={(e) => moveByClick(e, id, 1)}
                   >
                     <ChevronDown size={14} aria-hidden="true" />
                   </button>
@@ -311,6 +324,18 @@ export function ColumnPicker({ layout, onChange, onReset }: ColumnPickerProps) {
               );
             })}
           </ul>
+
+          {repeat && (
+            <div
+              className="column-picker-repeat"
+              aria-hidden="true"
+              style={{ left: repeat.x, top: repeat.y }}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => move(repeat.id, repeat.direction)}
+              onPointerLeave={() => setRepeat(null)}
+              onWheel={() => setRepeat(null)}
+            />
+          )}
 
           {error && (
             <p className="settings-error-text" role="alert">

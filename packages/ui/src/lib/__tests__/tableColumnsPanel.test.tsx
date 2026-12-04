@@ -283,6 +283,23 @@ describe("table columns", () => {
     expect(screen.getByRole("button", { name: "Move Stage down" })).toHaveFocus();
   });
 
+  it("repeats the move for clicks at the same spot until the mouse leaves it", () => {
+    stubPointerEvents();
+    renderPanel();
+    openPicker();
+    const spot = () => document.querySelector(".column-picker-repeat");
+    fireEvent.click(screen.getByRole("button", { name: "Move Assignee up" }), { detail: 1, clientX: 300, clientY: 200 });
+    fireEvent.click(spot() as Element, { detail: 2 });
+    fireEvent.click(spot() as Element, { detail: 3 });
+    expect(headers().slice(0, 4)).toEqual(["Title", "Context", "Stage", "Assignee"]);
+    for (let i = 0; i < 5; i++) fireEvent.click(spot() as Element, { detail: 1 });
+    expect(headers().slice(0, 4)).toEqual(["Title", "Assignee", "Context", "Stage"]);
+    fireEvent.pointerLeave(spot() as Element);
+    expect(spot()).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Move Stage up" }), { detail: 0 });
+    expect(spot()).toBeNull();
+  });
+
   it("drags a row by its grip with pointer events", () => {
     vi.stubGlobal(
       "PointerEvent",
