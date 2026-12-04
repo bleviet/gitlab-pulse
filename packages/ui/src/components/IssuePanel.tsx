@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import {
   CheckCircle2,
   ChevronLeft,
@@ -587,6 +587,12 @@ export function IssuePanel({
     if (id !== cursorId) scrollToCursor.current = true;
     setCursorId(id);
   };
+  /** A click on an issue row or card moves a shown keyboard cursor there, so j and k go on from the clicked issue. */
+  const handleListClick = (e: ReactMouseEvent<HTMLDivElement>) => {
+    if (cursorShown === null || !(e.target instanceof Element)) return;
+    const id = Number(e.target.closest("[data-issue-id]")?.getAttribute("data-issue-id"));
+    if (Number.isInteger(id) && id > 0) setCursorId(id);
+  };
   const navLanes = closedMatchCount === 0 && reported?.mode === viewMode ? reported.lanes : null;
 
   useEffect(() => {
@@ -1089,7 +1095,7 @@ export function IssuePanel({
         </div>
       </div>
 
-      <div ref={bodyRef} className="issue-panel-body">
+      <div ref={bodyRef} className="issue-panel-body" onClickCapture={handleListClick}>
         {descriptionNotice}
         {closedMatchCount > 0 ? (
           <div className="issue-empty-hint" role="status">

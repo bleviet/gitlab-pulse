@@ -344,6 +344,37 @@ describe("list cursor in the table", () => {
     expect(cursor()).toBe(rowIds()[0]);
   });
 
+  it("moves the cursor to the issue a click opens or lands in, in the table and the board", async () => {
+    await renderApp();
+    type("jjj");
+    const third = rowIds()[2];
+    expect(cursor()).toBe(third);
+
+    const sixth = rowIds()[5]!;
+    const row = document.querySelector(`tbody tr[data-issue-id="${sixth}"]`)!;
+    fireEvent.click(row.querySelector(".issue-link")!);
+    expect(cursor()).toBe(sixth);
+    press("j");
+    expect(cursor()).toBe(rowIds()[6]);
+
+    const second = rowIds()[1]!;
+    fireEvent.click(document.querySelector(`tbody tr[data-issue-id="${second}"] td`)!);
+    expect(cursor()).toBe(second);
+
+    type("gb");
+    await act(async () => {});
+    press("j");
+    const card = cardIds()[3]!;
+    fireEvent.click(document.querySelector(`.board-card[data-issue-id="${card}"]`)!);
+    expect(cursor()).toBe(card);
+  });
+
+  it("does not show a cursor after a click while the keyboard has not put one there", async () => {
+    await renderApp();
+    fireEvent.click(document.querySelector("tbody tr[data-issue-id] .issue-link")!);
+    expect(cursor()).toBeNull();
+  });
+
   it("opens the issue in the drawer with Enter and o", async () => {
     await renderApp();
     const ids = rowIds();
