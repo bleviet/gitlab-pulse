@@ -1173,6 +1173,17 @@ describe("cheat sheet and preference", () => {
     expect(cursor()).toBeNull();
   });
 
+  it("keeps the cursor when Escape closes the column picker", async () => {
+    await renderApp();
+    press("j");
+    const marked = cursor();
+    expect(marked).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Columns" }));
+    expect(press("Escape")).toBe(false);
+    expect(screen.queryByRole("dialog", { name: "Table columns" })).toBeNull();
+    expect(cursor()).toBe(marked);
+  });
+
   it("still focuses the search with Ctrl+K", async () => {
     await renderApp();
     press("k", { ctrlKey: true });

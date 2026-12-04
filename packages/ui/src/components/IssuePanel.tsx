@@ -26,6 +26,7 @@ import {
 import { openExternal } from "../lib/clicks";
 import { issueReference } from "../lib/projectInventory";
 import { NO_REMINDERS, type RemindersApi } from "../lib/reminders";
+import { clearLayout, DEFAULT_LAYOUT, loadLayout, saveLayout, type TableLayout } from "../lib/tableColumns";
 import { useCommandHandler } from "../lib/vimKeys";
 import { useIssueTextHits } from "../lib/useIssueTextHits";
 import { useIssueTextSnippets } from "../lib/useIssueTextSnippets";
@@ -50,6 +51,7 @@ import type {
   ThemeMode,
   ValueMode,
 } from "../lib/types";
+import { ColumnPicker } from "./ColumnPicker";
 import { IssueBoard } from "./IssueBoard";
 import { IssueJumpPrompt } from "./IssueJumpPrompt";
 import { IssueSearchInput } from "./IssueSearchInput";
@@ -161,6 +163,7 @@ export function IssuePanel({
   onEditReminder,
 }: IssuePanelProps) {
   const [tableSize, setTableSize] = useState<TablePageSize>("fit");
+  const [columnLayout, setColumnLayout] = useState<TableLayout>(loadLayout);
   const [boardSize, setBoardSize] = useState<BoardPageSize>(10);
   const [pageIndex, setPageIndex] = useState(0);
   const [fitRows, setFitRows] = useState(16);
@@ -1067,6 +1070,20 @@ export function IssuePanel({
               </button>
             )}
 
+            {viewMode === "table" && (
+              <ColumnPicker
+                layout={columnLayout}
+                onChange={(next) => {
+                  setColumnLayout(next);
+                  saveLayout(next);
+                }}
+                onReset={() => {
+                  setColumnLayout(DEFAULT_LAYOUT);
+                  clearLayout();
+                }}
+              />
+            )}
+
             <div className="insights-segmented" role="group" aria-label="Issue display mode">
               <button
                 type="button"
@@ -1195,6 +1212,7 @@ export function IssuePanel({
             reminders={reminders.byIssue}
             today={reminders.today}
             onEditReminder={handleEditReminderById}
+            layout={columnLayout}
           />
         ) : (
           <IssueBoard

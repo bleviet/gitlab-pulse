@@ -17,13 +17,13 @@ export function ruleNameFromFile(fileName: string): string {
 }
 
 /** Saves through the host's file dialog when it has one (webviews cannot download), else as a browser download. */
-export async function downloadTextFile(fileName: string, text: string): Promise<void> {
+export async function downloadTextFile(fileName: string, text: string, mimeType = "text/yaml"): Promise<void> {
   const saveTextFile = getHost()?.capabilities.saveTextFile;
   if (saveTextFile) {
     await saveTextFile(fileName, text);
     return;
   }
-  const url = URL.createObjectURL(new Blob([text], { type: "text/yaml" }));
+  const url = URL.createObjectURL(new Blob([text], { type: mimeType }));
   const link = document.createElement("a");
   link.href = url;
   link.download = fileName;

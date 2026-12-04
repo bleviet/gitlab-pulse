@@ -15,6 +15,7 @@ import { getPriorityColor, hexWithAlpha } from "../lib/colors";
 import { assigneeName } from "../lib/facets";
 import { matchesQuery, type JumpMarks } from "../lib/jump";
 import type { Reminder } from "../lib/reminders";
+import { DEFAULT_LAYOUT, type ColumnId, type TableLayout } from "../lib/tableColumns";
 import type { IssueFacets, IssueItem, LabelStyle, ThemeMode } from "../lib/types";
 import { IssueSnippet } from "./IssueSnippet";
 import { JumpBadge, JumpText } from "./JumpMarks";
@@ -58,9 +59,89 @@ interface IssueTableProps {
   reminders?: ReadonlyMap<number, Reminder>;
   today?: string;
   onEditReminder?: (issueId: number) => void;
+  /** The optional columns, their order and which are shown. Title is always first. */
+  layout?: TableLayout;
 }
 
 const columnHelper = createColumnHelper<HierarchyRow>();
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyColumn = ColumnDef<HierarchyRow, any>;
+
+const EMPTY_CELL = <span style={{ whiteSpace: "nowrap", color: "var(--muted)" }}>—</span>;
+
+const UTC_DAY = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+/** A timestamp or plain date as epoch milliseconds; undefined when there is none, so it sorts last. */
+function timestampMs(value: string | null): number | undefined {
+  if (!value) return undefined;
+  const ms = Date.parse(value);
+  return Number.isNaN(ms) ? undefined : ms;
+}
+
+function textCell(value: string | undefined) {
+  return value ? <span style={{ whiteSpace: "nowrap" }}>{value}</span> : EMPTY_CELL;
+}
+
+/** A UTC calendar day, so a plain date such as a milestone due date does not shift with the time zone. */
+function dayCell(ms: number | undefined) {
+  return ms === undefined ? EMPTY_CELL : <span style={{ whiteSpace: "nowrap" }}>{UTC_DAY.format(ms)}</span>;
+}
+
+function daysCell(value: number | undefined) {
+  if (value === undefined) return EMPTY_CELL;
+  return (
+    <span style={{ fontFamily: "var(--font-mono)", whiteSpace: "nowrap", color: "var(--text)" }}>
+      {value} d
+    </span>
+  );
+}
+
+/** Label pills; with `onFilterLabel` each one is a button that filters the list by that label. */
+function LabelPills({
+  names,
+  labelStyles,
+  onFilterLabel,
+}: {
+  names: string[];
+  labelStyles: Record<string, LabelStyle>;
+  onFilterLabel?: (label: string) => void;
+}) {
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>
+      {names.map((name) => {
+        const pill = (
+          <LabelPill
+            key={name}
+            name={name}
+            color={labelStyles[name]?.color}
+            textColor={labelStyles[name]?.text_color}
+          />
+        );
+        if (!onFilterLabel) return pill;
+        return (
+          <button
+            key={name}
+            type="button"
+            className="cell-filter-btn cell-filter-label"
+            title="Filter by this label"
+            onClick={(e) => {
+              e.stopPropagation();
+              onFilterLabel(name);
+            }}
+          >
+            {pill}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 export function IssueTable({
   issues,
@@ -89,8 +170,9 @@ export function IssueTable({
   reminders,
   today = "",
   onEditReminder,
+  layout = DEFAULT_LAYOUT,
 }: IssueTableProps) {
-  const [sorting, setSorting] = useState<SortingState>([]);
+  const [userSorting, setUserSorting] = useState<SortingState>([]);
 
   const data = useMemo(() => {
     const isDescription = (issue: IssueItem) => descriptionIds?.has(issue.id) === true;
@@ -107,6 +189,21 @@ export function IssueTable({
     [issues],
   );
 
+  const shownColumns = useMemo(
+    () =>
+      layout.filter(
+        ({ id, visible }) =>
+          visible && !(id === "context" && !hasAnyContexts) && !(id === "stage" && facets.stage),
+      ),
+    [layout, hasAnyContexts, facets.stage],
+  );
+
+  // A sort on a column that is not in the table is ignored, so the table is unsorted: default order and indentation.
+  const sorting = useMemo(
+    () => userSorting.filter(({ id }) => id === "title" || shownColumns.some((column) => column.id === id)),
+    [userSorting, shownColumns],
+  );
+
   const iidColWidth = useMemo(() => {
     let maxDigits = 3;
     for (const issue of issues) {
@@ -118,8 +215,7 @@ export function IssueTable({
 
   const columns = useMemo(() => {
     const showHierarchyIndent = sorting.length === 0;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const cols: ColumnDef<HierarchyRow, any>[] = [
+    const cols: AnyColumn[] = [
       columnHelper.accessor((row) => row.issue.title, {
         id: "title",
         header: "Title",
@@ -234,60 +330,22 @@ export function IssueTable({
       }),
     ];
 
-    if (hasAnyContexts) {
-      cols.push(
-        columnHelper.accessor((row) => row.issue.contexts.join(", "), {
-          id: "context",
-          header: "Context",
-          cell: (info) => {
-            const contexts = info.row.original.issue.contexts;
-            if (contexts.length === 0) return null;
-            return (
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>
-                {contexts.map((ctx) => {
-                  const pill = (
-                    <LabelPill
-                      key={ctx}
-                      name={ctx}
-                      color={labelStyles[ctx]?.color}
-                      textColor={labelStyles[ctx]?.text_color}
-                    />
-                  );
-                  if (!onFilterLabel) return pill;
-                  return (
-                    <button
-                      key={ctx}
-                      type="button"
-                      className="cell-filter-btn cell-filter-label"
-                      title="Filter by this label"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onFilterLabel(ctx);
-                      }}
-                    >
-                      {pill}
-                    </button>
-                  );
-                })}
-              </div>
-            );
-          },
-        }),
-      );
-    }
-
-    if (!facets.stage) {
-      cols.push(
-        columnHelper.accessor((row) => row.issue.stage, {
-          id: "stage",
-          header: "Stage",
-          cell: (info) => <span style={{ whiteSpace: "nowrap" }}>{info.getValue()}</span>,
-        }),
-      );
-    }
-
-    cols.push(
-      columnHelper.accessor((row) => row.issue.priority || "Unset", {
+    const optional: Record<ColumnId, AnyColumn> = {
+      context: columnHelper.accessor((row) => row.issue.contexts.join(", "), {
+        id: "context",
+        header: "Context",
+        cell: (info) => {
+          const contexts = info.row.original.issue.contexts;
+          if (contexts.length === 0) return null;
+          return <LabelPills names={contexts} labelStyles={labelStyles} onFilterLabel={onFilterLabel} />;
+        },
+      }),
+      stage: columnHelper.accessor((row) => row.issue.stage, {
+        id: "stage",
+        header: "Stage",
+        cell: (info) => <span style={{ whiteSpace: "nowrap" }}>{info.getValue()}</span>,
+      }),
+      priority: columnHelper.accessor((row) => row.issue.priority || "Unset", {
         id: "priority",
         header: "Priority",
         sortingFn: (rowA, rowB) => {
@@ -314,7 +372,7 @@ export function IssueTable({
           );
         },
       }),
-      columnHelper.accessor((row) => row.issue.days_in_stage, {
+      days_in_stage: columnHelper.accessor((row) => row.issue.days_in_stage, {
         id: "days_in_stage",
         header: "In stage",
         cell: (info) => {
@@ -333,14 +391,12 @@ export function IssueTable({
           );
         },
       }),
-      columnHelper.accessor((row) => row.issue.milestone ?? "", {
+      milestone: columnHelper.accessor((row) => row.issue.milestone ?? "", {
         id: "milestone",
         header: "Milestone",
         cell: (info) => {
           const milestone: string = info.getValue();
-          if (!milestone) {
-            return <span style={{ whiteSpace: "nowrap", color: "var(--muted)" }}>—</span>;
-          }
+          if (!milestone) return EMPTY_CELL;
           return (
             <button
               type="button"
@@ -356,7 +412,7 @@ export function IssueTable({
           );
         },
       }),
-      columnHelper.accessor((row) => row.issue.assignee, {
+      assignee: columnHelper.accessor((row) => row.issue.assignee, {
         id: "assignee",
         header: "Assignee",
         cell: (info) => {
@@ -379,22 +435,95 @@ export function IssueTable({
           );
         },
       }),
-      columnHelper.accessor((row) => row.issue.quality_hints.join(" | "), {
+      quality_hints: columnHelper.accessor((row) => row.issue.quality_hints.join(" | ") || undefined, {
         id: "quality_hints",
         header: "Quality hints",
+        sortUndefined: "last",
+        sortDescFirst: false,
         cell: (info) => (
           <span style={{ color: "var(--gold)", fontSize: "0.78rem" }}>{info.getValue()}</span>
         ),
       }),
-    );
+      issue_type: columnHelper.accessor((row) => row.issue.issue_type ?? undefined, {
+        id: "issue_type",
+        header: "Type",
+        sortUndefined: "last",
+        sortDescFirst: false,
+        cell: (info) => textCell(info.getValue()),
+      }),
+      team: columnHelper.accessor((row) => row.issue.team ?? undefined, {
+        id: "team",
+        header: "Team",
+        sortUndefined: "last",
+        sortDescFirst: false,
+        cell: (info) => textCell(info.getValue()),
+      }),
+      impact: columnHelper.accessor((row) => row.issue.impact ?? undefined, {
+        id: "impact",
+        header: "Impact",
+        sortUndefined: "last",
+        sortDescFirst: false,
+        cell: (info) => textCell(info.getValue()),
+      }),
+      labels: columnHelper.accessor((row) => row.issue.labels.join(", ") || undefined, {
+        id: "labels",
+        header: "Labels",
+        sortUndefined: "last",
+        sortDescFirst: false,
+        cell: (info) => {
+          const labels = info.row.original.issue.labels;
+          if (labels.length === 0) return EMPTY_CELL;
+          return <LabelPills names={labels} labelStyles={labelStyles} onFilterLabel={onFilterLabel} />;
+        },
+      }),
+      state: columnHelper.accessor((row) => (row.issue.state === "closed" ? "Closed" : "Open"), {
+        id: "state",
+        header: "State",
+        cell: (info) => textCell(info.getValue()),
+      }),
+      age_days: columnHelper.accessor((row) => row.issue.age_days, {
+        id: "age_days",
+        header: "Age",
+        cell: (info) => daysCell(info.getValue()),
+      }),
+      created_at: columnHelper.accessor((row) => timestampMs(row.issue.created_at), {
+        id: "created_at",
+        header: "Created",
+        sortUndefined: "last",
+        cell: (info) => dayCell(info.getValue()),
+      }),
+      updated_at: columnHelper.accessor((row) => timestampMs(row.issue.updated_at), {
+        id: "updated_at",
+        header: "Updated",
+        sortUndefined: "last",
+        cell: (info) => dayCell(info.getValue()),
+      }),
+      closed_at: columnHelper.accessor((row) => timestampMs(row.issue.closed_at), {
+        id: "closed_at",
+        header: "Closed",
+        sortUndefined: "last",
+        cell: (info) => dayCell(info.getValue()),
+      }),
+      cycle_time: columnHelper.accessor((row) => row.issue.cycle_time ?? undefined, {
+        id: "cycle_time",
+        header: "Cycle time",
+        sortUndefined: "last",
+        cell: (info) => daysCell(info.getValue()),
+      }),
+      milestone_due_date: columnHelper.accessor((row) => timestampMs(row.issue.milestone_due_date), {
+        id: "milestone_due_date",
+        header: "Milestone due",
+        sortUndefined: "last",
+        cell: (info) => dayCell(info.getValue()),
+      }),
+    };
 
+    cols.push(...shownColumns.map(({ id }) => optional[id]));
     return cols;
   }, [
     activeIssueId,
     coveredIds,
     descriptionIds,
-    facets.stage,
-    hasAnyContexts,
     jump,
     labelStyles,
     onEditReminder,
@@ -407,6 +536,7 @@ export function IssueTable({
     palette,
     priorityOrder,
     reminders,
+    shownColumns,
     snippets,
     sorting.length,
     theme,
@@ -417,7 +547,7 @@ export function IssueTable({
     data,
     columns,
     state: { sorting },
-    onSortingChange: setSorting,
+    onSortingChange: setUserSorting,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
   });
@@ -429,8 +559,13 @@ export function IssueTable({
     return [...sortedRows.filter((row) => !isDescription(row)), ...sortedRows.filter(isDescription)];
   }, [sortedRows, descriptionIds]);
   const pageRows = allRows.slice(pageStart, pageStop);
-  const showQualityHints = pageRows.some((row) => row.original.issue.quality_hints.length > 0);
-  const columnCount = table.getVisibleLeafColumns().length - (showQualityHints ? 0 : 1);
+  // Kept while it is the sorted column, so a page without hints still has the header to undo the sort.
+  const showQualityHints =
+    sorting.some(({ id }) => id === "quality_hints") ||
+    pageRows.some((row) => row.original.issue.quality_hints.length > 0);
+  const columnCount = table
+    .getVisibleLeafColumns()
+    .filter((column) => showQualityHints || column.id !== "quality_hints").length;
   const descriptionCount = useMemo(
     () => issues.filter((issue) => descriptionIds?.has(issue.id)).length,
     [issues, descriptionIds],

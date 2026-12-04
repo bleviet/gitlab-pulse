@@ -93,4 +93,8 @@ Deleting a profile removes its folder and its keychain entry.
 
 - Theme, the `#` or `%` choice and similar view settings: the browser's
   `localStorage`.
+- The columns of the issue table (which are shown and in what order), under
+  the key `insights_table_columns`: the browser's `localStorage`, per device.
+  Clearing cookies and site data removes it; **Columns > Save to file** writes
+  it to a file and **Restore from file** brings it back.
 - The installed web app (PWA) caches only the page files, never `/api/*` data.
