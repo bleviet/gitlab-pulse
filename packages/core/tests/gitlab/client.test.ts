@@ -2170,7 +2170,7 @@ describe("my work", () => {
     return { gitlab, ...makeClient(gitlab) };
   }
 
-  it("reads the four lists live, first page only, with the user's id for the review query", async () => {
+  it("reads the four lists live with the user's id for the review query", async () => {
     const { client, gitlab } = myWork({ issues: [issue(1)], assigned: [mr(2)], reviews: [mr(3, { draft: true })], todos: [todo(4)] });
 
     const result = await client.fetchMyWork();
@@ -2217,19 +2217,54 @@ describe("my work", () => {
 
     const query = (path: string, test: (p: URLSearchParams) => boolean) =>
       Object.fromEntries(gitlab.requests.find((r) => r.path === path && test(r.params))?.params ?? []);
-    expect(query("/api/v4/issues", () => true)).toEqual({ scope: "assigned_to_me", state: "opened", order_by: "updated_at", per_page: "100" });
+    expect(query("/api/v4/issues", () => true)).toEqual({
+      scope: "assigned_to_me",
+      state: "opened",
+      order_by: "created_at",
+      sort: "asc",
+      per_page: "100",
+      page: "1",
+    });
     expect(query("/api/v4/merge_requests", (p) => p.get("scope") === "assigned_to_me")).toMatchObject({ state: "opened", per_page: "100" });
     expect(query("/api/v4/merge_requests", (p) => p.has("reviewer_id"))).toMatchObject({ scope: "all", reviewer_id: "42", state: "opened" });
     expect(query("/api/v4/todos", () => true)).toEqual({ state: "pending", per_page: "100" });
-    expect(gitlab.requests.every((r) => !r.params.has("page"))).toBe(true);
+    expect(gitlab.requests.filter((r) => r.path !== "/api/v4/issues").every((r) => !r.params.has("page"))).toBe(true);
+  });
+
+  it("reads every page of the assigned work items and puts the latest update first", async () => {
+    const { client, gitlab } = myWork();
+    const lists = gitlab.override;
+    gitlab.override = (r) => {
+      if (r.path !== "/api/v4/issues") return lists?.(r);
+      const page = Number(r.params.get("page"));
+      return Response.json([issue(page, { updated_at: `2025-03-0${page === 2 ? 9 : page}T00:00:00Z` })], {
+        headers: { "X-Total-Pages": "3", ...(page < 3 ? { "X-Next-Page": String(page + 1) } : {}) },
+      });
+    };
+    const { work_items: items } = await client.fetchMyWork();
+    expect(items.items.map((item) => item.id)).toEqual([2, 3, 1]);
+    expect(items.more).toBe(false);
+  });
+
+  it("stops after 2000 work items and says that there are more", async () => {
+    const { client, gitlab } = myWork();
+    const lists = gitlab.override;
+    gitlab.override = (r) => {
+      if (r.path !== "/api/v4/issues") return lists?.(r);
+      const first = (Number(r.params.get("page")) - 1) * 100;
+      return Response.json(Array.from({ length: 100 }, (_, i) => issue(first + i + 1)), { headers: { "X-Total-Pages": "30" } });
+    };
+    const { work_items: items } = await client.fetchMyWork();
+    expect(items.items).toHaveLength(2000);
+    expect(items.more).toBe(true);
   });
 
   it("sets more from X-Next-Page, per list", async () => {
-    const { client } = myWork({ more: ["issues", "todos"] });
+    const { client } = myWork({ more: ["assigned", "todos"] });
     const result = await client.fetchMyWork();
     expect([result.work_items.more, result.assigned_merge_requests.more, result.review_requests.more, result.todos.more]).toEqual([
-      true,
       false,
+      true,
       false,
       true,
     ]);

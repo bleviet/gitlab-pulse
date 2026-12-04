@@ -41,6 +41,8 @@ const MAX_RETRIES = 3;
 const MAX_RETRY_AFTER_SECONDS = 60;
 /** Pages of 100 read for a member or milestone picker; more rows are not offered. */
 const MAX_PICKER_PAGES = 3;
+/** Pages of 100 assigned work items that "My work" reads at most. */
+const MAX_WORK_ITEM_PAGES = 20;
 /** Rows of one merge request or epic search: what the `!` and `&` lists show. */
 const SUGGESTION_LIMIT = 8;
 const NETWORK_ERROR_STATUS = 502;
@@ -810,8 +812,9 @@ export class GitLabClient {
   }
 
   /**
-   * The user's assigned work items, assigned and review-requested merge requests and pending to-dos:
-   * the first page (100 rows) of each, newest update first, with `more` set when GitLab has another page.
+   * The user's assigned work items, assigned and review-requested merge requests and pending to-dos, with
+   * `more` set when GitLab has further rows. Work items are read completely (up to {@link MAX_WORK_ITEM_PAGES}
+   * pages), because the panel orders them by priority; of the other lists it is the first page (100 rows).
    * A to-do GitLab sends without the fields needed (a deleted target, for example) is left out.
    */
   async fetchMyWork(): Promise<MyWork> {
@@ -828,9 +831,17 @@ export class GitLabClient {
       const items = skipInvalid ? parseValid(rows, "to-do", parse) : parsed(() => rows.map(parse));
       return { items, more: nextPage(response) !== "" };
     };
+    // In creation order, so that an issue updated meanwhile does not move to another page.
+    const listWorkItems = async (): Promise<MyWorkList<MyWorkItem>> => {
+      const params = { state: "opened", scope: "assigned_to_me", order_by: "created_at", sort: "asc", per_page: PER_PAGE };
+      const rows = await this.listPages("/api/v4/issues", params, MAX_WORK_ITEM_PAGES);
+      const items = parsed(() => rows.map(parseMyWorkItem));
+      items.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+      return { items, more: rows.length >= MAX_WORK_ITEM_PAGES * Number(PER_PAGE) };
+    };
     const opened = { state: "opened", order_by: "updated_at" };
     const [workItems, assigned, reviews, todos] = await Promise.all([
-      list("/api/v4/issues", { ...opened, scope: "assigned_to_me" }, parseMyWorkItem),
+      listWorkItems(),
       list("/api/v4/merge_requests", { ...opened, scope: "assigned_to_me" }, parseMyMergeRequest),
       list("/api/v4/merge_requests", { ...opened, scope: "all", reviewer_id: String(userId) }, parseMyMergeRequest),
       list("/api/v4/todos", { state: "pending" }, parseMyTodo, true),

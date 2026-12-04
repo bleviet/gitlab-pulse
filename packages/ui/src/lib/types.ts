@@ -215,7 +215,7 @@ export interface MyTodo {
   created_at: string;
 }
 
-/** The first page of a list; `more` is true when GitLab has further pages. */
+/** The rows read of a list; `more` is true when GitLab has further ones. */
 export interface MyWorkList<T> {
   items: T[];
   more: boolean;

@@ -206,7 +206,7 @@ export interface MyTodo {
   created_at: string;
 }
 
-/** The first page (at most 100 rows) of a list; `more` says that GitLab has further pages. */
+/** The rows read of a list; `more` says that GitLab has further ones. */
 export interface MyWorkList<T> {
   items: T[];
   more: boolean;

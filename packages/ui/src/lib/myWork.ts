@@ -23,7 +23,7 @@ export function sortWorkItems(items: readonly MyWorkItem[], issues: readonly Iss
     .map(({ item }) => item);
 }
 
-/** "100+" when GitLab has more than the first page, else the number of rows. */
+/** "100+" when GitLab has more than the rows read, else the number of rows. */
 export function countLabel(count: number, more: boolean): string {
   return more ? `${count}+` : String(count);
 }
