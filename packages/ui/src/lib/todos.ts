@@ -38,31 +38,20 @@ export function todoActionText(todo: Pick<MyTodo, "action_name" | "author_name">
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : "To-do";
 }
 
-/** The reason filter's wording of an action: the same as the table's, without the author. */
-export function todoReasonLabel(actionName: string): string {
-  return todoActionText({ action_name: actionName, author_name: null });
-}
-
 export interface TodoFilters {
   query: string;
-  /** A `project_path`; empty for all. */
-  project: string;
-  /** An `action_name`; empty for all. */
-  reason: string;
 }
 
-export const NO_TODO_FILTERS: TodoFilters = { query: "", project: "", reason: "" };
+export const NO_TODO_FILTERS: TodoFilters = { query: "" };
 
 export function todoFiltersActive(filters: TodoFilters): boolean {
-  return filters.query.trim() !== "" || filters.project !== "" || filters.reason !== "";
+  return filters.query.trim() !== "";
 }
 
-/** The to-dos that match the search (title, project, reason, author) and the project and reason selects; the order is kept. */
+/** The to-dos that match the search (title, project, reason, author); the order is kept. */
 export function filterTodos(todos: readonly MyTodo[], filters: TodoFilters): MyTodo[] {
   return todos.filter(
     (todo) =>
-      (filters.project === "" || todo.project_path === filters.project) &&
-      (filters.reason === "" || todo.action_name === filters.reason) &&
       matchesText(filters.query, [todo.title, todo.project_path, todoActionText(todo)]),
   );
 }

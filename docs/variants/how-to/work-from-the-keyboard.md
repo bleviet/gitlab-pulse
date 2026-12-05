@@ -130,7 +130,7 @@ Press `Ctrl+l` to move the keys into the drawer. There:
 | Keys | Action |
 |---|---|
 | `/`, `@`, `~`, `%` | Focus the search box of the list (`/` in every list), or start the issue search with an assignee, label or milestone |
-| `x` `X` | Remove the last filter chip; remove all filter chips |
+| `x` `X` | Remove the last filter chip; remove all filter chips. In the merge requests `x` removes Mine, then the search text; in the to-dos both clear the search |
 | `S` | Show open, closed or all issues (cycles) |
 | `c` | New issue |
 | `b` | Remind me about the issue: opens the reminder dialog for the cursor issue (the issue the drawer shows, with the keys in the drawer pane) |

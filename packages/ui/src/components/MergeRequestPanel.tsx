@@ -16,6 +16,7 @@ import {
 } from "../lib/mergeRequests";
 import type { GitLabUser, IssueItem, MergeRequestItem } from "../lib/types";
 import { useRowCursor } from "../lib/useRowCursor";
+import { useCommandHandler } from "../lib/vimKeys";
 import { DrawerLink, ExternalLink } from "./ListLinks";
 import { ListPanelFrame, ListSearch } from "./ListPanelFrame";
 
@@ -66,6 +67,10 @@ export function MergeRequestPanel({
   const issueById = useMemo(() => new Map(issues.map((issue) => [issue.id, issue])), [issues]);
   const issuesOf = (mr: MergeRequestItem): IssueItem[] => mr.issue_ids.flatMap((id) => issueById.get(id) ?? []);
 
+  // One project for every merge request: its name in each row says nothing, so the column is left out.
+  const showProject = useMemo(() => new Set(mergeRequests.map(mergeRequestProject)).size > 1, [mergeRequests]);
+  const columns = showProject ? COLUMNS : COLUMNS.filter(({ key }) => key !== "project");
+
   const shown = useMemo(() => {
     const filtered = filterMergeRequests(mergeRequests, filters, me?.username ?? null);
     return sortMergeRequests(filtered, sort, (mr) => mr.issue_ids.filter((id) => issueById.has(id)).length);
@@ -88,6 +93,22 @@ export function MergeRequestPanel({
   });
   const iidWidth = `${Math.max(3, ...pageRows.map((mr) => String(mr.iid).length)) + 1.5}ch`;
   const set = (patch: Partial<MergeRequestFilters>) => onChangeFilters({ ...filters, ...patch });
+
+  // x and X as on the issues: the Mine chip is the last filter, then the search text.
+  useCommandHandler((id) => {
+    if (id === "filter.removeLast") {
+      if (filters.mine) set({ mine: false });
+      else if (filters.query.trim() !== "") set({ query: "" });
+      else onNotify?.("No filter to remove");
+      return true;
+    }
+    if (id === "filter.clearAll") {
+      if (mergeRequestFiltersActive(filters)) onChangeFilters(NO_MERGE_REQUEST_FILTERS);
+      else onNotify?.("No filter to clear");
+      return true;
+    }
+    return false;
+  });
 
   const summary = (
     <>
@@ -143,7 +164,7 @@ export function MergeRequestPanel({
           <table className="issue-table list-table" style={{ ["--iid-col-w" as string]: iidWidth }}>
             <thead>
               <tr>
-                {COLUMNS.map(({ key, label }) => {
+                {columns.map(({ key, label }) => {
                   const dir = sort?.key === key ? sort.dir : null;
                   return (
                     <th key={key} aria-sort={dir === "asc" ? "ascending" : dir === "desc" ? "descending" : "none"}>
@@ -179,9 +200,11 @@ export function MergeRequestPanel({
                       {mr.draft && <span className="list-chip">Draft</span>}
                     </div>
                   </td>
-                  <td className="list-ellipsis" title={mergeRequestProject(mr)}>
-                    {mergeRequestProject(mr)}
-                  </td>
+                  {showProject && (
+                    <td className="list-ellipsis" title={mergeRequestProject(mr)}>
+                      {mergeRequestProject(mr)}
+                    </td>
+                  )}
                   <td>{mr.author ?? <span className="list-none">—</span>}</td>
                   <td className="list-wrap">
                     {mr.reviewers.length > 0 ? mr.reviewers.join(", ") : <span className="list-none">—</span>}

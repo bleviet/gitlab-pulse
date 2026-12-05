@@ -5,6 +5,7 @@ import { ApiError } from "../transport";
 import { clearGitLabToken, getGitLabToken, setGitLabToken } from "../gitlabToken";
 import type { DoneTodos } from "../todos";
 import type { IssueItem, MyTodo, MyTodoList } from "../types";
+import { dispatchCommand } from "../vimKeys";
 import { deferred, GITLAB, issue, todo } from "./listTestData";
 
 const fetchTodos = vi.fn();
@@ -22,8 +23,11 @@ const list = (items: MyTodo[], more = false): MyTodoList => ({ items, more });
 
 function renderPanel(issues: IssueItem[] = [], doneIds: DoneTodos = new Map()) {
   const onShowIssue = vi.fn();
-  const view = render(<TodoPanel issues={issues} doneIds={doneIds} controls={<span>switch</span>} onShowIssue={onShowIssue} />);
-  return { onShowIssue, ...view };
+  const onNotify = vi.fn();
+  const view = render(
+    <TodoPanel issues={issues} doneIds={doneIds} controls={<span>switch</span>} onShowIssue={onShowIssue} onNotify={onNotify} />,
+  );
+  return { onShowIssue, onNotify, ...view };
 }
 
 const refresh = () => screen.getByRole("button", { name: "Refresh to-dos" });
@@ -40,7 +44,7 @@ beforeEach(() => {
 afterEach(() => clearGitLabToken());
 
 describe("TodoPanel", () => {
-  it("reads when shown, once, and lists title, reason, project and date", async () => {
+  it("reads when shown, once, and lists title, reason and date; one project leaves its column out", async () => {
     fetchTodos.mockResolvedValue(list([todo(1, { created_at: "2026-02-03T00:00:00Z" })]));
     renderPanel();
     expect(screen.getByText("Loading your to-dos...")).toBeInTheDocument();
@@ -50,13 +54,12 @@ describe("TodoPanel", () => {
     expect(screen.getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
       "Title",
       "Reason",
-      "Project",
       "Date",
       "Mark as done",
     ]);
     const row = rowOf("Todo 1");
     expect(within(row).getByText("Ann assigned you")).toBeInTheDocument();
-    expect(within(row).getByText("g/p")).toBeInTheDocument();
+    expect(within(row).queryByText("g/p")).toBeNull();
     expect(within(row).getByText("Feb 3, 2026")).toBeInTheDocument();
     expect(screen.getByText("1 to-do")).toBeInTheDocument();
     expect(screen.getByText("switch")).toBeInTheDocument();
@@ -88,7 +91,7 @@ describe("TodoPanel", () => {
     expect(screen.queryByRole("link")).toBeNull();
   });
 
-  it("searches, filters by project and reason, and clears", async () => {
+  it("shows the Project column for several projects; the search finds a project and a reason, and clears", async () => {
     fetchTodos.mockResolvedValue(
       list([
         todo(1),
@@ -100,19 +103,46 @@ describe("TodoPanel", () => {
     await screen.findByText("Todo 1");
     expect(screen.getByText("3 to-dos")).toBeInTheDocument();
 
-    fireEvent.change(screen.getByRole("combobox", { name: "Project" }), { target: { value: "g/q" } });
+    expect(screen.getByRole("columnheader", { name: "Project" })).toBeInTheDocument();
+    expect(within(rowOf("Todo 2")).getByText("g/q")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    const search = screen.getByRole("searchbox", { name: "Search to-dos" });
+
+    fireEvent.change(search, { target: { value: "g/q" } });
     expect(screen.getByText("1 to-do")).toBeInTheDocument();
     expect(screen.getByText("Todo 2")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    expect(search).toHaveValue("");
 
-    expect(screen.getByRole("option", { name: "Pipeline failed" })).toBeInTheDocument();
-    fireEvent.change(screen.getByRole("combobox", { name: "Reason" }), { target: { value: "build_failed" } });
+    fireEvent.change(search, { target: { value: "pipeline failed" } });
     expect(screen.getByText("Pipeline broke")).toBeInTheDocument();
     expect(screen.queryByText("Todo 1")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
 
     fireEvent.change(screen.getByRole("searchbox", { name: "Search to-dos" }), { target: { value: "zzz" } });
     expect(screen.getByText("No matching to-dos.")).toBeInTheDocument();
+  });
+
+  it("x and X clear the search, and say so when there is none", async () => {
+    fetchTodos.mockResolvedValue(list([todo(1), todo(2, { title: "Login" })]));
+    const { onNotify } = renderPanel();
+    await screen.findByText("Todo 1");
+    const search = screen.getByRole("searchbox", { name: "Search to-dos" });
+
+    fireEvent.change(search, { target: { value: "login" } });
+    expect(screen.getByText("1 to-do")).toBeInTheDocument();
+    act(() => void dispatchCommand("filter.removeLast"));
+    expect(search).toHaveValue("");
+    expect(screen.getByText("2 to-dos")).toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: "login" } });
+    act(() => void dispatchCommand("filter.clearAll"));
+    expect(search).toHaveValue("");
+
+    act(() => void dispatchCommand("filter.removeLast"));
+    expect(onNotify).toHaveBeenCalledWith("No filter to remove");
+    act(() => void dispatchCommand("filter.clearAll"));
+    expect(onNotify).toHaveBeenCalledWith("No filter to clear");
   });
 
   it("shows a plus when GitLab has more than the 2,000 to-dos read, and pages them", async () => {

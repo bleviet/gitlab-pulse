@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { matchesText, sortedUnique } from "../listTable";
+import { matchesText } from "../listTable";
 import {
   filterMergeRequests,
   isMine,
@@ -147,10 +147,6 @@ describe("list helpers", () => {
     expect(matchesText("Foo bar", ["a foo", null, "BAR"])).toBe(true);
     expect(matchesText("foo baz", ["a foo", "bar"])).toBe(false);
     expect(matchesText("", [])).toBe(true);
-  });
-
-  it("lists the distinct values for a select, sorted, without empty ones", () => {
-    expect(sortedUnique(["b", null, "a", "b", ""])).toEqual(["a", "b"]);
   });
 });
 

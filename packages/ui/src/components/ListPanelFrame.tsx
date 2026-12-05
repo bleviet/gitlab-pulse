@@ -43,32 +43,6 @@ export function ListSearch({
   );
 }
 
-/** A select that narrows a list; the first option, `allLabel`, means no narrowing. */
-export function ListSelect({
-  label,
-  allLabel,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  allLabel: string;
-  value: string;
-  options: readonly { value: string; label: string }[];
-  onChange: (value: string) => void;
-}) {
-  return (
-    <select className="list-select" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="">{allLabel}</option>
-      {options.map((option) => (
-        <option key={option.value} value={option.value}>
-          {option.label}
-        </option>
-      ))}
-    </select>
-  );
-}
-
 interface ListPanelFrameProps {
   /** The name of the list, for assistive technology. */
   label: string;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countLabel, dashboardIssue, filterTodos, isIssueTarget, NO_TODO_FILTERS, todoActionText, todoReasonLabel } from "../todos";
+import { countLabel, dashboardIssue, filterTodos, isIssueTarget, NO_TODO_FILTERS, todoActionText } from "../todos";
 import type { IssueItem, MyTodo } from "../types";
 
 const issue = (id: number, rank: number | null) => ({ id, priority_rank: rank }) as IssueItem;
@@ -58,21 +58,10 @@ describe("filterTodos", () => {
     expect(ids({})).toEqual([1, 2, 3]);
   });
 
-  it("narrows by project and by reason", () => {
-    expect(ids({ project: "g/q" })).toEqual([2]);
-    expect(ids({ reason: "build_failed" })).toEqual([3]);
-    expect(ids({ project: "g/p", reason: "mentioned" })).toEqual([]);
-  });
-
   it("searches title, project and reason words, ignoring case; every word must match", () => {
     expect(ids({ query: "login" })).toEqual([2]);
     expect(ids({ query: "g/q mentioned" })).toEqual([2]);
     expect(ids({ query: "pipeline" })).toEqual([3]);
     expect(ids({ query: "login nothing" })).toEqual([]);
-  });
-
-  it("words a reason without an author", () => {
-    expect(todoReasonLabel("assigned")).toBe("Assigned to you");
-    expect(todoReasonLabel("mentioned")).toBe("You were mentioned");
   });
 });

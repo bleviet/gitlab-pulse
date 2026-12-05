@@ -25,13 +25,6 @@ export function matchesText(query: string, fields: readonly (string | null)[]): 
   return words.every((word) => text.includes(word));
 }
 
-/** The distinct non-empty values, sorted for a select. */
-export function sortedUnique(values: Iterable<string | null>): string[] {
-  return [...new Set([...values].filter((value): value is string => Boolean(value)))].sort((a, b) =>
-    a.localeCompare(b),
-  );
-}
-
 export interface Paging {
   size: number;
   /** The page shown, 0-based, never past the last one. */

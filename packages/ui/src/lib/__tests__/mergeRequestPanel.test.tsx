@@ -1,9 +1,10 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { MergeRequestPanel } from "../../components/MergeRequestPanel";
 import { useState } from "react";
 import { NO_MERGE_REQUEST_FILTERS, type MergeRequestFilters, type MergeRequestSort } from "../mergeRequests";
 import type { GitLabUser, IssueItem, MergeRequestItem } from "../types";
+import { dispatchCommand } from "../vimKeys";
 import { GITLAB, issue, mergeRequest } from "./listTestData";
 
 const me: GitLabUser = { name: "Me", username: "me", avatar_url: null, web_url: null };
@@ -14,12 +15,14 @@ function Harness({
   user = null,
   scopeActive = false,
   onShowIssue = vi.fn(),
+  onNotify,
 }: {
   mergeRequests: MergeRequestItem[];
   issues?: IssueItem[];
   user?: GitLabUser | null;
   scopeActive?: boolean;
   onShowIssue?: (id: number) => void;
+  onNotify?: (message: string) => void;
 }) {
   const [filters, setFilters] = useState<MergeRequestFilters>(NO_MERGE_REQUEST_FILTERS);
   const [sort, setSort] = useState<MergeRequestSort | null>(null);
@@ -39,6 +42,7 @@ function Harness({
       }
       scopeActive={scopeActive}
       onShowIssue={onShowIssue}
+      onNotify={onNotify}
     />
   );
 }
@@ -60,6 +64,7 @@ describe("MergeRequestPanel", () => {
             reviewers: ["bob", "cy"],
             updated_at: "2026-03-04T10:00:00Z",
           }),
+          mergeRequest(6, { reference: "other/repo!6", updated_at: "2026-01-01T00:00:00Z" }),
         ]}
       />,
     );
@@ -82,7 +87,21 @@ describe("MergeRequestPanel", () => {
     expect(within(row).getByText("ann")).toBeInTheDocument();
     expect(within(row).getByText("bob, cy")).toBeInTheDocument();
     expect(within(row).getByText("Mar 4, 2026")).toBeInTheDocument();
-    expect(screen.getByText("1 merge request")).toBeInTheDocument();
+    expect(screen.getByText("2 merge requests")).toBeInTheDocument();
+  });
+
+  it("leaves out the Project column when every merge request is of one project", () => {
+    render(<Harness mergeRequests={[mergeRequest(1), mergeRequest(2)]} />);
+    expect(screen.getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
+      "Title",
+      "Author",
+      "Reviewers",
+      "Issues",
+      "Updated",
+    ]);
+    const row = screen.getAllByRole("row")[1] as HTMLElement;
+    expect(within(row).getAllByRole("cell")).toHaveLength(5);
+    expect(within(row).queryByText("g/p")).toBeNull();
   });
 
   it("shows a draft without the prefix of its title, with the Draft mark", () => {
@@ -249,5 +268,44 @@ describe("MergeRequestPanel", () => {
     }
     expect(screen.getByRole("searchbox")).not.toHaveAttribute("tabindex", "-1");
     expect(screen.queryAllByRole("combobox")).toHaveLength(0);
+  });
+});
+
+describe("MergeRequestPanel filter keys", () => {
+  const search = () => screen.getByRole("searchbox", { name: "Search merge requests" });
+  const press = (id: "filter.removeLast" | "filter.clearAll") => act(() => void dispatchCommand(id));
+
+  it("x removes the Mine chip first, then the search text, then says there is nothing left", () => {
+    const onNotify = vi.fn();
+    render(<Harness user={me} onNotify={onNotify} mergeRequests={[mergeRequest(1, { author: "me", title: "Login" }), mergeRequest(2)]} />);
+    fireEvent.change(search(), { target: { value: "login" } });
+    fireEvent.click(screen.getByRole("button", { name: "mine" }));
+    expect(screen.getByRole("button", { name: /Mine: @me/ })).toBeInTheDocument();
+
+    press("filter.removeLast");
+    expect(screen.queryByRole("button", { name: /Mine: @me/ })).toBeNull();
+    expect(search()).toHaveValue("login");
+
+    press("filter.removeLast");
+    expect(search()).toHaveValue("");
+    expect(screen.getByText("2 merge requests")).toBeInTheDocument();
+
+    press("filter.removeLast");
+    expect(onNotify).toHaveBeenCalledWith("No filter to remove");
+  });
+
+  it("X clears the search and Mine at once", () => {
+    const onNotify = vi.fn();
+    render(<Harness user={me} onNotify={onNotify} mergeRequests={[mergeRequest(1, { author: "me", title: "Login" }), mergeRequest(2)]} />);
+    fireEvent.change(search(), { target: { value: "login" } });
+    fireEvent.click(screen.getByRole("button", { name: "mine" }));
+
+    press("filter.clearAll");
+    expect(search()).toHaveValue("");
+    expect(screen.queryByRole("button", { name: /Mine: @me/ })).toBeNull();
+    expect(screen.getByText("2 merge requests")).toBeInTheDocument();
+
+    press("filter.clearAll");
+    expect(onNotify).toHaveBeenCalledWith("No filter to clear");
   });
 });

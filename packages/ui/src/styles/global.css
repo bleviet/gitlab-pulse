@@ -5882,17 +5882,6 @@ button.reaction-pill[aria-disabled="true"] {
   margin-bottom: 1rem;
 }
 
-.list-select {
-  height: 30px;
-  max-width: 11rem;
-  padding: 0 0.5rem;
-  border-radius: 999px;
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
-  color: var(--text);
-  font-size: 0.8rem;
-}
-
 .list-pager-buttons {
   display: inline-flex;
   gap: 0.25rem;

@@ -6,7 +6,7 @@ import { getGitLabToken } from "../lib/gitlabToken";
 import { useGitLabTokenKey } from "../lib/useGitLabTokenKey";
 import { useRowCursor } from "../lib/useRowCursor";
 import { useCommandHandler } from "../lib/vimKeys";
-import { dayLabel, sortedUnique, usePaging } from "../lib/listTable";
+import { dayLabel, usePaging } from "../lib/listTable";
 import {
   countLabel,
   dashboardIssue,
@@ -15,14 +15,13 @@ import {
   NO_TODO_FILTERS,
   todoActionText,
   todoFiltersActive,
-  todoReasonLabel,
   type DoneTodos,
   type TodoFilters,
 } from "../lib/todos";
 import type { IssueItem, MyTodo, MyTodoList } from "../lib/types";
 import { ConnectForm, useGitLabAccount } from "./GitLabConnect";
 import { DrawerLink } from "./ListLinks";
-import { ListPanelFrame, ListSearch, ListSelect } from "./ListPanelFrame";
+import { ListPanelFrame, ListSearch } from "./ListPanelFrame";
 
 type Problem = { kind: "connect"; rejected: boolean } | { kind: "error"; message: string };
 
@@ -142,15 +141,9 @@ export function TodoPanel({ issues, doneIds, controls, onShowIssue, shortcutsEna
   const shown = useMemo(() => (data ? filterTodos(data.items, filters) : []), [data, filters]);
   const shownRef = useRef(shown);
   shownRef.current = shown;
-  const projects = useMemo(() => sortedUnique((data?.items ?? []).map((todo) => todo.project_path)), [data]);
-  const reasons = useMemo(
-    () =>
-      sortedUnique((data?.items ?? []).map((todo) => todo.action_name))
-        .map((value) => ({ value, label: todoReasonLabel(value) }))
-        .sort((a, b) => a.label.localeCompare(b.label)),
-    [data],
-  );
-  const paging = usePaging(shown.length, [filters.query, filters.project, filters.reason].join("\u0000"));
+  // One project for every to-do: its name in each row says nothing, so the column is left out.
+  const showProject = useMemo(() => new Set((data?.items ?? []).map((todo) => todo.project_path)).size > 1, [data]);
+  const paging = usePaging(shown.length, filters.query);
   const pageRows = shown.slice(paging.start, paging.stop);
   const set = (patch: Partial<TodoFilters>) => setFilters({ ...filters, ...patch });
   const cursor = useRowCursor({
@@ -216,6 +209,12 @@ export function TodoPanel({ issues, doneIds, controls, onShowIssue, shortcutsEna
   };
 
   useCommandHandler((id) => {
+    // x and X as on the issues: the search is the only filter, so both clear it.
+    if (id === "filter.removeLast" || id === "filter.clearAll") {
+      if (todoFiltersActive(filters)) setFilters(NO_TODO_FILTERS);
+      else onNotify?.(id === "filter.removeLast" ? "No filter to remove" : "No filter to clear");
+      return true;
+    }
     if (id !== "todo.done") return false;
     const todo = cursor.row;
     if (!todo) onNotify?.("Select a to-do first (j/k)");
@@ -257,17 +256,7 @@ export function TodoPanel({ issues, doneIds, controls, onShowIssue, shortcutsEna
       onBodyClick={cursor.onBodyClick}
       announcement={cursor.row ? `To-do: ${cursor.row.title}` : ""}
       filters={
-        <>
-          <ListSearch label="Search to-dos" value={filters.query} onChange={(query) => set({ query })} inputRef={searchRef} onSubmit={cursor.submitSearch} />
-          <ListSelect
-            label="Project"
-            allLabel="All projects"
-            value={filters.project}
-            options={projects.map((value) => ({ value, label: value }))}
-            onChange={(project) => set({ project })}
-          />
-          <ListSelect label="Reason" allLabel="All reasons" value={filters.reason} options={reasons} onChange={(reason) => set({ reason })} />
-        </>
+        <ListSearch label="Search to-dos" value={filters.query} onChange={(query) => set({ query })} inputRef={searchRef} onSubmit={cursor.submitSearch} />
       }
     >
       {problem?.kind === "connect" ? (
@@ -296,7 +285,7 @@ export function TodoPanel({ issues, doneIds, controls, onShowIssue, shortcutsEna
                   <tr>
                     <th>Title</th>
                     <th>Reason</th>
-                    <th>Project</th>
+                    {showProject && <th>Project</th>}
                     <th>Date</th>
                     <th>
                       <span className="settings-visually-hidden">Mark as done</span>
@@ -309,6 +298,7 @@ export function TodoPanel({ issues, doneIds, controls, onShowIssue, shortcutsEna
                       key={todo.id}
                       todo={todo}
                       cursor={cursor.row?.id === todo.id}
+                      showProject={showProject}
                       issue={isIssueTarget(todo) ? dashboardIssue(issues, todo.target_id) : null}
                       busy={busy.has(todo.id)}
                       error={errors[todo.id]}
@@ -329,6 +319,7 @@ export function TodoPanel({ issues, doneIds, controls, onShowIssue, shortcutsEna
 function TodoRow({
   todo,
   cursor,
+  showProject,
   issue,
   busy,
   error,
@@ -337,6 +328,7 @@ function TodoRow({
 }: {
   todo: MyTodo;
   cursor: boolean;
+  showProject: boolean;
   issue: IssueItem | null;
   busy: boolean;
   error: string | undefined;
@@ -361,9 +353,11 @@ function TodoRow({
         )}
       </td>
       <td className="list-nowrap">{todoActionText(todo)}</td>
-      <td className="list-ellipsis" title={todo.project_path ?? undefined}>
-        {todo.project_path ?? <span className="list-none">—</span>}
-      </td>
+      {showProject && (
+        <td className="list-ellipsis" title={todo.project_path ?? undefined}>
+          {todo.project_path ?? <span className="list-none">—</span>}
+        </td>
+      )}
       <td className="list-nowrap">
         <span title={todo.created_at}>{dayLabel(todo.created_at)}</span>
       </td>
