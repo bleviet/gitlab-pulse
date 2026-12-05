@@ -100,7 +100,7 @@ describe("description hits are opt-in", () => {
     const notice = await screen.findByRole("status");
     expect(notice).toHaveTextContent("Also found in 2 descriptions");
     expect(rowTitles()).toEqual(["Zeta gateway"]);
-    expect(screen.getByText("1 issue")).toBeInTheDocument();
+    expect(screen.getByText("1–1 of 1")).toBeInTheDocument();
     fireEvent.click(within(notice).getByRole("button", { name: "Show" }));
     expect(onChangeFacets).toHaveBeenCalledWith({ query: "gateway", desc: true });
   });
@@ -118,7 +118,7 @@ describe("description hits are opt-in", () => {
     for (const marker of screen.getAllByText("in description")) {
       expect(marker.parentElement).toHaveClass("issue-snippet");
     }
-    expect(screen.getByText("3 issues")).toBeInTheDocument();
+    expect(screen.getByText("1–3 of 3")).toBeInTheDocument();
     expect(screen.queryByRole("status")).toBeNull();
     await waitFor(() => expect(document.querySelector(".issue-snippet mark")?.textContent).toBe("gateway"));
     expect(screen.getByText("Including descriptions")).toBeInTheDocument();
@@ -145,7 +145,7 @@ describe("description hits are opt-in", () => {
     expect(within(notice).queryByRole("button", { name: "Show" })).toBeNull();
     expect(document.querySelectorAll(".board-card")).toHaveLength(1);
     expect(document.querySelector(".lane-head-title small")?.textContent).toBe("1");
-    expect(screen.getByText("1 issue")).toBeInTheDocument();
+    expect(screen.getByText("Page 1 of 1 · 1 issue")).toBeInTheDocument();
   });
 
   it("shows no notice without hits for the query", () => {

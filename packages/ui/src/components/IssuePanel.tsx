@@ -968,10 +968,6 @@ export function IssuePanel({
         <div className="issue-toolbar analytics-single-bar">
           <div className="analytics-bar-left">
             {listControls}
-            <span className="issue-count-caption">
-              {filteredIssues.length.toLocaleString()} issue
-              {filteredIssues.length === 1 ? "" : "s"}
-            </span>
             <div className="insights-segmented compact" role="group" aria-label="Issue state">
               {(
                 [
@@ -1109,8 +1105,8 @@ export function IssuePanel({
                 {viewMode === "table"
                   ? pageTotalItems === 0
                     ? "0 of 0"
-                    : `${pageStart + 1}–${pageStop} of ${pageTotalItems}`
-                  : `Page ${safePageIndex + 1} of ${totalPages}`}
+                    : `${pageStart + 1}–${pageStop} of ${pageTotalItems.toLocaleString()}`
+                  : `Page ${safePageIndex + 1} of ${totalPages} · ${filteredIssues.length.toLocaleString()} issue${filteredIssues.length === 1 ? "" : "s"}`}
               </span>
 
               {totalPages > 1 && (

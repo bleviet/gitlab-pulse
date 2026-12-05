@@ -234,19 +234,19 @@ describe("Mine", () => {
     expect(mine()).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: /Assignee: me/ })).toBeInTheDocument();
     expect(window.location.search).toContain("f_assignee=me");
-    expect(screen.getByText("1 issue")).toBeInTheDocument();
+    expect(screen.getByText("1–1 of 1")).toBeInTheDocument();
 
     fireEvent.click(mine());
     expect(mine()).toHaveAttribute("aria-pressed", "false");
     expect(screen.queryByRole("button", { name: /Assignee: me/ })).toBeNull();
-    expect(screen.getByText("2 issues")).toBeInTheDocument();
+    expect(screen.getByText("1–2 of 2")).toBeInTheDocument();
   });
 
   it("is pressed when the assignee facet is the user's name, however it is written, and not for another one", async () => {
     setGitLabToken("glpat-a");
     await show("?f_assignee=ME");
     await waitFor(() => expect(mine()).toHaveAttribute("aria-pressed", "true"));
-    expect(screen.getByText("1 issue")).toBeInTheDocument();
+    expect(screen.getByText("1–1 of 1")).toBeInTheDocument();
   });
 
   it("is not pressed for another assignee", async () => {

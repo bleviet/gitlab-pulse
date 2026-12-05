@@ -54,7 +54,7 @@ The board does not show description hits. Switch to the table to see them.
 ## Show closed issues
 
 The list shows open issues by default. The switch **Open | Closed | All** next
-to the issue count shows closed issues or both. From the keyboard, `S` cycles through the three.
+to the list tabs shows closed issues or both. From the keyboard, `S` cycles through the three.
 
 ## Filter from a chart
 
