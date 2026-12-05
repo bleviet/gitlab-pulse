@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App";
 import type { DashboardPayload, IssueItem, RuleSetsResponse } from "../types";
+import { setTableRows } from "./pageRows";
 
 const fetchDashboard = vi.fn();
 
@@ -149,7 +150,6 @@ const setQuery = (value: string) => fireEvent.change(prompt() as HTMLInputElemen
 const labelOf = (id: number) =>
   document.querySelector(`[data-issue-id="${id}"] .jump-label`)?.textContent ?? null;
 const labels = () => [...document.querySelectorAll(".jump-label")].map((el) => el.textContent ?? "");
-const rowsOf = (size: string) => fireEvent.click(screen.getByRole("button", { name: size }));
 const inRange = (id: number) => id >= 110 && id <= 119;
 
 describe("jump to an issue in the table", () => {
@@ -170,7 +170,7 @@ describe("jump to an issue in the table", () => {
 
   it("shows the match count, highlights the matches and labels only the rows on screen", async () => {
     await renderApp();
-    rowsOf("10");
+    setTableRows(10);
     press("s");
     expect(screen.getByText("Enter: first · letter: jump · Esc")).toBeInTheDocument();
     setQuery("issue 11");
@@ -187,7 +187,7 @@ describe("jump to an issue in the table", () => {
 
   it("never gives a label that would continue the query", async () => {
     await renderApp();
-    rowsOf("30");
+    setTableRows(30);
     press("s");
     setQuery("issu");
     const given = labels();
@@ -202,7 +202,7 @@ describe("jump to an issue in the table", () => {
 
   it("jumps to the issue of a typed label, closes the prompt and keeps the query for n and N", async () => {
     await renderApp();
-    rowsOf("30");
+    setTableRows(30);
     press("s");
     setQuery("issue 11");
     const ids = rowIds().filter(inRange);
@@ -226,7 +226,7 @@ describe("jump to an issue in the table", () => {
 
   it("sends uppercase letters and digits to the query even when their lowercase is a label", async () => {
     await renderApp();
-    rowsOf("30");
+    setTableRows(30);
     press("s");
     setQuery("issue 11");
     const letter = labelOf(rowIds().filter(inRange)[0] as number) as string;
@@ -237,7 +237,7 @@ describe("jump to an issue in the table", () => {
 
   it("jumps with Enter to a match on another page and turns the page", async () => {
     await renderApp();
-    rowsOf("10");
+    setTableRows(10);
     press("G", { shiftKey: true });
     const last = cursor() as number;
     type("gg");
@@ -255,7 +255,7 @@ describe("jump to an issue in the table", () => {
 
   it("jumps to the first match at or after the cursor and wraps around", async () => {
     await renderApp();
-    rowsOf("30");
+    setTableRows(30);
     const ids = rowIds();
     const matches = ids.filter(inRange);
     press("s");
@@ -366,7 +366,7 @@ describe("jump prompt details", () => {
 
   it("ignores keys of an input composition", async () => {
     await renderApp();
-    rowsOf("30");
+    setTableRows(30);
     press("s");
     setQuery("issue 11");
     const letter = labelOf(rowIds().filter(inRange)[0] as number) as string;
@@ -377,7 +377,7 @@ describe("jump prompt details", () => {
 
   it("labels only the rows in view, above the prompt, and follows the scroll", async () => {
     await renderApp();
-    rowsOf("30");
+    setTableRows(30);
     const ids = rowIds();
     let offset = 210;
     const rect = (top: number, bottom: number) =>

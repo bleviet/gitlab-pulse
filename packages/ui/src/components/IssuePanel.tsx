@@ -128,8 +128,7 @@ const STATE_TOASTS: Record<"opened" | "closed" | "all", string> = {
   all: "Showing open and closed issues",
 };
 
-type TablePageSize = "fit" | 10 | 20 | 30;
-type BoardPageSize = 10 | 20 | 30;
+const BOARD_CARDS_PER_LANE = 10;
 
 export function IssuePanel({
   issues,
@@ -169,9 +168,7 @@ export function IssuePanel({
   listControls,
   mergeRequests,
 }: IssuePanelProps) {
-  const [tableSize, setTableSize] = useState<TablePageSize>("fit");
   const [columnLayout, setColumnLayout] = useState<TableLayout>(loadLayout);
-  const [boardSize, setBoardSize] = useState<BoardPageSize>(10);
   const [pageIndex, setPageIndex] = useState(0);
   const [fitRows, setFitRows] = useState(16);
   const [standupState, setStandupState] = useState<StandupState>(() => {
@@ -422,11 +419,7 @@ export function IssuePanel({
   const reservedRows =
     (noticeVisible ? 1 : 0) + (includeDescriptions && descriptionOnlyCount > 0 ? 1 : 0);
   const pageSize =
-    viewMode === "table"
-      ? tableSize === "fit"
-        ? Math.max(5, fitRows - reservedRows)
-        : tableSize
-      : boardSize;
+    viewMode === "table" ? Math.max(5, fitRows - reservedRows) : BOARD_CARDS_PER_LANE;
   const pageTotalItems = viewMode === "table" ? filteredIssues.length : boardMaxLaneCount;
   const totalPages = Math.max(1, Math.ceil(pageTotalItems / pageSize));
   const safePageIndex = Math.min(pageIndex, totalPages - 1);
@@ -435,7 +428,7 @@ export function IssuePanel({
 
   useEffect(() => {
     setPageIndex(0);
-  }, [facets, globalFilters, viewMode, tableSize, boardSize, effectiveCoveredFilter, remindersOnly]);
+  }, [facets, globalFilters, viewMode, effectiveCoveredFilter, remindersOnly]);
 
   const facetChips = chips.filter((chip) => chip.kind === "facet");
 
@@ -1112,34 +1105,6 @@ export function IssuePanel({
             </div>
 
             <div className="issue-pager">
-              {viewMode === "table" ? (
-                <div className="insights-segmented" role="group" aria-label="Rows per page">
-                  {(["fit", 10, 20, 30] as const).map((opt) => (
-                    <button
-                      key={String(opt)}
-                      type="button"
-                      aria-pressed={tableSize === opt}
-                      onClick={() => setTableSize(opt)}
-                    >
-                      {opt === "fit" ? "Fit" : opt}
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <div className="insights-segmented" role="group" aria-label="Cards per lane">
-                  {([10, 20, 30] as const).map((opt) => (
-                    <button
-                      key={opt}
-                      type="button"
-                      aria-pressed={boardSize === opt}
-                      onClick={() => setBoardSize(opt)}
-                    >
-                      {opt}
-                    </button>
-                  ))}
-                </div>
-              )}
-
               <span className="issue-count-caption">
                 {viewMode === "table"
                   ? pageTotalItems === 0

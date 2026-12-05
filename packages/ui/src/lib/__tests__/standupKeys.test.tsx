@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { App } from "../../App";
 import type { DashboardPayload, IssueItem, RuleSetsResponse } from "../types";
+import { setTableRows } from "./pageRows";
 
 const fetchDashboard = vi.fn();
 
@@ -142,7 +143,7 @@ const toastText = () => document.querySelector(".insights-toast")?.textContent ?
 const undoButton = () => screen.queryByRole("button", { name: "Undo" });
 
 async function coverThree() {
-  fireEvent.click(screen.getByRole("button", { name: "30" }));
+  setTableRows(30);
   const ids = rowIds();
   press("j");
   press("Enter");
@@ -156,7 +157,7 @@ async function coverThree() {
 describe("Enter in the drawer", () => {
   it("marks the issue shown after J as covered and viewing", async () => {
     await renderApp();
-    fireEvent.click(screen.getByRole("button", { name: "30" }));
+    setTableRows(30);
     const ids = rowIds();
     press("j");
     press("Enter");
@@ -175,7 +176,7 @@ describe("Enter in the drawer", () => {
 
   it("leaves Enter to a focused button", async () => {
     await renderApp();
-    fireEvent.click(screen.getByRole("button", { name: "30" }));
+    setTableRows(30);
     const ids = rowIds();
     press("j");
     press("Enter");
@@ -188,7 +189,7 @@ describe("Enter in the drawer", () => {
 describe("v, V, R and u", () => {
   it("v toggles the cursor issue and the drawer issue, with a toast", async () => {
     await renderApp();
-    fireEvent.click(screen.getByRole("button", { name: "30" }));
+    setTableRows(30);
     const ids = rowIds();
     press("v");
     expect(toastText()).toBe("Select an issue first (j/k)");
@@ -217,7 +218,7 @@ describe("v, V, R and u", () => {
 
   it("V cycles the covered filter only when something is covered", async () => {
     await renderApp();
-    fireEvent.click(screen.getByRole("button", { name: "30" }));
+    setTableRows(30);
     press("V", { shiftKey: true });
     expect(toastText()).toBe("Nothing covered today");
     press("j");
@@ -317,7 +318,7 @@ describe("v, V, R and u", () => {
 
   it("does nothing in a text field or with the shortcuts off", async () => {
     await renderApp();
-    fireEvent.click(screen.getByRole("button", { name: "30" }));
+    setTableRows(30);
     const ids = rowIds();
     press("j");
     press("v", {}, search());

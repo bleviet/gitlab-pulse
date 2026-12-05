@@ -9,6 +9,7 @@ import {
   type TableLayout,
 } from "../tableColumns";
 import type { IssueFacets, IssueItem } from "../types";
+import { setTableRows } from "./pageRows";
 
 const downloadTextFile = vi.hoisted(() => vi.fn());
 
@@ -471,7 +472,7 @@ describe("table columns", () => {
       }),
     );
     renderPanel({ data: many });
-    fireEvent.click(screen.getByRole("button", { name: "10" }));
+    setTableRows(10);
     expect(headers()).toContain("Quality hints");
     const sort = screen.getByRole("button", { name: "Quality hints" });
     fireEvent.click(sort);

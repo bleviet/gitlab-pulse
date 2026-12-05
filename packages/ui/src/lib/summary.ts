@@ -1,12 +1,11 @@
 import { buildPriorityColorMap } from "./colors";
-import { isRecentIssue, RECENT_DAYS } from "./facets";
 import type { IssueFacets, IssueItem, ThemeMode } from "./types";
 
 export interface SummaryItem {
   itemId: string;
   label: string;
   value: number;
-  icon: "circle" | "plus" | "check" | "milestone" | "user-x" | "tag" | "alert" | "";
+  icon: "circle" | "milestone" | "user-x" | "tag" | "alert" | "";
   dotColor?: string;
   facets: IssueFacets;
 }
@@ -45,11 +44,8 @@ export function buildSummaryGroups(
   palette: Record<string, string>,
   priorityOrder: string[],
   theme: ThemeMode,
-  now: Date = new Date(),
 ): SummaryGroup[] {
   const opened = issues.filter((issue) => issue.state === "opened");
-  const newRecent = issues.filter((issue) => isRecentIssue(issue, "created", now)).length;
-  const closedRecent = issues.filter((issue) => isRecentIssue(issue, "closed", now)).length;
 
   const flow: SummaryItem[] = [
     {
@@ -58,20 +54,6 @@ export function buildSummaryGroups(
       value: opened.length,
       icon: "circle",
       facets: { state: "opened" },
-    },
-    {
-      itemId: "new_recent",
-      label: `New ${RECENT_DAYS}d`,
-      value: newRecent,
-      icon: "plus",
-      facets: { state: "all", recent: "created" },
-    },
-    {
-      itemId: "closed_recent",
-      label: `Closed ${RECENT_DAYS}d`,
-      value: closedRecent,
-      icon: "check",
-      facets: { state: "closed", recent: "closed" },
     },
   ];
 
@@ -103,14 +85,19 @@ export function buildSummaryGroups(
     return a[0].localeCompare(b[0]);
   });
 
-  const priorities: SummaryItem[] = orderedPriorities.map(([label, stat]) => ({
-    itemId: `priority_${label}`,
-    label,
-    value: stat.count,
-    icon: "",
-    dotColor: colorMap[label] ?? colorMap.Unset,
-    facets: { state: "opened", priority: label },
-  }));
+  const topPriority = orderedPriorities.find(([label]) => label !== "Unset");
+  const priorities: SummaryItem[] = topPriority
+    ? [
+        {
+          itemId: `priority_${topPriority[0]}`,
+          label: topPriority[0],
+          value: topPriority[1].count,
+          icon: "",
+          dotColor: colorMap[topPriority[0]] ?? colorMap.Unset,
+          facets: { state: "opened", priority: topPriority[0] },
+        },
+      ]
+    : [];
 
   const hints: SummaryItem[] = HINT_ITEMS.map(({ code, label, icon }) => ({
     itemId: `hint_${code.toLowerCase()}`,
@@ -137,7 +124,7 @@ export function buildSummaryGroups(
 
   return [
     { heading: "Flow", items: flow },
-    { heading: "Open by priority", items: priorities },
+    { heading: "Top priority", items: priorities },
     { heading: "Hints", items: hints },
   ];
 }

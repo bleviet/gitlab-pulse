@@ -24,7 +24,7 @@ The Overview uses one `100vh` workspace (`OverviewWorkspace` in `packages/ui/src
 | State | Purpose | Above / Beside the Issue Panel |
 |---|---|---|
 | Charts ON (default) | Visual flow & review cockpit | Persistent `78 px` Release Rail + `380 px` left analytics rail (`>= 1360px` Table) or 4-card top bento strip (`< 1360px` / Board) |
-| Charts OFF (`?view=compact`) | High-density daily triage | Persistent `78 px` Release Rail + `SummaryBar` quick-filter pills (`Flow`, `Open by priority`, `Hints`) inside the panel header |
+| Charts OFF (`?view=compact`) | High-density daily triage | Persistent `78 px` Release Rail + `SummaryBar` quick-filter pills (`Flow`, `Top priority`, `Hints`) inside the panel header |
 
 - Global scope filters (`ScopeBar` in `TopBar`) stay inline across screen sizes, combining a unified tokenized fuzzy scope picker (`Context`, `Milestone`, and `Team` when multiple exist—supporting multi-term queries such as `proj v14` and quick-apply pairs) with inline `30d`/`90d`/`1y`/`All` presets and a custom date popover (wrapping onto a second bar row instead of hiding behind a drawer or Filters button: `TopBar` sets `is-wrapped` at `960 px` and below, and also whenever a `ResizeObserver` measurement shows the single-row content no longer fits, which a media query cannot detect when the root font size is larger); active global scopes and board facets always appear as named removable chips in the issue panel toolbar.
 - An ambient refresh/sync status button in `TopBar` exposes sync health, last sync timestamp, and app version on hover and triggers data reload on click.
@@ -41,16 +41,14 @@ The Overview uses one `100vh` workspace (`OverviewWorkspace` in `packages/ui/src
 | Group | Pill | Count | Board filter |
 |---|---|---|---|
 | Flow | Open | open issues | open issues |
-| | New 7d | issues created in the last 7 days | created in the last 7 days, any state |
-| | Closed 7d | issues closed in the last 7 days | closed in the last 7 days |
-| Open by priority | P1, P2, ... Unset | open issues per priority, ordered by `priority_rank`, "Unset" last, each with a coloured dot | open issues of that priority |
+| Top priority | P1, P2, ... | open issues of the highest-ranked priority that has open issues (lowest `priority_rank`), with a coloured dot; never "Unset"; no pill, and no group, when no open issue has a priority | open issues of that priority |
 | Hints | No milestone, Unassigned, Mixed | open issues with that quality signal | that quality signal |
 | | Missing label, Missing field, Orphan task, No context | open issues with `MISSING_LABEL`, `MISSING_FIELD`, `ORPHAN_TASK` or `MISSING_CONTEXT`; the pill exists only while the count is above 0 | open issues with that signal |
 | | Over cycle time | closed issues with `EXCEEDS_CYCLE_TIME`; the pill exists only while the count is above 0 | closed issues with that signal |
 
-The first three Hints pills are always shown. The rule findings come from the validator (`quality_signals` and `quality_hints` of the issue, see the Layer 3 spec) and use the `FINDING_ITEMS` list in `summary.ts`; they are added after the first three, in the order above, with an alert icon.
+The first three Hints pills are always shown. A group without pills is not rendered, and neither is its separator. The rule findings come from the validator (`quality_signals` and `quality_hints` of the issue, see the Layer 3 spec) and use the `FINDING_ITEMS` list in `summary.ts`; they are added after the first three, in the order above, with an alert icon.
 
-There is no pill for all closed issues; the issue state switch in the toolbar (4.1) shows closed or all issues, with the charts hidden too. In the Charts layout, clicking a closed stage (such as `Done`) or segment in `Workflow State` selects closed issues as well.
+There are no pills for closed issues or for recently created or closed issues (the `recent` facet still works as a URL parameter, `?f_recent=`). The issue state switch in the toolbar (4.1) shows closed or all issues, with the charts hidden too. In the Charts layout, clicking a closed stage (such as `Done`) or segment in `Workflow State` selects closed issues as well.
 
 Picking a pill replaces the board's filter (the search text is kept) and shows the pill as pressed; picking it again resets the board to all open issues.
 
@@ -125,7 +123,7 @@ The release timeline and milestone scope filter are synchronized bidirectionally
 
 The issue panel (`packages/ui/src/components/IssuePanel.tsx`) opens as the Table; users switch between Table and Board directly in the toolbar.
 
-**Paging.** The page bar on the right of the chips row sets how much is shown, with previous/next buttons when there is more than one page. The table's sizes are `Fit` (default), `10`, `20`, and `30`; the board shows `10` (default), `20`, or `30` cards per lane.
+**Paging.** The page bar on the right of the chips row shows the count caption, with previous/next buttons when there is more than one page. There is no page size selector: the table always fits as many rows as the window holds (at least 5, `Math.max(5, fitRows - reservedRows)`), and the board shows 10 cards per lane (`BOARD_CARDS_PER_LANE` in `IssuePanel.tsx`). The merge request and to-do lists keep their own sizes.
 
 Fit measures the available viewport height below the panel head via a `ResizeObserver` and window resize listener (clamped to 5–100 rows), avoiding polling timers.
 

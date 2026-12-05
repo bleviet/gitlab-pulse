@@ -100,8 +100,7 @@ describe("board and summary", () => {
     expect(rows.find((r) => r.issue.title === "A")?.childCount).toBe(0);
   });
 
-  it("builds summary groups and lane priority counts in rank order with Unset last", () => {
-    const now = new Date("2026-11-18T12:00:00Z");
+  it("builds summary groups and lane priority counts, with the top priority only in the summary", () => {
     const issues = [
       makeIssue({ id: 1, stage: "Review", priority: "Unset", priority_rank: null }),
       makeIssue({ id: 2, stage: "Review", priority: "P2", priority_rank: 1 }),
@@ -112,23 +111,30 @@ describe("board and summary", () => {
     const laneCounts = computeLanePriorityCounts(issues, {}, ["P1", "P2"], "dark");
     expect(laneCounts.Review.map((e) => e.priority)).toEqual(["P1", "P2", "Unset"]);
 
-    const summary = buildSummaryGroups(issues, {}, ["P1", "P2"], "dark", now);
+    const summary = buildSummaryGroups(issues, {}, ["P1", "P2"], "dark");
     expect(summary[0].items.map((i) => [i.label, i.value])).toEqual([
       ["Open", 3],
-      ["New 7d", 4],
-      ["Closed 7d", 1],
     ]);
-    expect(summary[1].items.map((i) => [i.label, i.value])).toEqual([
-      ["P1", 1],
-      ["P2", 1],
-      ["Unset", 1],
-    ]);
+    expect(summary[1].heading).toBe("Top priority");
+    expect(summary[1].items.map((i) => [i.label, i.value])).toEqual([["P1", 1]]);
     expect(summary[2].items.find((i) => i.itemId === "hint_missing_milestone")?.value).toBe(1);
     expect(summary[2].items.map((i) => i.itemId)).toEqual([
       "hint_missing_milestone",
       "hint_unassigned_owner",
       "hint_mixed_classification",
     ]);
+  });
+
+  it("shows no priority pill when the open issues only have an unset priority", () => {
+    const issues = [
+      makeIssue({ id: 1, priority: "Unset", priority_rank: null }),
+      makeIssue({ id: 2, priority: "Unset", priority_rank: null }),
+      makeIssue({ id: 3, state: "closed", priority: "P1", priority_rank: 0 }),
+    ];
+
+    const summary = buildSummaryGroups(issues, {}, ["P1", "P2"], "dark");
+
+    expect(summary[1].items).toEqual([]);
   });
 
   it("adds a hint pill for each rule finding that flags an issue", () => {
@@ -139,7 +145,7 @@ describe("board and summary", () => {
       makeIssue({ id: 4, state: "opened", quality_signals: ["EXCEEDS_CYCLE_TIME"] }),
     ];
 
-    const hints = buildSummaryGroups(issues, {}, [], "dark", new Date("2026-11-18T12:00:00Z"))[2].items;
+    const hints = buildSummaryGroups(issues, {}, [], "dark")[2].items;
 
     expect(hints.slice(3).map((i) => [i.label, i.value, i.facets])).toEqual([
       ["Missing label", 2, { state: "opened", signal: "MISSING_LABEL" }],

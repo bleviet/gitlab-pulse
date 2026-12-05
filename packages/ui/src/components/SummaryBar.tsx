@@ -1,4 +1,4 @@
-import { CalendarOff, CheckCircle2, Circle, PlusCircle, Tag, TriangleAlert, UserX } from "lucide-react";
+import { CalendarOff, Circle, Tag, TriangleAlert, UserX } from "lucide-react";
 import type { SummaryGroup, SummaryItem } from "../lib/summary";
 import type { IssueFacets } from "../lib/types";
 
@@ -27,10 +27,6 @@ function renderIcon(icon: SummaryItem["icon"], dotColor?: string) {
   switch (icon) {
     case "circle":
       return <Circle size={12} aria-hidden="true" />;
-    case "plus":
-      return <PlusCircle size={12} aria-hidden="true" />;
-    case "check":
-      return <CheckCircle2 size={12} aria-hidden="true" />;
     case "milestone":
       return <CalendarOff size={12} aria-hidden="true" />;
     case "user-x":
@@ -50,9 +46,10 @@ export function SummaryBar({
   facets,
   onSelectSummary,
 }: SummaryBarProps) {
+  const visibleGroups = groups.filter((group) => group.items.length > 0);
   return (
     <div className="issue-summary-bar" role="region" aria-label="Summary quick filters">
-      {groups.map((group, groupIndex) => (
+      {visibleGroups.map((group, groupIndex) => (
         <div
           key={group.heading}
           role="group"

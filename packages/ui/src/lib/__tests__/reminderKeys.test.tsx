@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App";
 import type { DashboardPayload, IssueItem, RuleSetsResponse } from "../types";
+import { setTableRows } from "./pageRows";
 
 const fetchDashboard = vi.fn();
 const tableColumns = vi.hoisted(() => ({ calls: 0, seen: new Set<unknown>() }));
@@ -142,7 +143,7 @@ async function renderApp(url = "/") {
   window.history.replaceState(null, "", url);
   render(<App />);
   await waitFor(() => expect(rowIds().length).toBeGreaterThan(0));
-  fireEvent.click(screen.getByRole("button", { name: "30" }));
+  setTableRows(30);
   await act(async () => {});
 }
 
