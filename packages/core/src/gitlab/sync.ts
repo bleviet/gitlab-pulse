@@ -1,5 +1,5 @@
 import type { InsightsStore } from "../db/store.js";
-import type { IssueHistoryEvent, RawIssue } from "../types.js";
+import type { IssueHistoryEvent, RawIssue, RawMergeRequest } from "../types.js";
 import type { GitLabClient } from "./client.js";
 import { GitLabApiError, PREFLIGHT_CHUNK_SIZE } from "./client.js";
 
@@ -13,6 +13,13 @@ const MASS_DELETE_MIN_ROWS = 20;
  * of one run that spends thousands of requests.
  */
 const HISTORY_ISSUES_PER_RUN = 500;
+/**
+ * Most merge requests whose links to issues one run reads, over all projects. Each costs
+ * one or two requests, so the backlog of an existing database is worked off over several runs.
+ */
+const MERGE_REQUEST_LINKS_PER_RUN = 200;
+/** Most reads of one project's merge request list in a run, when it changes while it is read. */
+const MERGE_REQUEST_READS = 3;
 
 /** A project to sync. `fullPath` is looked up (and stored) when omitted. */
 export interface SyncProject {
@@ -66,6 +73,12 @@ function errorText(error: unknown): string {
 /** Compares at second precision: GraphQL timestamps have no fractional seconds. */
 function truncateToSecond(iso: string): number {
   return Math.floor(Date.parse(iso) / 1000);
+}
+
+/** Whether two optional timestamps are the same instant; both absent counts as the same. */
+function sameTime(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (a === null || a === undefined || b === null || b === undefined) return (a ?? null) === (b ?? null);
+  return Date.parse(a) === Date.parse(b);
 }
 
 /** Runs `fn` over `items` with at most `limit` in flight; results keep input order. */
@@ -255,6 +268,108 @@ export class SmartSyncEngine {
     } catch (error) {
       console.warn(`Failed to fetch issue histories: ${errorText(error)}`);
     }
+  }
+
+  /**
+   * Keeps the open merge requests of the projects current. They change on their own, not with
+   * the issues, so this runs for every reachable project, also those pre-flight skipped, and
+   * every minute. Page 1 decides: when its `X-Total` equals the stored count and its newest
+   * `updated_at` equals the newest stored one, the list is taken as unchanged and no further
+   * page is read and nothing is written (the database stays untouched; the engine drops its
+   * cached payload at the end of every run anyway). This holds as long as the stored rows are
+   * a list GitLab really had, which {@link refreshMergeRequests} makes sure of. Otherwise all
+   * pages are read and the stored rows are replaced in one transaction; a page that fails
+   * leaves them alone. A 403 or 404 on the list means the project has none (merge
+   * requests are disabled or not visible), so its stored rows are deleted.
+   *
+   * Then the links to issues of at most {@link MERGE_REQUEST_LINKS_PER_RUN} merge requests that
+   * are new or changed are read, newest first. Any other error logs one warning and ends that
+   * project for this run; like labels and histories it never fails the sync and is not
+   * recorded in `last_error`.
+   */
+  async syncMergeRequests(projects: readonly SyncProject[], signal?: AbortSignal): Promise<void> {
+    const client = signal ? this.client.withSignal(signal) : this.client;
+    const stopped = new Set<number>();
+    const stop = (projectId: number, error: unknown): void => {
+      if (signal?.aborted || stopped.has(projectId)) return;
+      stopped.add(projectId);
+      console.warn(`Failed to sync merge requests of project ${projectId}: ${errorText(error)}`);
+    };
+    try {
+      await mapLimit(projects, this.concurrency, async (project) => {
+        if (signal?.aborted) return;
+        try {
+          await this.refreshMergeRequests(client, project.id);
+        } catch (error) {
+          stop(project.id, error);
+        }
+      });
+      if (signal?.aborted) return;
+      const pending = await this.store.listMergeRequestsNeedingLinks(
+        projects.map((p) => p.id).filter((id) => !stopped.has(id)),
+        MERGE_REQUEST_LINKS_PER_RUN,
+      );
+      await mapLimit(pending, this.concurrency, async (mergeRequest) => {
+        if (signal?.aborted || stopped.has(mergeRequest.project_id)) return;
+        try {
+          const issueIds = await client.listMergeRequestIssueIds(mergeRequest.project_id, mergeRequest.iid);
+          await this.store.saveMergeRequestLinks(mergeRequest.id, mergeRequest.updated_at, issueIds);
+        } catch (error) {
+          stop(mergeRequest.project_id, error);
+        }
+      });
+    } catch (error) {
+      console.warn(`Failed to sync merge requests: ${errorText(error)}`);
+    }
+  }
+
+  /**
+   * GitLab pages by offset and the list moves while it is read: a merge request updated meanwhile
+   * moves to the top and appears on two pages, one merged or closed meanwhile shifts the next page
+   * so that an open one is skipped. Rows are therefore collected by id, and when a later page
+   * reports another `X-Total` than page 1, or a row already collected, the rows are discarded and
+   * the list is read again from page 1, {@link MERGE_REQUEST_READS} reads at most. Storing a
+   * shifted list would also make the page 1 check below (count and newest `updated_at`) keep the
+   * wrong rows for good, so a changed `X-Total` never stores. A repeated id on the last read does:
+   * on a busy project it would otherwise discard every read, and a list at most one row short
+   * is better than none (the next run sees another count or newest time and reads again). A list
+   * whose `X-Total` keeps changing throws, so the stored rows stay and the next run tries again.
+   */
+  private async refreshMergeRequests(client: GitLabClient, projectId: number): Promise<void> {
+    const stored = await this.store.mergeRequestState(projectId);
+    for (let read = 0; read < MERGE_REQUEST_READS; read++) {
+      const rows = new Map<number, RawMergeRequest>();
+      let total: number | null = null;
+      let pages = 0;
+      let moved = false;
+      try {
+        for await (const page of client.listMergeRequestPages(projectId)) {
+          if (pages === 0) {
+            if (page.total === stored.count && sameTime(page.items[0]?.updated_at, stored.newest_updated_at)) return;
+            total = page.total;
+          } else if (page.total !== total) {
+            moved = true;
+            break;
+          }
+          pages += 1;
+          // A row already collected means the list shifted under the read (one updated meanwhile moved
+          // to the top), so the rows below it were skipped: read again.
+          moved = read < MERGE_REQUEST_READS - 1 && page.items.some((mergeRequest) => rows.has(mergeRequest.id));
+          if (moved) break;
+          for (const mergeRequest of page.items) rows.set(mergeRequest.id, mergeRequest);
+        }
+      } catch (error) {
+        const none = error instanceof GitLabApiError && (error.status === 403 || error.status === 404);
+        if (pages > 0 || !none) throw error;
+        if (stored.count > 0) await this.store.replaceMergeRequests(projectId, []);
+        return;
+      }
+      if (!moved) {
+        await this.store.replaceMergeRequests(projectId, [...rows.values()]);
+        return;
+      }
+    }
+    throw new Error(`the merge request list changed during ${MERGE_REQUEST_READS} reads`);
   }
 
   private async refreshHistory(

@@ -31,7 +31,7 @@ describe("the catalog and the default layout", () => {
       "quality_hints",
     ]);
     expect(ids(DEFAULT_LAYOUT)).toEqual(COLUMN_CATALOG.map((column) => column.id));
-    expect(COLUMN_CATALOG).toHaveLength(18);
+    expect(COLUMN_CATALOG).toHaveLength(19);
   });
 
   it("has no Title entry and hints only the columns that hide themselves", () => {
@@ -164,5 +164,14 @@ describe("storage", () => {
     expect(loadLayout()).toBe(DEFAULT_LAYOUT);
     expect(() => saveLayout(DEFAULT_LAYOUT)).not.toThrow();
     expect(() => clearLayout()).not.toThrow();
+  });
+});
+
+describe("the merge requests column", () => {
+  it("is optional, hidden by default and added hidden to a layout stored before it existed", () => {
+    expect(COLUMN_CATALOG.find((column) => column.id === "merge_requests")?.label).toBe("Merge requests");
+    expect(visibleIds(DEFAULT_LAYOUT)).not.toContain("merge_requests");
+    const stored = parseLayout(serializeLayout(DEFAULT_LAYOUT.filter((column) => column.id !== "merge_requests")));
+    expect(stored?.find((column) => column.id === "merge_requests")).toEqual({ id: "merge_requests", visible: false });
   });
 });

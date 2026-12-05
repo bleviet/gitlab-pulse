@@ -4,7 +4,7 @@ import { OTHER_USER_TOKEN, SECRETS, SERVER_TOKEN, USER_TOKEN } from "../../src/d
 import { asObject, expectDetail, expectReply } from "../../src/context.js";
 import type { Ctx } from "../../src/context.js";
 import { rawRequest } from "../../src/http.js";
-import { arr, bool, gitlabAccount, issueDetail, issueNotesPage, myWork, obj, okShape, str, validationError } from "../../src/shapes.js";
+import { arr, bool, gitlabAccount, gitlabUser, issueDetail, issueNotesPage, myTodos, obj, okShape, str, validationError } from "../../src/shapes.js";
 
 const TOKEN = "X-GitLab-Token";
 const user = { [TOKEN]: USER_TOKEN };
@@ -584,59 +584,62 @@ export function gitlabWrites(ctx: () => Ctx): void {
   });
 }
 
-export function gitlabMyWork(ctx: () => Ctx): void {
+export function gitlabMeAndTodos(ctx: () => Ctx): void {
   const own = { [TOKEN]: USER_TOKEN };
 
-  describe("GET /api/gitlab/my-work", () => {
+  describe.each(["/api/gitlab/me", "/api/gitlab/todos"])("GET %s", (route) => {
     it("requires the X-GitLab-Token header", async () => {
       const { anon, mock } = ctx();
       const since = mock.requests.length;
-      expectDetail(await anon.get("/api/gitlab/my-work"), 401, NEED_TOKEN);
-      expectDetail(await anon.get("/api/gitlab/my-work", { headers: { [TOKEN]: "   " } }), 401, NEED_TOKEN);
+      expectDetail(await anon.get(route), 401, NEED_TOKEN);
+      expectDetail(await anon.get(route, { headers: { [TOKEN]: "   " } }), 401, NEED_TOKEN);
       expect(mock.requests.length).toBe(since);
     });
 
     it("maps a GitLab 401 to 'GitLab rejected the access token.'", async () => {
-      expectDetail(await ctx().anon.get("/api/gitlab/my-work", { headers: { [TOKEN]: "bad-token" } }), 401, "GitLab rejected the access token.");
+      expectDetail(await ctx().anon.get(route, { headers: { [TOKEN]: "bad-token" } }), 401, "GitLab rejected the access token.");
     });
 
-    it("lists the user's work items, merge requests and pending to-dos, read with the user's token", async () => {
+    it("answers privately, read with the user's token only", async () => {
       const { anon, mock } = ctx();
       const since = mock.requests.length;
-      const reply = await anon.get("/api/gitlab/my-work", { headers: own });
-      expectReply(reply, 200, myWork);
-      const body = reply.json as {
-        user: { username: string };
-        work_items: { items: { id: number; reference: string }[]; more: boolean };
-        assigned_merge_requests: { items: { id: number; draft: boolean }[]; more: boolean };
-        review_requests: { items: { id: number }[]; more: boolean };
-        todos: { items: { id: number; target_id: number | null; project_path: string | null; author_name: string | null }[]; more: boolean };
-      };
-      expect(body.user.username).toBe("alice");
+      const reply = await anon.get(route, { headers: own });
+      expect(reply.status).toBe(200);
       expect(reply.headers.get("cache-control")).toBe("private, no-store");
+      expect(new Set(mock.requests.slice(since).map((r) => r.token))).toEqual(new Set([USER_TOKEN]));
+    });
+  });
 
-      const readable = mock.dataset.projects.filter((p) => p.failStatus === null && (p.onlyUsers === null || p.onlyUsers.includes("alice")));
-      const assigned = readable.flatMap((p) => p.issues.filter((i) => i.assigneeUsername === "alice" && i.state === "opened"));
-      expect(assigned.length).toBeGreaterThan(0);
-      expect(body.work_items.items.map((i) => i.id).sort()).toEqual(assigned.map((i) => i.id).sort());
-      expect(body.work_items.items.every((i) => /^acme\/[a-z]+#\d+$/.test(i.reference))).toBe(true);
-      expect(body.assigned_merge_requests.items.map((m) => [m.id, m.draft])).toEqual([
-        [9916, false],
-        [9915, true],
-      ]);
-      expect(body.review_requests.items.map((m) => m.id)).toEqual([9917]);
-      expect(body.todos.items.map((t) => [t.id, t.target_id, t.project_path, t.author_name])).toEqual([
+  describe("GET /api/gitlab/me", () => {
+    it("answers the account of the token", async () => {
+      const reply = await ctx().anon.get("/api/gitlab/me", { headers: own });
+      expectReply(reply, 200, gitlabUser);
+      expect(reply.json).toMatchObject({ username: "alice", name: "Alice Example" });
+    });
+  });
+
+  describe("GET /api/gitlab/todos", () => {
+    it("lists the user's pending to-dos, newest first", async () => {
+      const { anon, mock } = ctx();
+      const since = mock.requests.length;
+      const reply = await anon.get("/api/gitlab/todos", { headers: own });
+      expectReply(reply, 200, myTodos);
+      const body = reply.json as {
+        items: { id: number; target_id: number | null; project_path: string | null; author_name: string | null }[];
+        more: boolean;
+      };
+      expect(body.items.map((t) => [t.id, t.target_id, t.project_path, t.author_name])).toEqual([
         [703, 9917, "acme/web", "Bob Example"],
         [702, 9916, "acme/web", "Carol Example"],
         [701, 99002, "acme/web", "Bob Example"],
       ]);
-      expect([body.work_items.more, body.assigned_merge_requests.more, body.review_requests.more, body.todos.more]).toEqual([false, false, false, false]);
-
-      const seen = mock.requests.slice(since);
-      expect(new Set(seen.map((r) => r.token))).toEqual(new Set([USER_TOKEN]));
-      expect(seen.find((r) => r.path === "/api/v4/todos")?.params.get("state")).toBe("pending");
-      expect(seen.find((r) => r.path === "/api/v4/merge_requests" && r.params.has("reviewer_id"))?.params.get("reviewer_id")).toBe("2");
+      expect(body.more).toBe(false);
+      expect(mock.requests.slice(since).find((r) => r.path === "/api/v4/todos")?.params.get("state")).toBe("pending");
     });
+  });
+
+  it("no longer serves GET /api/gitlab/my-work", async () => {
+    expect((await ctx().anon.get("/api/gitlab/my-work", { headers: own })).status).toBe(404);
   });
 
   describe("POST /api/gitlab/todos/{id}/done", () => {
@@ -669,8 +672,8 @@ export function gitlabMyWork(ctx: () => Ctx): void {
       const sent = mock.requests.slice(since).filter((r) => r.method === "POST");
       expect(sent.map((r) => [r.path, r.token])).toEqual([["/api/v4/todos/701/mark_as_done", USER_TOKEN]]);
 
-      const list = await anon.get("/api/gitlab/my-work", { headers: own });
-      expect((list.json as { todos: { items: { id: number }[] } }).todos.items.map((t) => t.id)).toEqual([703, 702]);
+      const list = await anon.get("/api/gitlab/todos", { headers: own });
+      expect((list.json as { items: { id: number }[] }).items.map((t) => t.id)).toEqual([703, 702]);
     });
 
     it("answers 404 for a to-do of someone else", async () => {

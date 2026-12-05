@@ -283,15 +283,17 @@ export class InsightsEngine {
 
   private async buildDashboard(rules: RuleSource): Promise<DashboardPayload> {
     const now = this.now();
-    const [issues, labels, projects, histories] = await Promise.all([
+    const [issues, labels, projects, histories, mergeRequests] = await Promise.all([
       this.store.listIssues(),
       this.store.listLabels(),
       this.store.listProjects(),
       this.store.listIssueHistories(),
+      this.store.listMergeRequests(),
     ]);
     return buildDashboardPayload({
       issues,
       histories,
+      mergeRequests,
       labels,
       ruleSet: loadRules(rules.files),
       now,
@@ -595,10 +597,9 @@ export class InsightsEngine {
         const unreachable = new Set(
           results.filter((r) => r.error !== null || r.skipped).map((r) => r.project_id),
         );
-        await syncer.syncIssueHistories(
-          tracked.filter((p) => !unreachable.has(p.id)),
-          options.signal,
-        );
+        const reachable = tracked.filter((p) => !unreachable.has(p.id));
+        await syncer.syncMergeRequests(reachable, options.signal);
+        await syncer.syncIssueHistories(reachable, options.signal);
       }
       this.activeRuns -= 1;
       this.emit({ type: "finished", success: summary.failed_projects.length === 0, summary });

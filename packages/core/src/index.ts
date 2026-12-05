@@ -16,6 +16,7 @@ export type {
   ProjectSyncRow,
   RawIssue,
   RawLabel,
+  RawMergeRequest,
   RawMilestone,
 } from "./types.js";
 export * from "./gitlab/client.js";

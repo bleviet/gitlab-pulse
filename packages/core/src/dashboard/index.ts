@@ -4,6 +4,7 @@ export type {
   IssueItem,
   IssueItemState,
   LabelStyle,
+  MergeRequestItem,
   ProcessingError,
   ProjectSyncSummary,
   StageMeta,

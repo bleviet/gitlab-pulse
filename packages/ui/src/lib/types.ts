@@ -108,6 +108,26 @@ export interface ProcessingError {
   message: string;
 }
 
+/** An open merge request, newest update first in `DashboardPayload.merge_requests`. */
+export interface MergeRequestItem {
+  id: number;
+  iid: number;
+  project_id: number;
+  title: string;
+  /** The full reference, for example `group/project!12`. */
+  reference: string;
+  web_url: string | null;
+  draft: boolean;
+  /** Usernames. */
+  author: string | null;
+  assignees: string[];
+  reviewers: string[];
+  created_at: string;
+  updated_at: string;
+  /** Global ids of the issues it relates to; the dashboard may not have all of them. */
+  issue_ids: number[];
+}
+
 export interface DashboardPayload {
   issues: IssueItem[];
   filter_options: FilterOptions;
@@ -119,6 +139,8 @@ export interface DashboardPayload {
   generated_at: string;
   /** Absent when the server is older than this field. */
   processing_errors?: ProcessingError[];
+  /** Absent when the server is older than this field. */
+  merge_requests?: MergeRequestItem[];
 }
 
 export interface GitLabUser {
@@ -179,29 +201,6 @@ export interface MergeRequestSuggestion {
   draft: boolean;
 }
 
-/** A work item assigned to the user ("My work"). */
-export interface MyWorkItem {
-  id: number;
-  iid: number;
-  project_id: number;
-  title: string;
-  reference: string;
-  web_url: string | null;
-  due_date: string | null;
-  updated_at: string;
-}
-
-/** An open merge request assigned to the user or waiting for their review. */
-export interface MyMergeRequest {
-  id: number;
-  iid: number;
-  title: string;
-  reference: string;
-  web_url: string | null;
-  draft: boolean;
-  updated_at: string;
-}
-
 /** A pending to-do item; `target_id` is null when GitLab sends no target. */
 export interface MyTodo {
   id: number;
@@ -215,19 +214,10 @@ export interface MyTodo {
   created_at: string;
 }
 
-/** The rows read of a list; `more` is true when GitLab has further ones. */
-export interface MyWorkList<T> {
-  items: T[];
+/** The pending to-dos, read live with the user's own token; `more` is true when GitLab has further ones. */
+export interface MyTodoList {
+  items: MyTodo[];
   more: boolean;
-}
-
-/** The "My work" lists, read live with the user's own token. */
-export interface MyWork {
-  user: GitLabUser;
-  work_items: MyWorkList<MyWorkItem>;
-  assigned_merge_requests: MyWorkList<MyMergeRequest>;
-  review_requests: MyWorkList<MyMergeRequest>;
-  todos: MyWorkList<MyTodo>;
 }
 
 /** An open group epic offered after a `&`. */
@@ -413,6 +403,9 @@ export interface AdminJobResponse {
 }
 
 export type IssueViewMode = "table" | "board";
+
+/** The lists of the main area: issues, open merge requests, the user's to-dos. */
+export type ListId = "issues" | "merge-requests" | "todos";
 export type ThemeMode = "dark" | "light";
 export type ValueMode = "count" | "percent";
 export type TimePreset = "30d" | "90d" | "1y" | "all" | "custom";

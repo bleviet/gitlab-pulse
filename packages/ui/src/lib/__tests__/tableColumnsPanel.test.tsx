@@ -182,7 +182,7 @@ describe("table columns", () => {
     expect(dialog()).toHaveTextContent("Hidden while no issue has one");
     expect(dialog()).toHaveTextContent("Hidden while filtered to one stage");
     expect(dialog()).toHaveTextContent("Hidden while no issue on the page has one");
-    expect(within(dialog()).getAllByRole("checkbox")).toHaveLength(19);
+    expect(within(dialog()).getAllByRole("checkbox")).toHaveLength(20);
     expect(box("Stage")).toBeChecked();
     expect(box("Team")).not.toBeChecked();
   });

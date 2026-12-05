@@ -17,7 +17,7 @@ import { adminAuth, adminPipeline } from "./groups/admin.js";
 import { configuration } from "./groups/config.js";
 import { issueEditing } from "./groups/issueEditing.js";
 import { reactionsAndSuggestions } from "./groups/reactions.js";
-import { gitlabMyWork, gitlabUploads, gitlabUserAndDetail, gitlabWrites } from "./groups/gitlabLive.js";
+import { gitlabMeAndTodos, gitlabUploads, gitlabUserAndDetail, gitlabWrites } from "./groups/gitlabLive.js";
 import { dashboard, dashboardSearch, dashboardSearchSnippets, healthAndStatus, rulesRead, spaAndFallback } from "./groups/public.js";
 import { rulesWrite } from "./groups/rulesWrite.js";
 
@@ -52,7 +52,7 @@ describe("server contract", () => {
   gitlabUserAndDetail(get);
   gitlabUploads(get);
   gitlabWrites(get);
-  gitlabMyWork(get);
+  gitlabMeAndTodos(get);
   rulesWrite(get);
   issueEditing(get);
   reactionsAndSuggestions(get);

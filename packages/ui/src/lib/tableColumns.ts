@@ -23,6 +23,7 @@ const COLUMNS = [
   { id: "team", label: "Team", defaultVisible: false },
   { id: "impact", label: "Impact", defaultVisible: false },
   { id: "labels", label: "Labels", defaultVisible: false },
+  { id: "merge_requests", label: "Merge requests", defaultVisible: false },
   { id: "state", label: "State", defaultVisible: false },
   { id: "age_days", label: "Age", defaultVisible: false },
   { id: "created_at", label: "Created", defaultVisible: false },

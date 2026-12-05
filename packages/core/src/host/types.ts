@@ -17,6 +17,7 @@ import type {
   EpicSuggestions,
   Expected,
   GitLabAccount,
+  GitLabUser,
   IssueDetail,
   IssueEditState,
   IssueLabel,
@@ -25,7 +26,7 @@ import type {
   IssueNotesPage,
   IssueTemplateRef,
   MergeRequestSuggestion,
-  MyWork,
+  MyTodoList,
   NewIssueFields,
   ReactionTarget,
 } from "../gitlab/types.js";
@@ -224,7 +225,8 @@ export interface TransportHandlers {
     userToken?: string | null,
   ): Promise<MergeRequestSuggestion[]>;
   fetchGroupEpics(projectId: number, query: string, userToken?: string | null): Promise<EpicSuggestions>;
-  fetchMyWork(userToken?: string | null): Promise<MyWork>;
+  fetchMe(userToken?: string | null): Promise<GitLabUser>;
+  fetchTodos(userToken?: string | null): Promise<MyTodoList>;
   markTodoDone(id: number, userToken?: string | null): Promise<{ ok: boolean }>;
   previewIssueMarkdown(
     projectId: number,
@@ -357,7 +359,8 @@ export const TRANSPORT_METHOD_NAMES = [
   "createIssue",
   "fetchProjectMergeRequests",
   "fetchGroupEpics",
-  "fetchMyWork",
+  "fetchMe",
+  "fetchTodos",
   "markTodoDone",
   "previewIssueMarkdown",
   "updateIssueAssignees",

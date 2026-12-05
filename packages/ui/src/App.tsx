@@ -7,6 +7,8 @@ import { ReminderDialog } from "./components/ReminderDialog";
 import { ShortcutsDialog } from "./components/ShortcutsDialog";
 import { WhichKey } from "./components/WhichKey";
 import { IssuePanel, type ToastAction } from "./components/IssuePanel";
+import { ListControls } from "./components/ListControls";
+import { MergeRequestPanel } from "./components/MergeRequestPanel";
 import { OverviewWorkspace } from "./components/OverviewWorkspace";
 import { ScopeBar } from "./components/ScopeBar";
 import { EditModeBar } from "./components/settings/EditModeBar";
@@ -19,6 +21,7 @@ import { useSetupNudge } from "./components/settings/useSetupNudge";
 import { ProcessingErrorBanner } from "./components/ProcessingErrorBanner";
 import { SetupBanner } from "./components/SetupBanner";
 import { SummaryBar } from "./components/SummaryBar";
+import { TodoPanel } from "./components/TodoPanel";
 import { TopBar } from "./components/TopBar";
 import {
   adminLogin,
@@ -26,6 +29,7 @@ import {
   clearGitLabCache,
   fetchAdminStatus,
   fetchDashboard,
+  fetchMe,
   getTransport,
   IS_DEMO,
   syncProject,
@@ -34,14 +38,24 @@ import { getOverviewStages, getWorkflowStages } from "./lib/board";
 import {
   applyGlobalFilters,
   applyPreMilestoneFilters,
+  buildFacetChips,
   buildUrlSearch,
   deriveScopedFilterOptions,
   keepSearchFacets,
   parseGlobalFiltersUrl,
   parseUrlState,
   resolvePresetDates,
+  withoutFacet,
 } from "./lib/facets";
+import { getGitLabToken } from "./lib/gitlabToken";
 import { getHost } from "./lib/host";
+import {
+  mergeRequestsByIssue,
+  NO_MERGE_REQUEST_FILTERS,
+  type MergeRequestFilters,
+  type MergeRequestSort,
+} from "./lib/mergeRequests";
+import { useGitLabTokenKey } from "./lib/useGitLabTokenKey";
 import { parseShortcutsPreference, SHORTCUTS_STORAGE_KEY, type KeyContext, type KeyPane } from "./lib/keymap";
 import { dispatchCommand, useCommandHandler, useVimKeys } from "./lib/vimKeys";
 import { buildSummaryGroups, type SummaryItem } from "./lib/summary";
@@ -49,6 +63,7 @@ import { issueReference } from "./lib/projectInventory";
 import { dueReminders } from "./lib/reminders";
 import { useReminders } from "./lib/useReminders";
 import { STANDUP_UNDO_MS } from "./lib/standup";
+import type { DoneTodos } from "./lib/todos";
 import {
   parseUiTheme,
   resolveUserPalette,
@@ -59,16 +74,21 @@ import type {
   ActiveChartId,
   CreatedIssue,
   DashboardPayload,
+  GitLabUser,
   GlobalFilters,
   IssueFacets,
   IssueItem,
   IssueViewMode,
+  ListId,
+  MergeRequestItem,
   ThemeMode,
   ValueMode,
 } from "./lib/types";
 
 /** How many issues Back can return through. */
 const MAX_ISSUE_TRAIL = 20;
+
+const NO_MERGE_REQUESTS: MergeRequestItem[] = [];
 
 /** How long a status message of a keyboard command stays on screen. */
 const TOAST_MS = 2500;
@@ -131,7 +151,18 @@ export function App() {
   const [facets, setFacets] = useState<IssueFacets>(initialUrl.facets);
   const [activeChart, setActiveChart] = useState<ActiveChartId>(null);
   const [openIssueId, setOpenIssueId] = useState<number | null>(initialUrl.issueId);
-  const [myWorkKey, setMyWorkKey] = useState(0);
+  // The list of the main area. The static demo has only issues, whatever the URL says.
+  const [list, setList] = useState<ListId>(IS_DEMO ? "issues" : initialUrl.list);
+  // Kept here, not in the panel, so switching lists does not lose them.
+  const [mrFilters, setMrFilters] = useState<MergeRequestFilters>(NO_MERGE_REQUEST_FILTERS);
+  const [mrSort, setMrSort] = useState<MergeRequestSort | null>(null);
+  // Who the stored token belongs to (from `fetchMe`); null while unknown.
+  const [me, setMe] = useState<GitLabUser | null>(null);
+  // Counts the host's profile changes; what was read live with the user's token starts over on a change.
+  const [profileKey, setProfileKey] = useState(0);
+  const tokenKey = useGitLabTokenKey();
+  // The to-dos marked done: they outlive the to-do list, which is unmounted when another list is shown.
+  const doneTodoIds = useRef<DoneTodos>(new Map());
   const [panelActive, setPanelActive] = useState(false);
   const [issueTrail, setIssueTrail] = useState<number[]>([]);
   // The issues Back came from, newest last; opening another issue from the drawer clears it.
@@ -233,12 +264,37 @@ export function App() {
       if (event.type === "sync" && event.state === "completed") void loadData(true);
       else if (event.type === "theme") setTheme(event.mode);
       else if (event.type === "profile") {
-        setMyWorkKey((key) => key + 1);
-        // My work looks its items up in the dashboard, which must be the new profile's.
+        setProfileKey((key) => key + 1);
+        // The lists look their items up in the dashboard, which must be the new profile's.
         void loadData(true);
       }
     });
   }, [host, loadData]);
+
+  // The identity is read on load and again when the profile or the token changes. A browser without a
+  // stored token has none; a host may hold one itself. Never `fetchGitLabUser`: it can answer with a shared default account.
+  useEffect(() => {
+    setMe(null);
+    setMrFilters((filters) => (filters.mine ? { ...filters, mine: false } : filters));
+    const token = getGitLabToken();
+    if (IS_DEMO || (!host && !token)) return;
+    let cancelled = false;
+    fetchMe().then(
+      (user) => {
+        if (!cancelled && getGitLabToken() === token) setMe(user);
+      },
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [host, profileKey, tokenKey]);
+
+  useEffect(() => {
+    setMrFilters(NO_MERGE_REQUEST_FILTERS);
+    setMrSort(null);
+    doneTodoIds.current.clear();
+  }, [profileKey]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -294,6 +350,7 @@ export function App() {
       facets,
       globalFilters,
       openIssueId,
+      list,
     );
     if (window.location.search !== nextSearch) {
       const nextUrl = `${window.location.pathname}${nextSearch}${window.location.hash}`;
@@ -305,7 +362,7 @@ export function App() {
         window.history.replaceState(null, "", nextUrl);
       }
     }
-  }, [payload, chartsVisible, summaryId, facets, globalFilters, openIssueId]);
+  }, [payload, chartsVisible, summaryId, facets, globalFilters, openIssueId, list]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -326,6 +383,7 @@ export function App() {
       setSummaryId(parsed.summaryId);
       setFacets(parsed.facets);
       setOpenIssueId(parsed.issueId);
+      setList(IS_DEMO ? "issues" : parsed.list);
       setIssueTrail([]);
       setForwardTrail([]);
       setGlobalFilters({
@@ -405,12 +463,14 @@ export function App() {
   };
 
   const handleApplyIssueQueryFromScope = (query: string) => {
+    setList("issues");
     setSummaryId(null);
     setActiveChart(null);
     setFacets((prev) => ({ ...prev, query }));
   };
 
   const handleToggleMilestone = (title: string) => {
+    setList("issues");
     setGlobalFilters((prev) => ({
       ...prev,
       milestone: prev.milestone === title ? "All" : title,
@@ -422,6 +482,7 @@ export function App() {
   };
 
   const handleSelectSummary = (item: SummaryItem, isCurrentlyActive: boolean) => {
+    setList("issues");
     setActiveChart(null);
     if (isCurrentlyActive) {
       setSummaryId(null);
@@ -513,7 +574,7 @@ export function App() {
 
   const handleProfileSwitched = () => {
     clearGitLabCache();
-    setMyWorkKey((key) => key + 1);
+    setProfileKey((key) => key + 1);
     setOpenIssueId(null);
     setAdminModalOpen(false);
     ruleEditor.reset();
@@ -635,9 +696,11 @@ export function App() {
         return true;
       }
       case "view.table":
+        setList("issues");
         setViewMode("table");
         return true;
       case "view.board":
+        setList("issues");
         setViewMode("board");
         return true;
       case "charts.toggle":
@@ -663,6 +726,59 @@ export function App() {
     () => dueReminders(reminders.items, reminders.today).length,
     [reminders.items, reminders.today],
   );
+
+  const mergeRequests = payload?.merge_requests ?? NO_MERGE_REQUESTS;
+  const mergeRequestsOfIssue = useMemo(() => mergeRequestsByIssue(mergeRequests), [mergeRequests]);
+  const scopeActive = useMemo(
+    () =>
+      buildFacetChips(facets, globalFilters, defaultStartDate, defaultEndDate).some((chip) => chip.kind === "sidebar"),
+    [facets, globalFilters, defaultStartDate, defaultEndDate],
+  );
+
+  const minePressed =
+    me !== null &&
+    (list === "issues" ? facets.assignee?.trim().toLowerCase() === me.username.toLowerCase() : mrFilters.mine);
+  const handleToggleMine = () => {
+    if (!me) return;
+    if (list === "issues") {
+      handleFacetsChange(minePressed ? withoutFacet(facets, "assignee") : { ...facets, assignee: me.username });
+    } else {
+      setMrFilters((filters) => ({ ...filters, mine: !filters.mine }));
+    }
+  };
+  const listControls = IS_DEMO ? undefined : (
+    <ListControls
+      list={list}
+      onChangeList={setList}
+      me={me}
+      showMine={list !== "todos"}
+      minePressed={minePressed}
+      onToggleMine={handleToggleMine}
+    />
+  );
+  const otherList =
+    payload && list === "merge-requests" ? (
+      <MergeRequestPanel
+        mergeRequests={mergeRequests}
+        issues={payload.issues}
+        filters={mrFilters}
+        onChangeFilters={setMrFilters}
+        sort={mrSort}
+        onChangeSort={setMrSort}
+        me={me}
+        controls={listControls}
+        scopeActive={scopeActive}
+        onShowIssue={handleShowIssue}
+      />
+    ) : payload && list === "todos" ? (
+      <TodoPanel
+        key={profileKey}
+        issues={payload.issues}
+        doneIds={doneTodoIds.current}
+        controls={listControls}
+        onShowIssue={handleShowIssue}
+      />
+    ) : null;
 
   const activeMilestone = globalFilters.milestone !== "All" ? globalFilters.milestone : null;
   const hasCockpit =
@@ -695,9 +811,6 @@ export function App() {
         onChangeColorTheme={setColorTheme}
         onOpenAdmin={() => setAdminModalOpen(true)}
         onNewIssue={() => setNewIssueOpen(true)}
-        issues={payload?.issues ?? []}
-        onShowIssue={handleShowIssue}
-        myWorkKey={myWorkKey}
         shortcutsEnabled={shortcutsEnabled}
         onChangeShortcuts={setShortcutsEnabled}
         onShowShortcuts={() => setShortcutsOpen(true)}
@@ -934,18 +1047,24 @@ export function App() {
             </button>
           </div>
         ) : !payload || payload.issues.length === 0 ? (
-          <div className="insights-panel" style={{ padding: "2rem", textAlign: "center", color: "var(--muted)" }}>
-            No analytics data available yet. Run the collector & processor or seed local data via Admin Ops.
-          </div>
+          otherList ?? (
+            <div className="insights-panel" style={{ padding: "2rem", textAlign: "center", color: "var(--muted)" }}>
+              {listControls && <div className="list-empty-controls">{listControls}</div>}
+              No analytics data available yet. Run the collector & processor or seed local data via Admin Ops.
+            </div>
+          )
         ) : scopedIssues.length === 0 ? (
-          <div className="insights-panel" style={{ padding: "1.5rem", textAlign: "center" }}>
-            <p style={{ margin: "0 0 0.75rem", color: "var(--muted)" }}>
-              No issues match the current filters.
-            </p>
-            <button type="button" className="insights-btn-secondary" onClick={handleClearAll}>
-              Reset filters
-            </button>
-          </div>
+          otherList ?? (
+            <div className="insights-panel" style={{ padding: "1.5rem", textAlign: "center" }}>
+              {listControls && <div className="list-empty-controls">{listControls}</div>}
+              <p style={{ margin: "0 0 0.75rem", color: "var(--muted)" }}>
+                No issues match the current filters.
+              </p>
+              <button type="button" className="insights-btn-secondary" onClick={handleClearAll}>
+                Reset filters
+              </button>
+            </div>
+          )
         ) : (
           <OverviewWorkspace
             chartsVisible={chartsVisible}
@@ -965,6 +1084,7 @@ export function App() {
             onShowCharts={() => setChartsVisible(true)}
             onPanelActiveChange={setPanelActive}
             onSetChartFilter={(chartId, nextFacets) => {
+              setList("issues");
               setSummaryId(null);
               setActiveChart(chartId);
               setFacets(nextFacets);
@@ -974,7 +1094,10 @@ export function App() {
             ruleProblemCounts={ruleEditor.problemCountBySection}
             onOpenRulePopover={ruleEditor.openPopover}
             issuePanel={
+              otherList ?? (
               <IssuePanel
+                listControls={listControls}
+                mergeRequests={mergeRequestsOfIssue}
                 dataVersion={payload?.generated_at}
                 issues={scopedIssues}
                 overviewStages={overviewStages}
@@ -1017,6 +1140,7 @@ export function App() {
                 stagesPopoverOpen={ruleEditor.activePopover?.id === "stages"}
                 onEditStages={(anchor) => ruleEditor.openPopover("stages", anchor, "bottom")}
               />
+              )
             }
           />
         )}

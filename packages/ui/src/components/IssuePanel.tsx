@@ -48,6 +48,7 @@ import type {
   IssueItem,
   IssueViewMode,
   LabelStyle,
+  MergeRequestItem,
   ThemeMode,
   ValueMode,
 } from "../lib/types";
@@ -101,6 +102,10 @@ interface IssuePanelProps {
   onChangeRemindersOnly?: (on: boolean) => void;
   /** Opens the reminder dialog of an issue. */
   onEditReminder?: (issue: IssueItem) => void;
+  /** First in the toolbar: the switch between the lists of the main area and the Mine toggle. */
+  listControls?: ReactNode;
+  /** The open merge requests of each issue, by issue id, for the Merge requests column. */
+  mergeRequests?: ReadonlyMap<number, readonly MergeRequestItem[]>;
 }
 
 const NO_IDS: ReadonlySet<number> = new Set();
@@ -161,6 +166,8 @@ export function IssuePanel({
   remindersOnly = false,
   onChangeRemindersOnly,
   onEditReminder,
+  listControls,
+  mergeRequests,
 }: IssuePanelProps) {
   const [tableSize, setTableSize] = useState<TablePageSize>("fit");
   const [columnLayout, setColumnLayout] = useState<TableLayout>(loadLayout);
@@ -967,6 +974,7 @@ export function IssuePanel({
 
         <div className="issue-toolbar analytics-single-bar">
           <div className="analytics-bar-left">
+            {listControls}
             <span className="issue-count-caption">
               {filteredIssues.length.toLocaleString()} issue
               {filteredIssues.length === 1 ? "" : "s"}
@@ -1213,6 +1221,7 @@ export function IssuePanel({
             today={reminders.today}
             onEditReminder={handleEditReminderById}
             layout={columnLayout}
+            mergeRequests={mergeRequests}
           />
         ) : (
           <IssueBoard

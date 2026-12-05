@@ -4,6 +4,7 @@ import type {
   GlobalFilters,
   IssueFacets,
   IssueItem,
+  ListId,
   TimePreset,
 } from "./types";
 
@@ -12,6 +13,7 @@ export const FACET_QUERY_PREFIX = "f_";
 const SUMMARY_QUERY_KEY = "summary";
 const VIEW_QUERY_KEY = "view";
 const ISSUE_QUERY_KEY = "issue";
+const LIST_QUERY_KEY = "list";
 
 const FACET_KEYS: Array<keyof IssueFacets> = [
   "stage",
@@ -438,6 +440,7 @@ export function parseUrlState(search: string): {
   summaryId: string | null;
   facets: IssueFacets;
   issueId: number | null;
+  list: ListId;
 } {
   const params = new URLSearchParams(search);
   const viewRaw = (params.get(VIEW_QUERY_KEY) ?? "").trim().toLowerCase();
@@ -454,7 +457,9 @@ export function parseUrlState(search: string): {
   }
   const issueRaw = (params.get(ISSUE_QUERY_KEY) ?? "").trim();
   const issueId = /^[1-9]\d*$/.test(issueRaw) ? Number(issueRaw) : null;
-  return { chartsVisible, summaryId, facets: cleanFacets(rawFacets), issueId };
+  const listRaw = (params.get(LIST_QUERY_KEY) ?? "").trim().toLowerCase();
+  const list = listRaw === "merge-requests" || listRaw === "todos" ? listRaw : "issues";
+  return { chartsVisible, summaryId, facets: cleanFacets(rawFacets), issueId, list };
 }
 
 export function buildUrlSearch(
@@ -463,8 +468,12 @@ export function buildUrlSearch(
   facets: IssueFacets,
   globalFilters?: Partial<GlobalFilters>,
   issueId?: number | null,
+  list: ListId = "issues",
 ): string {
   const params = new URLSearchParams();
+  if (list !== "issues") {
+    params.set(LIST_QUERY_KEY, list);
+  }
   if (!chartsVisible) {
     params.set(VIEW_QUERY_KEY, "compact");
   }

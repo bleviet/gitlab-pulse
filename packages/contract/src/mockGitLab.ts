@@ -256,8 +256,6 @@ export class MockGitLab {
       const scopes = request.token ? this.dataset.tokenScopes.get(request.token) : undefined;
       return scopes ? json(200, { scopes }) : NOT_FOUND();
     }
-    if (request.method === "GET" && request.path === "/api/v4/issues") return this.listMyIssues(request, req, url, user);
-    if (request.method === "GET" && request.path === "/api/v4/merge_requests") return this.listMyMergeRequests(request, req, url, user);
     if (request.method === "GET" && request.path === "/api/v4/todos") return this.listTodos(request, req, url, user);
     const todoDone = /^\/api\/v4\/todos\/(\d+)\/mark_as_done$/.exec(request.path);
     if (todoDone?.[1] && request.method === "POST") return this.markTodoDone(Number(todoDone[1]), request, user);
@@ -300,6 +298,8 @@ export class MockGitLab {
       return found ? json(200, { name: found.name, content: found.content }) : NOT_FOUND("404 Template Not Found");
     }
     if (rest === "merge_requests" && method === "GET") return this.listMergeRequests(project, request, req, url);
+    const related = /^merge_requests\/(\d+)\/related_issues$/.exec(rest);
+    if (related?.[1] && method === "GET") return this.relatedIssues(project, Number(related[1]), req, url);
     if (rest === "members/all" && method === "GET") return this.listMembers(project, request, req, url);
 
     const linkDelete = /^issues\/(\d+)\/links\/(\d+)$/.exec(rest);
@@ -584,7 +584,10 @@ export class MockGitLab {
     return this.paginate(project, labels, req, url, true);
   }
 
-  /** Open merge requests by default; `search` matches the title, `iids[]` the iid, both like GitLab's filters. */
+  /**
+   * Merge requests of any state, latest update first (a higher iid is a later update); `state`, `search` (title) and
+   * `iids[]` filter like GitLab's. `X-Total` comes with every page.
+   */
   private listMergeRequests(project: MockProject, request: LoggedRequest, req: IncomingMessage, url: URL): Reply {
     const { params } = request;
     const state = params.get("state");
@@ -595,70 +598,40 @@ export class MockGitLab {
       .filter((mr) => iids.length === 0 || iids.includes(String(mr.iid)))
       .filter((mr) => mr.title.toLowerCase().includes(search))
       .sort((a, b) => b.iid - a.iid)
-      .map((mr) => ({
-        id: project.id * 100 + mr.iid,
-        iid: mr.iid,
-        project_id: project.id,
-        title: mr.title,
-        state: mr.state,
-        draft: mr.draft,
-        web_url: `${this.url}/${project.path}/-/merge_requests/${mr.iid}`,
-        source_branch: mr.sourceBranch,
-        target_branch: mr.targetBranch,
-      }));
+      .map((mr) => {
+        const author = this.dataset.users.find((u) => u.username === mr.authorUsername);
+        const assignee = this.dataset.users.find((u) => u.username === mr.assigneeUsername);
+        return {
+          id: project.id * 100 + mr.iid,
+          iid: mr.iid,
+          project_id: project.id,
+          title: mr.title,
+          state: mr.state,
+          draft: mr.draft,
+          author: author ? this.restUser(author) : null,
+          assignees: assignee ? [this.restUser(assignee)] : [],
+          reviewers: (mr.reviewerUsernames ?? []).flatMap((name) => {
+            const reviewer = this.dataset.users.find((u) => u.username === name);
+            return reviewer ? [this.restUser(reviewer)] : [];
+          }),
+          web_url: `${this.url}/${project.path}/-/merge_requests/${mr.iid}`,
+          references: { short: `!${mr.iid}`, relative: `!${mr.iid}`, full: `${project.path}!${mr.iid}` },
+          source_branch: mr.sourceBranch,
+          target_branch: mr.targetBranch,
+          created_at: new Date(this.dataset.anchor - 100 * 3_600_000).toISOString(),
+          // A higher iid is a later update, as the newest-first order of this list says.
+          updated_at: new Date(this.dataset.anchor - (24 - mr.iid) * 3_600_000).toISOString(),
+        };
+      });
     return this.paginate(project, found, req, url);
   }
 
-  /** Projects `user` can read, as the global lists see them. */
-  private readableProjects(user: MockUser): MockProject[] {
-    return this.dataset.projects.filter(
-      (p) => p.failStatus === null && (p.onlyUsers === null || p.onlyUsers.includes(user.username)),
-    );
-  }
-
-  /** `GET /issues?scope=assigned_to_me`: the open issues assigned to the token's user, newest update first. */
-  private listMyIssues(request: LoggedRequest, req: IncomingMessage, url: URL, user: MockUser): Reply {
-    if (request.params.get("scope") !== "assigned_to_me") return json(400, { error: "scope is not supported by the mock" });
-    const state = request.params.get("state");
-    const rows = this.readableProjects(user)
-      .flatMap((project) => project.issues.map((issue) => ({ project, issue })))
-      .filter(({ issue }) => issue.assigneeUsername === user.username && (state === null || issue.state === state))
-      .sort((a, b) => b.issue.updatedAt.localeCompare(a.issue.updatedAt))
-      .map(({ project, issue }) => ({
-        ...this.restIssue(project, issue),
-        references: { short: `#${issue.iid}`, relative: `#${issue.iid}`, full: `${project.path}#${issue.iid}` },
-      }));
-    return this.paginate({ maxPerPage: 100 }, rows, req, url);
-  }
-
-  /** `GET /merge_requests`: `scope=assigned_to_me`, or `scope=all` with `reviewer_id`. */
-  private listMyMergeRequests(request: LoggedRequest, req: IncomingMessage, url: URL, user: MockUser): Reply {
-    const { params } = request;
-    const state = params.get("state");
-    const reviewerId = params.get("reviewer_id");
-    const reviewer = reviewerId === null ? null : this.dataset.users.find((u) => u.id === Number(reviewerId));
-    if (reviewerId === null && params.get("scope") !== "assigned_to_me") return json(400, { error: "scope is not supported by the mock" });
-    const rows = this.readableProjects(user)
-      .flatMap((project) => project.mergeRequests.map((mr) => ({ project, mr })))
-      .filter(({ mr }) => state === null || mr.state === state)
-      .filter(({ mr }) =>
-        reviewer === null
-          ? mr.assigneeUsername === user.username
-          : reviewer !== undefined && (mr.reviewerUsernames ?? []).includes(reviewer.username),
-      )
-      .sort((a, b) => b.mr.iid - a.mr.iid)
-      .map(({ project, mr }) => ({
-        id: project.id * 100 + mr.iid,
-        iid: mr.iid,
-        project_id: project.id,
-        title: mr.title,
-        state: mr.state,
-        draft: mr.draft,
-        web_url: `${this.url}/${project.path}/-/merge_requests/${mr.iid}`,
-        references: { short: `!${mr.iid}`, relative: `!${mr.iid}`, full: `${project.path}!${mr.iid}` },
-        updated_at: new Date(this.dataset.anchor - mr.iid * 3_600_000).toISOString(),
-      }));
-    return this.paginate({ maxPerPage: 100 }, rows, req, url);
+  /** `GET /projects/:id/merge_requests/:iid/related_issues`: the issues the merge request relates to. */
+  private relatedIssues(project: MockProject, iid: number, req: IncomingMessage, url: URL): Reply {
+    const mr = project.mergeRequests.find((m) => m.iid === iid);
+    if (!mr) return NOT_FOUND("404 Not found");
+    const issues = project.issues.filter((i) => (mr.relatedIssueIids ?? []).includes(i.iid));
+    return this.paginate(project, issues.map((i) => this.restIssue(project, i)), req, url);
   }
 
   private todoJson(todo: MockTodo): JsonObject | null {

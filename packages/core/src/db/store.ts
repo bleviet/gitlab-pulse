@@ -5,6 +5,7 @@ import type {
   ProjectSyncRow,
   RawIssue,
   RawLabel,
+  RawMergeRequest,
   RawMilestone,
 } from "../types.js";
 
@@ -15,6 +16,21 @@ export interface PendingIssueHistory {
   iid: number;
   updated_at: string;
 }
+
+/** An open merge request whose links to issues were never read or were read for an older version of it. */
+export interface PendingMergeRequestLinks {
+  id: number;
+  project_id: number;
+  iid: number;
+  updated_at: string;
+}
+
+type MergeRequestRow = Omit<RawMergeRequest, "draft" | "assignees" | "reviewers" | "issue_ids"> & {
+  draft: number;
+  assignees_json: string;
+  reviewers_json: string;
+  issue_ids_json: string;
+};
 
 type IssueRow = Omit<RawIssue, "labels" | "child_ids"> & { labels_json: string };
 
@@ -327,6 +343,107 @@ export class InsightsStore {
               created_at, updated_at, web_url
        FROM milestones ${scoped ? "WHERE project_id = ?" : ""} ORDER BY id`,
       scoped ? [projectId] : [],
+    );
+  }
+
+  /**
+   * Replaces the open merge requests of a project in one transaction. A row that
+   * still exists keeps its `issue_ids` and `issues_updated_at` (the links are read
+   * again only once it changed); those of the given rows are ignored.
+   */
+  async replaceMergeRequests(projectId: number, mergeRequests: RawMergeRequest[]): Promise<void> {
+    await this.driver.transaction(async (tx) => {
+      const kept = new Map(
+        (
+          await tx.query<{ id: number; issue_ids_json: string; issues_updated_at: string | null }>(
+            "SELECT id, issue_ids_json, issues_updated_at FROM merge_requests WHERE project_id = ?",
+            [projectId],
+          )
+        ).map((row) => [row.id, row]),
+      );
+      await tx.run("DELETE FROM merge_requests WHERE project_id = ?", [projectId]);
+      for (const m of mergeRequests) {
+        const links = kept.get(m.id);
+        await tx.run(
+          `INSERT INTO merge_requests (
+             id, iid, project_id, title, draft, author, assignees_json, reviewers_json, reference,
+             web_url, created_at, updated_at, issue_ids_json, issues_updated_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            m.id,
+            m.iid,
+            projectId,
+            m.title,
+            m.draft ? 1 : 0,
+            m.author,
+            JSON.stringify(m.assignees),
+            JSON.stringify(m.reviewers),
+            m.reference,
+            m.web_url,
+            m.created_at,
+            m.updated_at,
+            links?.issue_ids_json ?? "[]",
+            links?.issues_updated_at ?? null,
+          ],
+        );
+      }
+    });
+  }
+
+  /** The stored open merge requests, ordered by `id`. */
+  async listMergeRequests(projectId?: number): Promise<RawMergeRequest[]> {
+    const scoped = projectId !== undefined;
+    const rows = await this.driver.query<MergeRequestRow>(
+      `SELECT id, iid, project_id, title, draft, author, assignees_json, reviewers_json, reference,
+              web_url, created_at, updated_at, issue_ids_json, issues_updated_at
+       FROM merge_requests ${scoped ? "WHERE project_id = ?" : ""} ORDER BY id`,
+      scoped ? [projectId] : [],
+    );
+    return rows.map(({ draft, assignees_json, reviewers_json, issue_ids_json, ...rest }) => ({
+      ...rest,
+      draft: draft !== 0,
+      assignees: JSON.parse(assignees_json) as string[],
+      reviewers: JSON.parse(reviewers_json) as string[],
+      issue_ids: JSON.parse(issue_ids_json) as number[],
+    }));
+  }
+
+  /** How many open merge requests are stored for the project, and the newest `updated_at` among them. */
+  async mergeRequestState(projectId: number): Promise<{ count: number; newest_updated_at: string | null }> {
+    const rows = await this.driver.query<{ count: number; newest_updated_at: string | null }>(
+      `SELECT COUNT(*) AS count, MAX(updated_at) AS newest_updated_at
+       FROM merge_requests WHERE project_id = ?`,
+      [projectId],
+    );
+    return rows[0] ?? { count: 0, newest_updated_at: null };
+  }
+
+  /** Merge requests of the given projects whose links were never read or are older than the merge request, newest first. */
+  async listMergeRequestsNeedingLinks(
+    projectIds: readonly number[],
+    limit: number,
+  ): Promise<PendingMergeRequestLinks[]> {
+    if (projectIds.length === 0) return [];
+    return this.driver.query<PendingMergeRequestLinks>(
+      `SELECT id, project_id, iid, updated_at
+       FROM merge_requests
+       WHERE project_id IN (${projectIds.map(() => "?").join(", ")})
+         AND (issues_updated_at IS NULL OR issues_updated_at <> updated_at)
+       ORDER BY updated_at DESC, id
+       LIMIT ?`,
+      [...projectIds, limit],
+    );
+  }
+
+  /** Stores the issues a merge request relates to as of `mergeRequestUpdatedAt`. */
+  async saveMergeRequestLinks(
+    id: number,
+    mergeRequestUpdatedAt: string,
+    issueIds: readonly number[],
+  ): Promise<void> {
+    await this.driver.run(
+      "UPDATE merge_requests SET issue_ids_json = ?, issues_updated_at = ? WHERE id = ?",
+      [JSON.stringify(issueIds), mergeRequestUpdatedAt, id],
     );
   }
 

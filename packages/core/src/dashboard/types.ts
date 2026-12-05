@@ -45,6 +45,26 @@ export interface IssueItem {
   quality_hints: string[];
 }
 
+/** One open merge request, listed newest update first in `DashboardPayload.merge_requests`. */
+export interface MergeRequestItem {
+  id: number;
+  iid: number;
+  project_id: number;
+  title: string;
+  /** The full reference, for example `group/project!12`. */
+  reference: string;
+  web_url: string | null;
+  draft: boolean;
+  /** Usernames; `author` is null when GitLab sends none. */
+  author: string | null;
+  assignees: string[];
+  reviewers: string[];
+  created_at: string;
+  updated_at: string;
+  /** Global ids of the issues it relates to; they may not be in `issues` (another scope, not synced). */
+  issue_ids: number[];
+}
+
 /** Visual color styling for a GitLab label. */
 export interface LabelStyle {
   color: string;
@@ -109,4 +129,5 @@ export interface DashboardPayload {
   version: string;
   generated_at: string;
   processing_errors: ProcessingError[];
+  merge_requests: MergeRequestItem[];
 }

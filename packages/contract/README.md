@@ -53,8 +53,10 @@ backed by the dataset in `src/dataset.ts`:
 - REST: project GET, issues with `updated_after` (inclusive), `order_by`/`sort`,
   `per_page`/`page`, `iids[]`, `state`; single issue GET and PUT; notes GET and
   POST; labels and milestones with `ETag` and `If-None-Match`; uploads; `/user`; the lists of
-  "My work" (`/issues?scope=assigned_to_me`, `/merge_requests` with `scope=assigned_to_me` or
-  `reviewer_id`, `/todos`, and `POST /todos/{id}/mark_as_done`, which needs the `api` scope).
+  the open merge requests of a project (`/projects/{id}/merge_requests`, newest update first, with
+  `references`, `author`, `assignees` and `reviewers`) and the issues one relates to
+  (`.../merge_requests/{iid}/related_issues`); the to-dos (`/todos`, and
+  `POST /todos/{id}/mark_as_done`, which needs the `api` scope).
   List responses carry `X-Page`, `X-Per-Page`, `X-Total`, `X-Total-Pages`,
   `X-Next-Page`, `X-Prev-Page` and `Link`.
 - GraphQL: the work item hierarchy query, the aliased pre-flight query, the ID

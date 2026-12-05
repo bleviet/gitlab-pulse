@@ -522,9 +522,14 @@ export function createLocalHandlers(
       return mapped(() => gitlab.searchGroupEpics(pid, search));
     },
 
-    fetchMyWork: async (userToken) => {
+    fetchMe: async (userToken) => {
       const gitlab = client(userToken);
-      return mapped(() => gitlab.fetchMyWork());
+      return mapped(() => gitlab.getCurrentUser());
+    },
+
+    fetchTodos: async (userToken) => {
+      const gitlab = client(userToken);
+      return mapped(() => gitlab.fetchTodos());
     },
 
     markTodoDone: async (id, userToken) => {

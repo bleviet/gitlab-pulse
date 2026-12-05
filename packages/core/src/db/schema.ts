@@ -84,6 +84,26 @@ CREATE TABLE IF NOT EXISTS issue_history (
   events_json TEXT
 );
 
+-- Open merge requests only. issues_updated_at is the updated_at the links in issue_ids_json were read
+-- for; NULL until they were read, so a changed merge request is told by issues_updated_at <> updated_at.
+CREATE TABLE IF NOT EXISTS merge_requests (
+  id INTEGER PRIMARY KEY,
+  iid INTEGER NOT NULL,
+  project_id INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  draft INTEGER NOT NULL DEFAULT 0,
+  author TEXT,
+  assignees_json TEXT NOT NULL DEFAULT '[]',
+  reviewers_json TEXT NOT NULL DEFAULT '[]',
+  reference TEXT NOT NULL,
+  web_url TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  issue_ids_json TEXT NOT NULL DEFAULT '[]',
+  issues_updated_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_merge_requests_project ON merge_requests(project_id);
+
 CREATE TABLE IF NOT EXISTS issue_details_cache (
   project_id INTEGER NOT NULL,
   iid INTEGER NOT NULL,

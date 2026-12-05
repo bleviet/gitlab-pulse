@@ -10,13 +10,14 @@ import {
 } from "@tanstack/react-table";
 import { ArrowDown, ArrowUp, ArrowUpDown, Check, ListTree } from "lucide-react";
 import { sortIssuesDefault, sortIssuesHierarchy, type HierarchyRow } from "../lib/board";
-import { isPlainLeftClick } from "../lib/clicks";
+import { httpUrl, isPlainLeftClick } from "../lib/clicks";
 import { getPriorityColor, hexWithAlpha } from "../lib/colors";
 import { assigneeName } from "../lib/facets";
 import { matchesQuery, type JumpMarks } from "../lib/jump";
+import { mergeRequestTitle } from "../lib/mergeRequests";
 import type { Reminder } from "../lib/reminders";
 import { DEFAULT_LAYOUT, type ColumnId, type TableLayout } from "../lib/tableColumns";
-import type { IssueFacets, IssueItem, LabelStyle, ThemeMode } from "../lib/types";
+import type { IssueFacets, IssueItem, LabelStyle, MergeRequestItem, ThemeMode } from "../lib/types";
 import { IssueSnippet } from "./IssueSnippet";
 import { JumpBadge, JumpText } from "./JumpMarks";
 import { LabelPill } from "./LabelPill";
@@ -61,7 +62,13 @@ interface IssueTableProps {
   onEditReminder?: (issueId: number) => void;
   /** The optional columns, their order and which are shown. Title is always first. */
   layout?: TableLayout;
+  /** The open merge requests of each issue, by issue id, for the Merge requests column. */
+  mergeRequests?: ReadonlyMap<number, readonly MergeRequestItem[]>;
 }
+
+const NO_MERGE_REQUESTS: readonly MergeRequestItem[] = [];
+/** How many merge requests the column lists before "+n". */
+const MERGE_REQUESTS_SHOWN = 3;
 
 const columnHelper = createColumnHelper<HierarchyRow>();
 
@@ -143,6 +150,40 @@ function LabelPills({
   );
 }
 
+/** The first merge requests of an issue as !iid links to GitLab, then "+n"; only the title link opens the drawer. */
+function MergeRequestLinks({ mergeRequests }: { mergeRequests: readonly MergeRequestItem[] }) {
+  if (mergeRequests.length === 0) return EMPTY_CELL;
+  return (
+    <span className="issue-mr-links">
+      {mergeRequests.slice(0, MERGE_REQUESTS_SHOWN).map((mr) => {
+        const href = httpUrl(mr.web_url);
+        const className = `issue-mr-link${mr.draft ? " is-draft" : ""}`;
+        const label = `!${mr.iid}${mr.draft ? " (draft)" : ""}`;
+        return href ? (
+          <a
+            key={mr.id}
+            className={className}
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={mergeRequestTitle(mr)}
+            aria-label={label}
+          >
+            !{mr.iid}
+          </a>
+        ) : (
+          <span key={mr.id} className={className} title={mergeRequestTitle(mr)} aria-label={label}>
+            !{mr.iid}
+          </span>
+        );
+      })}
+      {mergeRequests.length > MERGE_REQUESTS_SHOWN && (
+        <span className="issue-mr-more">+{mergeRequests.length - MERGE_REQUESTS_SHOWN}</span>
+      )}
+    </span>
+  );
+}
+
 export function IssueTable({
   issues,
   facets,
@@ -171,6 +212,7 @@ export function IssueTable({
   today = "",
   onEditReminder,
   layout = DEFAULT_LAYOUT,
+  mergeRequests,
 }: IssueTableProps) {
   const [userSorting, setUserSorting] = useState<SortingState>([]);
 
@@ -476,6 +518,13 @@ export function IssueTable({
           return <LabelPills names={labels} labelStyles={labelStyles} onFilterLabel={onFilterLabel} />;
         },
       }),
+      merge_requests: columnHelper.accessor((row) => mergeRequests?.get(row.issue.id)?.length ?? 0, {
+        id: "merge_requests",
+        header: "Merge requests",
+        cell: (info) => (
+          <MergeRequestLinks mergeRequests={mergeRequests?.get(info.row.original.issue.id) ?? NO_MERGE_REQUESTS} />
+        ),
+      }),
       state: columnHelper.accessor((row) => (row.issue.state === "closed" ? "Closed" : "Open"), {
         id: "state",
         header: "State",
@@ -526,6 +575,7 @@ export function IssueTable({
     descriptionIds,
     jump,
     labelStyles,
+    mergeRequests,
     onEditReminder,
     onFilterAssignee,
     onFilterLabel,

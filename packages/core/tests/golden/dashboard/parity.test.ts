@@ -34,6 +34,8 @@
  *    `failures` (compared against the project ids Python logged).
  * 5. `regex:` patterns with no safe JavaScript translation never match (see
  *    `rules/regex.test.ts`); no fixture relies on one.
+ * 6. The payload also carries `merge_requests`, which the Python implementation never had: the frozen
+ *    fixtures lack the key, so the comparison adds `merge_requests: []` (no merge request is stored).
  */
 
 import { readdirSync, readFileSync } from "node:fs";
@@ -132,6 +134,10 @@ function byId(payload: DashboardPayload): DashboardPayload {
   return { ...payload, issues: [...payload.issues].sort((a, b) => a.id - b.id) };
 }
 
+function expectedOf(fixture: Fixture): DashboardPayload {
+  return { ...fixture.expected_payload, merge_requests: [] };
+}
+
 function syncStatusOf(state: SyncStateJson | null): ReturnType<typeof buildSyncStatus> {
   if (state === null) {
     return buildSyncStatus(null, null);
@@ -175,7 +181,7 @@ describe("golden parity with the Python dashboard payload", () => {
       it("produces the same payload", () => {
         const diff = firstDifference(
           normalize(byId(build(fixture))),
-          normalize(byId(fixture.expected_payload)),
+          normalize(byId(expectedOf(fixture))),
           "payload",
         );
         expect(diff).toBeNull();

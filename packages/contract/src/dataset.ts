@@ -67,10 +67,14 @@ export interface MockMergeRequest {
   targetBranch: string;
   /** GraphQL `headPipeline.status` (uppercase); null for a merge request without a pipeline. */
   pipelineStatus: string | null;
+  /** The author the project merge request list names; absent: none. */
+  authorUsername?: string;
   /** Served by the global merge request list for `scope=assigned_to_me`. */
   assigneeUsername?: string;
   /** Served by the global merge request list for `reviewer_id`. */
   reviewerUsernames?: string[];
+  /** Iids of the issues of the project it relates to, served by `related_issues`. */
+  relatedIssueIids?: number[];
 }
 
 export interface MockDevelopment {
@@ -550,9 +554,23 @@ export function buildDataset(anchorMs: number = Date.now()): MockDataset {
     issues: webIssues,
     mergeRequests: [
       mergeRequest(12, "Fix the login crash", "merged", "2-fix-crash-login", "SUCCESS"),
-      { ...mergeRequest(15, "Draft: harden the session store", "opened", "session-hardening", null, true), assigneeUsername: "alice" },
-      { ...mergeRequest(16, "Add dark mode toggle", "opened", "dark-mode", "SUCCESS"), assigneeUsername: "alice" },
-      { ...mergeRequest(17, "Refactor the auth module", "opened", "refactor-auth", "RUNNING"), reviewerUsernames: ["alice", "bob"] },
+      {
+        ...mergeRequest(15, "Draft: harden the session store", "opened", "session-hardening", null, true),
+        authorUsername: "bob",
+        assigneeUsername: "alice",
+        relatedIssueIids: [2, 4],
+      },
+      {
+        ...mergeRequest(16, "Add dark mode toggle", "opened", "dark-mode", "SUCCESS"),
+        authorUsername: "carol",
+        assigneeUsername: "alice",
+        relatedIssueIids: [2],
+      },
+      {
+        ...mergeRequest(17, "Refactor the auth module", "opened", "refactor-auth", "RUNNING"),
+        authorUsername: "carol",
+        reviewerUsernames: ["alice", "bob"],
+      },
     ],
     milestones: [
       {

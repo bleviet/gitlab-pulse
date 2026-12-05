@@ -43,6 +43,30 @@ export function restIssue(
   };
 }
 
+/** A REST merge request of a project list; `id` and `iid` differ on purpose, as for issues. */
+export function restMergeRequest(
+  projectId: number,
+  iid: number,
+  updatedAt: string,
+  overrides: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    id: projectId * 10_000 + iid,
+    iid,
+    project_id: projectId,
+    title: `MR ${iid}`,
+    draft: false,
+    author: { username: "ann" },
+    assignees: [],
+    reviewers: [],
+    references: { short: `!${iid}`, full: `g/p${projectId}!${iid}` },
+    web_url: `${BASE_URL}/g/p${projectId}/-/merge_requests/${iid}`,
+    created_at: "2025-01-01T00:00:00.000Z",
+    updated_at: updatedAt,
+    ...overrides,
+  };
+}
+
 export interface MockHierarchy {
   type: string;
   parentIid: number | null;
@@ -66,6 +90,15 @@ export interface MockProject {
   eventsPageSize: number;
   /** When set, every REST request for the project fails with this status. */
   failStatus: number | null;
+  /** Open merge requests, in any order; the list answers newest update first, with `X-Total`. */
+  mergeRequests: Record<string, unknown>[];
+  mergeRequestsPageSize: number;
+  /** When set, only the merge request list fails with this status (other routes of the project work). */
+  mergeRequestsStatus: number | null;
+  /** Issues a merge request relates to, by merge request IID. */
+  mergeRequestIssues: Map<number, Record<string, unknown>[]>;
+  /** An older GitLab: `related_issues` is 404 and `closes_issues` answers. */
+  legacyMergeRequestLinks: boolean;
 }
 
 export interface LoggedRequest {
@@ -113,6 +146,11 @@ export class MockGitLab {
       stateEvents: new Map(),
       eventsPageSize: 100,
       failStatus: null,
+      mergeRequests: [],
+      mergeRequestsPageSize: 100,
+      mergeRequestsStatus: null,
+      mergeRequestIssues: new Map(),
+      legacyMergeRequestLinks: false,
       ...overrides,
     };
     this.projects.set(id, project);
@@ -146,6 +184,11 @@ export class MockGitLab {
     return this.requests.filter((r) => r.path === "/api/graphql" && r.body?.query?.includes(marker));
   }
 
+  mergeRequestListRequests(projectId?: number): LoggedRequest[] {
+    const pattern = projectId === undefined ? /\/merge_requests$/ : new RegExp(`/projects/${projectId}/merge_requests$`);
+    return this.requestsTo(pattern).filter((r) => r.method === "GET");
+  }
+
   issueListRequests(projectId?: number): LoggedRequest[] {
     const pattern = projectId === undefined ? /\/issues$/ : new RegExp(`/projects/${projectId}/issues$`);
     return this.requestsTo(pattern).filter((r) => r.method === "GET");
@@ -172,6 +215,16 @@ export class MockGitLab {
       const rows = (events[2] === "label" ? project.labelEvents : project.stateEvents).get(iid) ?? [];
       return this.page(rows, project.eventsPageSize, request, {});
     }
+    if (rest === "merge_requests") return this.listMergeRequests(project, request);
+    const links = /^merge_requests\/(\d+)\/(related|closes)_issues$/.exec(rest);
+    if (links?.[1] && links[2]) {
+      const iid = Number(links[1]);
+      const missing = !project.mergeRequests.some((m) => m.iid === iid);
+      if (missing || (links[2] === "related" && project.legacyMergeRequestLinks)) {
+        return json({ message: "404 Not found" }, 404);
+      }
+      return this.page(project.mergeRequestIssues.get(iid) ?? [], 100, request, {});
+    }
     if (rest === "labels") return this.listConditional(project.labels, project.labelsEtag, request);
     if (rest === "milestones") {
       return this.listConditional(project.milestones, project.milestonesEtag, request);
@@ -187,6 +240,16 @@ export class MockGitLab {
       .filter((i) => after === null || Date.parse(i.updated_at as string) >= Date.parse(after))
       .sort((a, b) => Date.parse(a.updated_at as string) - Date.parse(b.updated_at as string));
     return this.page(rows, project.pageSize, request, {});
+  }
+
+  private listMergeRequests(project: MockProject, request: LoggedRequest): Response {
+    if (project.mergeRequestsStatus !== null) {
+      return json({ message: `${project.mergeRequestsStatus} Error` }, project.mergeRequestsStatus);
+    }
+    const rows = [...project.mergeRequests].sort(
+      (a, b) => Date.parse(b.updated_at as string) - Date.parse(a.updated_at as string),
+    );
+    return this.page(rows, project.mergeRequestsPageSize, request, { "X-Total": String(rows.length) });
   }
 
   private listConditional(rows: Record<string, unknown>[], etag: string | null, request: LoggedRequest): Response {

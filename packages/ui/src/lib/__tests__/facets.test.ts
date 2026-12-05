@@ -114,6 +114,7 @@ describe("facets", () => {
         query: "login",
       },
       issueId: null,
+      list: "issues",
     });
 
     const defaultSearch = buildUrlSearch(true, null, { stage: "Review" });
@@ -123,6 +124,7 @@ describe("facets", () => {
       summaryId: null,
       facets: { stage: "Review" },
       issueId: null,
+      list: "issues",
     });
 
     expect(parseUrlState("?view=analytics&f_stage=Review")).toEqual({
@@ -130,6 +132,7 @@ describe("facets", () => {
       summaryId: null,
       facets: { stage: "Review" },
       issueId: null,
+      list: "issues",
     });
 
     const dirty = parseUrlState("?view=other&f_state=deleted&f_day=bad&f_day_kind=created");
@@ -138,6 +141,7 @@ describe("facets", () => {
       summaryId: null,
       facets: {},
       issueId: null,
+      list: "issues",
     });
   });
 
@@ -389,5 +393,24 @@ describe("desc, assignee and label facets", () => {
     expect(buildUrlSearch(true, null, { stage: "Review", query: "x" })).toBe("?f_stage=Review&f_query=x");
     expect(parseUrlState("?f_stage=Review&f_query=x").facets).toEqual({ stage: "Review", query: "x" });
     expect(parseUrlState("?f_desc=1").facets).toEqual({});
+  });
+});
+
+describe("the list parameter", () => {
+  it("is absent for the issues and kept for the merge requests and the to-dos", () => {
+    expect(buildUrlSearch(true, null, {})).toBe("");
+    expect(buildUrlSearch(true, null, {}, undefined, null, "issues")).toBe("");
+    expect(buildUrlSearch(true, null, {}, undefined, null, "merge-requests")).toBe("?list=merge-requests");
+    expect(buildUrlSearch(true, null, { stage: "Review" }, undefined, 5, "todos")).toBe(
+      "?list=todos&f_stage=Review&issue=5",
+    );
+  });
+
+  it("reads the two lists and falls back to the issues for anything else", () => {
+    expect(parseUrlState("?list=merge-requests").list).toBe("merge-requests");
+    expect(parseUrlState("?list=TODOS").list).toBe("todos");
+    expect(parseUrlState("?list=issues").list).toBe("issues");
+    expect(parseUrlState("?list=boards").list).toBe("issues");
+    expect(parseUrlState("").list).toBe("issues");
   });
 });

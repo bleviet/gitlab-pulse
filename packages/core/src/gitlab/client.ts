@@ -1,5 +1,5 @@
 import type { HttpFetcher } from "../adapters.js";
-import type { IssueHistoryEvent, RawIssue, RawLabel, RawMilestone } from "../types.js";
+import type { IssueHistoryEvent, RawIssue, RawLabel, RawMergeRequest, RawMilestone } from "../types.js";
 import type {
   ConditionalList,
   CreatedIssue,
@@ -23,11 +23,8 @@ import type {
   IssueSweepEntry,
   IssueTemplateRef,
   MergeRequestSuggestion,
-  MyMergeRequest,
   MyTodo,
-  MyWork,
-  MyWorkItem,
-  MyWorkList,
+  MyTodoList,
   NewIssueFields,
   ReactionTarget,
   WorkItemHierarchy,
@@ -41,8 +38,8 @@ const MAX_RETRIES = 3;
 const MAX_RETRY_AFTER_SECONDS = 60;
 /** Pages of 100 read for a member or milestone picker; more rows are not offered. */
 const MAX_PICKER_PAGES = 3;
-/** Pages of 100 assigned work items that "My work" reads at most. */
-const MAX_WORK_ITEM_PAGES = 20;
+/** Pages of 100 pending to-dos that are read at most. */
+const MAX_TODO_PAGES = 20;
 /** Rows of one merge request or epic search: what the `!` and `&` lists show. */
 const SUGGESTION_LIMIT = 8;
 const NETWORK_ERROR_STATUS = 502;
@@ -402,30 +399,33 @@ export function parseRestIssue(raw: unknown): RawIssue {
   };
 }
 
-function parseMyWorkItem(raw: JsonObject): MyWorkItem {
+/** The usernames of `raw[key]`, a list of user objects; entries without a username are left out. */
+function usernames(raw: JsonObject, key: string): string[] {
+  const users = raw[key];
+  if (!Array.isArray(users)) return [];
+  return users.flatMap((user): string[] =>
+    isObject(user) && typeof user.username === "string" ? [user.username] : [],
+  );
+}
+
+/** Maps one REST merge request of a project list; its links to issues are read separately. */
+function parseRestMergeRequest(raw: JsonObject): RawMergeRequest {
   const references = isObject(raw.references) ? raw.references : {};
   return {
     id: requireInt(raw, "id"),
     iid: requireInt(raw, "iid"),
     project_id: requireInt(raw, "project_id"),
     title: requireString(raw, "title"),
-    reference: requireString(references, "full"),
-    web_url: optString(raw, "web_url"),
-    due_date: optString(raw, "due_date"),
-    updated_at: toUtcIso(raw.updated_at, "updated_at"),
-  };
-}
-
-function parseMyMergeRequest(raw: JsonObject): MyMergeRequest {
-  const references = isObject(raw.references) ? raw.references : {};
-  return {
-    id: requireInt(raw, "id"),
-    iid: requireInt(raw, "iid"),
-    title: requireString(raw, "title"),
-    reference: requireString(references, "full"),
-    web_url: optString(raw, "web_url"),
     draft: raw.draft === true,
+    author: isObject(raw.author) ? optString(raw.author, "username") : null,
+    assignees: usernames(raw, "assignees"),
+    reviewers: usernames(raw, "reviewers"),
+    reference: requireString(references, "full"),
+    web_url: optString(raw, "web_url"),
+    created_at: toUtcIso(raw.created_at, "created_at"),
     updated_at: toUtcIso(raw.updated_at, "updated_at"),
+    issue_ids: [],
+    issues_updated_at: null,
   };
 }
 
@@ -544,6 +544,15 @@ function hasErrors(payload: JsonObject): boolean {
   return Array.isArray(errors) ? errors.length > 0 : Boolean(errors);
 }
 
+/** Every object row of a list; a row that is not an object is left out instead of failing the list. */
+async function jsonObjects(response: Response): Promise<JsonObject[]> {
+  const body: unknown = await response.json().catch(() => {
+    throw new GitLabApiError(NETWORK_ERROR_STATUS, "Invalid JSON response.");
+  });
+  if (!Array.isArray(body)) throw shapeError();
+  return body.filter(isObject);
+}
+
 function nextPage(response: Response): string {
   return response.headers.get("X-Next-Page")?.trim() ?? "";
 }
@@ -551,6 +560,12 @@ function nextPage(response: Response): string {
 function totalPages(response: Response): number {
   const total = Number.parseInt(response.headers.get("X-Total-Pages")?.trim() ?? "", 10);
   return Number.isInteger(total) && total > 0 ? total : 0;
+}
+
+/** `X-Total` of a list, or null when GitLab omits it (above 10,000 rows). */
+function totalCount(response: Response): number | null {
+  const total = Number.parseInt(response.headers.get("X-Total")?.trim() ?? "", 10);
+  return Number.isInteger(total) && total >= 0 ? total : null;
 }
 
 function retryDelayMs(response: Response, attempt: number): number {
@@ -716,6 +731,49 @@ export class GitLabClient {
   }
 
   /**
+   * Yields the open merge requests of a project, newest update first, one page at a
+   * time so that a caller can stop after the first. `total` is the count GitLab
+   * reports with the page, null when it omits it. Rows that fail validation are skipped.
+   */
+  async *listMergeRequestPages(projectId: number): AsyncGenerator<{ items: RawMergeRequest[]; total: number | null }> {
+    let page = "1";
+    while (page) {
+      const response = await this.request("GET", `/api/v4/projects/${projectId}/merge_requests`, {
+        params: { state: "opened", order_by: "updated_at", sort: "desc", per_page: PER_PAGE, page },
+      });
+      const items = parseValid(await jsonList(response), "merge request", parseRestMergeRequest);
+      yield { items, total: totalCount(response) };
+      page = nextPage(response);
+    }
+  }
+
+  /**
+   * The global ids of the issues a merge request relates to, all pages. Older GitLab
+   * versions lack `related_issues` (404) and answer `closes_issues`; a 404 there means none.
+   * Entries without an integer id (external trackers) are skipped.
+   */
+  async listMergeRequestIssueIds(projectId: number, iid: number): Promise<number[]> {
+    const path = `/api/v4/projects/${projectId}/merge_requests/${iid}`;
+    for (const suffix of ["related_issues", "closes_issues"]) {
+      try {
+        const ids: number[] = [];
+        let page = "1";
+        while (page) {
+          const response = await this.request("GET", `${path}/${suffix}`, { params: { per_page: PER_PAGE, page } });
+          for (const row of await jsonList(response)) {
+            if (typeof row.id === "number" && Number.isInteger(row.id)) ids.push(row.id);
+          }
+          page = nextPage(response);
+        }
+        return ids;
+      } catch (error) {
+        if (!(error instanceof GitLabApiError) || error.status !== 404) throw error;
+      }
+    }
+    return [];
+  }
+
+  /**
    * Resolves hierarchy for issue IIDs in batches of 100. HTTP and network
    * failures throw, so the caller does not store issues with missing
    * hierarchy (`GqlClient` returns nothing instead). A GraphQL response with
@@ -812,47 +870,16 @@ export class GitLabClient {
   }
 
   /**
-   * The user's assigned work items, assigned and review-requested merge requests and pending to-dos, with
-   * `more` set when GitLab has further rows. Work items are read completely (up to {@link MAX_WORK_ITEM_PAGES}
-   * pages), because the panel orders them by priority; of the other lists it is the first page (100 rows).
-   * A to-do GitLab sends without the fields needed (a deleted target, for example) is left out.
+   * The user's pending to-dos, newest first: up to {@link MAX_TODO_PAGES} pages of 100, with `more` set
+   * when that limit was reached. A to-do read twice is listed once. A to-do GitLab sends without the
+   * fields needed (a deleted target, for example) is left out, and so is a row that is not an object.
    */
-  async fetchMyWork(): Promise<MyWork> {
-    const raw = await jsonObject(await this.request("GET", "/api/v4/user", LIVE));
-    const { id: userId, ...user } = parsed(() => this.parseMember(raw));
-    const list = async <T>(
-      path: string,
-      params: Record<string, string>,
-      parse: (row: JsonObject) => T,
-      skipInvalid = false,
-    ): Promise<MyWorkList<T>> => {
-      const response = await this.request("GET", path, { params: { ...params, per_page: PER_PAGE }, retry: false });
-      const rows = await jsonList(response);
-      const items = skipInvalid ? parseValid(rows, "to-do", parse) : parsed(() => rows.map(parse));
-      return { items, more: nextPage(response) !== "" };
-    };
-    // In creation order, so that an issue updated meanwhile does not move to another page.
-    const listWorkItems = async (): Promise<MyWorkList<MyWorkItem>> => {
-      const params = { state: "opened", scope: "assigned_to_me", order_by: "created_at", sort: "asc", per_page: PER_PAGE };
-      const rows = await this.listPages("/api/v4/issues", params, MAX_WORK_ITEM_PAGES);
-      const items = parsed(() => rows.map(parseMyWorkItem));
-      items.sort((a, b) => b.updated_at.localeCompare(a.updated_at));
-      return { items, more: rows.length >= MAX_WORK_ITEM_PAGES * Number(PER_PAGE) };
-    };
-    const opened = { state: "opened", order_by: "updated_at" };
-    const [workItems, assigned, reviews, todos] = await Promise.all([
-      listWorkItems(),
-      list("/api/v4/merge_requests", { ...opened, scope: "assigned_to_me" }, parseMyMergeRequest),
-      list("/api/v4/merge_requests", { ...opened, scope: "all", reviewer_id: String(userId) }, parseMyMergeRequest),
-      list("/api/v4/todos", { state: "pending" }, parseMyTodo, true),
-    ]);
-    return {
-      user,
-      work_items: workItems,
-      assigned_merge_requests: assigned,
-      review_requests: reviews,
-      todos,
-    };
+  async fetchTodos(): Promise<MyTodoList> {
+    const rows = await this.listPages("/api/v4/todos", { state: "pending", per_page: PER_PAGE }, MAX_TODO_PAGES, true);
+    // The list shifts while it is read (a to-do marked done meanwhile), so a row can come on two pages.
+    const items = [...new Map(parseValid(rows, "to-do", parseMyTodo).map((todo) => [todo.id, todo])).values()];
+    items.sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id);
+    return { items, more: rows.length >= MAX_TODO_PAGES * Number(PER_PAGE) };
   }
 
   /** Marks one to-do as done (`POST /api/v4/todos/:id/mark_as_done`); needs the `api` scope. */
@@ -1481,17 +1508,24 @@ export class GitLabClient {
    * Up to `maxPages` pages of a list endpoint. Page 1 reports `X-Total-Pages`,
    * so the remaining pages are requested concurrently; GitLab omits the header
    * above 10,000 rows, and then the pages are followed one by one via `X-Next-Page`.
+   * With `lenient`, a row that is not an object is left out instead of failing the list.
    */
-  private async listPages(path: string, params: Record<string, string>, maxPages: number): Promise<JsonObject[]> {
+  private async listPages(
+    path: string,
+    params: Record<string, string>,
+    maxPages: number,
+    lenient = false,
+  ): Promise<JsonObject[]> {
+    const read = lenient ? jsonObjects : jsonList;
     const fetchPage = (page: string): Promise<Response> =>
       this.request("GET", path, { params: { ...params, page }, retry: false });
     const first = await fetchPage("1");
-    const rows = await jsonList(first);
+    const rows = await read(first);
     const total = totalPages(first);
     if (total > 0) {
       const last = Math.min(total, maxPages);
       const rest = await Promise.all(
-        Array.from({ length: Math.max(last - 1, 0) }, async (_, i) => jsonList(await fetchPage(String(i + 2)))),
+        Array.from({ length: Math.max(last - 1, 0) }, async (_, i) => read(await fetchPage(String(i + 2)))),
       );
       for (const pageRows of rest) rows.push(...pageRows);
       return rows;
@@ -1499,7 +1533,7 @@ export class GitLabClient {
     let page = nextPage(first);
     for (let fetched = 1; page && fetched < maxPages; fetched++) {
       const response = await fetchPage(page);
-      rows.push(...(await jsonList(response)));
+      rows.push(...(await read(response)));
       page = nextPage(response);
     }
     return rows;

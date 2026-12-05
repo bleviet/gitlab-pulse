@@ -7,13 +7,14 @@
 import { parseUtcMs } from "../rules/enricher.js";
 import { processIssues } from "../rules/index.js";
 import type { DomainRule, IssueRow, QualityRow, RuleSet } from "../rules/index.js";
-import type { IssueHistoryEvent, RawIssue, RawLabel } from "../types.js";
+import type { IssueHistoryEvent, RawIssue, RawLabel, RawMergeRequest } from "../types.js";
 import { findDefaultRule, resolvePalettes } from "./palettes.js";
 import type {
   DashboardPayload,
   FilterOptions,
   IssueItem,
   LabelStyle,
+  MergeRequestItem,
   ProjectSyncSummary,
   StageMeta,
   SyncStatus,
@@ -44,6 +45,8 @@ export interface DashboardPayloadInput {
   version: string;
   /** Stage events by issue id (`days_in_stage`); issues without an entry fall back to `updated_at`. */
   histories?: ReadonlyMap<number, readonly IssueHistoryEvent[]>;
+  /** Open merge requests of all projects; listed newest update first. Default none. */
+  mergeRequests?: readonly RawMergeRequest[];
 }
 
 export interface ProjectFailure {
@@ -346,6 +349,26 @@ function toItem(
   };
 }
 
+function toMergeRequestItems(mergeRequests: readonly RawMergeRequest[]): MergeRequestItem[] {
+  return mergeRequests
+    .map((m) => ({
+      id: m.id,
+      iid: m.iid,
+      project_id: m.project_id,
+      title: m.title,
+      reference: m.reference,
+      web_url: m.web_url,
+      draft: m.draft,
+      author: m.author,
+      assignees: m.assignees,
+      reviewers: m.reviewers,
+      created_at: m.created_at,
+      updated_at: m.updated_at,
+      issue_ids: m.issue_ids,
+    }))
+    .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at) || b.id - a.id);
+}
+
 /** Builds the `GET /api/dashboard` response from raw issues and labels. */
 export function buildDashboardPayload(input: DashboardPayloadInput): DashboardPayload {
   const { ruleSet, now } = input;
@@ -360,6 +383,7 @@ export function buildDashboardPayload(input: DashboardPayloadInput): DashboardPa
     version: input.version,
     generated_at: nowIso,
     processing_errors: failures,
+    merge_requests: toMergeRequestItems(input.mergeRequests ?? []),
   };
 
   if (rows.length === 0) {

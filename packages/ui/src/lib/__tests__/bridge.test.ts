@@ -328,7 +328,8 @@ describe("GitLab token forwarding", () => {
       "createIssue",
       "fetchProjectMergeRequests",
       "fetchGroupEpics",
-      "fetchMyWork",
+      "fetchMe",
+      "fetchTodos",
       "markTodoDone",
       "previewIssueMarkdown",
       "updateIssueAssignees",
@@ -370,7 +371,8 @@ describe("GitLab token forwarding", () => {
     await transport.createIssue(1, NEW_ISSUE);
     await transport.fetchProjectMergeRequests(1, "dark");
     await transport.fetchGroupEpics(1, "plat");
-    await transport.fetchMyWork();
+    await transport.fetchMe();
+    await transport.fetchTodos();
     await transport.markTodoDone(7);
     await transport.previewIssueMarkdown(1, "# hi");
     await transport.updateIssueAssignees(1, 2, [5]);
@@ -407,7 +409,8 @@ describe("GitLab token forwarding", () => {
       createIssue: [1, NEW_ISSUE, "glpat-me"],
       fetchProjectMergeRequests: [1, "dark", "glpat-me"],
       fetchGroupEpics: [1, "plat", "glpat-me"],
-      fetchMyWork: ["glpat-me"],
+      fetchMe: ["glpat-me"],
+      fetchTodos: ["glpat-me"],
       markTodoDone: [7, "glpat-me"],
       previewIssueMarkdown: [1, "# hi", "glpat-me"],
       updateIssueAssignees: [1, 2, [5], null, "glpat-me"],

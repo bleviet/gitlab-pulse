@@ -142,6 +142,22 @@ export const syncStatus = obj({
   ),
 });
 
+export const mergeRequestItem = obj({
+  id: int,
+  iid: int,
+  project_id: int,
+  title: str,
+  reference: str,
+  web_url: orNull(str),
+  draft: bool,
+  author: orNull(str),
+  assignees: arr(str),
+  reviewers: arr(str),
+  created_at: str,
+  updated_at: str,
+  issue_ids: arr(int),
+});
+
 export const dashboardPayload = obj({
   issues: arr(issueItem),
   filter_options: obj({
@@ -158,6 +174,7 @@ export const dashboardPayload = obj({
   version: str,
   generated_at: str,
   processing_errors: arr(obj({ project_id: int, message: str })),
+  merge_requests: arr(mergeRequestItem),
 });
 
 export const healthShape = obj({ status: lit("ok") }, true);
@@ -380,34 +397,8 @@ export const problemsError = obj({
   detail: obj({ message: str, problems: arr(obj({ path: str, message: str })) }),
 });
 
-const myWorkList = (item: Shape): Shape => obj({ items: arr(item), more: bool });
-const myMergeRequest = obj({
-  id: int,
-  iid: int,
-  title: str,
-  reference: str,
-  web_url: orNull(str),
-  draft: bool,
-  updated_at: str,
-});
-
-export const myWork = obj({
-  user: gitlabUser,
-  work_items: myWorkList(
-    obj({
-      id: int,
-      iid: int,
-      project_id: int,
-      title: str,
-      reference: str,
-      web_url: orNull(str),
-      due_date: orNull(str),
-      updated_at: str,
-    }),
-  ),
-  assigned_merge_requests: myWorkList(myMergeRequest),
-  review_requests: myWorkList(myMergeRequest),
-  todos: myWorkList(
+export const myTodos = obj({
+  items: arr(
     obj({
       id: int,
       action_name: str,
@@ -420,6 +411,7 @@ export const myWork = obj({
       created_at: str,
     }),
   ),
+  more: bool,
 });
 
 export const okShape = obj({ ok: bool });

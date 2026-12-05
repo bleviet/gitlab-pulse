@@ -6,8 +6,7 @@ import { shouldWrapTopBar } from "../lib/topBarWrap";
 import { useHeightVar } from "../lib/useHeightVar";
 import type { InsightsHost } from "../lib/host";
 import type { UiThemeId } from "../lib/uiThemes";
-import type { IssueItem, ProcessingError, SyncStatus, ThemeMode, ValueMode } from "../lib/types";
-import { MyWorkPanel } from "./MyWorkPanel";
+import type { ProcessingError, SyncStatus, ThemeMode, ValueMode } from "../lib/types";
 import { ProfileSwitcher } from "./ProfileSwitcher";
 import { SyncFreshnessPill } from "./SyncFreshnessPill";
 import { ThemePicker } from "./ThemePicker";
@@ -40,11 +39,6 @@ interface TopBarProps {
   onChangeColorTheme: (themeId: UiThemeId) => void;
   onOpenAdmin: () => void;
   onNewIssue: () => void;
-  /** The dashboard's issues and the drawer opener, for "My work". */
-  issues: IssueItem[];
-  onShowIssue: (issueId: number) => void;
-  /** Changes when the host's profile does, so "My work" starts over: what it read belongs to the old one. */
-  myWorkKey?: number;
   shortcutsEnabled?: boolean;
   onChangeShortcuts?: (enabled: boolean) => void;
   onShowShortcuts?: () => void;
@@ -81,9 +75,6 @@ export function TopBar({
   onChangeColorTheme,
   onOpenAdmin,
   onNewIssue,
-  issues,
-  onShowIssue,
-  myWorkKey = 0,
   shortcutsEnabled,
   onChangeShortcuts,
   onShowShortcuts,
@@ -210,8 +201,6 @@ export function TopBar({
             <span>New issue</span>
           </button>
         )}
-
-        {!IS_DEMO && <MyWorkPanel key={myWorkKey} issues={issues} onShowIssue={onShowIssue} />}
 
         {!IS_DEMO && syncStatus && (
           <SyncFreshnessPill

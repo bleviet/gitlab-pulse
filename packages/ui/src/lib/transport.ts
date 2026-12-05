@@ -4,6 +4,7 @@ import type {
   CreatedIssue,
   DashboardPayload,
   GitLabAccount,
+  GitLabUser,
   IssueConflict,
   IssueDetail,
   IssueEditState,
@@ -17,7 +18,7 @@ import type {
   IssueTextSnippetsResponse,
   LinkType,
   MergeRequestSuggestion,
-  MyWork,
+  MyTodoList,
   NewIssueFields,
   EpicSuggestions,
   ReactionTarget,
@@ -177,8 +178,10 @@ export interface InsightsTransport {
   createIssue(projectId: number, fields: NewIssueFields): Promise<CreatedIssue>;
   fetchProjectMergeRequests(projectId: number, query: string): Promise<MergeRequestSuggestion[]>;
   fetchGroupEpics(projectId: number, query: string): Promise<EpicSuggestions>;
-  /** The user's own work items, merge requests and to-dos; always read with the user's token, never a shared one. */
-  fetchMyWork(): Promise<MyWork>;
+  /** The user the token belongs to; always read with the user's own token, never a shared one. */
+  fetchMe(): Promise<GitLabUser>;
+  /** The user's pending to-dos; always read with the user's own token, never a shared one. */
+  fetchTodos(): Promise<MyTodoList>;
   markTodoDone(id: number): Promise<{ ok: boolean }>;
   previewIssueMarkdown(projectId: number, text: string): Promise<{ html: string }>;
   /**
@@ -583,8 +586,12 @@ export class HttpTransport implements InsightsTransport {
     );
   }
 
-  fetchMyWork(): Promise<MyWork> {
-    return this.request<MyWork>("/api/gitlab/my-work", { headers: gitLabHeaders() });
+  fetchMe(): Promise<GitLabUser> {
+    return this.request<GitLabUser>("/api/gitlab/me", { headers: gitLabHeaders() });
+  }
+
+  fetchTodos(): Promise<MyTodoList> {
+    return this.request<MyTodoList>("/api/gitlab/todos", { headers: gitLabHeaders() });
   }
 
   markTodoDone(id: number): Promise<{ ok: boolean }> {

@@ -70,6 +70,34 @@ describe("data manager functions", () => {
     expect(await deleteLocalProjects(db, [999])).toEqual([]);
   });
 
+  it("deletes the merge requests of the deleted projects with them", async () => {
+    const db = await open();
+    await runSeedAction(db, [201, 202], { count: 40, seed: 1 });
+    const store = new InsightsStore(db);
+    const mergeRequest = (id: number, project_id: number) => ({
+      id,
+      iid: id,
+      project_id,
+      title: `MR ${id}`,
+      draft: false,
+      author: null,
+      assignees: [],
+      reviewers: [],
+      reference: `g/p!${id}`,
+      web_url: null,
+      created_at: "2026-01-01T00:00:00.000Z",
+      updated_at: "2026-01-01T00:00:00.000Z",
+      issue_ids: [],
+      issues_updated_at: null,
+    });
+    await store.replaceMergeRequests(201, [mergeRequest(1, 201)]);
+    await store.replaceMergeRequests(202, [mergeRequest(2, 202)]);
+
+    await deleteLocalProjects(db, [201]);
+
+    expect((await store.listMergeRequests()).map((m) => m.id)).toEqual([2]);
+  });
+
   it("clear-state resets the cursors of the remaining projects", async () => {
     const db = await open();
     await runSeedAction(db, [201, 202], { count: 40, seed: 1 });

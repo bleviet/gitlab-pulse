@@ -73,6 +73,7 @@ const PAYLOAD_KEYS: (keyof DashboardPayload)[] = [
   "version",
   "generated_at",
   "processing_errors",
+  "merge_requests",
 ];
 
 describe("exportDemoPayload", () => {
@@ -84,6 +85,7 @@ describe("exportDemoPayload", () => {
     expect(payload).toEqual(JSON.parse(JSON.stringify(returned)));
     expect(Object.keys(payload).sort()).toEqual([...PAYLOAD_KEYS].sort());
     expect(payload.issues).toHaveLength(300);
+    expect(payload.merge_requests).toEqual([]);
     expect(readdirSync(join(dir, "out", "demo-data"))).toEqual(["dashboard.json"]);
 
     const expectedKeys = Object.keys(ISSUE_KINDS).sort();

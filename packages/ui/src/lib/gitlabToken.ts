@@ -1,4 +1,16 @@
-const GITLAB_TOKEN_STORAGE_KEY = "insights_gitlab_token";
+export const GITLAB_TOKEN_STORAGE_KEY = "insights_gitlab_token";
+
+const listeners = new Set<() => void>();
+
+/** Calls `listener` after this tab stored or removed the token; returns the unsubscriber. */
+export function subscribeGitLabToken(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+function notify(): void {
+  for (const listener of [...listeners]) listener();
+}
 
 export function getGitLabToken(): string | null {
   try {
@@ -14,6 +26,7 @@ export function setGitLabToken(token: string): void {
   } catch {
     // ignore storage restriction
   }
+  notify();
 }
 
 export function clearGitLabToken(): void {
@@ -22,4 +35,5 @@ export function clearGitLabToken(): void {
   } catch {
     // ignore storage restriction
   }
+  notify();
 }

@@ -5,6 +5,7 @@ import type {
   DashboardPayload,
   EpicSuggestions,
   GitLabAccount,
+  GitLabUser,
   IssueDetail,
   IssueEditState,
   IssueLabel,
@@ -16,7 +17,7 @@ import type {
   IssueTextSnippetsResponse,
   LinkType,
   MergeRequestSuggestion,
-  MyWork,
+  MyTodoList,
   NewIssueFields,
   ProjectSyncResponse,
   ReactionTarget,
@@ -317,8 +318,12 @@ export function fetchProjectMergeRequests(projectId: number, query: string): Pro
   return activeTransport.fetchProjectMergeRequests(projectId, query);
 }
 
-export function fetchMyWork(): Promise<MyWork> {
-  return activeTransport.fetchMyWork();
+export function fetchMe(): Promise<GitLabUser> {
+  return activeTransport.fetchMe();
+}
+
+export function fetchTodos(): Promise<MyTodoList> {
+  return activeTransport.fetchTodos();
 }
 
 export function markTodoDone(id: number): Promise<{ ok: boolean }> {

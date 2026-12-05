@@ -286,21 +286,23 @@ describe("remote handlers: forwarding", () => {
     expect(requests.map((c) => c.headers["X-GitLab-Token"])).toEqual(["profile-pat", "webview-pat", "profile-pat", "webview-pat"]);
   });
 
-  it("forwards my work and the to-do action to the server paths with the token", async () => {
+  it("forwards the user, the to-dos and the to-do action to the server paths with the token", async () => {
     const s = server({ api_version: "1" });
     const handlers = createRemoteHandlers({ baseUrl: SERVER, fetch: s.fetch, token: "profile-pat" });
 
-    await handlers.fetchMyWork();
+    await handlers.fetchMe();
+    await handlers.fetchTodos("webview-pat");
     await handlers.markTodoDone(12, "webview-pat");
 
     const requests = s.calls.filter((c) => !c.url.endsWith("/api/health"));
     expect(requests.map((c) => `${c.method} ${c.url.slice(SERVER.length)}`)).toEqual([
-      "GET /api/gitlab/my-work",
+      "GET /api/gitlab/me",
+      "GET /api/gitlab/todos",
       "POST /api/gitlab/todos/12/done",
     ]);
-    expect(requests.map((c) => c.headers["X-GitLab-Token"])).toEqual(["profile-pat", "webview-pat"]);
+    expect(requests.map((c) => c.headers["X-GitLab-Token"])).toEqual(["profile-pat", "webview-pat", "webview-pat"]);
     for (const id of [0, -3, 1.5, "1/../x" as never]) await expect(handlers.markTodoDone(id)).rejects.toMatchObject({ status: 422 });
-    expect(s.calls.filter((c) => !c.url.endsWith("/api/health"))).toHaveLength(2);
+    expect(s.calls.filter((c) => !c.url.endsWith("/api/health"))).toHaveLength(3);
   });
 
   it("shows the server's 409 message for a stale description", async () => {

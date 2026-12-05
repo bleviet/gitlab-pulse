@@ -1,5 +1,5 @@
 /**
- * Domain types (`RawIssue`, `RawMilestone`, `RawLabel`). All timestamps are ISO 8601 UTC strings.
+ * Domain types (`RawIssue`, `RawMergeRequest`, `RawMilestone`, `RawLabel`). All timestamps are ISO 8601 UTC strings.
  */
 
 export type IssueState = "opened" | "closed";
@@ -27,6 +27,28 @@ export interface RawIssue {
   milestone_id: number | null;
   milestone_due_date: string | null;
   milestone_start_date: string | null;
+}
+
+/** An open merge request of a tracked project; closed and merged ones are not stored. */
+export interface RawMergeRequest {
+  id: number;
+  iid: number;
+  project_id: number;
+  title: string;
+  draft: boolean;
+  /** Usernames; `author` is null when GitLab sends none (a deleted user). */
+  author: string | null;
+  assignees: string[];
+  reviewers: string[];
+  /** The full reference, for example `group/project!12`. */
+  reference: string;
+  web_url: string | null;
+  created_at: string;
+  updated_at: string;
+  /** Global ids of the issues it relates to; meaningful once `issues_updated_at` is set. */
+  issue_ids: number[];
+  /** The `updated_at` the links were read for; null until they were read. */
+  issues_updated_at: string | null;
 }
 
 export interface RawMilestone {

@@ -103,7 +103,7 @@ async function count(driver: SqlDriver, table: string, projectId: number): Promi
 
 /**
  * Removes everything stored for the projects: issues, milestones, labels,
- * cached issue details, and the sync row.
+ * merge requests, cached issue details, and the sync row.
  *
  * @returns One entry per project that had any stored data.
  */
@@ -124,6 +124,7 @@ export async function deleteProjectData(
       const known = await tx.query("SELECT 1 FROM projects WHERE id = ?", params);
       await tx.run("DELETE FROM issues WHERE project_id = ?", params);
       await tx.run("DELETE FROM milestones WHERE project_id = ?", params);
+      await tx.run("DELETE FROM merge_requests WHERE project_id = ?", params);
       await tx.run("DELETE FROM labels WHERE project_id = ?", params);
       await tx.run("DELETE FROM issue_details_cache WHERE project_id = ?", params);
       await tx.run("DELETE FROM projects WHERE id = ?", params);

@@ -13,7 +13,7 @@ import { InsightsStore } from "../src/index.js";
 import type { InsightsEvent, SchedulerTimers } from "../src/engine.js";
 import { NodeRuleFileStore } from "../src/fs/nodeRuleFileStore.js";
 import { InvalidRuleSetNameError, RuleSetNotFoundError } from "../src/rules/store.js";
-import { BASE_URL, MockGitLab, restIssue } from "./gitlab/mockGitLab.js";
+import { BASE_URL, MockGitLab, restIssue, restMergeRequest } from "./gitlab/mockGitLab.js";
 
 const START = new Date("2025-02-01T12:00:00.000Z");
 
@@ -179,6 +179,50 @@ describe("InsightsEngine sync and dashboard", () => {
     expect(gitlab.issueListRequests()).toHaveLength(0);
     expect(gitlab.graphqlRequests("Preflight")).toHaveLength(1);
     expect(summary).toMatchObject({ synced_projects: [], skipped_projects: [1], updated_issues: 0 });
+  });
+
+  it("syncs the merge requests of a project that pre-flight skips, and shows them newest first in the dashboard", async () => {
+    const { engine, gitlab } = await setup();
+    const project = gitlab.addProject(1, issuesFor(1, 2));
+    project.mergeRequests = [
+      restMergeRequest(1, 1, "2025-01-05T00:00:00.000Z"),
+      restMergeRequest(1, 2, "2025-01-06T00:00:00.000Z", { draft: true, reviewers: [{ username: "cy" }] }),
+    ];
+    project.mergeRequestIssues.set(2, [{ id: 1001 }]);
+    expect((await engine.getDashboard()).merge_requests).toEqual([]);
+
+    await engine.sync();
+    const first = (await engine.getDashboard()).merge_requests;
+    expect(first.map((m) => [m.iid, m.draft, m.reviewers, m.issue_ids])).toEqual([
+      [2, true, ["cy"], [1001]],
+      [1, false, [], []],
+    ]);
+    expect(Object.keys(first[0] ?? {}).sort()).toEqual(
+      ["assignees", "author", "created_at", "draft", "id", "iid", "issue_ids", "project_id", "reference", "reviewers", "title", "updated_at", "web_url"],
+    );
+
+    project.mergeRequests = project.mergeRequests.filter((m) => m.iid !== 2);
+    project.mergeRequests.push(restMergeRequest(1, 3, "2025-01-07T00:00:00.000Z"));
+    gitlab.requests.length = 0;
+    const summary = await engine.sync();
+
+    expect(summary).toMatchObject({ synced_projects: [], skipped_projects: [1], updated_issues: 0 });
+    expect(gitlab.issueListRequests()).toHaveLength(0);
+    expect((await engine.getDashboard()).merge_requests.map((m) => m.iid)).toEqual([3, 1]);
+
+    project.mergeRequests = [];
+    await engine.sync();
+    expect((await engine.getDashboard()).merge_requests).toEqual([]);
+  });
+
+  it("makes no merge request request for a project that failed or that GitLab does not know", async () => {
+    const { engine, gitlab, driver } = await setup({ projectIds: [1, 2] });
+    gitlab.addProject(1, issuesFor(1, 1), { failStatus: 403 });
+    await new InsightsStore(driver).upsertIssues([parseRestIssue(restIssue(2, 1, "2025-01-30T00:00:00.000Z"))]);
+
+    await engine.sync();
+
+    expect(gitlab.mergeRequestListRequests()).toHaveLength(0);
   });
 
   it("reports a failing project without throwing and keeps the others", async () => {

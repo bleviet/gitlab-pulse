@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buildDashboardPayload, buildSyncStatus } from "../../src/dashboard/payload.js";
 import type { DashboardPayloadInput } from "../../src/dashboard/payload.js";
 import { loadRules } from "../../src/rules/index.js";
-import type { RawIssue, RawLabel } from "../../src/types.js";
+import type { RawIssue, RawLabel, RawMergeRequest } from "../../src/types.js";
 
 const NOW = new Date("2026-11-10T12:00:00Z");
 
@@ -205,6 +205,53 @@ validation:
     expect(payload.stages.map((s) => s.name)).toEqual(["Review"]);
     expect(payload.palettes.priority_order).toEqual(["P1", "P2"]);
     expect(Object.keys(payload.label_styles)).toEqual(["project::A"]);
+  });
+
+  it("lists the merge requests newest update first, also without issues, and none by default", () => {
+    const mr = (id: number, updated_at: string, overrides: Partial<RawMergeRequest> = {}): RawMergeRequest => ({
+      id,
+      iid: id,
+      project_id: 101,
+      title: `MR ${id}`,
+      draft: false,
+      author: "ann",
+      assignees: [],
+      reviewers: ["bob"],
+      reference: `g/p!${id}`,
+      web_url: null,
+      created_at: "2026-11-01T00:00:00.000Z",
+      updated_at,
+      issue_ids: [7],
+      issues_updated_at: updated_at,
+      ...overrides,
+    });
+    const mergeRequests = [
+      mr(1, "2026-11-02T00:00:00.000Z"),
+      mr(2, "2026-11-04T00:00:00.000Z", { draft: true, author: null }),
+      mr(3, "2026-11-03T00:00:00.000Z"),
+    ];
+
+    for (const issues of [[], [issue(1)]]) {
+      const { merge_requests } = build(issues, { mergeRequests });
+      expect(merge_requests.map((m) => m.id)).toEqual([2, 3, 1]);
+      expect(merge_requests[0]).toEqual({
+        id: 2,
+        iid: 2,
+        project_id: 101,
+        title: "MR 2",
+        reference: "g/p!2",
+        web_url: null,
+        draft: true,
+        author: null,
+        assignees: [],
+        reviewers: ["bob"],
+        created_at: "2026-11-01T00:00:00.000Z",
+        updated_at: "2026-11-04T00:00:00.000Z",
+        issue_ids: [7],
+      });
+    }
+    expect(build([issue(1)]).merge_requests).toEqual([]);
+    expect(build([]).merge_requests).toEqual([]);
   });
 
   it("defaults label colors and lets later project files win", () => {

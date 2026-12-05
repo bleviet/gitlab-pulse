@@ -66,18 +66,20 @@ export function configuration(): void {
       expect(tokens).toEqual(new Set([DEFAULT_USER_TOKEN]));
     });
 
-    it("is not used for my work: a shared account's to-dos are private, so the header token is required", async () => {
+    it("is not used for the user and the to-dos: a shared account's to-dos are private, so the header token is required", async () => {
       const { anon, mock } = get();
       const since = mock.requests.length;
-      expectDetail(await anon.get("/api/gitlab/my-work"), 401, "A personal GitLab access token is required for this action.");
+      for (const route of ["/api/gitlab/me", "/api/gitlab/todos"]) {
+        expectDetail(await anon.get(route), 401, "A personal GitLab access token is required for this action.");
+      }
       expectDetail(
         await anon.post("/api/gitlab/todos/701/done"),
         401,
         "A personal GitLab access token is required for this action.",
       );
       expect(mock.requests.length).toBe(since);
-      const own = await anon.get("/api/gitlab/my-work", { headers: { [TOKEN]: USER_TOKEN } });
-      expect(asObject(asObject(own.json).user).username).toBe("alice");
+      const own = await anon.get("/api/gitlab/me", { headers: { [TOKEN]: USER_TOKEN } });
+      expect(asObject(own.json).username).toBe("alice");
     });
 
     it("enables writes without a header and flags server_write_enabled", async () => {

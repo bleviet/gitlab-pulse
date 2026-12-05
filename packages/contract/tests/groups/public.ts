@@ -72,6 +72,23 @@ export function dashboard(ctx: () => Ctx): void {
       expect(new Set(issues.map((issue) => issue.id)).size).toBe(26);
     });
 
+    it("lists the open merge requests of the tracked projects, newest update first, with the issues they relate to", async () => {
+      const { merge_requests } = (await ctx().anon.get("/api/dashboard")).json as {
+        merge_requests: { id: number; iid: number; project_id: number; reference: string; draft: boolean; author: string | null; assignees: string[]; reviewers: string[]; issue_ids: number[] }[];
+      };
+      expect(merge_requests.map((m) => [m.id, m.iid, m.project_id, m.reference, m.draft])).toEqual([
+        [9917, 17, 99, "acme/web!17", false],
+        [9916, 16, 99, "acme/web!16", false],
+        [9915, 15, 99, "acme/web!15", true],
+      ]);
+      expect(merge_requests.map((m) => [m.author, m.assignees, m.reviewers])).toEqual([
+        ["carol", [], ["alice", "bob"]],
+        ["carol", ["alice"], []],
+        ["bob", ["alice"], []],
+      ]);
+      expect(merge_requests.map((m) => m.issue_ids)).toEqual([[], [99002], [99002, 99004]]);
+    });
+
     it("includes confidential issues collected with the server token (cutover checklist)", async () => {
       const issues = dashboardIssues((await ctx().anon.get("/api/dashboard")).json);
       expect(findIssue(issues, 99, 9).title).toBe("Confidential: security audit");

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { InsightsStore, migrate } from "../src/index.js";
-import type { IssueHistoryEvent, RawIssue, RawLabel, RawMilestone } from "../src/index.js";
+import type { IssueHistoryEvent, RawIssue, RawLabel, RawMergeRequest, RawMilestone } from "../src/index.js";
 import { NodeSqliteDriver } from "../src/drivers/nodeSqlite.js";
 
 function makeIssue(id: number, overrides: Partial<RawIssue> = {}): RawIssue {
@@ -29,6 +29,26 @@ function makeIssue(id: number, overrides: Partial<RawIssue> = {}): RawIssue {
     milestone_id: null,
     milestone_due_date: null,
     milestone_start_date: null,
+    ...overrides,
+  };
+}
+
+function makeMergeRequest(id: number, overrides: Partial<RawMergeRequest> = {}): RawMergeRequest {
+  return {
+    id,
+    iid: id + 100,
+    project_id: 1,
+    title: `MR ${id}`,
+    draft: false,
+    author: "ann",
+    assignees: ["bob"],
+    reviewers: ["cy", "di"],
+    reference: `g/p1!${id + 100}`,
+    web_url: `https://gitlab.example.com/g/p1/-/merge_requests/${id + 100}`,
+    created_at: "2025-01-01T00:00:00.000Z",
+    updated_at: "2025-01-02T00:00:00.000Z",
+    issue_ids: [],
+    issues_updated_at: null,
     ...overrides,
   };
 }
@@ -97,6 +117,73 @@ describe("issue history", () => {
 
     const rows = await driver.query<{ issue_id: number }>("SELECT issue_id FROM issue_history");
     expect(rows).toEqual([{ issue_id: 2 }]);
+  });
+});
+
+describe("merge requests", () => {
+  it("round-trips a merge request with its lists, and replaces only the given project", async () => {
+    const { store } = await openStore();
+    const first = makeMergeRequest(1, { draft: true, author: null, web_url: null });
+    await store.replaceMergeRequests(1, [first, makeMergeRequest(2)]);
+    await store.replaceMergeRequests(2, [makeMergeRequest(3, { project_id: 2 })]);
+
+    await store.replaceMergeRequests(1, [makeMergeRequest(2, { title: "Renamed" })]);
+
+    expect((await store.listMergeRequests()).map((m) => [m.id, m.title])).toEqual([[2, "Renamed"], [3, "MR 3"]]);
+    expect((await store.listMergeRequests(1))[0]).toEqual(makeMergeRequest(2, { title: "Renamed" }));
+    await store.replaceMergeRequests(1, [first]);
+    expect((await store.listMergeRequests(1))[0]).toEqual(first);
+  });
+
+  it("keeps the links of a merge request that still exists, whatever the new row says", async () => {
+    const { store } = await openStore();
+    await store.replaceMergeRequests(1, [makeMergeRequest(1), makeMergeRequest(2)]);
+    await store.saveMergeRequestLinks(1, "2025-01-02T00:00:00.000Z", [7, 8]);
+
+    await store.replaceMergeRequests(1, [
+      makeMergeRequest(1, { updated_at: "2025-01-03T00:00:00.000Z", issue_ids: [99], issues_updated_at: "2025-01-03T00:00:00.000Z" }),
+      makeMergeRequest(3),
+    ]);
+
+    const rows = await store.listMergeRequests(1);
+    expect(rows.map((m) => [m.id, m.issue_ids, m.issues_updated_at])).toEqual([
+      [1, [7, 8], "2025-01-02T00:00:00.000Z"],
+      [3, [], null],
+    ]);
+  });
+
+  it("lists the merge requests whose links are missing or older, newest first, up to the limit", async () => {
+    const { store } = await openStore();
+    await store.replaceMergeRequests(1, [
+      makeMergeRequest(1, { updated_at: "2025-01-01T00:00:00.000Z" }),
+      makeMergeRequest(2, { updated_at: "2025-01-05T00:00:00.000Z" }),
+      makeMergeRequest(3, { updated_at: "2025-01-03T00:00:00.000Z" }),
+      makeMergeRequest(4, { updated_at: "2025-01-04T00:00:00.000Z" }),
+    ]);
+    await store.replaceMergeRequests(2, [makeMergeRequest(5, { project_id: 2, updated_at: "2025-01-06T00:00:00.000Z" })]);
+    await store.saveMergeRequestLinks(1, "2025-01-01T00:00:00.000Z", []);
+    await store.saveMergeRequestLinks(2, "2025-01-04T00:00:00.000Z", [1]);
+    await store.saveMergeRequestLinks(3, "2025-01-03T00:00:00.000Z", [1]);
+
+    expect(await store.listMergeRequestsNeedingLinks([1], 10)).toEqual([
+      { id: 2, project_id: 1, iid: 102, updated_at: "2025-01-05T00:00:00.000Z" },
+      { id: 4, project_id: 1, iid: 104, updated_at: "2025-01-04T00:00:00.000Z" },
+    ]);
+    expect((await store.listMergeRequestsNeedingLinks([1, 2], 1)).map((m) => m.id)).toEqual([5]);
+    expect(await store.listMergeRequestsNeedingLinks([], 10)).toEqual([]);
+  });
+
+  it("reports the count and the newest update of a project", async () => {
+    const { store } = await openStore();
+    expect(await store.mergeRequestState(1)).toEqual({ count: 0, newest_updated_at: null });
+
+    await store.replaceMergeRequests(1, [
+      makeMergeRequest(1, { updated_at: "2025-01-01T00:00:00.000Z" }),
+      makeMergeRequest(2, { updated_at: "2025-01-05T00:00:00.000Z" }),
+    ]);
+
+    expect(await store.mergeRequestState(1)).toEqual({ count: 2, newest_updated_at: "2025-01-05T00:00:00.000Z" });
+    expect(await store.mergeRequestState(2)).toEqual({ count: 0, newest_updated_at: null });
   });
 });
 

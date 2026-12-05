@@ -306,7 +306,7 @@ export function createIssuesRoutes(
   });
 
   /**
-   * "My work" shows the private to-dos and assignments of one person, so it uses only the token the
+   * The current user and the to-do list belong to one person, so they use only the token the
    * browser sends. The shared default user token and the server token are never used: with either,
    * every visitor would read the same account's data.
    */
@@ -316,11 +316,18 @@ export function createIssuesRoutes(
     return engine.gitlabClient(token);
   };
 
-  routes.get("/my-work", async (c) => {
+  routes.get("/me", async (c) => {
     const client = ownClient(c.req.header(TOKEN_HEADER));
-    const work = await mapped(() => client.fetchMyWork());
+    const user = await mapped(() => client.getCurrentUser());
     c.header("Cache-Control", "private, no-store");
-    return c.json(work);
+    return c.json(user);
+  });
+
+  routes.get("/todos", async (c) => {
+    const client = ownClient(c.req.header(TOKEN_HEADER));
+    const todos = await mapped(() => client.fetchTodos());
+    c.header("Cache-Control", "private, no-store");
+    return c.json(todos);
   });
 
   routes.post("/todos/:id/done", async (c) => {

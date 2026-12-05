@@ -168,31 +168,6 @@ export interface MergeRequestSuggestion {
   draft: boolean;
 }
 
-/** One work item assigned to the user (`GET /api/v4/issues?scope=assigned_to_me`). */
-export interface MyWorkItem {
-  id: number;
-  iid: number;
-  project_id: number;
-  title: string;
-  /** The full reference, for example `group/project#12`. */
-  reference: string;
-  web_url: string | null;
-  due_date: string | null;
-  updated_at: string;
-}
-
-/** One open merge request assigned to the user or waiting for their review. */
-export interface MyMergeRequest {
-  id: number;
-  iid: number;
-  title: string;
-  /** The full reference, for example `group/project!34`. */
-  reference: string;
-  web_url: string | null;
-  draft: boolean;
-  updated_at: string;
-}
-
 /** One pending to-do item; `target_id` is null when GitLab sends no target (for example a deleted one). */
 export interface MyTodo {
   id: number;
@@ -206,19 +181,10 @@ export interface MyTodo {
   created_at: string;
 }
 
-/** The rows read of a list; `more` says that GitLab has further ones. */
-export interface MyWorkList<T> {
-  items: T[];
+/** The pending to-dos read; `more` says that GitLab has further ones. */
+export interface MyTodoList {
+  items: MyTodo[];
   more: boolean;
-}
-
-/** What the "My work" panel shows, read live with the user's own token. */
-export interface MyWork {
-  user: GitLabUser;
-  work_items: MyWorkList<MyWorkItem>;
-  assigned_merge_requests: MyWorkList<MyMergeRequest>;
-  review_requests: MyWorkList<MyMergeRequest>;
-  todos: MyWorkList<MyTodo>;
 }
 
 /** An open epic of the project's group, offered after a `&`. */
