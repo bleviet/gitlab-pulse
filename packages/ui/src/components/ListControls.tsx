@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import type { GitLabUser, ListId } from "../lib/types";
+import { useCommandHandler } from "../lib/vimKeys";
 import { ConnectForm, useGitLabAccount, type GitLabAccount } from "./GitLabConnect";
 
 const LISTS: readonly { id: ListId; label: string }[] = [
@@ -101,6 +102,21 @@ export function ListControls({ list, onChangeList, me, showMine, minePressed, on
     if (connecting && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) dismiss();
   };
 
+  const onMineClick = () => {
+    if (me) onToggleMine();
+    else if (connecting) close();
+    else {
+      wantMine.current = true;
+      connected.current = false;
+      setConnecting(true);
+    }
+  };
+  useCommandHandler((id) => {
+    if (id !== "list.mine" || !showMine) return false;
+    onMineClick();
+    return true;
+  });
+
   return (
     <>
       <div className="insights-segmented" role="group" aria-label="List">
@@ -118,15 +134,7 @@ export function ListControls({ list, onChangeList, me, showMine, minePressed, on
               type="button"
               aria-pressed={minePressed}
               title={me ? `Only what is yours: @${me.username}` : "Connect your GitLab account to use Mine"}
-              onClick={() => {
-                if (me) onToggleMine();
-                else if (connecting) close();
-                else {
-                  wantMine.current = true;
-                  connected.current = false;
-                  setConnecting(true);
-                }
-              }}
+              onClick={onMineClick}
             >
               Mine
             </button>

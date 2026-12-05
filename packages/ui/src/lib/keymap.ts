@@ -89,6 +89,11 @@ export type CommandId =
   | "filter.clearAll"
   | "view.table"
   | "view.board"
+  | "view.issues"
+  | "view.mergeRequests"
+  | "view.todos"
+  | "list.mine"
+  | "todo.done"
   | "charts.toggle"
   | "scope.focus"
   | "help.toggle";
@@ -128,12 +133,12 @@ function activeIn(binding: Binding, context: KeyContext): boolean {
 export const SEQUENCE_TIMEOUT_MS = 1000;
 
 export const BINDINGS: readonly Binding[] = [
-  { id: "move.down", keys: [["j"]], when: "list", group: "Move", label: "Next issue" },
-  { id: "move.down", keys: [["ArrowDown"]], when: "list", group: "Move", label: "Next issue" },
-  { id: "move.up", keys: [["k"]], when: "list", group: "Move", label: "Previous issue" },
-  { id: "move.up", keys: [["ArrowUp"]], when: "list", group: "Move", label: "Previous issue" },
-  { id: "move.first", keys: [["g", "g"]], when: "list", group: "Move", label: "First issue" },
-  { id: "move.last", keys: [["G"]], when: "list", group: "Move", label: "Last issue" },
+  { id: "move.down", keys: [["j"]], when: "list", group: "Move", label: "Next item" },
+  { id: "move.down", keys: [["ArrowDown"]], when: "list", group: "Move", label: "Next item" },
+  { id: "move.up", keys: [["k"]], when: "list", group: "Move", label: "Previous item" },
+  { id: "move.up", keys: [["ArrowUp"]], when: "list", group: "Move", label: "Previous item" },
+  { id: "move.first", keys: [["g", "g"]], when: "list", group: "Move", label: "First item" },
+  { id: "move.last", keys: [["G"]], when: "list", group: "Move", label: "Last item" },
   { id: "move.halfDown", keys: [["Ctrl-d"], ["PageDown"]], when: "list", group: "Move", label: "Half a page down" },
   { id: "move.halfUp", keys: [["Ctrl-u"], ["PageUp"]], when: "list", group: "Move", label: "Half a page up" },
   { id: "drawer.lineDown", keys: [["j"]], when: "drawer", group: "Move", label: "Scroll the issue down" },
@@ -155,7 +160,7 @@ export const BINDINGS: readonly Binding[] = [
 
   { id: "pane.left", keys: [["Ctrl-h"]], group: "Panes", label: "Focus the pane to the left (drawer to list, list to the charts)" },
   { id: "pane.right", keys: [["Ctrl-l"]], group: "Panes", label: "Focus the pane to the right (charts to list, list to the open drawer)" },
-  { id: "issue.open", keys: [["Enter"], ["o"], ["Space"]], when: "list", group: "Panes", label: "Open the issue in the drawer and stay in the list (Enter or Space on the open issue closes it)" },
+  { id: "issue.open", keys: [["Enter"], ["o"], ["Space"]], when: "list", group: "Panes", label: "Open the item and stay in the list: in the drawer for an issue (Enter or Space on the open issue closes it) and for a to-do on one, else in GitLab" },
   { id: "drawer.close", keys: [["Space"]], when: "drawer", group: "Panes", label: "Close the issue and go back to the list" },
 
   { id: "panel.focus", keys: [["1"]], when: ["list", "panel"], group: "Panels", label: "Releases panel" },
@@ -171,12 +176,13 @@ export const BINDINGS: readonly Binding[] = [
   { id: "panel.apply", keys: [["Enter"]], when: "panel", group: "Panels", label: "Apply the filter and go to the list" },
   { id: "panel.leave", keys: [["Escape"]], when: "panel", group: "Panels", label: "Leave the panel" },
 
-  { id: "search.focus", keys: [["/"]], when: ["list", "panel"], group: "Search & filters", label: "Search issues" },
+  { id: "search.focus", keys: [["/"]], when: ["list", "panel"], group: "Search & filters", label: "Search the list" },
   { id: "search.assignee", keys: [["@"]], group: "Search & filters", label: "Search by assignee" },
   { id: "search.label", keys: [["~"]], group: "Search & filters", label: "Search by label" },
   { id: "search.milestone", keys: [["%"]], group: "Search & filters", label: "Search by milestone" },
   { id: "filter.removeLast", keys: [["x"]], group: "Search & filters", label: "Remove the last filter (not the scope)" },
   { id: "filter.clearAll", keys: [["X"]], group: "Search & filters", label: "Clear all filters (keeps the scope)" },
+  { id: "list.mine", keys: [["M"]], when: "list", group: "Search & filters", label: "Mine: only your issues or merge requests" },
   { id: "state.cycle", keys: [["S"]], when: "list", group: "Search & filters", label: "Cycle Open, Closed and All issues" },
 
   { id: "edit.assignees", keys: [["a"]], when: ["drawer", "zone"], group: "Issue", label: "Edit assignees" },
@@ -193,6 +199,7 @@ export const BINDINGS: readonly Binding[] = [
   { id: "copy.url", keys: [["y", "u"]], when: ["list", "drawer", "panel"], group: "Issue", label: "Copy the issue link" },
   { id: "issue.openGitlab", keys: [["g", "x"]], when: ["list", "drawer", "panel"], group: "Issue", label: "Open in GitLab" },
   { id: "issue.new", keys: [["c"]], group: "Issue", label: "New issue" },
+  { id: "todo.done", keys: [["D"]], when: "list", group: "Issue", label: "In the to-dos: mark the to-do under the cursor as done" },
   { id: "reminder.edit", keys: [["b"]], when: ["list", "drawer", "zone"], group: "Issue", label: "Remind me about the issue" },
 
   { id: "drawer.section", keys: [["1"]], when: ["drawer", "zone"], group: "Drawer", label: "Enter the description" },
@@ -230,6 +237,9 @@ export const BINDINGS: readonly Binding[] = [
 
   { id: "view.table", keys: [["g", "t"]], group: "Views", label: "Table view" },
   { id: "view.board", keys: [["g", "b"]], group: "Views", label: "Board view" },
+  { id: "view.issues", keys: [["g", "i"]], group: "Views", label: "Issues" },
+  { id: "view.mergeRequests", keys: [["g", "m"]], group: "Views", label: "Merge requests" },
+  { id: "view.todos", keys: [["g", "d"]], group: "Views", label: "To-dos" },
   { id: "charts.toggle", keys: [["g", "c"]], group: "Views", label: "Show or hide the charts" },
   { id: "scope.focus", keys: [["g", "s"]], group: "Views", label: "Filter the scope" },
   { id: "help.toggle", keys: [["?"]], group: "Views", label: "Keyboard shortcuts" },

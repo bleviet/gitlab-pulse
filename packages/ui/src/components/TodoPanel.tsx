@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { RefreshCw } from "lucide-react";
 import { ApiError, fetchTodos, markTodoDone } from "../lib/api";
+import { openRowInGitLab } from "../lib/clicks";
 import { getGitLabToken } from "../lib/gitlabToken";
 import { useGitLabTokenKey } from "../lib/useGitLabTokenKey";
+import { useRowCursor } from "../lib/useRowCursor";
+import { useCommandHandler } from "../lib/vimKeys";
 import { dayLabel, sortedUnique, usePaging } from "../lib/listTable";
 import {
   countLabel,
@@ -42,13 +45,16 @@ interface TodoPanelProps {
   /** The switch between the lists. */
   controls: ReactNode;
   onShowIssue: (issueId: number) => void;
+  /** The keyboard shortcuts preference; the row cursor is hidden while it is off. */
+  shortcutsEnabled?: boolean;
+  onNotify?: (message: string, tone?: "error") => void;
 }
 
 /**
  * The user's pending to-dos, read live with the user's own token when the list is shown and on the
  * refresh button. They are private: never polled, never stored, and gone when the list is left.
  */
-export function TodoPanel({ issues, doneIds, controls, onShowIssue }: TodoPanelProps) {
+export function TodoPanel({ issues, doneIds, controls, onShowIssue, shortcutsEnabled = true, onNotify }: TodoPanelProps) {
   const [data, setData] = useState<MyTodoList | null>(null);
   const [loading, setLoading] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -56,6 +62,7 @@ export function TodoPanel({ issues, doneIds, controls, onShowIssue }: TodoPanelP
   const [busy, setBusy] = useState<ReadonlySet<number>>(new Set());
   const [errors, setErrors] = useState<Readonly<Record<number, string>>>({});
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  const searchRef = useRef<HTMLInputElement | null>(null);
   /** Counts the requests; only the latest one, made while the list is shown, may change the state. */
   const run = useRef(0);
   /** The token of the latest request: another token is another user, whose to-dos must not stay visible. */
@@ -146,8 +153,20 @@ export function TodoPanel({ issues, doneIds, controls, onShowIssue }: TodoPanelP
   const paging = usePaging(shown.length, [filters.query, filters.project, filters.reason].join("\u0000"));
   const pageRows = shown.slice(paging.start, paging.stop);
   const set = (patch: Partial<TodoFilters>) => setFilters({ ...filters, ...patch });
+  const cursor = useRowCursor({
+    rows: shown,
+    paging,
+    enabled: shortcutsEnabled,
+    bodyRef,
+    searchRef,
+    onOpen: (todo) => {
+      const issue = isIssueTarget(todo) ? dashboardIssue(issues, todo.target_id) : null;
+      if (issue) onShowIssue(issue.id);
+      else openRowInGitLab(todo.web_url, "to-do", onNotify);
+    },
+  });
 
-  const markDone = async (todo: MyTodo) => {
+  const markDone = async (todo: MyTodo, viaKeyboard = false) => {
     const token = getGitLabToken();
     setBusy((current) => new Set(current).add(todo.id));
     setErrors(({ [todo.id]: _cleared, ...rest }) => rest);
@@ -157,14 +176,20 @@ export function TodoPanel({ issues, doneIds, controls, onShowIssue }: TodoPanelP
       doneIds.set(todo.id, "confirmed");
       if (getGitLabToken() === token) {
         // The row goes away, and with it the focus, unless the user already moved on: the next to-do's
-        // button gets it, else the previous one's, else the list.
+        // button gets it, else the previous one's, else the list. With the keyboard the focus never lands on
+        // a button, where the next Enter or Space would mark another to-do as done.
         const items = shownRef.current;
         const at = items.findIndex((item) => item.id === todo.id);
+        const neighbour = (items[at + 1] ?? items[at - 1])?.id;
         const active = document.activeElement;
         const row = bodyRef.current?.querySelector(`[data-todo-id="${todo.id}"]`);
-        if (!active || active === document.body || row?.contains(active)) {
-          focusAfterDone.current = (items[at + 1] ?? items[at - 1])?.id ?? "list";
+        if (viaKeyboard) {
+          if (bodyRef.current?.contains(active)) focusAfterDone.current = "list";
+        } else if (!active || active === document.body || row?.contains(active)) {
+          // With the keyboard cursor shown, a button that holds the focus would take the next Enter or Space.
+          focusAfterDone.current = cursor.isShown() ? "list" : (neighbour ?? "list");
         }
+        if (neighbour !== undefined) cursor.moveCursorFrom(todo.id, neighbour);
         setData((current) => current && { ...current, items: current.items.filter((item) => item.id !== todo.id) });
       }
     } catch (error) {
@@ -189,6 +214,15 @@ export function TodoPanel({ issues, doneIds, controls, onShowIssue }: TodoPanelP
       });
     }
   };
+
+  useCommandHandler((id) => {
+    if (id !== "todo.done") return false;
+    const todo = cursor.row;
+    if (!todo) onNotify?.("Select a to-do first (j/k)");
+    // One request at a time per to-do, as the disabled button allows.
+    else if (!doneIds.has(todo.id)) void markDone(todo, true);
+    return true;
+  });
 
   const summary = (
     <>
@@ -220,9 +254,11 @@ export function TodoPanel({ issues, doneIds, controls, onShowIssue }: TodoPanelP
       summary={summary}
       paging={paging}
       bodyRef={bodyRef}
+      onBodyClick={cursor.onBodyClick}
+      announcement={cursor.row ? `To-do: ${cursor.row.title}` : ""}
       filters={
         <>
-          <ListSearch label="Search to-dos" value={filters.query} onChange={(query) => set({ query })} />
+          <ListSearch label="Search to-dos" value={filters.query} onChange={(query) => set({ query })} inputRef={searchRef} onSubmit={cursor.submitSearch} />
           <ListSelect
             label="Project"
             allLabel="All projects"
@@ -272,6 +308,7 @@ export function TodoPanel({ issues, doneIds, controls, onShowIssue }: TodoPanelP
                     <TodoRow
                       key={todo.id}
                       todo={todo}
+                      cursor={cursor.row?.id === todo.id}
                       issue={isIssueTarget(todo) ? dashboardIssue(issues, todo.target_id) : null}
                       busy={busy.has(todo.id)}
                       error={errors[todo.id]}
@@ -291,6 +328,7 @@ export function TodoPanel({ issues, doneIds, controls, onShowIssue }: TodoPanelP
 
 function TodoRow({
   todo,
+  cursor,
   issue,
   busy,
   error,
@@ -298,6 +336,7 @@ function TodoRow({
   onDone,
 }: {
   todo: MyTodo;
+  cursor: boolean;
   issue: IssueItem | null;
   busy: boolean;
   error: string | undefined;
@@ -305,7 +344,12 @@ function TodoRow({
   onDone: () => void;
 }) {
   return (
-    <tr data-todo-id={todo.id}>
+    <tr
+      data-todo-id={todo.id}
+      data-row-id={todo.id}
+      className={cursor ? "issue-row-cursor" : undefined}
+      aria-current={cursor ? "true" : undefined}
+    >
       <td>
         <DrawerLink url={todo.web_url} issue={issue} onShowIssue={onShowIssue} className="issue-link" title={todo.title}>
           <span className="issue-title-text list-clamp">{todo.title}</span>

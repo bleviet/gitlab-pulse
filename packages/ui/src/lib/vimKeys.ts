@@ -23,6 +23,9 @@ const ACTIVATABLE_SELECTOR =
 
 const ACTIVATION_TOKENS = new Set(["Enter", "Space"]);
 
+/** Commands that must not repeat while the key is held down: each one is a request that changes data. */
+const NO_REPEAT: ReadonlySet<CommandId> = new Set(["todo.done"]);
+
 function isTextEntry(target: EventTarget | null): boolean {
   return target instanceof Element && target.closest(TEXT_ENTRY_SELECTOR) !== null;
 }
@@ -119,6 +122,7 @@ export function useVimKeys({ enabled, context }: UseVimKeysOptions): PendingStat
       const result = keymap.feed(token, contextRef.current);
       if (result.kind === "command") {
         settle(null);
+        if (event.repeat && NO_REPEAT.has(result.id)) return;
         if (dispatchCommand(result.id, result.key)) event.preventDefault();
       } else if (result.kind === "pending") {
         settle({ keys: result.keys });

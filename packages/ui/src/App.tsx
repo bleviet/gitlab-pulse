@@ -703,6 +703,21 @@ export function App() {
         setList("issues");
         setViewMode("board");
         return true;
+      case "view.issues":
+      case "view.mergeRequests":
+      case "view.todos":
+        // The same as a click on the switch, which the static demo and an unloaded dashboard do not show.
+        if (IS_DEMO || !payload) return false;
+        setList(id === "view.issues" ? "issues" : id === "view.mergeRequests" ? "merge-requests" : "todos");
+        // A click on the switch also moves the keys to the list pane.
+        if (activePane === "drawer") {
+          if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+          setPane("list");
+        } else if (activePane === "charts") {
+          setPane("list");
+          dispatchCommand("list.focus");
+        }
+        return true;
       case "charts.toggle":
         setChartsVisible((visible) => !visible);
         return true;
@@ -769,6 +784,8 @@ export function App() {
         controls={listControls}
         scopeActive={scopeActive}
         onShowIssue={handleShowIssue}
+        shortcutsEnabled={shortcutsEnabled}
+        onNotify={notify}
       />
     ) : payload && list === "todos" ? (
       <TodoPanel
@@ -777,6 +794,8 @@ export function App() {
         doneIds={doneTodoIds.current}
         controls={listControls}
         onShowIssue={handleShowIssue}
+        shortcutsEnabled={shortcutsEnabled}
+        onNotify={notify}
       />
     ) : null;
 

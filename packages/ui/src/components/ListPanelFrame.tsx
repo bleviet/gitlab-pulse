@@ -1,13 +1,44 @@
-import type { ReactNode, Ref } from "react";
+import type { MouseEventHandler, ReactNode, Ref } from "react";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { LIST_PAGE_SIZES, type Paging } from "../lib/listTable";
 
 /** The search box of a list. */
-export function ListSearch({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+export function ListSearch({
+  label,
+  value,
+  onChange,
+  inputRef,
+  onSubmit,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  inputRef?: Ref<HTMLInputElement>;
+  /** Enter: true when the keyboard went to the results, which leaves the box. */
+  onSubmit?: () => boolean;
+}) {
   return (
     <div className="insights-search list-search">
       <Search size={14} className="insights-search-icon" aria-hidden="true" />
-      <input type="search" aria-label={label} placeholder="Search" value={value} onChange={(e) => onChange(e.target.value)} />
+      <input
+        ref={inputRef}
+        type="search"
+        aria-label={label}
+        placeholder="Search"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return;
+          // Escape leaves the box (and does not clear it, as a search field does by itself); Enter goes to the results.
+          if (e.key === "Escape") {
+            e.preventDefault();
+            e.currentTarget.blur();
+          } else if (e.key === "Enter" && onSubmit?.()) {
+            e.preventDefault();
+            e.currentTarget.blur();
+          }
+        }}
+      />
     </div>
   );
 }
@@ -51,13 +82,19 @@ interface ListPanelFrameProps {
   /** A short muted line under the toolbar. */
   note?: ReactNode;
   bodyRef?: Ref<HTMLDivElement>;
+  /** What a screen reader says for the row under the keyboard cursor. */
+  announcement?: string;
+  onBodyClick?: MouseEventHandler<HTMLDivElement>;
   children: ReactNode;
 }
 
 /** The toolbar, pager and scrolling body that the merge request and to-do tables share with the issue panel. */
-export function ListPanelFrame({ label, controls, summary, filters, paging, note, bodyRef, children }: ListPanelFrameProps) {
+export function ListPanelFrame({ label, controls, summary, filters, paging, note, bodyRef, announcement, onBodyClick, children }: ListPanelFrameProps) {
   return (
     <section className="issue-panel" aria-label={label}>
+      <div className="settings-visually-hidden" aria-live="polite" aria-atomic="true">
+        {announcement}
+      </div>
       <div className="issue-panel-sticky-head">
         <div className="issue-toolbar analytics-single-bar">
           <div className="analytics-bar-left">
@@ -104,7 +141,7 @@ export function ListPanelFrame({ label, controls, summary, filters, paging, note
         </div>
         {note}
       </div>
-      <div ref={bodyRef} className="issue-panel-body" tabIndex={-1}>
+      <div ref={bodyRef} className="issue-panel-body" tabIndex={-1} onClick={onBodyClick}>
         {children}
       </div>
     </section>

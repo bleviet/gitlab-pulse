@@ -52,7 +52,7 @@ describe("eventToken", () => {
     const rows = cheatSheetRows("Panes");
     expect(rows.find((row) => row.label.startsWith("Focus the pane to the left"))?.sequences).toEqual([["Ctrl+h"]]);
     expect(rows.find((row) => row.label.startsWith("Focus the pane to the right"))?.sequences).toEqual([["Ctrl+l"]]);
-    expect(rows.find((row) => row.label.startsWith("Open the issue"))?.sequences).toEqual([["Enter"], ["o"], ["Space"]]);
+    expect(rows.find((row) => row.label.startsWith("Open the item"))?.sequences).toEqual([["Enter"], ["o"], ["Space"]]);
   });
 
   it("leaves other Ctrl and every Meta combination to the browser", () => {
@@ -275,8 +275,8 @@ describe("bindings", () => {
 
   it("lists the keys after g for the which-key hint", () => {
     const next = continuations(["g"], "list").map((item) => item.next);
-    expect(next.sort()).toEqual(["b", "c", "g", "s", "t", "x"]);
-    expect(continuations(["g"], "drawer").map((item) => item.next).sort()).toEqual(["b", "c", "g", "s", "t", "x"]);
+    expect(next.sort()).toEqual(["b", "c", "d", "g", "i", "m", "s", "t", "x"]);
+    expect(continuations(["g"], "drawer").map((item) => item.next).sort()).toEqual(["b", "c", "d", "g", "i", "m", "s", "t", "x"]);
   });
 
   it("matches the resize keys by their key value, with or without Shift and on AltGr layouts", () => {
@@ -301,13 +301,13 @@ describe("bindings", () => {
 
   it("groups the cheat sheet and joins alternatives into one row", () => {
     const move = cheatSheetRows("Move");
-    expect(move.find((row) => row.label === "Next issue")?.sequences).toEqual([["j"], ["↓"]]);
+    expect(move.find((row) => row.label === "Next item")?.sequences).toEqual([["j"], ["↓"]]);
     expect(move.find((row) => row.label === "Half a page down")?.sequences).toEqual([
       ["Ctrl+d"],
       ["PgDn"],
     ]);
     expect(move.some((row) => row.label.includes("5G"))).toBe(false);
-    expect(move.find((row) => row.label === "Last issue")?.sequences).toEqual([["G"]]);
+    expect(move.find((row) => row.label === "Last item")?.sequences).toEqual([["G"]]);
     const panels = cheatSheetRows("Panels");
     expect(panels.find((row) => row.label === "Releases panel")?.sequences).toEqual([["1"]]);
     expect(panels.find((row) => row.label === "Back to the issue list")?.sequences).toEqual([["0"]]);

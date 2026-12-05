@@ -1089,7 +1089,7 @@ describe("cheat sheet and preference", () => {
     for (const group of ["Move", "Search & filters", "Issue", "Views"]) {
       expect(within(dialog).getByRole("heading", { name: group })).toBeInTheDocument();
     }
-    expect(within(dialog).getByText("Next issue")).toBeInTheDocument();
+    expect(within(dialog).getByText("Next item")).toBeInTheDocument();
     expect(within(dialog).getByText("Copy the issue link")).toBeInTheDocument();
     expect(within(dialog).getByRole("checkbox", { name: "Keyboard shortcuts (vim-style)" })).toBeChecked();
     expect(within(dialog).getByRole("button", { name: "Close" })).toHaveFocus();

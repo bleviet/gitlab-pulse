@@ -20,3 +20,19 @@ export async function openExternal(url: string): Promise<void> {
   if (open) await open(url);
   else window.open(url, "_blank", "noopener,noreferrer");
 }
+
+/** Opens a row of a list in GitLab from the keyboard; a toast says why when it cannot be opened. */
+export function openRowInGitLab(
+  url: string | null,
+  what: string,
+  onNotify?: (message: string, tone?: "error") => void,
+): void {
+  const href = httpUrl(url);
+  if (!href) {
+    onNotify?.(`This ${what} has no link`, "error");
+    return;
+  }
+  openExternal(href).catch((error: unknown) =>
+    onNotify?.(error instanceof Error ? error.message : "Could not open the link", "error"),
+  );
+}

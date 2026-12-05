@@ -1,5 +1,6 @@
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useRef, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { openRowInGitLab } from "../lib/clicks";
 import { dayLabel, sortedUnique, usePaging } from "../lib/listTable";
 import {
   filterMergeRequests,
@@ -14,6 +15,7 @@ import {
   type MergeRequestSortKey,
 } from "../lib/mergeRequests";
 import type { GitLabUser, IssueItem, MergeRequestItem } from "../lib/types";
+import { useRowCursor } from "../lib/useRowCursor";
 import { DrawerLink, ExternalLink } from "./ListLinks";
 import { ListPanelFrame, ListSearch, ListSelect } from "./ListPanelFrame";
 
@@ -44,6 +46,9 @@ interface MergeRequestPanelProps {
   /** A scope filter is active; it does not apply to this list. */
   scopeActive: boolean;
   onShowIssue: (issueId: number) => void;
+  /** The keyboard shortcuts preference; the row cursor is hidden while it is off. */
+  shortcutsEnabled?: boolean;
+  onNotify?: (message: string, tone?: "error") => void;
 }
 
 export function MergeRequestPanel({
@@ -57,6 +62,8 @@ export function MergeRequestPanel({
   controls,
   scopeActive,
   onShowIssue,
+  shortcutsEnabled = true,
+  onNotify,
 }: MergeRequestPanelProps) {
   const issueById = useMemo(() => new Map(issues.map((issue) => [issue.id, issue])), [issues]);
   const issuesOf = (mr: MergeRequestItem): IssueItem[] => mr.issue_ids.flatMap((id) => issueById.get(id) ?? []);
@@ -75,6 +82,16 @@ export function MergeRequestPanel({
     [filters.query, filters.project, filters.author, filters.reviewer, filters.mine, sort?.key, sort?.dir].join("\u0000"),
   );
   const pageRows = shown.slice(paging.start, paging.stop);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  const cursor = useRowCursor({
+    rows: shown,
+    paging,
+    enabled: shortcutsEnabled,
+    bodyRef,
+    searchRef,
+    onOpen: (mr) => openRowInGitLab(mr.web_url, "merge request", onNotify),
+  });
   const iidWidth = `${Math.max(3, ...pageRows.map((mr) => String(mr.iid).length)) + 1.5}ch`;
   const set = (patch: Partial<MergeRequestFilters>) => onChangeFilters({ ...filters, ...patch });
 
@@ -97,9 +114,18 @@ export function MergeRequestPanel({
       controls={controls}
       summary={summary}
       paging={paging}
+      bodyRef={bodyRef}
+      onBodyClick={cursor.onBodyClick}
+      announcement={cursor.row ? `Merge request !${cursor.row.iid} ${mergeRequestTitle(cursor.row)}` : ""}
       filters={
         <>
-          <ListSearch label="Search merge requests" value={filters.query} onChange={(query) => set({ query })} />
+          <ListSearch
+            label="Search merge requests"
+            value={filters.query}
+            onChange={(query) => set({ query })}
+            inputRef={searchRef}
+            onSubmit={cursor.submitSearch}
+          />
           <ListSelect
             label="Project"
             allLabel="All projects"
@@ -161,7 +187,12 @@ export function MergeRequestPanel({
             </thead>
             <tbody>
               {pageRows.map((mr) => (
-                <tr key={mr.id}>
+                <tr
+                  key={mr.id}
+                  data-row-id={mr.id}
+                  className={cursor.row?.id === mr.id ? "issue-row-cursor" : undefined}
+                  aria-current={cursor.row?.id === mr.id ? "true" : undefined}
+                >
                   <td>
                     <div className="list-title-cell">
                       <ExternalLink url={mr.web_url} className="issue-link" title={mergeRequestTitle(mr)}>
