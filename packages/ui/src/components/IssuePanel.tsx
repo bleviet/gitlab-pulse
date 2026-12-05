@@ -968,7 +968,7 @@ export function IssuePanel({
         <div className="issue-toolbar-row issue-toolbar-row--controls">
           <div className="analytics-bar-left">
             {listControls}
-            <div className="insights-segmented compact" role="group" aria-label="Issue state">
+            <div className="insights-segmented" role="group" aria-label="Issue state">
               {(
                 [
                   { state: "opened", label: "Open" },
