@@ -1,6 +1,6 @@
 import type { MouseEventHandler, ReactNode, Ref } from "react";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
-import { LIST_PAGE_SIZES, type Paging } from "../lib/listTable";
+import type { Paging } from "../lib/listTable";
 
 /** The search box of a list. */
 export function ListSearch({
@@ -103,13 +103,6 @@ export function ListPanelFrame({ label, controls, summary, filters, paging, note
         <div className="issue-toolbar-row issue-toolbar-row--status">
           <div className="analytics-bar-left">{summary}</div>
           <div className="issue-pager">
-            <div className="insights-segmented compact" role="group" aria-label="Rows per page">
-              {LIST_PAGE_SIZES.map((size) => (
-                <button key={size} type="button" aria-pressed={paging.size === size} onClick={() => paging.setSize(size)}>
-                  {size}
-                </button>
-              ))}
-            </div>
             <span className="issue-count-caption">
               {paging.total === 0 ? "0 of 0" : `${paging.start + 1}–${paging.stop} of ${paging.total.toLocaleString()}`}
             </span>

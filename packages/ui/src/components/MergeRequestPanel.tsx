@@ -1,7 +1,7 @@
 import { useMemo, useRef, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, X } from "lucide-react";
 import { openRowInGitLab } from "../lib/clicks";
-import { dayLabel, sortedUnique, usePaging } from "../lib/listTable";
+import { dayLabel, usePaging } from "../lib/listTable";
 import {
   filterMergeRequests,
   mergeRequestFiltersActive,
@@ -17,7 +17,7 @@ import {
 import type { GitLabUser, IssueItem, MergeRequestItem } from "../lib/types";
 import { useRowCursor } from "../lib/useRowCursor";
 import { DrawerLink, ExternalLink } from "./ListLinks";
-import { ListPanelFrame, ListSearch, ListSelect } from "./ListPanelFrame";
+import { ListPanelFrame, ListSearch } from "./ListPanelFrame";
 
 const COLUMNS: readonly { key: MergeRequestSortKey; label: string }[] = [
   { key: "title", label: "Title" },
@@ -27,8 +27,6 @@ const COLUMNS: readonly { key: MergeRequestSortKey; label: string }[] = [
   { key: "issues", label: "Issues" },
   { key: "updated", label: "Updated" },
 ];
-
-const options = (values: readonly string[]) => values.map((value) => ({ value, label: value }));
 
 interface MergeRequestPanelProps {
   /** The open merge requests of the payload, newest update first. */
@@ -73,13 +71,9 @@ export function MergeRequestPanel({
     return sortMergeRequests(filtered, sort, (mr) => mr.issue_ids.filter((id) => issueById.has(id)).length);
   }, [mergeRequests, filters, me, sort, issueById]);
 
-  const projects = useMemo(() => sortedUnique(mergeRequests.map(mergeRequestProject)), [mergeRequests]);
-  const authors = useMemo(() => sortedUnique(mergeRequests.map((mr) => mr.author)), [mergeRequests]);
-  const reviewers = useMemo(() => sortedUnique(mergeRequests.flatMap((mr) => mr.reviewers)), [mergeRequests]);
-
   const paging = usePaging(
     shown.length,
-    [filters.query, filters.project, filters.author, filters.reviewer, filters.mine, sort?.key, sort?.dir].join("\u0000"),
+    [filters.query, filters.mine, sort?.key, sort?.dir].join("\u0000"),
   );
   const pageRows = shown.slice(paging.start, paging.stop);
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -124,36 +118,13 @@ export function MergeRequestPanel({
       onBodyClick={cursor.onBodyClick}
       announcement={cursor.row ? `Merge request !${cursor.row.iid} ${mergeRequestTitle(cursor.row)}` : ""}
       filters={
-        <>
-          <ListSearch
-            label="Search merge requests"
-            value={filters.query}
-            onChange={(query) => set({ query })}
-            inputRef={searchRef}
-            onSubmit={cursor.submitSearch}
-          />
-          <ListSelect
-            label="Project"
-            allLabel="All projects"
-            value={filters.project}
-            options={options(projects)}
-            onChange={(project) => set({ project })}
-          />
-          <ListSelect
-            label="Author"
-            allLabel="All authors"
-            value={filters.author}
-            options={options(authors)}
-            onChange={(author) => set({ author })}
-          />
-          <ListSelect
-            label="Reviewer"
-            allLabel="All reviewers"
-            value={filters.reviewer}
-            options={options(reviewers)}
-            onChange={(reviewer) => set({ reviewer })}
-          />
-        </>
+        <ListSearch
+          label="Search merge requests"
+          value={filters.query}
+          onChange={(query) => set({ query })}
+          inputRef={searchRef}
+          onSubmit={cursor.submitSearch}
+        />
       }
       note={
         scopeActive && (

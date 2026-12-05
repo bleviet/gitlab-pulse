@@ -66,13 +66,6 @@ describe("filterMergeRequests", () => {
     expect(filter(items, {})).toEqual([1, 2, 3]);
   });
 
-  it("narrows by project, author and reviewer", () => {
-    expect(filter(items, { project: "g/q" })).toEqual([2]);
-    expect(filter(items, { author: "bob" })).toEqual([2]);
-    expect(filter(items, { reviewer: "cy" })).toEqual([3]);
-    expect(filter(items, { project: "g/p", reviewer: "bob" })).toEqual([1]);
-  });
-
   it("searches title, reference and people; every word must match", () => {
     expect(filter(items, { query: "login" })).toEqual([1]);
     expect(filter(items, { query: "g/q!2" })).toEqual([2]);

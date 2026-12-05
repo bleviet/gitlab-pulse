@@ -143,7 +143,7 @@ describe("MergeRequestPanel", () => {
     expect(titles().map((t) => t?.replace(/^!\d+/, ""))).toEqual(["Beta", "Alpha", "Gamma"]);
   });
 
-  it("searches, filters by project, author and reviewer, counts, and clears", () => {
+  it("searches title, project and people, counts, and clears", () => {
     render(
       <Harness
         mergeRequests={[
@@ -159,7 +159,7 @@ describe("MergeRequestPanel", () => {
     fireEvent.change(screen.getByRole("searchbox", { name: "Search merge requests" }), { target: { value: "log" } });
     expect(screen.getByText("2 merge requests")).toBeInTheDocument();
 
-    fireEvent.change(screen.getByRole("combobox", { name: "Reviewer" }), { target: { value: "bob" } });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search merge requests" }), { target: { value: "log bob" } });
     expect(screen.getByText("1 merge request")).toBeInTheDocument();
     expect(screen.getByText("Login")).toBeInTheDocument();
 
@@ -167,12 +167,11 @@ describe("MergeRequestPanel", () => {
     expect(screen.getByText("3 merge requests")).toBeInTheDocument();
     expect(screen.getByRole("searchbox", { name: "Search merge requests" })).toHaveValue("");
 
-    fireEvent.change(screen.getByRole("combobox", { name: "Project" }), { target: { value: "g/q" } });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search merge requests" }), { target: { value: "g/q" } });
     expect(screen.getByText("1 merge request")).toBeInTheDocument();
-    fireEvent.change(screen.getByRole("combobox", { name: "Project" }), { target: { value: "" } });
-    fireEvent.change(screen.getByRole("combobox", { name: "Author" }), { target: { value: "bob" } });
-    expect(screen.getByText("1 merge request")).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "g/q" })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search merge requests" }), { target: { value: "bob" } });
+    expect(screen.getByText("2 merge requests")).toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).toBeNull();
   });
 
   it("filters by Mine once the user is known", () => {
@@ -225,10 +224,11 @@ describe("MergeRequestPanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Next page" }));
     expect(screen.getByText("21–40 of 1,000")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "50" }));
-    expect(screen.getByText("1–50 of 1,000")).toBeInTheDocument();
-    expect(screen.getAllByRole("row")).toHaveLength(51);
+    expect(screen.getAllByRole("row")).toHaveLength(21);
+    fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
+    expect(screen.getByText("1–20 of 1,000")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
+    expect(screen.queryByRole("group", { name: "Rows per page" })).toBeNull();
   });
 
   it("goes back to the first page when a filter changes", () => {
@@ -248,6 +248,6 @@ describe("MergeRequestPanel", () => {
       expect(button).toHaveFocus();
     }
     expect(screen.getByRole("searchbox")).not.toHaveAttribute("tabindex", "-1");
-    expect(screen.getAllByRole("combobox")).toHaveLength(3);
+    expect(screen.queryAllByRole("combobox")).toHaveLength(0);
   });
 });

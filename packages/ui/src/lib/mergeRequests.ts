@@ -18,25 +18,17 @@ export function mergeRequestTitle(mr: Pick<MergeRequestItem, "title" | "draft">)
 
 export interface MergeRequestFilters {
   query: string;
-  /** A project path; empty for all. */
-  project: string;
-  /** A username; empty for all. */
-  author: string;
-  reviewer: string;
   /** Only the merge requests the user authored, is assigned to or reviews. */
   mine: boolean;
 }
 
 export const NO_MERGE_REQUEST_FILTERS: MergeRequestFilters = {
   query: "",
-  project: "",
-  author: "",
-  reviewer: "",
   mine: false,
 };
 
 export function mergeRequestFiltersActive(filters: MergeRequestFilters): boolean {
-  return filters.query.trim() !== "" || filters.project !== "" || filters.author !== "" || filters.reviewer !== "" || filters.mine;
+  return filters.query.trim() !== "" || filters.mine;
 }
 
 export type MergeRequestSortKey = "title" | "project" | "author" | "reviewers" | "issues" | "updated";
@@ -60,7 +52,7 @@ export function isMine(mr: MergeRequestItem, username: string): boolean {
   return (mr.author !== null && same(mr.author, username)) || has(mr.assignees, username) || has(mr.reviewers, username);
 }
 
-/** The merge requests that match the search (title, reference, people) and the selects; `me` is the username for `mine`. */
+/** The merge requests that match the search (title, reference, people) and Mine; `me` is the username for `mine`. */
 export function filterMergeRequests(
   mergeRequests: readonly MergeRequestItem[],
   filters: MergeRequestFilters,
@@ -68,9 +60,6 @@ export function filterMergeRequests(
 ): MergeRequestItem[] {
   return mergeRequests.filter(
     (mr) =>
-      (filters.project === "" || mergeRequestProject(mr) === filters.project) &&
-      (filters.author === "" || mr.author === filters.author) &&
-      (filters.reviewer === "" || mr.reviewers.includes(filters.reviewer)) &&
       (!filters.mine || me === null || isMine(mr, me)) &&
       matchesText(filters.query, [mr.title, mr.reference, mr.author, ...mr.assignees, ...mr.reviewers]),
   );
