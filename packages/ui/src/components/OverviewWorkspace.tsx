@@ -1,4 +1,4 @@
-import { Pencil, X } from "lucide-react";
+import { BarChart3, ChevronLeft, ChevronRight, ChevronUp, Pencil, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { buildIssueTypeDonutData, buildPriorityDonutData } from "../lib/analytics";
 import { keepSearchFacets } from "../lib/facets";
@@ -28,6 +28,8 @@ import { WorkflowStateRow } from "./charts/WorkflowStateRow";
 /** Panels that are not on screen while the charts are hidden. */
 const CHART_PANELS: ReadonlySet<PanelId> = new Set(["mix", "workflow", "velocity", "quality", "unscheduled"]);
 
+const CHARTS_REGION_ID = "analytics-charts";
+
 interface OverviewWorkspaceProps {
   chartsVisible: boolean;
   viewMode: IssueViewMode;
@@ -47,6 +49,8 @@ interface OverviewWorkspaceProps {
   shortcutsEnabled?: boolean;
   /** Shows the charts; a number key of a chart panel does this while they are hidden. */
   onShowCharts?: () => void;
+  /** Hides or shows the charts; the collapse handle and the tab of the hidden charts call it. */
+  onToggleCharts: () => void;
   /** Reports whether a chart panel has the keyboard focus. */
   onPanelActiveChange?: (active: boolean) => void;
   editMode?: boolean;
@@ -77,6 +81,7 @@ export function OverviewWorkspace({
   onSetChartFilter,
   shortcutsEnabled = true,
   onShowCharts,
+  onToggleCharts,
   onPanelActiveChange,
   editMode = false,
   activeRulePopover = null,
@@ -224,6 +229,21 @@ export function OverviewWorkspace({
       });
     }
   };
+
+  const shortcutHint = shortcutsEnabled ? " (g c)" : "";
+  const renderHideHandle = (icon: ReactNode, placement: string) => (
+    <button
+      type="button"
+      className={`charts-handle ${placement}`}
+      aria-label="Hide charts"
+      aria-expanded="true"
+      aria-controls={CHARTS_REGION_ID}
+      title={`Hide charts${shortcutHint}`}
+      onClick={onToggleCharts}
+    >
+      {icon}
+    </button>
+  );
 
   const isStageBarActive = Boolean(activeChart && activeChart.startsWith("stage_bar_"));
   const isWideSplit = isWideScreen && viewMode === "table" && chartsVisible;
@@ -552,17 +572,36 @@ export function OverviewWorkspace({
         )}
       </div>
 
-      <div className={`analytics-workspace ${isWideSplit ? "wide-split" : "top-strip"}`}>
+      <div
+        className={`analytics-workspace ${isWideSplit ? "wide-split" : "top-strip"}${chartsVisible ? "" : " charts-hidden"}`}
+      >
         {isWideSplit ? (
-          <aside className="analytics-rail" aria-label="Analytics charts">
-            {renderChartCards()}
-          </aside>
-        ) : (
-          chartsVisible && (
-            <div className="analytics-bento-strip" aria-label="Analytics charts">
+          <>
+            <aside id={CHARTS_REGION_ID} className="analytics-rail" aria-label="Analytics charts">
+              {renderChartCards()}
+            </aside>
+            {renderHideHandle(<ChevronLeft size={14} aria-hidden="true" />, "charts-handle-rail")}
+          </>
+        ) : chartsVisible ? (
+          <div className="analytics-strip-wrap">
+            <div id={CHARTS_REGION_ID} className="analytics-bento-strip" aria-label="Analytics charts">
               {renderChartCards()}
             </div>
-          )
+            {renderHideHandle(<ChevronUp size={14} aria-hidden="true" />, "charts-handle-strip")}
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="charts-tab"
+            aria-label="Show charts"
+            aria-expanded="false"
+            title={`Show charts${shortcutHint}`}
+            onClick={onToggleCharts}
+          >
+            <BarChart3 size={14} aria-hidden="true" />
+            <span className="charts-tab-label">Charts</span>
+            <ChevronRight size={14} aria-hidden="true" />
+          </button>
         )}
 
         {issuePanel}

@@ -19,7 +19,7 @@ It also accepts:
 
 ## 3. Unified Workspace Modes
 
-The Overview uses one `100vh` workspace (`OverviewWorkspace` in `packages/ui/src/components/OverviewWorkspace.tsx`) controlled by a **Charts** toggle in the top-right navigation bar. Active facets and global scope filters persist across toggles and in URL query parameters (`?view=compact` when charts are hidden, plus `g_*` and `f_*`) for shareability and backwards compatibility.
+The Overview uses one `100vh` workspace (`OverviewWorkspace` in `packages/ui/src/components/OverviewWorkspace.tsx`) controlled by a collapse handle on the edge between the charts and the list (`onToggleCharts` of `OverviewWorkspace`; the `gc` shortcut runs the same toggle). The handle replaces the former Charts button in the top bar. It is a round chevron button, `Hide charts` (`aria-expanded="true"`, `aria-controls` the charts region), on the seam between the left rail and the list in the wide split (`ChevronLeft`) and below the top strip otherwise (`ChevronUp`). With the charts hidden, a slim 28 px vertical tab at the left edge of the list, `Show charts` (`aria-expanded="false"`), takes its place for the issue, merge request and to-do lists in table and board view; below 768 px it becomes a horizontal bar above the list. Active facets and global scope filters persist across toggles and in URL query parameters (`?view=compact` when charts are hidden, plus `g_*` and `f_*`) for shareability and backwards compatibility.
 
 | State | Purpose | Above / Beside the Issue Panel |
 |---|---|---|
@@ -75,7 +75,7 @@ When **Charts** is ON, `OverviewWorkspace` (`packages/ui/src/components/Overview
 
 ### 3.5 Count / percent switch
 
-A segmented control next to the Charts toggle in `TopBar` (`#` and `%`, group label "Show numbers as") sets `valueMode` (`"count"` or `"percent"`). It is always visible, because the board lanes use it with Charts off. The choice is kept in `localStorage` (`insights_value_mode`, default `count`) and is not a URL parameter, so it is not part of the shared-link contract. Percentages are whole numbers from `formatShare` (`packages/ui/src/lib/analytics.ts`): `<1%` for a nonzero share under 0.5%, `0%` for an empty total.
+A segmented control in `TopBar` (`#` and `%`, group label "Show numbers as") sets `valueMode` (`"count"` or `"percent"`). It is always visible, because the board lanes use it with Charts off. The choice is kept in `localStorage` (`insights_value_mode`, default `count`) and is not a URL parameter, so it is not part of the shared-link contract. Percentages are whole numbers from `formatShare` (`packages/ui/src/lib/analytics.ts`): `<1%` for a nonzero share under 0.5%, `0%` for an empty total.
 
 | Chart | Percent mode shows |
 |---|---|

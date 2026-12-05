@@ -812,7 +812,6 @@ export function App() {
       onMouseDownCapture={handlePanePointer}
     >
       <TopBar
-        chartsVisible={chartsVisible}
         theme={theme}
         colorTheme={colorTheme}
         valueMode={valueMode}
@@ -824,7 +823,6 @@ export function App() {
         version={payload?.version}
         refreshing={refreshing}
         onRefreshData={() => void loadData(true)}
-        onToggleCharts={() => setChartsVisible((v) => !v)}
         onChangeValueMode={setValueMode}
         onChangeTheme={setTheme}
         onChangeColorTheme={setColorTheme}
@@ -1101,6 +1099,7 @@ export function App() {
             onSelectMilestone={handleToggleMilestone}
             shortcutsEnabled={shortcutsEnabled}
             onShowCharts={() => setChartsVisible(true)}
+            onToggleCharts={() => setChartsVisible((v) => !v)}
             onPanelActiveChange={setPanelActive}
             onSetChartFilter={(chartId, nextFacets) => {
               setList("issues");

@@ -26,7 +26,6 @@ describe("TopBar height", () => {
 
     const { unmount } = render(
       <TopBar
-        chartsVisible
         theme="dark"
         colorTheme="bahonavi"
         valueMode="count"
@@ -35,7 +34,6 @@ describe("TopBar height", () => {
         refreshing={false}
         unlockPopoverOpen={false}
         onRefreshData={vi.fn()}
-        onToggleCharts={vi.fn()}
         onChangeValueMode={vi.fn()}
         onChangeTheme={vi.fn()}
         onChangeColorTheme={vi.fn()}

@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../App";
 import { installEscapeAlias } from "../escapeAlias";
@@ -182,6 +182,47 @@ describe("panel numbers", () => {
     await waitFor(() => expect(focusedPanel()).toBe("workflow"));
     expect(panel("mix")).not.toBeNull();
     expect(itemCursor()).toBe(items("workflow")[0]);
+  });
+});
+
+describe("charts collapse handle", () => {
+  const hide = () => screen.queryByRole("button", { name: "Hide charts" });
+  const show = () => screen.queryByRole("button", { name: "Show charts" });
+
+  it("hides the charts with the handle, shows them with the tab, and gc still toggles", async () => {
+    await renderApp();
+    const handle = hide();
+    expect(handle).toHaveAttribute("aria-expanded", "true");
+    expect(handle).toHaveAttribute("title", "Hide charts (g c)");
+    expect(handle?.getAttribute("aria-controls")).toBe(panel("mix")?.closest("aside")?.id);
+    expect(show()).toBeNull();
+
+    fireEvent.click(handle as HTMLElement);
+    await waitFor(() => expect(panel("mix")).toBeNull());
+    expect(hide()).toBeNull();
+    expect(show()).toHaveAttribute("aria-expanded", "false");
+    expect(show()).toHaveAttribute("title", "Show charts (g c)");
+
+    fireEvent.click(show() as HTMLElement);
+    await waitFor(() => expect(panel("mix")).not.toBeNull());
+    expect(show()).toBeNull();
+    expect(hide()).not.toBeNull();
+
+    type("gc");
+    await waitFor(() => expect(show()).not.toBeNull());
+    expect(panel("mix")).toBeNull();
+    type("gc");
+    await waitFor(() => expect(hide()).not.toBeNull());
+    expect(panel("mix")).not.toBeNull();
+  });
+
+  it("puts the handle below the chart strip in the board view", async () => {
+    await renderApp();
+    type("gb");
+    await waitFor(() => expect(panel("unscheduled")).toBeNull());
+    expect(hide()?.closest(".analytics-strip-wrap")).not.toBeNull();
+    fireEvent.click(hide() as HTMLElement);
+    await waitFor(() => expect(show()).not.toBeNull());
   });
 });
 

@@ -1041,6 +1041,7 @@ select {
 }
 
 .analytics-workspace.wide-split {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: grid;
@@ -1092,6 +1093,87 @@ select {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.5rem;
   flex-shrink: 0;
+}
+
+.analytics-strip-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+/* Collapse handle on the seam between the charts and the list; it overlaps only the card padding. */
+.charts-handle {
+  position: absolute;
+  z-index: 41;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-card);
+  color: var(--muted);
+  cursor: pointer;
+  transition: border-color 0.18s var(--ease), color 0.18s var(--ease), background-color 0.18s var(--ease);
+}
+
+.charts-handle:hover {
+  border-color: var(--accent-border);
+  background: var(--bg-raise);
+  color: var(--accent);
+}
+
+.charts-handle-rail {
+  top: 0.75rem;
+  left: calc(380px + 0.275rem - 10px);
+}
+
+.charts-handle-strip {
+  bottom: calc(-0.25rem - 10px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+/* Slim tab at the left edge of the list while the charts are hidden. */
+.analytics-workspace.charts-hidden {
+  flex-direction: row;
+}
+
+.analytics-workspace.charts-hidden > .issue-panel {
+  flex: 1;
+  min-width: 0;
+}
+
+.charts-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  width: 28px;
+  padding: 0.6rem 0;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  font-family: var(--font-display);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  transition: border-color 0.18s var(--ease), color 0.18s var(--ease), background-color 0.18s var(--ease);
+}
+
+.charts-tab:hover {
+  border-color: var(--accent-border);
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.charts-tab-label {
+  writing-mode: vertical-rl;
 }
 
 .priority-mix-pair {
@@ -1180,6 +1262,19 @@ select {
   .insights-main.analytics-cockpit {
     height: auto;
     overflow: visible;
+  }
+  .analytics-workspace.charts-hidden {
+    flex-direction: column;
+  }
+  .charts-tab {
+    flex-direction: row;
+    justify-content: center;
+    width: auto;
+    height: 32px;
+    padding: 0 0.75rem;
+  }
+  .charts-tab-label {
+    writing-mode: horizontal-tb;
   }
   .analytics-cockpit .issue-panel {
     overflow: visible;

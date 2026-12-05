@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { BarChart3, Bell, Lock, LockOpen, Plus, Shield, X } from "lucide-react";
+import { Bell, Lock, LockOpen, Plus, Shield, X } from "lucide-react";
 import { IS_DEMO } from "../lib/api";
 import { assetUrl } from "../lib/assetUrl";
 import { shouldWrapTopBar } from "../lib/topBarWrap";
@@ -19,7 +19,6 @@ const isNarrowViewport = (): boolean =>
   typeof window !== "undefined" && window.innerWidth <= NARROW_VIEWPORT_PX;
 
 interface TopBarProps {
-  chartsVisible: boolean;
   theme: ThemeMode;
   colorTheme: UiThemeId;
   valueMode: ValueMode;
@@ -33,7 +32,6 @@ interface TopBarProps {
   version?: string;
   refreshing: boolean;
   onRefreshData: () => void;
-  onToggleCharts: () => void;
   onChangeValueMode: (mode: ValueMode) => void;
   onChangeTheme: (mode: ThemeMode) => void;
   onChangeColorTheme: (themeId: UiThemeId) => void;
@@ -55,7 +53,6 @@ interface TopBarProps {
 }
 
 export function TopBar({
-  chartsVisible,
   theme,
   colorTheme,
   valueMode,
@@ -69,7 +66,6 @@ export function TopBar({
   version,
   refreshing,
   onRefreshData,
-  onToggleCharts,
   onChangeValueMode,
   onChangeTheme,
   onChangeColorTheme,
@@ -230,17 +226,6 @@ export function TopBar({
             </span>
           </button>
         )}
-
-        <button
-          type="button"
-          className="insights-icon-btn insights-toggle-btn"
-          aria-pressed={chartsVisible}
-          onClick={onToggleCharts}
-          title={chartsVisible ? "Hide analytics charts" : "Show analytics charts"}
-        >
-          <BarChart3 size={14} />
-          <span>Charts</span>
-        </button>
 
         <div className="insights-segmented" role="group" aria-label="Show numbers as">
           <button

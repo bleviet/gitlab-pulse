@@ -400,7 +400,6 @@ describe("OnboardingModal", () => {
 
 describe("TopBar host integration", () => {
   const baseProps = {
-    chartsVisible: false,
     theme: "dark" as const,
     colorTheme: "bahonavi" as const,
     valueMode: "count" as const,
@@ -409,7 +408,6 @@ describe("TopBar host integration", () => {
     unlockPopoverOpen: false,
     refreshing: false,
     onRefreshData: vi.fn(),
-    onToggleCharts: vi.fn(),
     onChangeValueMode: vi.fn(),
     onChangeTheme: vi.fn(),
     onChangeColorTheme: vi.fn(),

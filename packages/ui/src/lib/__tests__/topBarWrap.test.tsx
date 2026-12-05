@@ -35,7 +35,6 @@ describe("TopBar wrapping", () => {
 
     const { container } = render(
       <TopBar
-        chartsVisible
         theme="dark"
         colorTheme="bahonavi"
         valueMode="count"
@@ -45,7 +44,6 @@ describe("TopBar wrapping", () => {
         unlockPopoverOpen={false}
         scopeBar={<div className="scope-probe" />}
         onRefreshData={vi.fn()}
-        onToggleCharts={vi.fn()}
         onChangeValueMode={vi.fn()}
         onChangeTheme={vi.fn()}
         onChangeColorTheme={vi.fn()}

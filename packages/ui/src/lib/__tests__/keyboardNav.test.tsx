@@ -49,7 +49,12 @@ vi.mock("../../components/NewIssueDialog", () => ({
   NewIssueDialog: () => <div role="dialog" aria-label="New issue" />,
 }));
 vi.mock("../../components/OverviewWorkspace", () => ({
-  OverviewWorkspace: ({ issuePanel }: { issuePanel: React.ReactNode }) => <>{issuePanel}</>,
+  OverviewWorkspace: ({ issuePanel, chartsVisible }: { issuePanel: React.ReactNode; chartsVisible: boolean }) => (
+    <>
+      <div data-testid="charts-state" data-visible={String(chartsVisible)} />
+      {issuePanel}
+    </>
+  ),
 }));
 
 const COUNT = 25;
@@ -822,12 +827,12 @@ describe("g prefix and views", () => {
     type("gt");
     expect(view("Table")).toHaveAttribute("aria-pressed", "true");
 
-    const charts = screen.getByRole("button", { name: "Charts" });
-    const shown = charts.getAttribute("aria-pressed");
+    const charts = screen.getByTestId("charts-state");
+    const shown = charts.getAttribute("data-visible");
     type("gc");
-    expect(charts.getAttribute("aria-pressed")).not.toBe(shown);
+    expect(charts.getAttribute("data-visible")).not.toBe(shown);
     type("gc");
-    expect(charts.getAttribute("aria-pressed")).toBe(shown);
+    expect(charts.getAttribute("data-visible")).toBe(shown);
   });
 
   it("focuses the scope search with gs", async () => {
@@ -1084,7 +1089,7 @@ describe("cheat sheet and preference", () => {
 
   it("traps Tab, closes with Escape and with ?, and gives the focus back", async () => {
     await renderApp();
-    const trigger = screen.getByRole("button", { name: "Charts" });
+    const trigger = screen.getByRole("button", { name: "Table" });
     trigger.focus();
     press("?", { shiftKey: true }, trigger);
     const dialog = screen.getByRole("dialog", { name: "Keyboard shortcuts" });
