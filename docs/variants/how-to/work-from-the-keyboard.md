@@ -61,8 +61,10 @@ same keys as the issue list:
 - `Enter`, `o` or `Space` open the row like a click on its title: a to-do for
   an issue of the dashboard opens the drawer, anything else opens in GitLab.
   A failure to open it shows as a message at the bottom.
-- `M` turns **Mine** on or off in the issues and the merge requests, and asks
-  for a token when your user is not known. It does nothing in the to-dos.
+- `M` turns Mine on or off in the issues (the Assignee filter) and the merge
+  requests (the **Mine** chip). When your user is not known it opens the account
+  menu with the connect form, and applies Mine once you are connected. It does
+  nothing in the to-dos.
 - `D` marks the to-do under the cursor as done, and moves the cursor to the
   next row (else the previous one). It is a capital letter so that a slow
   `g d` cannot mark a to-do as done, and holding it down marks only one. Without
@@ -134,5 +136,5 @@ Press `Ctrl+l` to move the keys into the drawer. There:
 | `b` | Remind me about the issue: opens the reminder dialog for the cursor issue (the issue the drawer shows, with the keys in the drawer pane) |
 | `gt` `gb` `gc` | Table view, board view, charts on or off |
 | `gi` `gm` `gd` | Show the issues, the merge requests or the to-dos |
-| `M` `D` | Mine on or off; mark the to-do under the cursor as done (to-dos only) |
+| `M` `D` | Mine on or off (the account menu when the user is not known); mark the to-do under the cursor as done (to-dos only) |
 | `v` `V` `R` `u` | Mark the issue as covered; cycle the covered filter; reset today's marks; undo the reset |

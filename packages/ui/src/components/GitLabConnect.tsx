@@ -80,10 +80,14 @@ export function ConnectForm({
   account,
   onCancel,
   hint = DRAWER_HINT,
+  title = "Connect GitLab account",
+  submitLabel = "Connect",
 }: {
   account: GitLabAccount;
   onCancel?: () => void;
   hint?: ReactNode;
+  title?: string;
+  submitLabel?: string;
 }) {
   const inputId = useId();
   const [value, setValue] = useState("");
@@ -109,7 +113,7 @@ export function ConnectForm({
 
   return (
     <form className="issue-drawer-connect" onSubmit={(e) => void handleSubmit(e)}>
-      <label htmlFor={inputId}>Connect GitLab account</label>
+      <label htmlFor={inputId}>{title}</label>
       <p className="issue-drawer-dim">{hint}</p>
       <div className="issue-drawer-row">
         <input
@@ -122,7 +126,7 @@ export function ConnectForm({
           onChange={(e) => setValue(e.target.value)}
         />
         <button type="submit" className="insights-btn-secondary" disabled={busy || !value.trim()}>
-          {busy ? "Connecting..." : "Connect"}
+          {busy ? "Connecting..." : submitLabel}
         </button>
         {onCancel && (
           <button type="button" className="issue-drawer-link" onClick={onCancel} disabled={busy}>

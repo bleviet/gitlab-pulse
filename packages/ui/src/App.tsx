@@ -7,6 +7,7 @@ import { ReminderDialog } from "./components/ReminderDialog";
 import { ShortcutsDialog } from "./components/ShortcutsDialog";
 import { WhichKey } from "./components/WhichKey";
 import { IssuePanel, type ToastAction } from "./components/IssuePanel";
+import { AccountMenu } from "./components/AccountMenu";
 import { ListControls } from "./components/ListControls";
 import { MergeRequestPanel } from "./components/MergeRequestPanel";
 import { OverviewWorkspace } from "./components/OverviewWorkspace";
@@ -761,14 +762,21 @@ export function App() {
       setMrFilters((filters) => ({ ...filters, mine: !filters.mine }));
     }
   };
-  const listControls = IS_DEMO ? undefined : (
-    <ListControls
-      list={list}
-      onChangeList={setList}
+  const listControls = IS_DEMO ? undefined : <ListControls list={list} onChangeList={setList} />;
+  /** The account menu's "My ...": the list, narrowed to the user's own items (set, never toggled). */
+  const handleShowMine = (target: ListId) => {
+    setList(target);
+    if (!me) return;
+    if (target === "issues") handleFacetsChange({ ...facets, assignee: me.username });
+    else if (target === "merge-requests") setMrFilters((filters) => ({ ...filters, mine: true }));
+  };
+  const accountMenu = IS_DEMO ? undefined : (
+    <AccountMenu
       me={me}
-      showMine={list !== "todos"}
+      mineAvailable={Boolean(payload) && list !== "todos"}
       minePressed={minePressed}
       onToggleMine={handleToggleMine}
+      onShowMine={handleShowMine}
     />
   );
   const otherList =
@@ -841,6 +849,7 @@ export function App() {
         dueReminderCount={dueReminderCount}
         remindersOnly={remindersOnly}
         onToggleReminders={() => setRemindersOnly((on) => !on)}
+        accountMenu={accountMenu}
         scopeBar={
           payload && (
             <ScopeBar

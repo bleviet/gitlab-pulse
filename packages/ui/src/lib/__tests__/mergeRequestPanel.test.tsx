@@ -187,6 +187,15 @@ describe("MergeRequestPanel", () => {
     expect(screen.getByRole("button", { name: "Clear all" })).toBeInTheDocument();
   });
 
+  it("shows Mine as a chip that removes it", () => {
+    render(<Harness user={me} mergeRequests={[mergeRequest(1, { author: "me" }), mergeRequest(2)]} />);
+    expect(screen.queryByRole("button", { name: "Mine: @me" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "mine" }));
+    fireEvent.click(screen.getByRole("button", { name: "Mine: @me" }));
+    expect(screen.queryByRole("button", { name: "Mine: @me" })).toBeNull();
+    expect(screen.getByText("2 merge requests")).toBeInTheDocument();
+  });
+
   it("says that the scope and the charts do not filter it, only while a scope filter is active", () => {
     const { rerender } = render(<Harness mergeRequests={[mergeRequest(1)]} />);
     expect(screen.queryByRole("note")).toBeNull();

@@ -671,6 +671,7 @@ select {
 .insights-topbar.is-wrapped .profile-anchor,
 .insights-topbar.is-wrapped .sync-pill-anchor,
 .insights-topbar.is-wrapped .theme-picker-anchor,
+.insights-topbar.is-wrapped .account-anchor,
 .insights-topbar.is-wrapped .topbar-unlock-anchor {
   position: static;
 }
@@ -679,6 +680,7 @@ select {
 }
 .insights-topbar.is-wrapped .sync-popover,
 .insights-topbar.is-wrapped .theme-picker-popover,
+.insights-topbar.is-wrapped .account-popover,
 .insights-topbar.is-wrapped .topbar-unlock-popover {
   right: 0.75rem;
 }
@@ -2313,6 +2315,80 @@ select {
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
+}
+
+/* Account menu (TopBar, last on the right) */
+.account-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.account-btn {
+  width: 32px;
+  padding: 0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.account-popover {
+  right: 0;
+  left: auto;
+  width: min(300px, calc(100vw - 1.5rem));
+  padding: 0.5rem;
+  gap: 0.4rem;
+}
+
+.account-head {
+  display: flex;
+  flex-direction: column;
+  padding: 0.3rem 0.5rem 0.45rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.account-name {
+  color: var(--heading);
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.account-handle {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+}
+
+.account-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.account-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.4rem 0.5rem;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.82rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.account-item:hover,
+.account-item:focus-visible {
+  background: var(--surface-hover);
+}
+
+.account-separator {
+  height: 1px;
+  margin: 0.2rem 0;
+  background: var(--line);
 }
 
 .insights-toggle-btn.edit-unlocked {
@@ -5799,43 +5875,6 @@ button.reaction-pill[aria-disabled="true"] {
 }
 
 /* Merge request and to-do lists of the main area (they reuse the issue panel and its table) */
-.list-mine {
-  position: relative;
-  display: inline-flex;
-}
-
-.list-connect-popover {
-  left: 0;
-  width: min(380px, calc(100vw - 2rem));
-}
-
-/* In a narrow window the form spans the toolbar instead of hanging from the button, which would put it past the page's edge. */
-@media (max-width: 760px) {
-  .list-mine {
-    position: static;
-  }
-
-  /* The form is placed against the toolbar's own box, so it opens right under the button and not at the bottom of the panel. */
-  .analytics-bar-left,
-  .list-empty-controls {
-    position: relative;
-  }
-
-  .list-connect-popover {
-    left: 0.5rem;
-    right: 0.5rem;
-    width: auto;
-  }
-}
-
-/* Centred controls (no issue to list): the form is centred on the button, not hung from its left edge. */
-@media (min-width: 761px) {
-  .list-empty-controls .list-connect-popover {
-    left: 50%;
-    transform: translateX(-50%);
-  }
-}
-
 .list-empty-controls {
   display: flex;
   justify-content: center;

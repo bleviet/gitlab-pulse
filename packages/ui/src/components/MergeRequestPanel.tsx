@@ -1,5 +1,5 @@
 import { useMemo, useRef, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, X } from "lucide-react";
 import { openRowInGitLab } from "../lib/clicks";
 import { dayLabel, sortedUnique, usePaging } from "../lib/listTable";
 import {
@@ -41,7 +41,7 @@ interface MergeRequestPanelProps {
   onChangeSort: (sort: MergeRequestSort | null) => void;
   /** The user Mine stands for; null while unknown. */
   me: GitLabUser | null;
-  /** The switch between the lists and the Mine toggle. */
+  /** The switch between the lists. */
   controls: ReactNode;
   /** A scope filter is active; it does not apply to this list. */
   scopeActive: boolean;
@@ -100,6 +100,12 @@ export function MergeRequestPanel({
       <span className="issue-count-caption">
         {shown.length.toLocaleString()} merge request{shown.length === 1 ? "" : "s"}
       </span>
+      {filters.mine && (
+        <button type="button" className="filter-chip" title="Remove filter" onClick={() => set({ mine: false })}>
+          <span>{me ? `Mine: @${me.username}` : "Mine"}</span>
+          <X size={12} aria-hidden="true" />
+        </button>
+      )}
       {mergeRequestFiltersActive(filters) && (
         <button type="button" className="clear-all-btn" onClick={() => onChangeFilters(NO_MERGE_REQUEST_FILTERS)}>
           Clear all

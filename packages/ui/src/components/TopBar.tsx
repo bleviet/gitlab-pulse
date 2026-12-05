@@ -26,6 +26,8 @@ interface TopBarProps {
   editMode: boolean;
   unlockPopoverOpen: boolean;
   scopeBar?: ReactNode;
+  /** The account menu, last in the bar; not part of the static demo. */
+  accountMenu?: ReactNode;
   host?: InsightsHost | null;
   syncStatus?: SyncStatus;
   processingErrors?: ProcessingError[];
@@ -60,6 +62,7 @@ export function TopBar({
   editMode,
   unlockPopoverOpen,
   scopeBar,
+  accountMenu,
   host,
   syncStatus,
   processingErrors,
@@ -313,6 +316,8 @@ export function TopBar({
             <span>{isAdmin ? "Admin" : "Ops"}</span>
           </button>
         )}
+
+        {!IS_DEMO && accountMenu}
       </div>
     </header>
   );

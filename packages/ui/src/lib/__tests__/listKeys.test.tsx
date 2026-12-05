@@ -675,7 +675,8 @@ describe("in the app", () => {
     within(screen.getByRole("group", { name: "List" }))
       .getAllByRole("button")
       .find((b) => b.getAttribute("aria-pressed") === "true")?.textContent;
-  const mine = () => screen.getByRole("button", { name: "Mine" });
+  const account = () => screen.getByRole("button", { name: /^Account:/ });
+  const mineChip = () => screen.queryByRole("button", { name: /Assignee: me|Mine: @me/ });
 
   async function show(search = "") {
     fetchDashboard.mockResolvedValue(payload);
@@ -733,29 +734,30 @@ describe("in the app", () => {
     expect(screen.getByText("Loading analytics dataset...")).toBeInTheDocument();
   });
 
-  it("toggles Mine with M like the button, on the issues and on the merge requests", async () => {
+  it("toggles Mine with M on the issues and on the merge requests", async () => {
     setGitLabToken("glpat-a");
     await show();
-    await waitFor(() => expect(mine()).toHaveAttribute("title", expect.stringContaining("@me")));
+    await waitFor(() => expect(account()).toHaveAttribute("aria-label", "Account: @me"));
 
     press("M", { shiftKey: true });
-    expect(mine()).toHaveAttribute("aria-pressed", "true");
+    expect(mineChip()).not.toBeNull();
     expect(window.location.search).toContain("f_assignee=me");
     press("M", { shiftKey: true });
-    expect(mine()).toHaveAttribute("aria-pressed", "false");
+    expect(mineChip()).toBeNull();
 
     sequence("g", "m");
     await screen.findByRole("region", { name: "Merge requests" });
     press("M", { shiftKey: true });
-    expect(mine()).toHaveAttribute("aria-pressed", "true");
+    expect(mineChip()).not.toBeNull();
     expect(screen.getByText("1 merge request")).toBeInTheDocument();
   });
 
-  it("opens the connect form with M when the identity is unknown", async () => {
+  it("opens the account menu with the connect form on M when the identity is unknown", async () => {
     await show();
     press("M", { shiftKey: true });
-    expect(screen.getByRole("dialog", { name: "Connect to use Mine" })).toBeInTheDocument();
-    expect(mine()).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("dialog", { name: "GitLab account" })).toBeInTheDocument();
+    expect(account()).toHaveAttribute("aria-expanded", "true");
+    expect(mineChip()).toBeNull();
   });
 
   it("does nothing with M in the to-dos", async () => {
@@ -764,7 +766,7 @@ describe("in the app", () => {
     await screen.findByText("Todo 1");
     press("M", { shiftKey: true });
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Mine" })).toBeNull();
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 
   it("drives the merge requests with the keys", async () => {
