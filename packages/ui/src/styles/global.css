@@ -1236,10 +1236,6 @@ select {
   top: 0;
 }
 
-.analytics-single-bar {
-  gap: 0.5rem;
-}
-
 .analytics-bar-left,
 .analytics-bar-right {
   display: flex;
@@ -1316,12 +1312,47 @@ select {
   gap: 0.45rem;
 }
 
-.issue-toolbar {
+/* The list toolbar: a row of controls, then a slim row with the filter chips (or count) and the pager. */
+.issue-toolbar-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.65rem;
   flex-wrap: wrap;
+}
+
+.issue-toolbar-row--status {
+  min-height: 22px;
+  gap: 0.45rem;
+  margin-top: -0.2rem;
+}
+
+.issue-toolbar-row--status .analytics-bar-left,
+.issue-toolbar-row--status .issue-pager {
+  gap: 0.35rem;
+}
+
+.issue-toolbar-row--status .filter-chip,
+.issue-toolbar-row--status .clear-all-btn {
+  height: 22px;
+}
+
+.issue-toolbar-row--status .standup-filter-pill,
+.issue-toolbar-row--status .standup-reset-btn {
+  height: 18px;
+}
+
+.issue-toolbar-row--status .standup-reset-btn {
+  width: 18px;
+}
+
+.issue-toolbar-row--status .pager-btn {
+  width: 22px;
+  height: 22px;
+}
+
+.issue-toolbar-row--status .list-pager-buttons {
+  gap: 0.2rem;
 }
 
 .issue-summary-strip {

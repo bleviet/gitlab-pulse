@@ -965,7 +965,7 @@ export function IssuePanel({
       <div ref={headRef} className="issue-panel-sticky-head">
         {!chartsVisible && summaryBar && <div className="issue-summary-strip">{summaryBar}</div>}
 
-        <div className="issue-toolbar analytics-single-bar">
+        <div className="issue-toolbar-row issue-toolbar-row--controls">
           <div className="analytics-bar-left">
             {listControls}
             <div className="insights-segmented compact" role="group" aria-label="Issue state">
@@ -988,6 +988,67 @@ export function IssuePanel({
                 </button>
               ))}
             </div>
+          </div>
+
+          <div className="analytics-bar-right">
+            <IssueSearchInput
+              value={facets.query ?? ""}
+              source={suggestionSource}
+              onChange={(nextQuery) => onChangeFacets(withQuery(facets, nextQuery))}
+              onPickField={handlePickField}
+              onSubmit={handleSearchSubmit}
+            />
+
+            {editMode && viewMode === "board" && onEditStages && (
+              <button
+                type="button"
+                data-rule-trigger="stages"
+                className={`panel-edit-btn${stagesPopoverOpen ? " active" : ""}`}
+                aria-expanded={stagesPopoverOpen}
+                onClick={(e) => onEditStages(e.currentTarget)}
+              >
+                <Pencil size={11} aria-hidden="true" />
+                <span>Stages</span>
+              </button>
+            )}
+
+            {viewMode === "table" && (
+              <ColumnPicker
+                layout={columnLayout}
+                onChange={(next) => {
+                  setColumnLayout(next);
+                  saveLayout(next);
+                }}
+                onReset={() => {
+                  setColumnLayout(DEFAULT_LAYOUT);
+                  clearLayout();
+                }}
+              />
+            )}
+
+            <div className="insights-segmented" role="group" aria-label="Issue display mode">
+              <button
+                type="button"
+                aria-pressed={viewMode === "table"}
+                onClick={() => onChangeViewMode("table")}
+              >
+                <Table2 size={14} />
+                <span>Table</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={viewMode === "board"}
+                onClick={() => onChangeViewMode("board")}
+              >
+                <KanbanSquare size={14} />
+                <span>Board</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="issue-toolbar-row issue-toolbar-row--status">
+          <div className="analytics-bar-left">
             {totalCoveredToday > 0 && (
               <span className="standup-toolbar-group" role="group" aria-label="Covered today">
                 <button
@@ -1045,93 +1106,37 @@ export function IssuePanel({
             )}
           </div>
 
-          <div className="analytics-bar-right">
-            <IssueSearchInput
-              value={facets.query ?? ""}
-              source={suggestionSource}
-              onChange={(nextQuery) => onChangeFacets(withQuery(facets, nextQuery))}
-              onPickField={handlePickField}
-              onSubmit={handleSearchSubmit}
-            />
+          <div className="issue-pager">
+            <span className="issue-count-caption">
+              {viewMode === "table"
+                ? pageTotalItems === 0
+                  ? "0 of 0"
+                  : `${pageStart + 1}–${pageStop} of ${pageTotalItems.toLocaleString()}`
+                : `Page ${safePageIndex + 1} of ${totalPages} · ${filteredIssues.length.toLocaleString()} issue${filteredIssues.length === 1 ? "" : "s"}`}
+            </span>
 
-            {editMode && viewMode === "board" && onEditStages && (
-              <button
-                type="button"
-                data-rule-trigger="stages"
-                className={`panel-edit-btn${stagesPopoverOpen ? " active" : ""}`}
-                aria-expanded={stagesPopoverOpen}
-                onClick={(e) => onEditStages(e.currentTarget)}
-              >
-                <Pencil size={11} aria-hidden="true" />
-                <span>Stages</span>
-              </button>
+            {totalPages > 1 && (
+              <div style={{ display: "inline-flex", gap: "0.25rem" }}>
+                <button
+                  type="button"
+                  className="pager-btn"
+                  aria-label="Previous page"
+                  disabled={safePageIndex === 0}
+                  onClick={() => setPageIndex((p) => Math.max(0, p - 1))}
+                >
+                  <ChevronLeft size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="pager-btn"
+                  aria-label="Next page"
+                  disabled={safePageIndex >= totalPages - 1}
+                  onClick={() => setPageIndex((p) => Math.min(totalPages - 1, p + 1))}
+                >
+                  <ChevronRight size={14} />
+                </button>
+              </div>
             )}
-
-            {viewMode === "table" && (
-              <ColumnPicker
-                layout={columnLayout}
-                onChange={(next) => {
-                  setColumnLayout(next);
-                  saveLayout(next);
-                }}
-                onReset={() => {
-                  setColumnLayout(DEFAULT_LAYOUT);
-                  clearLayout();
-                }}
-              />
-            )}
-
-            <div className="insights-segmented" role="group" aria-label="Issue display mode">
-              <button
-                type="button"
-                aria-pressed={viewMode === "table"}
-                onClick={() => onChangeViewMode("table")}
-              >
-                <Table2 size={14} />
-                <span>Table</span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={viewMode === "board"}
-                onClick={() => onChangeViewMode("board")}
-              >
-                <KanbanSquare size={14} />
-                <span>Board</span>
-              </button>
-            </div>
-
-            <div className="issue-pager">
-              <span className="issue-count-caption">
-                {viewMode === "table"
-                  ? pageTotalItems === 0
-                    ? "0 of 0"
-                    : `${pageStart + 1}–${pageStop} of ${pageTotalItems.toLocaleString()}`
-                  : `Page ${safePageIndex + 1} of ${totalPages} · ${filteredIssues.length.toLocaleString()} issue${filteredIssues.length === 1 ? "" : "s"}`}
-              </span>
-
-              {totalPages > 1 && (
-                <div style={{ display: "inline-flex", gap: "0.25rem" }}>
-                  <button
-                    type="button"
-                    className="pager-btn"
-                    aria-label="Previous page"
-                    disabled={safePageIndex === 0}
-                    onClick={() => setPageIndex((p) => Math.max(0, p - 1))}
-                  >
-                    <ChevronLeft size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    className="pager-btn"
-                    aria-label="Next page"
-                    disabled={safePageIndex >= totalPages - 1}
-                    onClick={() => setPageIndex((p) => Math.min(totalPages - 1, p + 1))}
-                  >
-                    <ChevronRight size={14} />
-                  </button>
-                </div>
-              )}
-            </div>
           </div>
         </div>
       </div>

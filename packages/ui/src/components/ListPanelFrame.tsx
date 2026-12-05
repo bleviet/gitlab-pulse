@@ -74,9 +74,9 @@ interface ListPanelFrameProps {
   label: string;
   /** First in the toolbar: the switch between the lists. */
   controls: ReactNode;
-  /** The count of rows, and what narrows them. */
+  /** The count of rows, and what narrows them; on the left of the pager row. */
   summary: ReactNode;
-  /** The search and the selects, left of the pager. */
+  /** The search and the selects, on the right of the controls row. */
   filters: ReactNode;
   paging: Paging;
   /** A short muted line under the toolbar. */
@@ -96,47 +96,45 @@ export function ListPanelFrame({ label, controls, summary, filters, paging, note
         {announcement}
       </div>
       <div className="issue-panel-sticky-head">
-        <div className="issue-toolbar analytics-single-bar">
-          <div className="analytics-bar-left">
-            {controls}
-            {summary}
-          </div>
-          <div className="analytics-bar-right">
-            {filters}
-            <div className="issue-pager">
-              <div className="insights-segmented" role="group" aria-label="Rows per page">
-                {LIST_PAGE_SIZES.map((size) => (
-                  <button key={size} type="button" aria-pressed={paging.size === size} onClick={() => paging.setSize(size)}>
-                    {size}
-                  </button>
-                ))}
-              </div>
-              <span className="issue-count-caption">
-                {paging.total === 0 ? "0 of 0" : `${paging.start + 1}–${paging.stop} of ${paging.total.toLocaleString()}`}
-              </span>
-              {paging.pages > 1 && (
-                <div className="list-pager-buttons">
-                  <button
-                    type="button"
-                    className="pager-btn"
-                    aria-label="Previous page"
-                    disabled={paging.page === 0}
-                    onClick={() => paging.setPage(paging.page - 1)}
-                  >
-                    <ChevronLeft size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    className="pager-btn"
-                    aria-label="Next page"
-                    disabled={paging.page >= paging.pages - 1}
-                    onClick={() => paging.setPage(paging.page + 1)}
-                  >
-                    <ChevronRight size={14} />
-                  </button>
-                </div>
-              )}
+        <div className="issue-toolbar-row issue-toolbar-row--controls">
+          <div className="analytics-bar-left">{controls}</div>
+          <div className="analytics-bar-right">{filters}</div>
+        </div>
+        <div className="issue-toolbar-row issue-toolbar-row--status">
+          <div className="analytics-bar-left">{summary}</div>
+          <div className="issue-pager">
+            <div className="insights-segmented compact" role="group" aria-label="Rows per page">
+              {LIST_PAGE_SIZES.map((size) => (
+                <button key={size} type="button" aria-pressed={paging.size === size} onClick={() => paging.setSize(size)}>
+                  {size}
+                </button>
+              ))}
             </div>
+            <span className="issue-count-caption">
+              {paging.total === 0 ? "0 of 0" : `${paging.start + 1}–${paging.stop} of ${paging.total.toLocaleString()}`}
+            </span>
+            {paging.pages > 1 && (
+              <div className="list-pager-buttons">
+                <button
+                  type="button"
+                  className="pager-btn"
+                  aria-label="Previous page"
+                  disabled={paging.page === 0}
+                  onClick={() => paging.setPage(paging.page - 1)}
+                >
+                  <ChevronLeft size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="pager-btn"
+                  aria-label="Next page"
+                  disabled={paging.page >= paging.pages - 1}
+                  onClick={() => paging.setPage(paging.page + 1)}
+                >
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            )}
           </div>
         </div>
         {note}
